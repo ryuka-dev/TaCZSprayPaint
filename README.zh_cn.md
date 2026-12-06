@@ -41,12 +41,14 @@
 
 ## 下载
 
-[GitHub Releases](https://github.com/ryuka-dev/TaCZSprayPaint/releases)
+[GitHub Releases](https://github.com/ryuka-dev/TaCZSprayPaint/releases)。每个 Minecraft 版本各有一个文件：
+`taczspray-forge-1.20.1-<版本>.jar` 或 `taczspray-neoforge-1.21.1-<版本>.jar`。
 
 ## 运行环境
 
-- Minecraft 1.20.1，Forge 47
-- 永恒枪械工坊：Zero 1.1.8-hotfix、1.1.8-hotfix2 或 1.2.0-hotfix（未经修改的正式版）
+- Minecraft 1.20.1，Forge 47：永恒枪械工坊：Zero 1.1.8-hotfix、1.1.8-hotfix2 或 1.2.0-hotfix
+- Minecraft 1.21.1，NeoForge 21.1：永恒枪械工坊：Zero 1.2.0-hotfix
+- 永恒枪械工坊：Zero 须为未经修改的正式版
 - 服务端和客户端都需要安装
 
 ## 许可证

@@ -1,0 +1,11 @@
+{
+  "neoforge:conditions": [{"type": "taczspray:craftable", "item": "paint_remover"}],
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {"item": "minecraft:glass_bottle"},
+    {"item": "minecraft:gunpowder"},
+    {"item": "minecraft:sugar"}
+  ],
+  "result": {"id": "taczspray:paint_remover"}
+}

@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.github.ryukadev.taczspray.mixin",
+  "plugin": "io.github.ryukadev.taczspray.mixin.TaczSprayMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "BedrockModelMixin",
+    "ExternalGunItemVboRendererMixin",
+    "GunDisplayInstanceMixin",
+    "GunItemRendererWrapperMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

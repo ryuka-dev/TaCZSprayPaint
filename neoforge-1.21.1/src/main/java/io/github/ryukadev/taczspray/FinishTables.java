@@ -1,0 +1,154 @@
+package io.github.ryukadev.taczspray;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.tacz.guns.api.item.IGun;
+import io.github.ryukadev.taczspray.net.CatalogMessage;
+import io.github.ryukadev.taczspray.net.CustomLookMessage;
+import io.github.ryukadev.taczspray.net.Network;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
+import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.event.AddReloadListenerEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+
+import javax.annotation.Nullable;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * The server's finish table and what the server owner added to it. The table is read from
+ * {@code data/taczspray/finish_table.json} with the other data packs (so a data pack can replace it); the owner's
+ * series from {@code config/taczspray/series/*.json}, their own finishes from {@code config/taczspray/finishes/}, their
+ * odds and which series a plain can draws from from {@link Settings}. All on start and on {@code /reload}. A table that
+ * fails to read keeps the one before it (until one has read, nothing can be sprayed); a series or a finish that fails
+ * to read is left out and logged, the others load.
+ */
+@EventBusSubscriber(modid = TaczSpray.MOD_ID)
+public final class FinishTables extends SimplePreparableReloadListener<FinishTables.Loaded> {
+    private static final ResourceLocation FILE = TaczSpray.id("finish_table.json");
+    /** The table as the data pack has it, before the owner's odds and finishes. */
+    private static volatile FinishTable read = FinishTable.EMPTY;
+    private static volatile FinishOffer offer = FinishOffer.EMPTY;
+
+    /** What one reload read: the table (empty when it failed), and the series and finishes that read. */
+    record Loaded(Optional<FinishTable> table, List<Series> series, List<CustomFinish> custom) {
+    }
+
+    public static FinishTable current() {
+        return offer.table();
+    }
+
+    /** The server owner's series, by id. */
+    public static Map<String, Series> series() {
+        return offer.series();
+    }
+
+    /** The server owner's own finishes, by look ({@code custom_<folder>}). */
+    public static Map<String, CustomFinish> custom() {
+        return offer.custom();
+    }
+
+    public static FinishOffer.Plain plain() {
+        return offer.plain();
+    }
+
+    /**
+     * A pattern's name for a message to a player: ours by the game's translation, a server owner's in the player's
+     * language from its file.
+     */
+    public static Component lookName(String look, String language) {
+        CustomFinish c = offer.custom().get(look);
+        if (c != null) {
+            return Component.literal(c.look().name(language));
+        }
+        return CustomLook.isCustom(look) ? Component.literal(look) : Component.translatable("taczspray.pattern." + look);
+    }
+
+    /** Where the server owner's files live: {@code config/taczspray}. */
+    public static Path folder() {
+        return FMLPaths.CONFIGDIR.get().resolve(TaczSpray.MOD_ID);
+    }
+
+    /** TaCZ's id for this gun, or null when the stack is not a TaCZ gun. */
+    @Nullable
+    public static String gunId(ItemStack stack) {
+        IGun gun = IGun.getIGunOrNull(stack);
+        if (gun == null) {
+            return null;
+        }
+        ResourceLocation id = gun.getGunId(stack);
+        return id == null ? null : id.toString();
+    }
+
+    @SubscribeEvent
+    public static void register(AddReloadListenerEvent event) {
+        event.addListener(new FinishTables());
+    }
+
+    /**
+     * A player joining, or everyone after {@code /reload}: tell the clients the series' names and which finishes of
+     * the owner's there are, then send each of those (its pattern, names, effects) in a message of its own.
+     */
+    @SubscribeEvent
+    public static void sync(OnDatapackSyncEvent event) {
+        FinishOffer now = offer;
+        List<CustomPacketPayload> messages = new ArrayList<>();
+        messages.add(CatalogMessage.of(now.series(), now.custom().keySet(),
+                now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers()));
+        now.custom().values().forEach(c -> messages.add(new CustomLookMessage(c.look())));
+        for (CustomPacketPayload message : messages) {
+            if (event.getPlayer() != null) {
+                Network.sendTo(event.getPlayer(), message);
+            } else {
+                Network.sendToAll(message);
+            }
+        }
+    }
+
+    @Override
+    protected Loaded prepare(ResourceManager manager, ProfilerFiller profiler) {
+        return new Loaded(readTable(manager), FinishOffer.readSeries(folder().resolve("series")),
+                CustomFinish.readAll(folder().resolve("finishes")));
+    }
+
+    private static Optional<FinishTable> readTable(ResourceManager manager) {
+        Optional<Resource> resource = manager.getResource(FILE);
+        if (resource.isEmpty()) {
+            TaczSpray.LOG.error("No {}: nothing can be sprayed", FILE);
+            return Optional.empty();
+        }
+        try (InputStream in = resource.get().open()) {
+            JsonObject json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+            return Optional.of(FinishTable.parse(json));
+        } catch (Exception e) {
+            TaczSpray.LOG.error("Could not read {}; keeping the table before it", FILE, e);
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    protected void apply(Loaded loaded, ResourceManager manager, ProfilerFiller profiler) {
+        loaded.table().ifPresent(t -> {
+            read = t;
+            TaczSpray.LOG.info("{} finishes loaded", t.size());
+        });
+        offer = FinishOffer.build(read, Settings::grades, Settings::wearBands, Settings.plainSeries(), loaded.custom(),
+                loaded.series());
+    }
+}

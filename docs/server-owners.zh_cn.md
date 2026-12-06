@@ -31,7 +31,7 @@ config/taczspray/
 
 ## 设置（`settings.toml`）
 
-该文件由 Forge 在首次启动时生成，文件中附有各项说明。
+该文件在首次启动时生成，文件中附有各项说明。
 
 | 设置 | 默认值 | 说明 |
 |---|---|---|
@@ -46,7 +46,7 @@ config/taczspray/
 
 ### 修改配方
 
-配方可以用数据包替换。在 `world/datapacks/my_recipes/` 中放入 `pack.mcmeta` 和 `data/taczspray/recipes/spray_can.json`，即可替换喷漆罐的配方：
+配方可以用数据包替换。在 `world/datapacks/my_recipes/` 中放入 `pack.mcmeta` 和 `data/taczspray/recipes/spray_can.json`，即可替换喷漆罐的配方。Minecraft 1.20.1 上：
 
 ```json
 {
@@ -61,8 +61,11 @@ config/taczspray/
 }
 ```
 
+Minecraft 1.21.1 上文件夹是 `data/taczspray/recipe/`（没有 s），染料标签是 `c:dyes`，产物写作 `"result": {"id": "taczspray:spray_can"}`。
+
 喷漆箱的配方文件是 `spray_case.json`，去漆剂的是 `paint_remover.json`。替换后的配方不再受上面的合成开关控制；如需保留开关，在配方中加上这一行：
-`"conditions": [{"type": "taczspray:craftable", "item": "spray_can"}],`。也可以使用 KubeJS、CraftTweaker 修改配方。
+`"conditions": [{"type": "taczspray:craftable", "item": "spray_can"}],`（1.20.1），或
+`"neoforge:conditions": [{"type": "taczspray:craftable", "item": "spray_can"}],`（1.21.1）。也可以使用 KubeJS、CraftTweaker 修改配方。
 
 ## 指令
 

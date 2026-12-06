@@ -1,9 +1,9 @@
 package io.github.ryukadev.taczspray.dev;
 
-import io.github.ryukadev.taczspray.FinishOffer;
 import io.github.ryukadev.taczspray.Finish;
-import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.FinishOffer;
 import io.github.ryukadev.taczspray.FinishTables;
+import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.TenPull;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
@@ -28,8 +28,8 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.fml.ModList;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.fml.ModList;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.MixinEnvironment;
 

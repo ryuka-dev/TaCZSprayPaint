@@ -35,7 +35,7 @@ Once `examples/` is deleted, it is not written again.
 
 ## Settings (`settings.toml`)
 
-Forge creates this file on the first start, with a comment on each setting.
+The file is created on the first start, with a comment on each setting.
 
 | Setting | Default | Description |
 |---|---|---|
@@ -52,7 +52,7 @@ the reason. The file is left as written; it is not rewritten automatically.
 ### Changing recipes
 
 Recipes can be replaced with a data pack. Put a `pack.mcmeta` and `data/taczspray/recipes/spray_can.json` in
-`world/datapacks/my_recipes/` to replace the spray can's recipe:
+`world/datapacks/my_recipes/` to replace the spray can's recipe. On Minecraft 1.20.1:
 
 ```json
 {
@@ -67,10 +67,14 @@ Recipes can be replaced with a data pack. Put a `pack.mcmeta` and `data/taczspra
 }
 ```
 
+On Minecraft 1.21.1 the folder is `data/taczspray/recipe/` (without the s), the dye tag is `c:dyes`, and the result
+is written `"result": {"id": "taczspray:spray_can"}`.
+
 The spray can case's recipe file is `spray_case.json`, the paint remover's is `paint_remover.json`. A replaced recipe
 is no longer controlled by the crafting switches above; to keep the switch, add this line to the recipe:
-`"conditions": [{"type": "taczspray:craftable", "item": "spray_can"}],`. KubeJS and CraftTweaker can also change
-recipes.
+`"conditions": [{"type": "taczspray:craftable", "item": "spray_can"}],` on 1.20.1, or
+`"neoforge:conditions": [{"type": "taczspray:craftable", "item": "spray_can"}],` on 1.21.1. KubeJS and CraftTweaker
+can also change recipes.
 
 ## Commands
 
