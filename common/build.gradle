@@ -1,0 +1,34 @@
+plugins {
+    id 'java-library'
+}
+
+version = mod_version
+group = mod_group_id
+
+// The loaders compile these sources into their own jars with their own Java version; 17 keeps them buildable for the
+// oldest one
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+repositories {
+    mavenCentral()
+}
+
+// Only what every supported Minecraft ships: Gson, SLF4J and the JSR-305 annotations. No Minecraft, loader or TaCZ class.
+dependencies {
+    compileOnly 'com.google.code.gson:gson:2.10.1'
+    compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
+    compileOnly 'org.slf4j:slf4j-api:2.0.7'
+    testImplementation 'org.slf4j:slf4j-api:2.0.7'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+    testImplementation 'com.google.code.findbugs:jsr305:3.0.2'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test', Test).configure {
+    useJUnitPlatform()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

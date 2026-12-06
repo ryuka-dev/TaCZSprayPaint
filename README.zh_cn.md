@@ -37,7 +37,7 @@
 
 英文和简体中文为人工撰写。其余 18 种是 TaCZ 自带的语言，由机器翻译，再逐条回译检查。「枪」沿用 TaCZ 的译法，「主手」「副手」沿用 Minecraft 的译法，使两个 mod 在同一语言下用词一致。
 
-欢迎指正翻译。每种语言是 `src/main/resources/assets/taczspray/lang/` 中的一个文件，游戏内按 F3+T 可重新加载。文件中缺少的条目显示为英文。
+欢迎指正翻译。每种语言是 `common/src/main/resources/assets/taczspray/lang/` 中的一个文件，游戏内按 F3+T 可重新加载。文件中缺少的条目显示为英文。
 
 ## 下载
 
@@ -53,4 +53,4 @@
 
 代码：GPL-3.0，与永恒枪械工坊：Zero 相同。
 
-`src/main/resources/assets/taczspray/finishes/` 中的外观数据由 TaCZ 默认枪包的模型生成。对每把可喷涂的枪，它以本 mod 自己的格式保存被喷涂的面的角点与贴图坐标，以及需要上色的贴图像素。该枪包由 Serene Wave Studio 与 Timeless Squad 制作（美术：NekoCrane、Receke、Pos_2333），采用 [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/) 许可，因此这些数据以同一许可分享，仅限非商业用途。数据中不包含其贴图的任何像素：外观是在玩家本机上，喷涂到随 TaCZ 安装的贴图上的。
+`common/src/main/resources/assets/taczspray/finishes/` 中的外观数据由 TaCZ 默认枪包的模型生成。对每把可喷涂的枪，它以本 mod 自己的格式保存被喷涂的面的角点与贴图坐标，以及需要上色的贴图像素。该枪包由 Serene Wave Studio 与 Timeless Squad 制作（美术：NekoCrane、Receke、Pos_2333），采用 [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/) 许可，因此这些数据以同一许可分享，仅限非商业用途。数据中不包含其贴图的任何像素：外观是在玩家本机上，喷涂到随 TaCZ 安装的贴图上的。

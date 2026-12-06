@@ -24,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TERMS = Path(__file__).with_name('terms.json')
-LANG = ROOT / 'src/main/resources/assets/taczspray/lang'
+LANG = ROOT / 'common/src/main/resources/assets/taczspray/lang'
 OWN = {'en_us', 'zh_cn'}
 # the game's language codes; TaCZ also ships a stray "tr-TR.json", which the game never loads
 CODE = re.compile(r'^[a-z]{2,3}_[a-z]{2,3}$')

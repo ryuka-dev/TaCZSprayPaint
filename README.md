@@ -44,7 +44,7 @@ English and Simplified Chinese are written by hand. The other 18 are the languag
 and then checked by translating each line back. They use TaCZ's word for "gun" and Minecraft's words for "main hand"
 and "off hand", so both mods use the same terms in each language.
 
-Corrections are welcome. Each language is one file in `src/main/resources/assets/taczspray/lang/`; F3+T reloads it in
+Corrections are welcome. Each language is one file in `common/src/main/resources/assets/taczspray/lang/`; F3+T reloads it in
 game. Lines missing from a file are shown in English.
 
 ## Download
@@ -61,7 +61,7 @@ game. Lines missing from a file are shown in English.
 
 Code: GPL-3.0, the same as Timeless and Classics Zero.
 
-The finish data in `src/main/resources/assets/taczspray/finishes/` is made from the models of TaCZ's default gun pack.
+The finish data in `common/src/main/resources/assets/taczspray/finishes/` is made from the models of TaCZ's default gun pack.
 For each gun that can be painted, it keeps the corners and texture coordinates of the faces that get painted, and
 which texture pixels to paint, in a format of this mod's own. The pack is by Serene Wave Studio and Timeless Squad
 (art by NekoCrane, Receke and Pos_2333) and is licensed under

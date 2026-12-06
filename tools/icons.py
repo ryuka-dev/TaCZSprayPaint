@@ -4,7 +4,7 @@ violet rather than black, as vanilla's are a darker shade rather than black):
 
     python tools/icons.py
 
-Writes src/main/resources/assets/taczspray/textures/item/spray_can.png (a plain can), spray_can_labelled.png (a can
+Writes common/src/main/resources/assets/taczspray/textures/item/spray_can.png (a plain can), spray_can_labelled.png (a can
 for a series or one finish: pink, with paint running down it), spray_case.png and spray_case_labelled.png (a box of
 cans, the ten-pull), and paint_remover.png (a trigger spray bottle), and an 8x preview of them in
 build/icons-preview.png.
@@ -14,7 +14,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "src/main/resources/assets/taczspray/textures/item"
+OUT = ROOT / "common/src/main/resources/assets/taczspray/textures/item"
 
 # A spray can: actuator with the nozzle to the left and a little mist, a domed red cap, a round steel can (five tones
 # across) with a rainbow label.

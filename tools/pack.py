@@ -5,7 +5,7 @@ TaCZ release extract.py unpacked:
     python tools/extract.py      # once, and whenever a TaCZ jar in libs/ changes
     python tools/pack.py         # regions are cached in build/regions-cache; the first run takes a while
 
-Writes (and owns) these in src/main/resources:
+Writes (and owns) these in common/src/main/resources:
 
 - assets/taczspray/finishes/<gun>_<cover>[_<release>]/main.bin, lod.bin: the painted texels of one gun's region, shared
   by every pattern on it. Two TaCZ releases with byte-identical results share one directory; otherwise each release
@@ -33,8 +33,8 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 RELEASES = {"1.1.8": "1.1", "1.2.0": "1.2"}   # extracted version -> the family the client matches TaCZ's version to
-ASSETS = ROOT / "src/main/resources/assets/taczspray"
-DATA = ROOT / "src/main/resources/data/taczspray"
+ASSETS = ROOT / "common/src/main/resources/assets/taczspray"
+DATA = ROOT / "common/src/main/resources/data/taczspray"
 CACHE = ROOT / "build/regions-cache"
 STAGE = ROOT / "build/regions-out"
 TSV = TOOLS / "finishes.tsv"

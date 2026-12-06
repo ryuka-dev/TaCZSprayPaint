@@ -15,3 +15,8 @@ plugins {
 }
 
 rootProject.name = 'taczspray'
+
+// common: the code and resources that touch no Minecraft, loader or TaCZ class, compiled on its own so that stays
+// true, and compiled again into each loader's jar. One subproject per Minecraft version and loader.
+include 'common'
+include 'forge-1.20.1'
