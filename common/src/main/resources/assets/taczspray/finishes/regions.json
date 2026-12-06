@@ -5,34 +5,59 @@
  },
  "ai_awp": {
   "full": {
-   "1.1": "ai_awp_full_11",
+   "1.1.6": "ai_awp_full_116",
+   "1.1.7": "ai_awp_full_116",
+   "1.1.8": "ai_awp_full_116",
    "1.2": "ai_awp_full_12"
   },
   "shell": {
-   "1.1": "ai_awp_shell_11",
+   "1.1.6": "ai_awp_shell_116",
+   "1.1.7": "ai_awp_shell_116",
+   "1.1.8": "ai_awp_shell_116",
    "1.2": "ai_awp_shell_12"
   }
  },
  "ak47": {
   "full": {
-   "1.1": "ak47_full_11",
+   "1.1.6": "ak47_full_116",
+   "1.1.7": "ak47_full_117",
+   "1.1.8": "ak47_full_117",
    "1.2": "ak47_full_12"
   },
   "shell": {
-   "1.1": "ak47_shell_11",
+   "1.1.6": "ak47_shell_116",
+   "1.1.7": "ak47_shell_117",
+   "1.1.8": "ak47_shell_117",
    "1.2": "ak47_shell_12"
   }
  },
  "aug": {
   "full": {
-   "1.1": "aug_full_11",
+   "1.1.6": "aug_full_116",
+   "1.1.7": "aug_full_117",
+   "1.1.8": "aug_full_118",
    "1.2": "aug_full_12"
   },
-  "shell": "aug_shell"
+  "shell": {
+   "1.1.6": "aug_shell_116",
+   "1.1.7": "aug_shell_117",
+   "1.1.8": "aug_shell_117",
+   "1.2": "aug_shell_117"
+  }
  },
  "cz75": {
-  "full": "cz75_full",
-  "shell": "cz75_shell"
+  "full": {
+   "1.1.6": "cz75_full_116",
+   "1.1.7": "cz75_full_117",
+   "1.1.8": "cz75_full_117",
+   "1.2": "cz75_full_117"
+  },
+  "shell": {
+   "1.1.6": "cz75_shell_116",
+   "1.1.7": "cz75_shell_117",
+   "1.1.8": "cz75_shell_117",
+   "1.2": "cz75_shell_117"
+  }
  },
  "deagle": {
   "full": "deagle_full",
@@ -44,7 +69,8 @@
  },
  "fn_fal": {
   "full": {
-   "1.1": "fn_fal_full_11",
+   "1.1.7": "fn_fal_full_117",
+   "1.1.8": "fn_fal_full_117",
    "1.2": "fn_fal_full_12"
   },
   "shell": "fn_fal_shell"
@@ -55,24 +81,45 @@
  },
  "hk416d": {
   "full": {
-   "1.1": "hk416d_full_11",
+   "1.1.6": "hk416d_full_116",
+   "1.1.7": "hk416d_full_117",
+   "1.1.8": "hk416d_full_117",
    "1.2": "hk416d_full_12"
   },
-  "shell": "hk416d_shell"
+  "shell": {
+   "1.1.6": "hk416d_shell_116",
+   "1.1.7": "hk416d_shell_117",
+   "1.1.8": "hk416d_shell_117",
+   "1.2": "hk416d_shell_117"
+  }
  },
  "hk_g3": {
   "full": {
-   "1.1": "hk_g3_full_11",
+   "1.1.6": "hk_g3_full_116",
+   "1.1.7": "hk_g3_full_117",
+   "1.1.8": "hk_g3_full_117",
    "1.2": "hk_g3_full_12"
   },
   "shell": {
-   "1.1": "hk_g3_shell_11",
+   "1.1.6": "hk_g3_shell_116",
+   "1.1.7": "hk_g3_shell_117",
+   "1.1.8": "hk_g3_shell_117",
    "1.2": "hk_g3_shell_12"
   }
  },
  "hk_mp5a5": {
-  "full": "hk_mp5a5_full",
-  "shell": "hk_mp5a5_shell"
+  "full": {
+   "1.1.6": "hk_mp5a5_full_116",
+   "1.1.7": "hk_mp5a5_full_116",
+   "1.1.8": "hk_mp5a5_full_118",
+   "1.2": "hk_mp5a5_full_118"
+  },
+  "shell": {
+   "1.1.6": "hk_mp5a5_shell_116",
+   "1.1.7": "hk_mp5a5_shell_116",
+   "1.1.8": "hk_mp5a5_shell_118",
+   "1.2": "hk_mp5a5_shell_118"
+  }
  },
  "m1014": {
   "full": "m1014_full",
@@ -80,27 +127,45 @@
  },
  "m107": {
   "full": {
-   "1.1": "m107_full_11",
+   "1.1.6": "m107_full_116",
+   "1.1.7": "m107_full_116",
+   "1.1.8": "m107_full_116",
    "1.2": "m107_full_12"
   },
   "shell": {
-   "1.1": "m107_shell_11",
+   "1.1.6": "m107_shell_116",
+   "1.1.7": "m107_shell_116",
+   "1.1.8": "m107_shell_116",
    "1.2": "m107_shell_12"
   }
  },
  "m16a1": {
   "full": {
-   "1.1": "m16a1_full_11",
+   "1.1.6": "m16a1_full_116",
+   "1.1.7": "m16a1_full_117",
+   "1.1.8": "m16a1_full_117",
    "1.2": "m16a1_full_12"
   },
   "shell": {
-   "1.1": "m16a1_shell_11",
+   "1.1.6": "m16a1_shell_116",
+   "1.1.7": "m16a1_shell_117",
+   "1.1.8": "m16a1_shell_117",
    "1.2": "m16a1_shell_12"
   }
  },
  "m16a4": {
-  "full": "m16a4_full",
-  "shell": "m16a4_shell"
+  "full": {
+   "1.1.6": "m16a4_full_116",
+   "1.1.7": "m16a4_full_117",
+   "1.1.8": "m16a4_full_117",
+   "1.2": "m16a4_full_117"
+  },
+  "shell": {
+   "1.1.6": "m16a4_shell_116",
+   "1.1.7": "m16a4_shell_117",
+   "1.1.8": "m16a4_shell_117",
+   "1.2": "m16a4_shell_117"
+  }
  },
  "m249": {
   "full": "m249_full",
@@ -112,11 +177,15 @@
  },
  "m4a1": {
   "full": {
-   "1.1": "m4a1_full_11",
+   "1.1.6": "m4a1_full_116",
+   "1.1.7": "m4a1_full_117",
+   "1.1.8": "m4a1_full_118",
    "1.2": "m4a1_full_12"
   },
   "shell": {
-   "1.1": "m4a1_shell_11",
+   "1.1.6": "m4a1_shell_116",
+   "1.1.7": "m4a1_shell_117",
+   "1.1.8": "m4a1_shell_117",
    "1.2": "m4a1_shell_12"
   }
  },
@@ -130,7 +199,9 @@
  },
  "m95": {
   "full": {
-   "1.1": "m95_full_11",
+   "1.1.6": "m95_full_116",
+   "1.1.7": "m95_full_116",
+   "1.1.8": "m95_full_116",
    "1.2": "m95_full_12"
   },
   "shell": "m95_shell"
@@ -141,11 +212,15 @@
  },
  "mk14": {
   "full": {
-   "1.1": "mk14_full_11",
+   "1.1.6": "mk14_full_116",
+   "1.1.7": "mk14_full_117",
+   "1.1.8": "mk14_full_117",
    "1.2": "mk14_full_12"
   },
   "shell": {
-   "1.1": "mk14_shell_11",
+   "1.1.6": "mk14_shell_116",
+   "1.1.7": "mk14_shell_116",
+   "1.1.8": "mk14_shell_116",
    "1.2": "mk14_shell_12"
   }
  },
@@ -167,31 +242,43 @@
  },
  "rpk": {
   "full": {
-   "1.1": "rpk_full_11",
+   "1.1.6": "rpk_full_116",
+   "1.1.7": "rpk_full_116",
+   "1.1.8": "rpk_full_118",
    "1.2": "rpk_full_12"
   },
   "shell": {
-   "1.1": "rpk_shell_11",
+   "1.1.6": "rpk_shell_116",
+   "1.1.7": "rpk_shell_116",
+   "1.1.8": "rpk_shell_118",
    "1.2": "rpk_shell_12"
   }
  },
  "scar_h": {
   "full": {
-   "1.1": "scar_h_full_11",
+   "1.1.6": "scar_h_full_116",
+   "1.1.7": "scar_h_full_116",
+   "1.1.8": "scar_h_full_118",
    "1.2": "scar_h_full_12"
   },
   "shell": {
-   "1.1": "scar_h_shell_11",
+   "1.1.6": "scar_h_shell_116",
+   "1.1.7": "scar_h_shell_116",
+   "1.1.8": "scar_h_shell_118",
    "1.2": "scar_h_shell_12"
   }
  },
  "scar_l": {
   "full": {
-   "1.1": "scar_l_full_11",
+   "1.1.6": "scar_l_full_116",
+   "1.1.7": "scar_l_full_116",
+   "1.1.8": "scar_l_full_116",
    "1.2": "scar_l_full_12"
   },
   "shell": {
-   "1.1": "scar_l_shell_11",
+   "1.1.6": "scar_l_shell_116",
+   "1.1.7": "scar_l_shell_116",
+   "1.1.8": "scar_l_shell_116",
    "1.2": "scar_l_shell_12"
   }
  },
@@ -205,17 +292,19 @@
  },
  "taurus500": {
   "full": {
-   "1.1": "taurus500_full_11",
+   "1.1.8": "taurus500_full_118",
    "1.2": "taurus500_full_12"
   },
   "shell": {
-   "1.1": "taurus500_shell_11",
+   "1.1.8": "taurus500_shell_118",
    "1.2": "taurus500_shell_12"
   }
  },
  "type_81": {
   "full": {
-   "1.1": "type_81_full_11",
+   "1.1.6": "type_81_full_116",
+   "1.1.7": "type_81_full_116",
+   "1.1.8": "type_81_full_116",
    "1.2": "type_81_full_12"
   },
   "shell": "type_81_shell"
@@ -226,11 +315,15 @@
  },
  "vector45": {
   "full": {
-   "1.1": "vector45_full_11",
+   "1.1.6": "vector45_full_116",
+   "1.1.7": "vector45_full_116",
+   "1.1.8": "vector45_full_116",
    "1.2": "vector45_full_12"
   },
   "shell": {
-   "1.1": "vector45_shell_11",
+   "1.1.6": "vector45_shell_116",
+   "1.1.7": "vector45_shell_116",
+   "1.1.8": "vector45_shell_116",
    "1.2": "vector45_shell_12"
   }
  }

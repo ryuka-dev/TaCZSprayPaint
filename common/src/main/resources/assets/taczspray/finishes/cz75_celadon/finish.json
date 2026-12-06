@@ -3,5 +3,10 @@
   "pattern": "celadon",
   "pixel": 0.25,
   "lod_pixel": 0.25,
-  "texels": "cz75_shell"
+  "texels": {
+    "1.1.6": "cz75_shell_116",
+    "1.1.7": "cz75_shell_117",
+    "1.1.8": "cz75_shell_117",
+    "1.2": "cz75_shell_117"
+  }
 }

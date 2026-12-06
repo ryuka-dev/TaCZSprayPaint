@@ -54,7 +54,8 @@ game. Lines missing from a file are shown in English.
 
 ## Requirements
 
-- Minecraft 1.20.1 with Forge 47: Timeless and Classics Zero 1.1.8-hotfix, 1.1.8-hotfix2 or 1.2.0-hotfix
+- Minecraft 1.20.1 with Forge 47: Timeless and Classics Zero 1.1.6-hotfix, 1.1.7-hotfix, 1.1.7-hotfix2,
+  1.1.8-hotfix, 1.1.8-hotfix2 or 1.2.0-hotfix
 - Minecraft 1.21.1 with NeoForge 21.1: Timeless and Classics Zero 1.2.0-hotfix
 - The unmodified releases of Timeless and Classics Zero
 - Install on both the server and the clients

@@ -3,7 +3,12 @@
   "pattern": "brass",
   "pixel": 0.25,
   "lod_pixel": 0.25,
-  "texels": "hk_mp5a5_shell",
+  "texels": {
+    "1.1.6": "hk_mp5a5_shell_116",
+    "1.1.7": "hk_mp5a5_shell_116",
+    "1.1.8": "hk_mp5a5_shell_118",
+    "1.2": "hk_mp5a5_shell_118"
+  },
   "material": {
     "smoothness": 0.5,
     "metal": true

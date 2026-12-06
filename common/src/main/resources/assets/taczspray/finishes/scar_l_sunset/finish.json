@@ -4,7 +4,9 @@
   "pixel": 0.25,
   "lod_pixel": 0.25,
   "texels": {
-    "1.1": "scar_l_full_11",
+    "1.1.6": "scar_l_full_116",
+    "1.1.7": "scar_l_full_116",
+    "1.1.8": "scar_l_full_116",
     "1.2": "scar_l_full_12"
   },
   "anim": [

@@ -4,7 +4,9 @@
   "pixel": 0.25,
   "lod_pixel": 0.25,
   "texels": {
-    "1.1": "ak47_shell_11",
+    "1.1.6": "ak47_shell_116",
+    "1.1.7": "ak47_shell_117",
+    "1.1.8": "ak47_shell_117",
     "1.2": "ak47_shell_12"
   },
   "material": {

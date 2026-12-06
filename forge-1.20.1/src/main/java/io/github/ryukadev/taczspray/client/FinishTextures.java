@@ -384,7 +384,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     /**
      * The texels directory for the installed TaCZ release: one name when every release shares it, else
-     * {release family: name}, where the installed family's own is taken, or the newest one older than it.
+     * {release family: name}, where the family the installed TaCZ belongs to is taken.
      */
     private static String texelsFor(JsonElement texels) throws IOException {
         if (texels.isJsonPrimitive()) {
@@ -393,7 +393,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         JsonObject byFamily = texels.getAsJsonObject();
         String chosen = TaczRelease.choose(byFamily.keySet());
         if (chosen == null) {
-            throw new IOException("no texels for TaCZ " + TaczRelease.family());
+            throw new IOException("no texels for TaCZ " + TaczRelease.version());
         }
         return byFamily.get(chosen).getAsString();
     }

@@ -4,7 +4,9 @@
   "pixel": 0.25,
   "lod_pixel": 0.25,
   "texels": {
-    "1.1": "hk_g3_full_11",
+    "1.1.6": "hk_g3_full_116",
+    "1.1.7": "hk_g3_full_117",
+    "1.1.8": "hk_g3_full_117",
     "1.2": "hk_g3_full_12"
   },
   "anim": [

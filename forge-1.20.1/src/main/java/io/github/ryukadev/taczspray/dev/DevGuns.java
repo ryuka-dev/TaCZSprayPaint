@@ -10,6 +10,12 @@ final class DevGuns {
     private DevGuns() {
     }
 
+    /** Whether the installed TaCZ has this gun (older releases have fewer). */
+    static boolean exists(String gunId) {
+        ResourceLocation id = ResourceLocation.tryParse(gunId);
+        return id != null && TimelessAPI.getCommonGunIndex(id).isPresent();
+    }
+
     /**
      * A gun as crafted: on the first fire mode its data lists. Left on {@code UNKNOWN} (the builder's default), guns
      * whose animation scripts pick their idle pose by fire mode, such as the SPAS-12, hold their arms in the model's

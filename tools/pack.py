@@ -8,8 +8,9 @@ TaCZ release extract.py unpacked:
 Writes (and owns) these in common/src/main/resources:
 
 - assets/taczspray/finishes/<gun>_<cover>[_<release>]/main.bin, lod.bin: the painted texels of one gun's region, shared
-  by every pattern on it. Two TaCZ releases with byte-identical results share one directory; otherwise each release
-  gets its own and finish.json maps release to directory.
+  by every pattern on it. TaCZ releases with byte-identical results share one directory; otherwise each release
+  gets its own and finish.json maps release family to directory. A release whose default pack lacks the gun has no
+  entry: the gun cannot be held there.
 - assets/taczspray/finishes/<finish>/finish.json, pattern.png
 - assets/taczspray/lang/en_us.json, zh_cn.json: the pattern names (taczspray.pattern.<pattern>); other keys are kept
 - assets/taczspray/finishes/guns.json: the guns that have finishes, so that a client knows when to start spraying
@@ -32,7 +33,8 @@ from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
-RELEASES = {"1.1.8": "1.1", "1.2.0": "1.2"}   # extracted version -> the family the client matches TaCZ's version to
+# extracted version -> the family key the client matches TaCZ's version to (ReleaseFamily: the first version it fits)
+RELEASES = {"1.1.6": "1.1.6", "1.1.7": "1.1.7", "1.1.8": "1.1.8", "1.2.0": "1.2"}
 ASSETS = ROOT / "common/src/main/resources/assets/taczspray"
 DATA = ROOT / "common/src/main/resources/data/taczspray"
 CACHE = ROOT / "build/regions-cache"
@@ -136,12 +138,17 @@ def regions_for(release):
     spec = json.loads((TOOLS / "skins.json").read_text(encoding="utf-8"))
     covers = {p["id"]: p["cover"] for p in spec["patterns"]}
     shells = regions.load_spec()
+    displays = ROOT / "build/tacz-pack" / release / "pack/display/guns"
     jobs = set()
+    absent = set()
     for r in rows():
         if r["short"] not in shells:
             raise SystemExit(f"finishes.tsv {r['id']}: no shell for {r['short']} in guns.json")
         if r["pattern"] not in covers:
             raise SystemExit(f"finishes.tsv {r['id']}: no pattern {r['pattern']} in skins.json")
+        if not (displays / f"{r['short']}_display.json").exists():
+            absent.add(r["short"])
+            continue
         jobs.add((r["short"], covers[r["pattern"]], json.dumps(shell_for(shells, r["short"], release), sort_keys=True)))
     out = STAGE / release
     shutil.rmtree(out, ignore_errors=True)
@@ -153,7 +160,8 @@ def regions_for(release):
             (d / "main.bin").write_bytes(main)
             if lod:
                 (d / "lod.bin").write_bytes(lod)
-    print(f"{release}: {len(jobs)} regions -> {out.relative_to(ROOT)}")
+    print(f"{release}: {len(jobs)} regions -> {out.relative_to(ROOT)}"
+          + (f"; not in this release: {', '.join(sorted(absent))}" if absent else ""))
 
 
 # ---- step 2 and 3, in the parent ----
@@ -181,6 +189,8 @@ def merge():
         blobs = {}
         for rel, family in RELEASES.items():
             d = STAGE / rel / region
+            if not d.is_dir():
+                continue   # the release does not have this gun
             blobs[family] = tuple((d / f).read_bytes() if (d / f).exists() else None for f in ("main.bin", "lod.bin"))
         distinct = {}
         for family, blob in blobs.items():

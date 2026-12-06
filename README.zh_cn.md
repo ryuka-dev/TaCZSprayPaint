@@ -46,7 +46,7 @@
 
 ## 运行环境
 
-- Minecraft 1.20.1，Forge 47：永恒枪械工坊：Zero 1.1.8-hotfix、1.1.8-hotfix2 或 1.2.0-hotfix
+- Minecraft 1.20.1，Forge 47：永恒枪械工坊：Zero 1.1.6-hotfix、1.1.7-hotfix、1.1.7-hotfix2、1.1.8-hotfix、1.1.8-hotfix2 或 1.2.0-hotfix
 - Minecraft 1.21.1，NeoForge 21.1：永恒枪械工坊：Zero 1.2.0-hotfix
 - 永恒枪械工坊：Zero 须为未经修改的正式版
 - 服务端和客户端都需要安装

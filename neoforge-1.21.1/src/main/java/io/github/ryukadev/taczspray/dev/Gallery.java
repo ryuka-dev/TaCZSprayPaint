@@ -142,6 +142,11 @@ public final class Gallery {
         if (!only.isBlank()) {
             byGun.keySet().retainAll(List.of(only.split(",")));
         }
+        List<String> absent = byGun.keySet().stream().filter(g -> !DevGuns.exists(g)).sorted().toList();
+        if (!absent.isEmpty()) {
+            TaczSpray.LOG.info("[gallery] not in this TaCZ, skipped: {}", absent);
+            byGun.keySet().removeAll(absent);
+        }
         String[] looks = System.getProperty("taczspray.gallery.looks", "").split(",");
         byGun.forEach((gun, entries) -> {
             if (looks.length == 2) {

@@ -4,7 +4,9 @@
   "pixel": 0.25,
   "lod_pixel": 0.25,
   "texels": {
-    "1.1": "rpk_full_11",
+    "1.1.6": "rpk_full_116",
+    "1.1.7": "rpk_full_116",
+    "1.1.8": "rpk_full_118",
     "1.2": "rpk_full_12"
   },
   "projection": "side"

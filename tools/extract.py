@@ -15,6 +15,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 JARS = {
+    "1.1.6": "tacz-1.20.1-1.1.6-hotfix.jar",
+    # 1.1.7-hotfix and 1.1.7-hotfix2 ship the same default gun pack
+    "1.1.7": "tacz-1.20.1-1.1.7-hotfix2.jar",
     "1.1.8": "tacz-1.20.1-1.1.8-hotfix.jar",
     "1.2.0": "tacz-forge-1.20.1-1.2.0-hotfix.jar",
 }
