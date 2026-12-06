@@ -2,7 +2,7 @@
 
 English | [中文](CHANGELOG.zh_cn.md)
 
-## Unreleased
+## 1.1.0 (2026-12-06)
 
 - Minecraft 1.21.1 with NeoForge (21.1.172 or newer): works with Timeless and Classics Zero 1.2.0-hotfix. Under shader packs, painted
   guns keep their specular maps with Iris, as with Oculus on 1.20.1.
