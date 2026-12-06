@@ -4,7 +4,7 @@ English | [中文](CHANGELOG.zh_cn.md)
 
 ## Unreleased
 
-- Minecraft 1.21.1 with NeoForge: works with Timeless and Classics Zero 1.2.0-hotfix. Under shader packs, painted
+- Minecraft 1.21.1 with NeoForge (21.1.172 or newer): works with Timeless and Classics Zero 1.2.0-hotfix. Under shader packs, painted
   guns keep their specular maps with Iris, as with Oculus on 1.20.1.
 - A world from 1.20.1 opened on 1.21.1 keeps its painted guns and labelled spray cans.
 - Minecraft 1.20.1: also works with Timeless and Classics Zero 1.1.6-hotfix, 1.1.7-hotfix and 1.1.7-hotfix2, with

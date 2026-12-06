@@ -184,6 +184,7 @@ def merge():
         notice.write_bytes(kept)
     regions_all = sorted({d.name for rel in RELEASES for d in (STAGE / rel).iterdir()})
     mapping = {}
+    used = set()
     total = 0
     for region in regions_all:
         blobs = {}
@@ -198,6 +199,9 @@ def merge():
         mapping[region] = {}
         for blob, families in distinct.items():
             name = region if len(distinct) == 1 else f"{region}_{families[0].replace('.', '')}"
+            if name in used:
+                raise SystemExit(f"region directory {name} would hold two releases' texels: rename the family keys")
+            used.add(name)
             d = ASSETS / "finishes" / name
             d.mkdir(parents=True, exist_ok=True)
             for f, b in zip(("main.bin", "lod.bin"), blob):
@@ -239,6 +243,8 @@ def write(mapping):
             meta["projection"] = pat["projection"]
         if pat.get("material"):
             meta["material"] = pat["material"]
+        if r["id"] in {d for by_family in mapping.values() for d in by_family.values()}:
+            raise SystemExit(f"finish {r['id']} has the name of a region directory")
         out = ASSETS / "finishes" / r["id"]
         out.mkdir(parents=True, exist_ok=True)
         (out / "finish.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

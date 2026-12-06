@@ -5,6 +5,7 @@ import io.github.ryukadev.taczspray.FinishOffer;
 import io.github.ryukadev.taczspray.FinishTable;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.ItemData;
 import io.github.ryukadev.taczspray.PaintableGuns;
 import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.TenPull;
@@ -18,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -48,6 +50,14 @@ public final class SprayCanItem extends PaintingItem {
             throw new IllegalArgumentException("a can rolls 1, a case " + TenPull.SIZE);
         }
         this.rolls = rolls;
+    }
+
+    /** A can carried over from a 1.20.1 world gets its label moved into the component, to stack with new ones. */
+    @Override
+    public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
+        if (!level.isClientSide()) {
+            ItemData.CAN.migrate(stack);
+        }
     }
 
     /** The pool a can draws from on this server, or why it cannot. */

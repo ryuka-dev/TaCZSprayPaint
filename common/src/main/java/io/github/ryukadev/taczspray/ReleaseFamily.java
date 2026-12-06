@@ -2,6 +2,8 @@ package io.github.ryukadev.taczspray;
 
 import javax.annotation.Nullable;
 import java.util.Collection;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Which of a finish's texel sets fits the installed TaCZ. The default gun pack's models change between TaCZ releases,
@@ -9,6 +11,8 @@ import java.util.Collection;
  * "1.1.8", "1.2"); a family runs until the next key. Versions compare by their numbers, so "1.2" is "1.2.0".
  */
 public final class ReleaseFamily {
+    private static final Pattern NUMBERS = Pattern.compile("\\d+(\\.\\d+)*");
+
     private ReleaseFamily() {
     }
 
@@ -25,6 +29,15 @@ public final class ReleaseFamily {
             }
         }
         return best;
+    }
+
+    /**
+     * The leading version numbers of a mod's version string: "1.1.8" for "1.1.8-hotfix2", "1.2.0.1" stays whole, "0"
+     * when it does not start with a number.
+     */
+    public static String numbers(String version) {
+        Matcher m = NUMBERS.matcher(version);
+        return m.lookingAt() ? m.group() : "0";
     }
 
     /** Compares dotted version numbers part by part; a missing part counts as 0, a part that is not a number too. */

@@ -23,7 +23,7 @@ import java.util.function.Supplier;
  *
  * <p>A world from 1.20.1 opened on 1.21.1 has those compounds in {@code minecraft:custom_data} under the old tag
  * names (the game moves unknown tag entries there). They are read from there while the component is absent, and
- * dropped from there when the component is written or removed.
+ * dropped from there when the component is written or removed, or when {@link Kind#migrate} moves them.
  */
 public final class ItemData {
     private static final DeferredRegister.DataComponents COMPONENTS =
@@ -48,7 +48,8 @@ public final class ItemData {
     /**
      * One kind of data: its component, and the tag name it had on 1.20.1.
      *
-     * <p>The compounds handed out are the stored ones: callers read them and never change them.
+     * <p>The compounds handed out are copies: a stack's copies share its component values, so changing a stored one
+     * would change every copy (and hide the change from slot syncing).
      */
     public record Kind(Supplier<DataComponentType<CompoundTag>> type, String legacyKey) {
         /** Whether the item carries this data at all, readable or not. */
@@ -65,14 +66,32 @@ public final class ItemData {
         public CompoundTag get(ItemStack stack) {
             CompoundTag t = stack.get(type.get());
             if (t != null) {
-                return t;
+                return t.copy();
             }
+            return legacy(stack);
+        }
+
+        /**
+         * Moves data carried over from 1.20.1 into the component, so that the item stacks with ones made since. An old
+         * entry that is not a compound is left where it is (it reads as damaged either way).
+         */
+        public void migrate(ItemStack stack) {
+            if (!stack.has(type.get())) {
+                CompoundTag old = legacy(stack);
+                if (old != null) {
+                    set(stack, old);
+                }
+            }
+        }
+
+        /** The 1.20.1 entry alone (not a copy of everything else in custom_data), or null. */
+        @Nullable
+        private CompoundTag legacy(ItemStack stack) {
             CustomData legacy = stack.get(DataComponents.CUSTOM_DATA);
             if (legacy == null || !legacy.contains(legacyKey)) {
                 return null;
             }
-            CompoundTag all = legacy.copyTag();
-            return all.contains(legacyKey, Tag.TAG_COMPOUND) ? all.getCompound(legacyKey) : null;
+            return legacy.read(CompoundTag.CODEC.fieldOf(legacyKey)).result().orElse(null);
         }
 
         public void set(ItemStack stack, CompoundTag value) {

@@ -71,20 +71,24 @@ final class GunModel {
         view.pushPose();
         PoseStack pose = g.pose();
         pose.pushPose();
-        pose.translate(x, y, 150);
-        // screens count y downwards, models upwards
-        pose.scale(size, -size, size);
-        pose.mulPose(Axis.XP.rotationDegrees(12));
-        pose.mulPose(Axis.YP.rotationDegrees(yaw));
-        pose.translate(-(b.minX() + b.maxX()) / 2, -(b.minY() + b.maxY()) / 2, -(b.minZ() + b.maxZ()) / 2);
-        Lighting.setupFor3DItems();
-        mc.getItemRenderer().renderStatic(gun, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT,
-                OverlayTexture.NO_OVERLAY, pose, g.bufferSource(), mc.level, 0);
-        g.flush();
-        pose.popPose();
-        view.popPose();
-        RenderSystem.applyModelViewMatrix();
-        RenderSystem.restoreProjectionMatrix();
+        try {
+            pose.translate(x, y, 150);
+            // screens count y downwards, models upwards
+            pose.scale(size, -size, size);
+            pose.mulPose(Axis.XP.rotationDegrees(12));
+            pose.mulPose(Axis.YP.rotationDegrees(yaw));
+            pose.translate(-(b.minX() + b.maxX()) / 2, -(b.minY() + b.maxY()) / 2, -(b.minZ() + b.maxZ()) / 2);
+            Lighting.setupFor3DItems();
+            mc.getItemRenderer().renderStatic(gun, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT,
+                    OverlayTexture.NO_OVERLAY, pose, g.bufferSource(), mc.level, 0);
+            g.flush();
+        } finally {
+            // put back even when TaCZ throws, or every later frame would draw with this gun's matrices
+            pose.popPose();
+            view.popPose();
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.restoreProjectionMatrix();
+        }
     }
 
     /**

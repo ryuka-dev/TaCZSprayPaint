@@ -2,7 +2,6 @@ package io.github.ryukadev.taczspray.client;
 
 import io.github.ryukadev.taczspray.ReleaseFamily;
 import net.neoforged.fml.ModList;
-import org.apache.maven.artifact.versioning.ArtifactVersion;
 
 import javax.annotation.Nullable;
 import java.util.Collection;
@@ -17,15 +16,12 @@ public final class TaczRelease {
     private TaczRelease() {
     }
 
-    /** The installed TaCZ's version numbers ("1.1.8" for 1.1.8-hotfix2), or "0.0.0" when it cannot be read. */
+    /** The installed TaCZ's version numbers ("1.1.8" for 1.1.8-hotfix2), or "0" when it cannot be read. */
     public static String version() {
         if (version == null) {
             version = ModList.get().getModContainerById("tacz")
-                    .map(c -> {
-                        ArtifactVersion v = c.getModInfo().getVersion();
-                        return v.getMajorVersion() + "." + v.getMinorVersion() + "." + v.getIncrementalVersion();
-                    })
-                    .orElse("0.0.0");
+                    .map(c -> ReleaseFamily.numbers(c.getModInfo().getVersion().toString()))
+                    .orElse("0");
         }
         return version;
     }

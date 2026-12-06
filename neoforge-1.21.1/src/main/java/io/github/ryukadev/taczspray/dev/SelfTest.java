@@ -17,6 +17,7 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -473,21 +474,37 @@ public final class SelfTest {
      * the component.
      */
     private static void legacy(ServerPlayer player) {
-        int fromOld = 0;
-        int read = 0;
+        int oldGuns = 0;
+        int gunsRead = 0;
+        int labelled = 0;
+        int labelsRead = 0;
+        int labelsLeftOld = 0;
+        ItemStack someCan = ItemStack.EMPTY;
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack stack = player.getInventory().getItem(i);
             CustomData data = stack.get(DataComponents.CUSTOM_DATA);
-            boolean oldFinish = data != null && data.contains(ItemData.FINISH.legacyKey());
-            boolean oldCan = data != null && data.contains(ItemData.CAN.legacyKey());
-            if (oldFinish || oldCan) {
-                fromOld++;
-                if (oldFinish ? FinishTag.of(stack) != null : CanLabel.of(stack).isPresent()) {
-                    read++;
-                }
+            if (data != null && data.contains(ItemData.FINISH.legacyKey())) {
+                oldGuns++;
+                gunsRead += FinishTag.of(stack) != null ? 1 : 0;
+            }
+            if (ItemData.CAN.present(stack)) {
+                labelled++;
+                labelsRead += CanLabel.of(stack).isPresent() ? 1 : 0;
+                labelsLeftOld += data != null && data.contains(ItemData.CAN.legacyKey()) ? 1 : 0;
+                someCan = stack;
             }
         }
-        TaczSpray.LOG.info("[selftest] from the 1.20.1 world: {} items with old data, {} read", fromOld, read);
+        // the cans sat in the inventory for a few ticks already: their labels have moved into the component
+        TaczSpray.LOG.info("[selftest] from the 1.20.1 world: painted guns {}, read {} (expect 1, 1); labelled cans {}, "
+                + "read {}, label still in custom_data {} (expect 3, 3, 0)", oldGuns, gunsRead, labelled, labelsRead,
+                labelsLeftOld);
+        if (!someCan.isEmpty()) {
+            CompoundTag handedOut = ItemData.CAN.get(someCan);
+            String before = String.valueOf(ItemData.CAN.get(someCan));
+            handedOut.putString("look", "changed_by_a_caller");
+            TaczSpray.LOG.info("[selftest] changing a label handed out leaves the can alone: {} (expect true)",
+                    before.equals(String.valueOf(ItemData.CAN.get(someCan))));
+        }
         ItemStack gun = player.getOffhandItem().copy();
         Finish f = FinishTag.of(gun);
         if (f != null && !gun.has(ItemData.FINISH.type().get())) {

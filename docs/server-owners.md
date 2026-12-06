@@ -51,8 +51,9 @@ the reason. The file is left as written; it is not rewritten automatically.
 
 ### Changing recipes
 
-Recipes can be replaced with a data pack. Put a `pack.mcmeta` and `data/taczspray/recipes/spray_can.json` in
-`world/datapacks/my_recipes/` to replace the spray can's recipe. On Minecraft 1.20.1:
+Recipes can be replaced with a data pack. Put a `pack.mcmeta` and `data/taczspray/recipes/spray_can.json`
+(`data/taczspray/recipe/spray_can.json` on Minecraft 1.21.1) in `world/datapacks/my_recipes/` to replace the
+spray can's recipe. On Minecraft 1.20.1:
 
 ```json
 {
@@ -67,8 +68,7 @@ Recipes can be replaced with a data pack. Put a `pack.mcmeta` and `data/taczspra
 }
 ```
 
-On Minecraft 1.21.1 the folder is `data/taczspray/recipe/` (without the s), the dye tag is `c:dyes`, and the result
-is written `"result": {"id": "taczspray:spray_can"}`.
+On Minecraft 1.21.1 the dye tag is `c:dyes`, and the result is written `"result": {"id": "taczspray:spray_can"}`.
 
 The spray can case's recipe file is `spray_case.json`, the paint remover's is `paint_remover.json`. A replaced recipe
 is no longer controlled by the crafting switches above; to keep the switch, add this line to the recipe:

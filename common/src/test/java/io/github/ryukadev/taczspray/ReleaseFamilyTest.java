@@ -35,6 +35,15 @@ class ReleaseFamilyTest {
     }
 
     @Test
+    void versionStringsGiveTheirNumbers() {
+        assertEquals("1.1.8", ReleaseFamily.numbers("1.1.8-hotfix2"));
+        assertEquals("1.2.0", ReleaseFamily.numbers("1.2.0-hotfix"));
+        assertEquals("1.2.0.1", ReleaseFamily.numbers("1.2.0.1"));
+        assertEquals("0", ReleaseFamily.numbers("hotfix"));
+        assertEquals("1.2", ReleaseFamily.choose(ALL, ReleaseFamily.numbers("1.2.0.1")));
+    }
+
+    @Test
     void versionsCompareByNumber() {
         assertEquals(0, ReleaseFamily.compare("1.2", "1.2.0"));
         assertTrue(ReleaseFamily.compare("1.1.10", "1.1.9") > 0);
