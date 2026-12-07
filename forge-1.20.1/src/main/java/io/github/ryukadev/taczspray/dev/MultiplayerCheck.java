@@ -23,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Development check for a dedicated server, off unless it is started with {@code -Dtaczspray.mpcheck=true}. Once two
@@ -153,6 +154,20 @@ public final class MultiplayerCheck {
             TaczSpray.LOG.error("[mp] server: could not copy the example: {}", e.toString());
         }
         TaczSpray.LOG.info("[mp] server: examples written on the first start: {}", Files.isDirectory(from));
+        // -Dtaczspray.mpcheck.extra=<folder>: more finish folders (painted ones made for the check) to put in as well
+        String extra = System.getProperty("taczspray.mpcheck.extra", "");
+        if (!extra.isEmpty()) {
+            Path finishes = FinishTables.folder().resolve("finishes");
+            try (Stream<Path> files = Files.walk(Path.of(extra))) {
+                for (Path file : files.filter(Files::isRegularFile).toList()) {
+                    Path at = finishes.resolve(Path.of(extra).relativize(file).toString());
+                    Files.createDirectories(at.getParent());
+                    Files.copy(file, at, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (IOException e) {
+                TaczSpray.LOG.error("[mp] server: could not copy {}: {}", extra, e.toString());
+            }
+        }
         server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "reload");
     }
 

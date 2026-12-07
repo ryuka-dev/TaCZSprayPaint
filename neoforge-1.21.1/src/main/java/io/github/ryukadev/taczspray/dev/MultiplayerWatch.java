@@ -1,7 +1,9 @@
 package io.github.ryukadev.taczspray.dev;
 
+import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.Picture;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
 import io.github.ryukadev.taczspray.client.PickScreen;
@@ -16,6 +18,7 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.zip.CRC32;
 
 /**
  * Development check for a client on a server running {@link MultiplayerCheck}, off unless the client is started with
@@ -57,6 +60,26 @@ public final class MultiplayerWatch {
             TaczSpray.LOG.info("[mp] client: the server says done; series metal is called \"{}\", {} \"{}\"",
                     ClientCatalog.seriesName("metal"), MultiplayerCheck.LOOK,
                     ClientCatalog.lookName(MultiplayerCheck.LOOK).getString());
+            // -Dtaczspray.mpwatch.look=<look>: a painted finish the server was given; say what picture of it arrived
+            String painted = System.getProperty("taczspray.mpwatch.look", "");
+            if (!painted.isEmpty()) {
+                CustomLook look = ClientCatalog.custom(painted);
+                Picture picture = look == null ? null : look.picture();
+                if (picture == null) {
+                    TaczSpray.LOG.info("[mp] client: {} has {}", painted, look == null ? "not arrived" : "no picture");
+                } else {
+                    CRC32 crc = new CRC32();
+                    for (int c : picture.argb()) {
+                        crc.update(c >>> 24);
+                        crc.update(c >>> 16);
+                        crc.update(c >>> 8);
+                        crc.update(c);
+                    }
+                    TaczSpray.LOG.info("[mp] client: {} arrived as {}x{} for {}, {} bytes packed, crc {}", painted,
+                            picture.width(), picture.height(), picture.layout(), picture.packed().length,
+                            Long.toHexString(crc.getValue()));
+                }
+            }
             quitAt = ticks + 20;
         }
     }
