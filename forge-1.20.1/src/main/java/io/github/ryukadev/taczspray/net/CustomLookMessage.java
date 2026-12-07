@@ -23,17 +23,7 @@ import java.util.Map;
  * @param look the finish, without its picture
  * @param head the picture that follows, or null for a pattern
  */
-public record CustomLookMessage(CustomLook look, @Nullable Head head) {
-    /** The picture to come: what it is of, and how many packed bytes. */
-    public record Head(String layout, int width, int height, int packed) {
-        public Head {
-            if (!Picture.LAYOUT.matcher(layout).matches() || packed < 1 || packed > Picture.MAX_PACKED) {
-                throw new IllegalArgumentException("bad picture of " + packed + " bytes for " + layout);
-            }
-            Picture.checkSize(width, height);
-        }
-    }
-
+public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head) {
     public CustomLookMessage {
         if (look.picture() != null) {
             throw new IllegalArgumentException("the picture travels in parts, not with the finish");
@@ -43,8 +33,7 @@ public record CustomLookMessage(CustomLook look, @Nullable Head head) {
     /** The message for a finish; its picture, when it has one, is to be sent after it in parts. */
     public static CustomLookMessage of(CustomLook look) {
         Picture p = look.picture();
-        return new CustomLookMessage(look.withPicture(null),
-                p == null ? null : new Head(p.layout(), p.width(), p.height(), p.packed().length));
+        return new CustomLookMessage(look.withPicture(null), p == null ? null : Picture.Head.of(p));
     }
 
     private static final int MAX_LAYOUT = 64;
@@ -126,8 +115,8 @@ public record CustomLookMessage(CustomLook look, @Nullable Head head) {
         for (int i = 0; i < rgb.length; i++) {
             rgb[i] = buf.readUnsignedMedium();
         }
-        Head head = buf.readBoolean()
-                ? new Head(buf.readUtf(MAX_LAYOUT), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()) : null;
+        Picture.Head head = buf.readBoolean()
+                ? new Picture.Head(buf.readUtf(MAX_LAYOUT), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()) : null;
         return new CustomLookMessage(new CustomLook(look, names, full, side, pixel, anim, material, size, rgb), head);
     }
 }

@@ -32,6 +32,7 @@ public final class StudioCheck {
 
     private final String gun = System.getProperty("taczspray.studiocheck.gun", "tacz:ak47");
     private int ticks = -1;
+    private int waited;
 
     private StudioCheck() {
     }
@@ -53,12 +54,17 @@ public final class StudioCheck {
         if (event.phase != TickEvent.Phase.END || mc.player == null || mc.level == null) {
             return;
         }
+        // the gun put in the hand on the server has to have reached this side first, however busy the world is
+        if (ticks - SETTLE == 19 && FinishTables.gunId(mc.player.getMainHandItem()) == null && ++waited < 600) {
+            return;
+        }
         switch (++ticks - SETTLE) {
             case 0 -> onServer(mc, player -> player.setItemInHand(InteractionHand.MAIN_HAND, DevGuns.make(gun)));
             case 20 -> say(() -> Studio.start(NAME, mc.player.getMainHandItem()));
             // a name that is taken, and a hand without a gun, are said and change nothing
             case 21 -> say(() -> Studio.start(NAME, mc.player.getMainHandItem()));
-            case 22 -> say(() -> Studio.start("selftest_other", mc.player.getOffhandItem()));
+            // no gun in hand (whatever the test world left in the off hand)
+            case 22 -> say(() -> Studio.start("selftest_other", net.minecraft.world.item.ItemStack.EMPTY));
             case 50 -> shot(mc, "1-started");
             case 51 -> save(1, (x, y, own) -> (x / 8 + y / 8) % 2 == 0 ? 0xFFE08020 : own);
             case 100 -> shot(mc, "2-painted");

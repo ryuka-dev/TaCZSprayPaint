@@ -9,6 +9,7 @@ import io.github.ryukadev.taczspray.net.Network;
 import io.github.ryukadev.taczspray.net.PicturePartMessage;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
@@ -16,6 +17,9 @@ import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.event.OnDatapackSyncEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLPaths;
@@ -30,6 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * The server's finish table and what the server owner added to it. The table is read from
@@ -45,6 +50,8 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     /** The table as the data pack has it, before the owner's odds and finishes. */
     private static volatile FinishTable read = FinishTable.EMPTY;
     private static volatile FinishOffer offer = FinishOffer.EMPTY;
+    /** The owner's finishes on their way to each player. Server thread only. */
+    private static final Outbox<UUID, Object> OUTBOX = new Outbox<>();
 
     /** What one reload read: the table (empty when it failed), and the series and finishes that read. */
     record Loaded(Optional<FinishTable> table, List<Series> series, List<CustomFinish> custom) {
@@ -104,14 +111,15 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     /**
      * A player joining, or everyone after {@code /reload}: tell the clients the series' names and which finishes of
      * the owner's there are, then send each of those (its pattern, names, effects) in a message of its own, a
-     * painted one's picture after it in parts.
+     * painted one's picture after it in parts. The list goes at once; the finishes, which can be megabytes, go a
+     * measured amount a tick ({@link Outbox}), in place of whatever of an earlier telling had not gone yet.
      */
     @SubscribeEvent
     public static void sync(OnDatapackSyncEvent event) {
         FinishOffer now = offer;
+        CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(),
+                now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers());
         List<Object> messages = new ArrayList<>();
-        messages.add(CatalogMessage.of(now.series(), now.custom().keySet(),
-                now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers()));
         for (CustomFinish c : now.custom().values()) {
             messages.add(CustomLookMessage.of(c.look()));
             Picture picture = c.look().picture();
@@ -122,13 +130,43 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
                 }
             }
         }
-        for (Object message : messages) {
-            if (event.getPlayer() != null) {
-                Network.sendTo(event.getPlayer(), message);
-            } else {
-                Network.sendToAll(message);
-            }
+        List<ServerPlayer> players = event.getPlayer() != null ? List.of(event.getPlayer())
+                : List.copyOf(event.getPlayerList().getPlayers());
+        for (ServerPlayer player : players) {
+            Network.sendTo(player, catalog);
+            OUTBOX.put(player.getUUID(), messages, FinishTables::bytes);
         }
+    }
+
+    /** About how many bytes a message is on its way. */
+    private static int bytes(Object message) {
+        if (message instanceof PicturePartMessage part) {
+            return part.part().length;
+        }
+        return message instanceof CustomLookMessage look ? look.look().size() * look.look().size() * 3 + 256 : 64;
+    }
+
+    @SubscribeEvent
+    public static void tick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        OUTBOX.tick((id, message) -> {
+            ServerPlayer player = event.getServer().getPlayerList().getPlayer(id);
+            if (player != null) {
+                Network.sendTo(player, message);
+            }
+        });
+    }
+
+    @SubscribeEvent
+    public static void left(PlayerEvent.PlayerLoggedOutEvent event) {
+        OUTBOX.drop(event.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
+    public static void stopped(ServerStoppedEvent event) {
+        OUTBOX.clear();
     }
 
     @Override

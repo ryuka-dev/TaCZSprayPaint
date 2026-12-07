@@ -96,6 +96,11 @@ public final class Studio {
         if (gun == null) {
             throw new Problem(Component.translatable("taczspray.studio.no_gun"));
         }
+        // said before its files are looked for: a gun of another pack has finishes no more than it has these files
+        Layouts layouts = layouts();
+        if (layouts.of(gun) == null) {
+            throw new Problem(Component.translatable("taczspray.studio.unsupported"));
+        }
         ResourceManager resources = Minecraft.getInstance().getResourceManager();
         String model;
         int[][] texture;
@@ -109,7 +114,7 @@ public final class Studio {
             throw new Problem(Component.translatable("taczspray.studio.no_files"));
         }
         try {
-            open(StudioWork.start(studioFolder(), finishesFolder(), layouts(), name, gun, model, texture[0],
+            open(StudioWork.start(studioFolder(), finishesFolder(), layouts, name, gun, model, texture[0],
                     texture[1][0], texture[1][1]));
         } catch (StudioWork.Refused e) {
             throw new Problem(told(e.note()));
@@ -235,18 +240,25 @@ public final class Studio {
             while (band < bands.length && wear >= bands[band - 1]) {
                 band++;
             }
-            String path = open.gun().substring(open.gun().indexOf(':') + 1);
-            shown = new Finish(path + "_" + look.look(), look.look(), Finish.GRADES, band, wear, 0, 1);
+            shown = new Finish(finishId(open, look), look.look(), Finish.GRADES, band, wear, 0, 1);
         }
         return shown;
     }
 
-    /** The open painting's finish when {@code look} is its name: it stands in for one the server may have sent. */
+    /** The open painting on its gun, as a finish is named: {@code ak47_custom_<name>}. */
+    private static String finishId(StudioWork open, CustomLook look) {
+        return open.gun().substring(open.gun().indexOf(':') + 1) + "_" + look.look();
+    }
+
+    /**
+     * The open painting's finish when {@code finish} is it on its own gun: there it stands in for one of that name
+     * the server may have sent. On any other gun the server's finish of that name is the server's.
+     */
     @Nullable
-    public static CustomLook look(String look) {
+    public static CustomLook look(String finish) {
         StudioWork open = work;
         CustomLook painted = open == null ? null : open.look();
-        return painted != null && painted.look().equals(look) ? painted : null;
+        return painted != null && finishId(open, painted).equals(finish) ? painted : null;
     }
 
     @SubscribeEvent

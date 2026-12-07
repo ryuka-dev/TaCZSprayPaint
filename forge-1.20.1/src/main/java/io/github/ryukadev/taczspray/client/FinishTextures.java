@@ -69,6 +69,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     static final long FRAME_MS = 50;
     /** At most one new texture composed in this many milliseconds (about a frame at 60 fps). */
     static final long COMPOSE_GAP_MS = 15;
+    /** How many painted pictures are kept unpacked: one is up to 4 MB, and a server may have 64 of them. */
+    static final int UNPACKED = 2;
     private static final String DATA = "finishes/";
 
     private record Key(String finish, String look, ResourceLocation original, boolean lod, long wear, int pattern,
@@ -81,19 +83,19 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                               FinishTexture.Material material, @Nullable Painted painted) {
     }
 
-    /** A finish painted by hand: its picture, and once the low-detail model was drawn, the picture carried to it. */
-    private static final class Painted {
+    /** A finish painted by hand: its picture as it came, packed. */
+    private record Painted(Picture picture) {
+    }
+
+    /** A picture unpacked to compose with, and once the low-detail model was drawn, the picture carried to it. */
+    private static final class Unpacked {
         final int[] argb;
-        final int width;
-        final int height;
         /** For the low-detail model's texture drawn up its own number of times; null until first needed. */
         @Nullable
         int[] far;
 
-        Painted(Picture picture) {
+        Unpacked(Picture picture) {
             this.argb = picture.argb();
-            this.width = picture.width();
-            this.height = picture.height();
         }
     }
 
@@ -172,6 +174,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** The texels that many finishes share (one gun's region, every pattern on it), by directory. */
     private final Map<String, SkinTexels[]> shared = new HashMap<>();
     private final Map<ResourceLocation, Optional<int[][]>> bases = new LinkedHashMap<>(16, 0.75f, true);
+    /** The pictures composed with last, unpacked, by finish: only needed while a texture is made. */
+    private final Map<String, Unpacked> unpacked = new LinkedHashMap<>(4, 0.75f, true);
     /** {@code finishes/regions.json}: each gun's shell and full regions, read when a custom finish first needs it. */
     @Nullable
     private JsonObject regions;
@@ -266,8 +270,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (d.painted() != null) {
             try {
                 return makePainted(key, wear, d, texels, base.get()[0], width, height);
-            } catch (IllegalArgumentException e) {
-                report(key.finish() + (key.lod() ? " (lod)" : ""), e.getMessage());
+            } catch (RuntimeException e) {
+                // whatever a picture a server sent does to the composing, it costs that one finish and no more
+                report(key.finish() + (key.lod() ? " (lod)" : ""), String.valueOf(e));
                 return NOTHING;
             }
         }
@@ -290,16 +295,24 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * @throws IllegalArgumentException when the picture does not fit the gun's texture
      */
     private Made makePainted(Key key, double wear, FinishData d, SkinTexels texels, int[] base, int width, int height) {
-        Painted painted = d.painted();
+        Picture of = d.painted().picture();
+        Unpacked painted = unpacked.get(key.finish());
+        if (painted == null) {
+            painted = new Unpacked(of);
+            unpacked.put(key.finish(), painted);
+            while (unpacked.size() > UNPACKED) {
+                unpacked.remove(unpacked.keySet().iterator().next());
+            }
+        }
         int n;
         SkinTexels.Samples samples;
         int[] picture;
         int pictureWidth;
         if (!key.lod()) {
-            n = Math.max(texels.scale, Picture.times(painted.width, painted.height, width, height));
+            n = Math.max(texels.scale, Picture.times(of.width(), of.height(), width, height));
             samples = texels.expand(n);
             picture = painted.argb;
-            pictureWidth = painted.width;
+            pictureWidth = of.width();
         } else {
             n = texels.scale;
             samples = texels.expand(n);
@@ -308,13 +321,14 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 if (main == null) {
                     throw new IllegalArgumentException("no full-detail texels to carry the picture over from");
                 }
-                int fine = Math.max(main.scale, Picture.times(painted.width, painted.height, main.width, main.height));
-                painted.far = SkinAlgo.farPicture(main.expand(fine), painted.argb, painted.width, samples, height * n);
+                int fine = Math.max(main.scale, Picture.times(of.width(), of.height(), main.width, main.height));
+                painted.far = SkinAlgo.farPicture(main.expand(fine), painted.argb, of.width(), samples, height * n);
             }
             picture = painted.far;
             pictureWidth = width * n;
         }
-        SkinAlgo.Prepared prepared = SkinAlgo.preparePicture(base, samples, texels.texelSize / n, picture,
+        // worn as a pattern on this gun is, however finely the picture is drawn
+        SkinAlgo.Prepared prepared = SkinAlgo.preparePicture(base, samples, texels.texelSize / texels.scale, picture,
                 pictureWidth, SkinAlgo.strHash(key.finish()), wear, key.wearNo());
         int[] argb = SkinAlgo.drawUp(base, width, height, n);
         SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, argb);
@@ -423,7 +437,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * {@code finishes/regions.json} gives for that gun and cover.
      */
     private Optional<FinishData> loadCustom(String finish, String look) {
-        CustomLook c = ClientCatalog.custom(look);
+        // a painting open in the studio stands in for the server's finish of that name, on its own gun only
+        CustomLook c = Studio.look(finish);
+        if (c == null) {
+            c = ClientCatalog.custom(look);
+        }
         if (c == null) {
             report(finish, "the server has not sent " + look);
             return Optional.empty();
@@ -589,8 +607,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     }
 
     /**
-     * One finish changed (a painting open in the studio was saved): its textures are composed again, the others
-     * stay as they are.
+     * One finish changed (a painting open in the studio was saved, the server sent one of its own): its textures are
+     * composed again, the others stay as they are.
      */
     public void forget(String look) {
         String suffix = "_" + look;
@@ -604,7 +622,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return true;
         });
         data.keySet().removeIf(finish -> finish.endsWith(suffix));
-        reported.removeIf(finish -> finish.endsWith(suffix));
+        unpacked.keySet().removeIf(finish -> finish.endsWith(suffix));
+        reported.removeIf(finish -> finish.endsWith(suffix) || finish.endsWith(suffix + " (lod)"));
     }
 
     /** Drops every texture and all the data read, to be read and composed again: new resources, or new finishes. */
@@ -615,6 +634,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 .forEach(m -> Minecraft.getInstance().getTextureManager().release(m.id()));
         made.clear();
         data.clear();
+        unpacked.clear();
         shared.clear();
         bases.clear();
         reported.clear();
