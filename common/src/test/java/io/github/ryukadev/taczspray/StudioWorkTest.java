@@ -187,6 +187,37 @@ class StudioWorkTest {
     }
 
     @Test
+    void aTextureEnlargedWithoutScalingIsSaidAndNotReadAsPaint(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "dragon");
+        Path texture = dir.resolve("studio/dragon/textures/entity/gun.png");
+        BufferedImage own = ImageIO.read(texture.toFile());
+        // twice the size with the gun's texture left in the corner, as an editor's resize does when it does not scale
+        BufferedImage padded = new BufferedImage(512, 512, BufferedImage.TYPE_INT_ARGB);
+        padded.getGraphics().drawImage(own, 0, 0, null);
+        padded.setRGB(3, 3, 0xFFFF0000);
+        save(texture, padded);
+        StudioWork.Seen seen = settle(work);
+        assertNotNull(seen);
+        assertFalse(seen.changed());
+        assertEquals(StudioWork.Note.of("taczspray.studio.not_scaled"), seen.problem());
+        assertFalse(work.hasFinish());
+
+        // scaled, it is the same gun twice as fine, and only what was painted is paint
+        BufferedImage scaled = new BufferedImage(512, 512, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 512; y++) {
+            for (int x = 0; x < 512; x++) {
+                scaled.setRGB(x, y, own.getRGB(x / 2, y / 2));
+            }
+        }
+        scaled.setRGB(3, 3, 0xFFFF0000);
+        save(texture, scaled);
+        seen = settle(work);
+        assertNotNull(seen);
+        assertNull(seen.problem());
+        assertEquals(StudioWork.Note.of("taczspray.studio.updated", 1), seen.status());
+    }
+
+    @Test
     void whatCannotBeAPaintingIsRefused(@TempDir Path dir) throws Exception {
         Layouts layouts = layouts();
         Path studio = dir.resolve("studio");

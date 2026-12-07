@@ -288,9 +288,13 @@ public final class StudioWork {
         int w = image.getWidth();
         int h = image.getHeight();
         boolean had = look != null;
+        int[] saved = image.getRGB(0, 0, w, h, null, 0, w);
         int[] paint;
         try {
-            paint = StudioFiles.paint(own, ownWidth, ownHeight, image.getRGB(0, 0, w, h, null, 0, w), w, h);
+            paint = StudioFiles.paint(own, ownWidth, ownHeight, saved, w, h);
+            if (StudioFiles.enlargedUnscaled(own, ownWidth, ownHeight, saved, w, h)) {
+                return new Seen(false, null, Note.of("taczspray.studio.not_scaled"));
+            }
         } catch (IllegalArgumentException e) {
             return new Seen(false, null, Note.of("taczspray.studio.bad_size", w, h, ownWidth, ownHeight));
         }

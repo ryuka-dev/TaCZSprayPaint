@@ -188,6 +188,34 @@ public final class StudioFiles {
     }
 
     /**
+     * Whether a larger texture was enlarged without being scaled: the gun's own texture sits in its corner as it
+     * was, with empty space added, where scaling would have spread it over the whole. (Blockbench's resize does this
+     * unless its mode is set to scale, and moves the model's faces along; read as paint it would be nonsense.)
+     */
+    public static boolean enlargedUnscaled(int[] own, int ownWidth, int ownHeight, int[] painted, int width,
+                                          int height) {
+        if (width <= ownWidth || height <= ownHeight) {
+            return false;
+        }
+        int times = width / ownWidth;
+        int solid = 0;
+        int inCorner = 0;
+        int scaled = 0;
+        for (int y = 0; y < ownHeight; y++) {
+            for (int x = 0; x < ownWidth; x++) {
+                int o = own[y * ownWidth + x];
+                if (o >>> 24 == 255) {
+                    solid++;
+                    inCorner += painted[y * width + x] == o ? 1 : 0;
+                    scaled += painted[(y * times) * width + x * times] == o ? 1 : 0;
+                }
+            }
+        }
+        // nearly all of it where it was, and not where scaling puts it (a texture of one flat colour would be both)
+        return solid > 0 && inCorner * 10L >= solid * 9L && scaled * 2L < solid;
+    }
+
+    /**
      * Whether a saved pixel is still the gun's own. A solid pixel must be exactly it. A see-through one may come back
      * a little off, since editors keep colours multiplied by their alpha: the thinner the pixel, the more room.
      */

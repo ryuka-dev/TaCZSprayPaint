@@ -73,6 +73,7 @@
   "taczspray.studio.no_gun": "Hold the gun you want to paint",
   "taczspray.studio.no_such": "No painting called \"%s\"",
   "taczspray.studio.none": "No painting is open",
+  "taczspray.studio.not_scaled": "The texture was made larger without being scaled, so it can't be read. In Blockbench's Resize Texture, set Mode to Scale",
   "taczspray.studio.opened": "Painting \"%1$s\" is open again. The model is %2$s",
   "taczspray.studio.other_layout": "\"%1$s\" was painted on another TaCZ version, which lays out the texture of %2$s differently, so it can't be continued on this one",
   "taczspray.studio.other_texture": "This gun's texture is %1$sx%2$s here, but finishes are made for the %3$sx%4$s one from TaCZ's own gun pack (tip: turn off resource packs that retexture the gun)",

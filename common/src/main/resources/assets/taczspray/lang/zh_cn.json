@@ -73,6 +73,7 @@
   "taczspray.studio.no_gun": "需要手持想画的那把枪",
   "taczspray.studio.no_such": "不存在「%s」这份手绘",
   "taczspray.studio.none": "当前没有打开的手绘",
+  "taczspray.studio.not_scaled": "贴图是被扩展而不是缩放放大的，无法读取。在 Blockbench 的「调整纹理大小」里需要把模式选为「缩放」",
   "taczspray.studio.opened": "已重新打开手绘「%1$s」。模型在 %2$s",
   "taczspray.studio.other_layout": "「%1$s」是在另一个 TaCZ 版本上画的，那个版本里 %2$s 的贴图排布不同，无法在当前版本接着画",
   "taczspray.studio.other_texture": "这把枪的贴图在这里是 %1$s×%2$s，而外观是按 TaCZ 自带枪包的 %3$s×%4$s 贴图做的（提示：关掉替换这把枪贴图的资源包）",
