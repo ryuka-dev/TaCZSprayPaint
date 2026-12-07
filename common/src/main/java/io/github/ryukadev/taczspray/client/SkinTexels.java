@@ -48,7 +48,8 @@ public final class SkinTexels {
         faceAxis = new int[faceCount];
     }
 
-    public static SkinTexels read(InputStream in) throws IOException {
+    /** Reads up to the texture's size: the magic and the version, which must be the ones this mod reads. */
+    private static DataInputStream opened(InputStream in) throws IOException {
         DataInputStream data = new DataInputStream(in);
         byte[] magic = new byte[4];
         data.readFully(magic);
@@ -59,6 +60,17 @@ public final class SkinTexels {
         if (version != 3) {
             throw new IOException("skin texel file version " + version + " is not the one this client reads (3)");
         }
+        return data;
+    }
+
+    /** Only the width and height of the texture a texel file was made for, from its first bytes. */
+    public static int[] size(InputStream in) throws IOException {
+        DataInputStream data = opened(in);
+        return new int[]{data.readUnsignedShort(), data.readUnsignedShort()};
+    }
+
+    public static SkinTexels read(InputStream in) throws IOException {
+        DataInputStream data = opened(in);
         int width = data.readUnsignedShort();
         int height = data.readUnsignedShort();
         int scale = data.readUnsignedByte();
@@ -107,8 +119,11 @@ public final class SkinTexels {
         }
     }
 
-    /** Where p falls on the owner's fine grid: the centre of that sample on the owner (skinalgo.snap_to_owner). */
-    private void snapToOwner(int o, double[] p, int n) {
+    /**
+     * Where p falls on the owner's fine grid: the centre of that sample on the owner (skinalgo.snap_to_owner).
+     * Returns that sample's place on the drawn-up texture.
+     */
+    private int snapToOwner(int o, double[] p, int n) {
         double d0 = p[0] - f(o, 0);
         double d1 = p[1] - f(o, 1);
         double d2 = p[2] - f(o, 2);
@@ -125,6 +140,7 @@ public final class SkinTexels {
         int i = (int) Math.min(Math.max(Math.floor(u * n), Math.floor(Math.min(u1, u2) * n)), Math.ceil(Math.max(u1, u2) * n) - 1);
         int j = (int) Math.min(Math.max(Math.floor(v * n), Math.floor(Math.min(v1, v2) * n)), Math.ceil(Math.max(v1, v2) * n) - 1);
         point(o, ((i + 0.5) / n - u1) / (u2 - u1), ((j + 0.5) / n - v1) / (v2 - v1), p);
+        return j * width * n + i;
     }
 
     /**
@@ -133,7 +149,17 @@ public final class SkinTexels {
      * axis both, so faces lying on one another are painted alike.
      */
     public Samples expand() {
-        int n = scale;
+        return expand(scale);
+    }
+
+    /**
+     * The same with each texel split into n×n samples, for a texture drawn up n times rather than {@link #scale}
+     * times: a painted picture finer than the gun's own samples is drawn at its own size.
+     */
+    public Samples expand(int n) {
+        if (n < 1 || n > 8) {
+            throw new IllegalArgumentException("a texel is split 1 to 8 times, not " + n);
+        }
         Samples s = new Samples(count * n * n, width * n, n);
         double[] p = new double[3];
         int k = 0;
@@ -150,11 +176,14 @@ public final class SkinTexels {
                     double sy = y[t] + (j + 0.5) / n;
                     point(fa, (sx - u1) / (u2 - u1), (sy - v1) / (v2 - v1), p);
                     int axis = faceAxis[fa];
+                    int at = (y[t] * n + j) * width * n + x[t] * n + i;
+                    int from = at;
                     if (o >= 0) {
-                        snapToOwner(o, p, n);
+                        from = snapToOwner(o, p, n);
                         axis = faceAxis[o];
                     }
-                    s.at[k] = (y[t] * n + j) * width * n + x[t] * n + i;
+                    s.at[k] = at;
+                    s.from[k] = from;
                     s.texel[k] = y[t] * width + x[t];
                     s.pos[k * 3] = p[0];
                     s.pos[k * 3 + 1] = p[1];
@@ -177,6 +206,11 @@ public final class SkinTexels {
         public final int width;
         public final int scale;
         final int[] at;
+        /**
+         * Where on the drawn-up texture a sample's colour is read from when the finish is a painted picture: its own
+         * place, or its owner's sample when it lies on another face, so that the two are painted alike.
+         */
+        final int[] from;
         final int[] texel;
         final double[] pos;
         final int[] axis;
@@ -189,6 +223,7 @@ public final class SkinTexels {
             this.width = width;
             this.scale = scale;
             at = new int[count];
+            from = new int[count];
             texel = new int[count];
             pos = new double[count * 3];
             axis = new int[count];

@@ -18,7 +18,8 @@ import java.util.function.Supplier;
 public final class Network {
     // 2: the server owner's own finishes (CustomLookMessage, CatalogMessage's list of them)
     // 3: the gun in RevealMessage, wear bands in CatalogMessage, ten-pulls (ChoiceMessage, ChooseMessage)
-    private static final String PROTOCOL = "3";
+    // 4: finishes painted by hand (a picture's head in CustomLookMessage, its pixels in PicturePartMessages)
+    private static final String PROTOCOL = "4";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(TaczSpray.id("main"),
             () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 
@@ -36,6 +37,8 @@ public final class Network {
                 Network::onChoice, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(4, ChooseMessage.class, ChooseMessage::encode, ChooseMessage::decode,
                 Network::onChoose, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(5, PicturePartMessage.class, PicturePartMessage::encode, PicturePartMessage::decode,
+                Network::onPicturePart, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static void sendToServer(Object message) {
@@ -83,7 +86,14 @@ public final class Network {
     @SuppressWarnings("removal")
     private static void onCustomLook(CustomLookMessage message, Supplier<NetworkEvent.Context> context) {
         context.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                () -> () -> io.github.ryukadev.taczspray.client.ClientCatalog.accept(message.look())));
+                () -> () -> io.github.ryukadev.taczspray.client.ClientCatalog.accept(message)));
+        context.get().setPacketHandled(true);
+    }
+
+    @SuppressWarnings("removal")
+    private static void onPicturePart(PicturePartMessage message, Supplier<NetworkEvent.Context> context) {
+        context.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                () -> () -> io.github.ryukadev.taczspray.client.ClientCatalog.accept(message)));
         context.get().setPacketHandled(true);
     }
 }

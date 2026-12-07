@@ -1,11 +1,16 @@
 package io.github.ryukadev.taczspray.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import io.github.ryukadev.taczspray.CustomFinish;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.Picture;
+import io.github.ryukadev.taczspray.PictureParts;
 import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.net.CatalogMessage;
+import io.github.ryukadev.taczspray.net.CustomLookMessage;
+import io.github.ryukadev.taczspray.net.PicturePartMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
@@ -26,6 +31,9 @@ import java.util.Set;
  * What the server told this client: its series' names, and the server owner's own finishes (how each looks, and its
  * pattern as a texture for the reveal). Replaced by every {@link CatalogMessage} and the finishes that follow it; empty
  * until the first. Client thread only for the finishes (they make textures).
+ *
+ * <p>A finish painted by hand arrives in several messages; it is kept aside until its picture is whole and reads as
+ * the size the server said, and only then is it one of the finishes.
  */
 @EventBusSubscriber(modid = TaczSpray.MOD_ID, value = Dist.CLIENT)
 public final class ClientCatalog {
@@ -34,6 +42,12 @@ public final class ClientCatalog {
     private static volatile double[] bands = Finish.defaultBandUppers();
     private static final Map<String, CustomLook> custom = new HashMap<>();
     private static final Map<String, ResourceLocation> patterns = new HashMap<>();
+    /** Painted finishes whose pictures are still coming in, by look. */
+    private static final Map<String, Coming> coming = new HashMap<>();
+
+    /** A painted finish on its way: the finish without its picture, what the picture is to be, and its parts so far. */
+    private record Coming(CustomLook look, CustomLookMessage.Head head, PictureParts parts) {
+    }
 
     private ClientCatalog() {
     }
@@ -42,6 +56,7 @@ public final class ClientCatalog {
         series = message.series();
         listed = message.custom();
         bands = message.bands();
+        coming.clear();
         boolean dropped = custom.keySet().removeIf(look -> !listed.contains(look));
         patterns.entrySet().removeIf(e -> {
             if (listed.contains(e.getKey())) {
@@ -55,8 +70,59 @@ public final class ClientCatalog {
         }
     }
 
-    /** One of the owner's finishes, as the server sent it; one the last catalog did not list is ignored. */
-    public static void accept(CustomLook look) {
+    /**
+     * One of the owner's finishes, as the server sent it: a pattern is taken as it is, a painted one waits for its
+     * picture. One the last catalog did not list is ignored.
+     */
+    public static void accept(CustomLookMessage message) {
+        CustomLook look = message.look();
+        coming.remove(look.look());
+        if (message.head() == null) {
+            accept(look);
+            return;
+        }
+        if (!listed.contains(look.look())) {
+            TaczSpray.LOG.warn("The server sent custom finish {} without listing it; ignored", look.look());
+            return;
+        }
+        long bytes = message.head().packed();
+        for (Coming c : coming.values()) {
+            bytes += c.head().packed();
+        }
+        for (CustomLook c : custom.values()) {
+            bytes += c.picture() != null && !c.look().equals(look.look()) ? c.picture().packed().length : 0;
+        }
+        if (bytes > CustomFinish.MAX_PICTURES) {
+            TaczSpray.LOG.warn("The server's painted finishes are over {} MB together; {} is ignored",
+                    CustomFinish.MAX_PICTURES >> 20, look.look());
+            return;
+        }
+        coming.put(look.look(), new Coming(look, message.head(), new PictureParts(message.head().packed())));
+    }
+
+    /** The next part of a painted finish's picture; with the last, the finish is whole and taken in. */
+    public static void accept(PicturePartMessage message) {
+        Coming c = coming.get(message.look());
+        if (c == null) {
+            return;   // refused above, or a catalog since has dropped it
+        }
+        try {
+            byte[] whole = c.parts().add(message.index(), message.part());
+            if (whole == null) {
+                return;
+            }
+            coming.remove(message.look());
+            Picture picture = new Picture(c.head().layout(), c.head().width(), c.head().height(), whole);
+            picture.argb();   // unpacks to exactly that size, or is refused
+            accept(c.look().withPicture(picture));
+        } catch (IllegalArgumentException e) {
+            coming.remove(message.look());
+            TaczSpray.LOG.warn("The picture of custom finish {} did not arrive whole; ignored: {}", message.look(),
+                    e.getMessage());
+        }
+    }
+
+    private static void accept(CustomLook look) {
         if (!listed.contains(look.look())) {
             TaczSpray.LOG.warn("The server sent custom finish {} without listing it; ignored", look.look());
             return;
@@ -84,6 +150,7 @@ public final class ClientCatalog {
         listed = Set.of();
         bands = Finish.defaultBandUppers();
         custom.clear();
+        coming.clear();
         patterns.values().forEach(id -> Minecraft.getInstance().getTextureManager().release(id));
         patterns.clear();
         FinishTextures.instance().forgetSoon();

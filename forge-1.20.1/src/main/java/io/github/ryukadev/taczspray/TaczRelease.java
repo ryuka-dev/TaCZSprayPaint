@@ -1,6 +1,5 @@
-package io.github.ryukadev.taczspray.client;
+package io.github.ryukadev.taczspray;
 
-import io.github.ryukadev.taczspray.ReleaseFamily;
 import net.minecraftforge.fml.ModList;
 
 import javax.annotation.Nullable;
@@ -8,7 +7,8 @@ import java.util.Collection;
 
 /**
  * The installed TaCZ's version, for choosing a finish's texels: the default gun pack's models differ between releases,
- * so a finish can have texels per release family ({@link ReleaseFamily}).
+ * so a finish can have texels per release family ({@link ReleaseFamily}). The client draws by it; the server checks a
+ * painted finish against it ({@link Layouts}).
  */
 public final class TaczRelease {
     private static String version;

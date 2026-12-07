@@ -7,6 +7,8 @@ import com.mojang.blaze3d.platform.NativeImage;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.Picture;
+import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -44,6 +46,11 @@ import java.util.Set;
  * <p>A server owner's own finish ({@code custom_<folder>}) comes from the server instead ({@link ClientCatalog}), and
  * is painted where ours of the same cover are on that gun: {@code finishes/regions.json} names the directory.
  *
+ * <p>One painted by hand ({@link Picture}) is laid on the gun's texture as it was painted, at the picture's own size
+ * when that is finer than the gun's samples; on the low-detail model, whose texture is another, each texel takes the
+ * colour of the nearest place on the full-detail one (worked out the first time that model is drawn). It is drawn
+ * only where the installed TaCZ lays the gun's texture out as the picture was painted for.
+ *
  * <p>A moving finish ({@code anim}) keeps what the wear made of it and repaints only its painted texels, at most every
  * {@value #FRAME_MS} ms and only on the full-detail model, uploading the box they lie in. New textures are composed one
  * at a time, at most one every {@value #COMPOSE_GAP_MS} ms, so that many guns coming into view together do not all
@@ -71,7 +78,23 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** One finish's data; either model may be missing (a gun without a LOD model). */
     private record FinishData(@Nullable SkinTexels main, @Nullable SkinTexels lod, int[] tile, int tileSize,
                               double pixel, double lodPixel, List<SkinAlgo.Effect> anim, boolean side,
-                              FinishTexture.Material material) {
+                              FinishTexture.Material material, @Nullable Painted painted) {
+    }
+
+    /** A finish painted by hand: its picture, and once the low-detail model was drawn, the picture carried to it. */
+    private static final class Painted {
+        final int[] argb;
+        final int width;
+        final int height;
+        /** For the low-detail model's texture drawn up its own number of times; null until first needed. */
+        @Nullable
+        int[] far;
+
+        Painted(Picture picture) {
+            this.argb = picture.argb();
+            this.width = picture.width();
+            this.height = picture.height();
+        }
     }
 
     /** A composed texture; a moving one also keeps what it needs to repaint. */
@@ -233,6 +256,14 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return NOTHING;
         }
         FinishData d = finish.get();
+        if (d.painted() != null) {
+            try {
+                return makePainted(key, wear, d, texels, base.get()[0], width, height);
+            } catch (IllegalArgumentException e) {
+                report(key.finish() + (key.lod() ? " (lod)" : ""), e.getMessage());
+                return NOTHING;
+            }
+        }
         // the gun's texture drawn up n times: the paint in samples of about a quarter of a model unit, the rest of
         // the gun as it was; TaCZ takes a texture's coordinates as fractions, so a larger one fits the same model
         int n = texels.scale;
@@ -241,8 +272,59 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 key.pattern(), key.wearNo(), d.side());
         int[] argb = SkinAlgo.drawUp(base.get()[0], width, height, n);
         SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, argb);
-        width *= n;
-        height *= n;
+        return register(key, d, prepared, argb, width * n, height * n, paintShowing(prepared));
+    }
+
+    /**
+     * A painted finish's texture for one model of the gun. The full-detail model is drawn up as finely as the
+     * picture or the gun's own samples, whichever is finer, and also shows what the picture paints outside the texels
+     * this mod knows; the low-detail one takes its colours from the full-detail one by place.
+     *
+     * @throws IllegalArgumentException when the picture does not fit the gun's texture
+     */
+    private Made makePainted(Key key, double wear, FinishData d, SkinTexels texels, int[] base, int width, int height) {
+        Painted painted = d.painted();
+        int n;
+        SkinTexels.Samples samples;
+        int[] picture;
+        int pictureWidth;
+        if (!key.lod()) {
+            n = Math.max(texels.scale, Picture.times(painted.width, painted.height, width, height));
+            samples = texels.expand(n);
+            picture = painted.argb;
+            pictureWidth = painted.width;
+        } else {
+            n = texels.scale;
+            samples = texels.expand(n);
+            if (painted.far == null) {
+                SkinTexels main = d.main();
+                if (main == null) {
+                    throw new IllegalArgumentException("no full-detail texels to carry the picture over from");
+                }
+                int fine = Math.max(main.scale, Picture.times(painted.width, painted.height, main.width, main.height));
+                painted.far = SkinAlgo.farPicture(main.expand(fine), painted.argb, painted.width, samples, height * n);
+            }
+            picture = painted.far;
+            pictureWidth = width * n;
+        }
+        SkinAlgo.Prepared prepared = SkinAlgo.preparePicture(base, samples, texels.texelSize / n, picture,
+                pictureWidth, SkinAlgo.strHash(key.finish()), wear, key.wearNo());
+        int[] argb = SkinAlgo.drawUp(base, width, height, n);
+        SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, argb);
+        BitSet showing = paintShowing(prepared);
+        if (!key.lod()) {
+            int[][] loose = SkinAlgo.loosePaint(base, samples, picture, pictureWidth);
+            for (int i = 0; i < loose[0].length; i++) {
+                argb[loose[0][i]] = loose[1][i];
+                showing.set(loose[0][i]);
+            }
+        }
+        return register(key, d, prepared, argb, width * n, height * n, showing);
+    }
+
+    /** Makes the composed pixels a texture of the game's; a moving finish keeps what it needs to repaint it. */
+    private Made register(Key key, FinishData d, SkinAlgo.Prepared prepared, int[] argb, int width, int height,
+                          BitSet showing) {
         NativeImage image = new NativeImage(width, height, false);
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
@@ -250,7 +332,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             }
         }
         ResourceLocation id = TaczSpray.id("finish/" + next++);
-        DynamicTexture texture = new FinishTexture(image, key.original(), paintShowing(prepared), d.material());
+        DynamicTexture texture = new FinishTexture(image, key.original(), showing, d.material());
         Minecraft.getInstance().getTextureManager().register(id, texture);
         Moving moving = d.anim().isEmpty() ? null
                 : new Moving(prepared, d.tile(), d.tileSize(), d.anim(), texture, argb, width);
@@ -310,7 +392,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             }
             return Optional.of(new FinishData(models[0], models[1], tile[0], tile[1][0], json.get("pixel").getAsDouble(),
                     json.get("lod_pixel").getAsDouble(), anim(json),
-                    json.has("projection") && "side".equals(json.get("projection").getAsString()), material(json)));
+                    json.has("projection") && "side".equals(json.get("projection").getAsString()), material(json),
+                    null));
         } catch (IOException | RuntimeException e) {
             report(finish, e.toString());
             return Optional.empty();
@@ -363,6 +446,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             if (!from.matches("[a-z0-9_]+")) {
                 throw new IOException("bad texels directory " + from);
             }
+            Picture picture = c.picture();
+            if (picture != null && !picture.layout().equals(from)) {
+                report(finish, "it was painted for another TaCZ release's " + gun + " (" + picture.layout()
+                        + "); TaCZ " + TaczRelease.version() + " lays its texture out differently (" + from + ")");
+                return Optional.empty();
+            }
             SkinTexels[] models = shared(rm, from);
             int[] tile = new int[c.size() * c.size()];
             for (int y = 0; y < c.size(); y++) {
@@ -375,7 +464,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             FinishTexture.Material material = c.material() == null ? FinishTexture.Material.PAINT
                     : new FinishTexture.Material(c.material().smoothness(), c.material().metal());
             return Optional.of(new FinishData(models[0], models[1], tile, c.size(), c.pixel(), c.pixel(), anim,
-                    c.side(), material));
+                    c.side(), material, picture == null ? null : new Painted(picture)));
         } catch (IOException | RuntimeException e) {
             report(finish, e.toString());
             return Optional.empty();

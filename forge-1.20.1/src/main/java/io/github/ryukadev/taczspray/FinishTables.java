@@ -6,6 +6,7 @@ import com.tacz.guns.api.item.IGun;
 import io.github.ryukadev.taczspray.net.CatalogMessage;
 import io.github.ryukadev.taczspray.net.CustomLookMessage;
 import io.github.ryukadev.taczspray.net.Network;
+import io.github.ryukadev.taczspray.net.PicturePartMessage;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
@@ -20,6 +21,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLPaths;
 
 import javax.annotation.Nullable;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -101,7 +103,8 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
 
     /**
      * A player joining, or everyone after {@code /reload}: tell the clients the series' names and which finishes of
-     * the owner's there are, then send each of those (its pattern, names, effects) in a message of its own.
+     * the owner's there are, then send each of those (its pattern, names, effects) in a message of its own, a
+     * painted one's picture after it in parts.
      */
     @SubscribeEvent
     public static void sync(OnDatapackSyncEvent event) {
@@ -109,7 +112,16 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         List<Object> messages = new ArrayList<>();
         messages.add(CatalogMessage.of(now.series(), now.custom().keySet(),
                 now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers()));
-        now.custom().values().forEach(c -> messages.add(new CustomLookMessage(c.look())));
+        for (CustomFinish c : now.custom().values()) {
+            messages.add(CustomLookMessage.of(c.look()));
+            Picture picture = c.look().picture();
+            if (picture != null) {
+                List<byte[]> parts = PictureParts.split(picture.packed());
+                for (int i = 0; i < parts.size(); i++) {
+                    messages.add(new PicturePartMessage(c.look().look(), i, parts.get(i)));
+                }
+            }
+        }
         for (Object message : messages) {
             if (event.getPlayer() != null) {
                 Network.sendTo(event.getPlayer(), message);
@@ -122,7 +134,18 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     @Override
     protected Loaded prepare(ResourceManager manager, ProfilerFiller profiler) {
         return new Loaded(readTable(manager), FinishOffer.readSeries(folder().resolve("series")),
-                CustomFinish.readAll(folder().resolve("finishes")));
+                CustomFinish.readAll(folder().resolve("finishes"), layouts()));
+    }
+
+    /** How the installed TaCZ lays out each gun's texture, or null (logged) when the mod's list does not read. */
+    @Nullable
+    private static Layouts layouts() {
+        try {
+            return Layouts.load(TaczRelease.version());
+        } catch (IOException e) {
+            TaczSpray.LOG.error("Painted finishes cannot be checked and are left out: {}", e.getMessage());
+            return null;
+        }
     }
 
     private static Optional<FinishTable> readTable(ResourceManager manager) {

@@ -276,8 +276,18 @@ public final class SkinAlgo {
         final double[] z;
         final double zmin;
         final double zmax;
+        /**
+         * A painted picture's colour for each texel, ARGB, its alpha how much of the gun's own colour it covers; null
+         * for a pattern, which is looked up in its tile instead.
+         */
+        final int[] colour;
 
         Prepared(int n, int turns) {
+            this(n, turns, false);
+        }
+
+        Prepared(int n, int turns, boolean picture) {
+            this.colour = picture ? new int[n] : null;
             this.n = n;
             this.at = new int[n];
             this.base = new int[n];
@@ -294,6 +304,7 @@ public final class SkinAlgo {
         }
 
         private Prepared(Prepared p, double zmin, double zmax) {
+            this.colour = p.colour;
             this.n = p.n;
             this.at = p.at;
             this.base = p.base;
@@ -355,6 +366,221 @@ public final class SkinAlgo {
     }
 
     /**
+     * The colour a painted picture has at a place on the drawn-up texture, ARGB, alpha 0 where nothing was painted.
+     * The picture is as large as the drawn-up texture or a whole number of times smaller.
+     *
+     * @param width        the drawn-up texture's width
+     * @param pictureWidth the picture's
+     */
+    static int pictureAt(int[] picture, int pictureWidth, int width, int at) {
+        int step = width / pictureWidth;
+        return picture[(at / width / step) * pictureWidth + (at % width) / step];
+    }
+
+    /**
+     * The same as {@link #prepare} for a painted picture in place of a pattern: every sample takes the picture's colour
+     * at its own place on the texture (at its owner's when it lies on another face), as it was painted, without the
+     * gun's shading; samples the picture leaves bare are left out, so the gun's own texture stays there. Wear and grime
+     * are those of a pattern on the same gun. This part has no counterpart in {@code skinalgo.py}: the generator makes
+     * patterns only.
+     *
+     * @param t            the samples, split as finely as the texture is drawn up
+     * @param picture      the picture, ARGB, row by row, {@code pictureWidth} wide; alpha 0 where nothing is painted
+     */
+    public static Prepared preparePicture(int[] base, SkinTexels.Samples t, double sampleSize, int[] picture,
+                                          int pictureWidth, int skin, double wear, int wearNo) {
+        if (pictureWidth < 1 || t.width % pictureWidth != 0 || picture.length % pictureWidth != 0) {
+            throw new IllegalArgumentException("a picture " + pictureWidth + " wide does not fit a texture drawn up to "
+                    + t.width);
+        }
+        int[][] wr = wearRanks(t, sampleSize, skin, wearNo);
+        double threshold = 1 - chippedShare(wear);
+        int n = 0;
+        for (int k = 0; k < t.count; k++) {
+            if (pictureAt(picture, pictureWidth, t.width, t.from[k]) >>> 24 != 0) {
+                n++;
+            }
+        }
+        Prepared p = new Prepared(n, 0, true);
+        double zmin = n > 0 ? Double.MAX_VALUE : 0;
+        double zmax = n > 0 ? -Double.MAX_VALUE : 0;
+        int m = 0;
+        for (int k = 0; k < t.count; k++) {
+            int colour = pictureAt(picture, pictureWidth, t.width, t.from[k]);
+            if (colour >>> 24 == 0) {
+                continue;
+            }
+            p.at[m] = t.at[k];
+            p.hidden[m] = t.hidden[k];
+            p.base[m] = base[t.texel[k]];
+            // with no wear at all a picture is whole (a pattern loses its one last-ranked sample even then)
+            p.chipped[m] = wear > 0 && wr[0][k] / 255.0 >= threshold;
+            p.shade[m] = 1.0;
+            p.grime[m] = 1 - 0.25 * wear * (0.4 + 1.2 * wr[1][k] / 255);
+            p.colour[m] = colour;
+            p.z[m] = t.pos(k, 2);
+            zmin = Math.min(zmin, p.z[m]);
+            zmax = Math.max(zmax, p.z[m]);
+            m++;
+        }
+        return new Prepared(p, zmin, zmax);
+    }
+
+    /**
+     * What a picture paints outside the texels this mod has data for (parts it knows nothing of): each such place on
+     * the drawn-up texture and its colour, the picture's laid over the gun's own, which keeps its alpha. These neither
+     * wear nor move with an effect.
+     *
+     * @param base   the gun's own texture, ARGB, {@code t.width / t.scale} wide
+     * @return {places, colours}
+     */
+    public static int[][] loosePaint(int[] base, SkinTexels.Samples t, int[] picture, int pictureWidth) {
+        int width = t.width;
+        int step = width / pictureWidth;
+        int n = t.scale;
+        java.util.BitSet known = new java.util.BitSet();
+        for (int k = 0; k < t.count; k++) {
+            known.set(t.at[k]);
+        }
+        int[] places = new int[16];
+        int[] colours = new int[16];
+        int count = 0;
+        for (int i = 0; i < picture.length; i++) {
+            int c = picture[i];
+            int a = c >>> 24;
+            if (a == 0) {
+                continue;
+            }
+            int x0 = (i % pictureWidth) * step;
+            int y0 = (i / pictureWidth) * step;
+            for (int y = y0; y < y0 + step; y++) {
+                for (int x = x0; x < x0 + step; x++) {
+                    int at = y * width + x;
+                    if (known.get(at)) {
+                        continue;
+                    }
+                    int b = base[(y / n) * (width / n) + x / n];
+                    int r = (((c >> 16) & 0xFF) * a + ((b >> 16) & 0xFF) * (255 - a)) / 255;
+                    int g = (((c >> 8) & 0xFF) * a + ((b >> 8) & 0xFF) * (255 - a)) / 255;
+                    int bl = ((c & 0xFF) * a + (b & 0xFF) * (255 - a)) / 255;
+                    if (count == places.length) {
+                        places = Arrays.copyOf(places, count * 2);
+                        colours = Arrays.copyOf(colours, count * 2);
+                    }
+                    places[count] = at;
+                    colours[count++] = (b & 0xFF000000) | r << 16 | g << 8 | bl;
+                }
+            }
+        }
+        return new int[][]{Arrays.copyOf(places, count), Arrays.copyOf(colours, count)};
+    }
+
+    /** How far apart, in model units, a far sample and a near one may be for the near one's colour to be taken. */
+    static final double FAR_REACH = 3.0;
+
+    /**
+     * A picture painted on the full-detail model, carried to the low-detail one, whose texture is another and laid
+     * out differently: the two models' painted parts are fitted box to box, and each far sample takes the colour of
+     * the near sample closest to it, one on a face turned the same way when there is one about as close. A far sample
+     * with nothing near it stays bare.
+     *
+     * @param near    the full-detail model's samples, split as finely as {@code picture}'s texture is drawn up
+     * @param far     the low-detail model's samples
+     * @return the picture for the far texture drawn up {@code far.scale} times, {@code far.width} wide and
+     *         {@code farHeight} high, ARGB, alpha 0 where bare
+     */
+    public static int[] farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth, SkinTexels.Samples far,
+                                   int farHeight) {
+        int[] out = new int[far.width * farHeight];
+        if (near.count == 0 || far.count == 0) {
+            return out;
+        }
+        double[] nearBox = box(near);
+        double[] farBox = box(far);
+        double[] scale = new double[3];
+        for (int a = 0; a < 3; a++) {
+            scale[a] = (nearBox[a + 3] - nearBox[a]) / Math.max(1e-6, farBox[a + 3] - farBox[a]);
+        }
+        // the near samples by the unit cell they lie in
+        Map<Long, int[]> cells = new HashMap<>();
+        long[] keys = new long[near.count];
+        for (int k = 0; k < near.count; k++) {
+            keys[k] = cell(near.pos(k, 0), near.pos(k, 1), near.pos(k, 2));
+            cells.computeIfAbsent(keys[k], key -> new int[1])[0]++;
+        }
+        cells.replaceAll((key, count) -> new int[count[0] + 1]);
+        for (int k = 0; k < near.count; k++) {
+            int[] list = cells.get(keys[k]);
+            list[++list[0]] = k;
+        }
+        int reach = (int) Math.ceil(FAR_REACH);
+        for (int k = 0; k < far.count; k++) {
+            double x = (far.pos(k, 0) - farBox[0]) * scale[0] + nearBox[0];
+            double y = (far.pos(k, 1) - farBox[1]) * scale[1] + nearBox[1];
+            double z = (far.pos(k, 2) - farBox[2]) * scale[2] + nearBox[2];
+            int cx = (int) Math.floor(x);
+            int cy = (int) Math.floor(y);
+            int cz = (int) Math.floor(z);
+            int best = -1;
+            double bestD = FAR_REACH * FAR_REACH;
+            // the cells next to it first; further ones only when nothing that close was found (whatever lies outside
+            // r cells is more than r away)
+            for (int r = 1; r <= reach && (best < 0 || bestD > (r - 1) * (r - 1)); r++) {
+                for (int i = cx - r; i <= cx + r; i++) {
+                    for (int j = cy - r; j <= cy + r; j++) {
+                        for (int l = cz - r; l <= cz + r; l++) {
+                            if (r > 1 && Math.abs(i - cx) < r && Math.abs(j - cy) < r && Math.abs(l - cz) < r) {
+                                continue;   // looked at already
+                            }
+                            int[] list = cells.get(cellKey(i, j, l));
+                            if (list == null) {
+                                continue;
+                            }
+                            for (int e = 1; e <= list[0]; e++) {
+                                int m = list[e];
+                                double dx = near.pos(m, 0) - x;
+                                double dy = near.pos(m, 1) - y;
+                                double dz = near.pos(m, 2) - z;
+                                // a face turned another way counts as half a unit further off
+                                double d = dx * dx + dy * dy + dz * dz + (near.axis[m] == far.axis[k] ? 0 : 0.25);
+                                if (d < bestD) {
+                                    bestD = d;
+                                    best = m;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (best >= 0) {
+                out[far.at[k]] = pictureAt(picture, pictureWidth, near.width, near.from[best]);
+            }
+        }
+        return out;
+    }
+
+    /** The box the samples lie in: least x, y, z, then most. */
+    private static double[] box(SkinTexels.Samples t) {
+        double[] b = {Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE,
+                -Double.MAX_VALUE};
+        for (int k = 0; k < t.count; k++) {
+            for (int a = 0; a < 3; a++) {
+                b[a] = Math.min(b[a], t.pos(k, a));
+                b[a + 3] = Math.max(b[a + 3], t.pos(k, a));
+            }
+        }
+        return b;
+    }
+
+    private static long cell(double x, double y, double z) {
+        return cellKey((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+    }
+
+    private static long cellKey(int i, int j, int l) {
+        return ((long) (i & 0x1FFFFF) << 42) | ((long) (j & 0x1FFFFF) << 21) | (l & 0x1FFFFF);
+    }
+
+    /**
      * Paints the prepared samples into {@code out} (the gun's texture drawn up n times, ARGB), still ({@code frame} null)
      * or at a frame.
      */
@@ -377,14 +603,19 @@ public final class SkinAlgo {
                 g = (b >> 8) & 0xFF;
                 bl = b & 0xFF;
             } else {
-                int i = p.i[k];
-                int j = p.j[k] + flow;
-                for (int turn = 0; turn < p.turns; turn++) {
-                    int ni = j;
-                    j = -i - 1;
-                    i = ni;
+                int pc;
+                if (p.colour != null) {
+                    pc = p.colour[k];
+                } else {
+                    int i = p.i[k];
+                    int j = p.j[k] + flow;
+                    for (int turn = 0; turn < p.turns; turn++) {
+                        int ni = j;
+                        j = -i - 1;
+                        i = ni;
+                    }
+                    pc = tile[Math.floorMod(j, size) * size + Math.floorMod(i, size)];
                 }
-                int pc = tile[Math.floorMod(j, size) * size + Math.floorMod(i, size)];
                 double kk = p.shade[k];
                 if (frame == null) {
                     r = Math.min(255, (int) (((pc >> 16) & 0xFF) * kk));
@@ -398,6 +629,15 @@ public final class SkinAlgo {
                     r = channel(rgb[0]);
                     g = channel(rgb[1]);
                     bl = channel(rgb[2]);
+                }
+                if (p.colour != null) {
+                    // thin paint lets the gun's own colour through
+                    int a = pc >>> 24;
+                    if (a < 255) {
+                        r = (r * a + ((b >> 16) & 0xFF) * (255 - a)) / 255;
+                        g = (g * a + ((b >> 8) & 0xFF) * (255 - a)) / 255;
+                        bl = (bl * a + (b & 0xFF) * (255 - a)) / 255;
+                    }
                 }
             }
             double grime = p.grime[k];

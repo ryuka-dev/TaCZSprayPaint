@@ -14,12 +14,36 @@ public final class NetworkTestAccess {
 
     public static CustomLook roundTrip(CustomLook look) {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-        new CustomLookMessage(look).encode(buf);
+        CustomLookMessage.of(look).encode(buf);
         CustomLook back = CustomLookMessage.decode(buf).look();
         if (buf.readableBytes() != 0) {
             throw new AssertionError(buf.readableBytes() + " bytes left over");
         }
         return back;
+    }
+
+    /**
+     * A painted finish through the wire as the server sends it and the client puts it together: its message, then
+     * its picture's parts.
+     */
+    public static CustomLook roundTripPainted(CustomLook look) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        CustomLookMessage.of(look).encode(buf);
+        CustomLookMessage message = CustomLookMessage.decode(buf);
+        io.github.ryukadev.taczspray.PictureParts in =
+                new io.github.ryukadev.taczspray.PictureParts(message.head().packed());
+        byte[] whole = null;
+        java.util.List<byte[]> parts = io.github.ryukadev.taczspray.PictureParts.split(look.picture().packed());
+        for (int i = 0; i < parts.size(); i++) {
+            new PicturePartMessage(look.look(), i, parts.get(i)).encode(buf);
+            PicturePartMessage part = PicturePartMessage.decode(buf);
+            whole = in.add(part.index(), part.part());
+        }
+        if (buf.readableBytes() != 0) {
+            throw new AssertionError(buf.readableBytes() + " bytes left over");
+        }
+        return message.look().withPicture(new io.github.ryukadev.taczspray.Picture(message.head().layout(),
+                message.head().width(), message.head().height(), whole));
     }
 
     public static Set<String> roundTripCatalog(Set<String> custom) {

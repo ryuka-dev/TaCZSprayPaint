@@ -17,10 +17,13 @@ import java.util.regex.Pattern;
  * @param anim       the moving effects, none for a still finish
  * @param material   how the paint looks under a LabPBR shader pack; null for plain paint
  * @param size       the pattern's side, in pixels
- * @param rgb        the pattern, {@code 0xRRGGBB} row by row
+ * @param rgb        the pattern, {@code 0xRRGGBB} row by row; for a painted finish, a swatch of it, which is what
+ *                   the reveal shows
+ * @param picture    a finish painted by hand for one gun, in place of a pattern laid over any gun; null for a pattern
  */
 public record CustomLook(String look, Map<String, String> names, boolean full, boolean side, double pixel,
-                         List<Anim> anim, @Nullable Material material, int size, int[] rgb) {
+                         List<Anim> anim, @Nullable Material material, int size, int[] rgb,
+                         @Nullable Picture picture) {
     public static final String PREFIX = "custom_";
     /** A folder name: what follows the prefix. */
     public static final Pattern FOLDER = Pattern.compile("[a-z0-9_]{1,40}");
@@ -64,6 +67,26 @@ public record CustomLook(String look, Map<String, String> names, boolean full, b
                     + " pixels a side");
         }
         rgb = rgb.clone();
+        if (picture != null) {
+            if (!full || side) {
+                throw new IllegalArgumentException("a painted finish is the whole gun, as it was painted");
+            }
+            if (anim.stream().anyMatch(a -> a.type().equals("flow"))) {
+                throw new IllegalArgumentException("\"flow\" moves a pattern; a painted finish has none");
+            }
+        }
+    }
+
+    /** A pattern, laid over any gun. */
+    public CustomLook(String look, Map<String, String> names, boolean full, boolean side, double pixel,
+                      List<Anim> anim, @Nullable Material material, int size, int[] rgb) {
+        this(look, names, full, side, pixel, anim, material, size, rgb, null);
+    }
+
+    /** This look with another picture, or with none: a painted finish's picture travels apart from the rest of it. */
+    public CustomLook withPicture(@Nullable Picture other) {
+        // a look without its picture is only a carrier: the pattern's own rules (a flow effect) are not asked of it
+        return new CustomLook(look, names, full, side, pixel, anim, material, size, rgb, other);
     }
 
     public static boolean isCustom(String look) {
