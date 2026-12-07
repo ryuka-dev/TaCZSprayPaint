@@ -4,9 +4,10 @@ English | [中文](CHANGELOG.zh_cn.md)
 
 ## Unreleased
 
-- The mod comes with a finish painted by hand, of the unique grade: Amethyst for the AK-47, on TaCZ 1.1.7 and later.
-  A plain spray can gives it rarely (the fifth grade's weight); a series can list it as `amethyst`, and
-  `/taczspray give <player> look amethyst` gives a can for it.
+- The mod comes with five finishes painted by hand, of the unique grade, on TaCZ 1.1.7 and later: Amethyst for the
+  AK-47, Diamond for the M4A1, Emerald for the AWP, Gilded Blackstone for the Desert Eagle and Redstone for the
+  Vector. A plain spray can gives one rarely (the fifth grade's weight); a series can list them as `amethyst`,
+  `diamond`, `emerald`, `gilded` and `redstone`, and `/taczspray give <player> look amethyst` gives a can for one.
 - Finishes painted by hand: `/taczpaint new <name>` writes the held gun's model and texture to a work folder that
   opens in Blockbench. Paint on the gun and save, and the gun in the game shows it about a second later.
   `/taczpaint wear` previews wear. The result is a finish folder that works like any custom finish, for that one gun.
@@ -24,8 +25,8 @@ English | [中文](CHANGELOG.zh_cn.md)
 - A painted finish can have parts that light up: a second picture, `lit.png`, holds how they look lit, `"lit"` in
   `finish.json` says how far they are lit, and `on_inspect` can switch them. It is a change of picture, not a light.
 - `"inside"` can list up to four items, and an item can stand in for something the gun has, such as its cartridges.
-- On the reveal and in a case, a finish painted by hand is shown by the gun itself in place of its flat texture, and
   `"roll"` lays a flat item flat.
+- On the reveal and in a case, a finish painted by hand is shown by the gun itself in place of its flat texture, and
   any custom finish can bring a picture of its own, `icon.png` or an animated `icon.gif`.
 - That simpler model can be painted on a texture of its own: `/taczpaint new` also writes `models/far.geo.json`.
   While it is left unpainted, the painting on the gun is carried over to it.

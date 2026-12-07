@@ -100,7 +100,7 @@ Minecraft 1.21.1 上染料标签是 `c:dyes`，产物写作 `"result": {"id": "t
 `sakura`、`celadon`、`ice`、`rust`、`lava`、`neon`、`hazard`、`candy`、`marble`、`brass`、`dots`、
 `sunset`、`waves`、`tartan`、`brushed`、`chrome`、`anodized`、`gold`、`titanium`。自定义外观的图案名是 `custom_<文件夹名>`。
 
-mod 还自带手绘外观，每张只对应一把枪：`amethyst`（AK-47）。它们是孤品级，普通喷漆罐在那把枪上大约四百次出一次；
+mod 还自带手绘外观，每张只对应一把枪：`amethyst`（AK-47）、`diamond`（M4A1）、`emerald`（AWP）、`gilded`（沙漠之鹰）、`redstone`（Vector）。它们是孤品级，普通喷漆罐在那把枪上大约四百次出一次；
 把 `[odds] grades` 的第五个权重写成 0，普通喷漆罐就不会喷出它们。在系列里和 `/taczspray give` 里，它们和别的图案一样用，
 只是只能喷在各自那把枪上。需要 TaCZ 1.1.7 或更高版本。
 

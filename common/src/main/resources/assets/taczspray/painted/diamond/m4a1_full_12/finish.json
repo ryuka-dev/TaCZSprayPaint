@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Diamond",
+    "zh_cn": "钻石"
+  },
+  "gun": "tacz:m4a1",
+  "layout": "m4a1_full_12",
+  "grade": 5,
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 5.5,
+      "width": 2.0,
+      "strength": 0.35
+    },
+    {
+      "type": "pulse",
+      "period": 3.9,
+      "amount": 0.3
+    }
+  ],
+  "material": {
+    "smoothness": 0.85,
+    "metal": false
+  }
+}

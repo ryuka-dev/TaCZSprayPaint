@@ -314,12 +314,16 @@ public final class SelfTest {
      * player's game mode is put back after.
      */
     /**
-     * Opens a case's ten made up here, to see how finishes that are not shown by a pattern are: the mod's first
-     * painted finish fresh and worn (the gun itself), the owner's finish with an icon, the rest as they are rolled.
+     * Opens a case's ten made up here, to see how finishes that are not shown by a pattern are: the painted finish
+     * the rig is set to, or else the mod's first, fresh and worn (the gun itself), the owner's finish with an icon,
+     * the rest as they are rolled.
      * Nothing of it reaches the server.
      */
     private static void pickWithPaintings(Minecraft mc) {
-        ShippedPaintings.Entry painted = Paintings.shipped().entries().stream().findFirst().orElse(null);
+        ShippedPaintings.Entry painted = riggedPainting();
+        if (painted == null) {
+            painted = Paintings.shipped().entries().stream().findFirst().orElse(null);
+        }
         String gunId = painted == null ? "tacz:ak47" : painted.gun();
         String gun = gunId.substring(gunId.indexOf(':') + 1);
         java.util.List<Finish> ten = new java.util.ArrayList<>();
@@ -378,8 +382,14 @@ public final class SelfTest {
         ItemStack can = new ItemStack(ModItems.SPRAY_CAN.get());
         player.getInventory().setItem(0, can);
         player.getInventory().selected = 0;
-        player.setItemInHand(InteractionHand.OFF_HAND, gun("tacz:ak47"));
+        ShippedPaintings.Entry painted = riggedPainting();
+        player.setItemInHand(InteractionHand.OFF_HAND, gun(painted == null ? "tacz:ak47" : painted.gun()));
         can.getItem().finishUsingItem(can, player.level(), player);
+    }
+
+    /** The painted finish of the mod's the rig is set to, when it is one: the rig sprays the gun it is for. */
+    private static ShippedPaintings.Entry riggedPainting() {
+        return Paintings.shipped().entries().stream().filter(e -> e.look().equals(RIGGED)).findFirst().orElse(null);
     }
 
     private static void spray(ServerPlayer player) {

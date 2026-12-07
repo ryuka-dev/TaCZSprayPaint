@@ -112,10 +112,10 @@ was opened on. Until the player picks, the ten finishes are stored on the gun, s
 `sakura`, `celadon`, `ice`, `rust`, `lava`, `neon`, `hazard`, `candy`, `marble`, `brass`, `dots`, `sunset`, `waves`,
 `tartan`, `brushed`, `chrome`, `anodized`, `gold`, `titanium`. A custom finish's pattern name is `custom_<folder>`.
 
-The mod also has finishes painted by hand, each for one gun: `amethyst` (AK-47). They are of the unique grade, so a
-plain can gives one about once in four hundred sprays on that gun; a fifth weight of 0 in `[odds] grades` keeps them
-out of plain cans. In a series and with `/taczspray give` they work like any pattern, on their own gun only. They need
-TaCZ 1.1.7 or later.
+The mod also has finishes painted by hand, each for one gun: `amethyst` (AK-47), `diamond` (M4A1), `emerald` (AWP),
+`gilded` (Desert Eagle) and `redstone` (Vector). They are of the unique grade, so a plain can gives one about once in
+four hundred sprays on that gun; a fifth weight of 0 in `[odds] grades` keeps them out of plain cans. In a series and
+with `/taczspray give` they work like any pattern, on their own gun only. They need TaCZ 1.1.7 or later.
 
 ## Series (`series/<id>.json`)
 
