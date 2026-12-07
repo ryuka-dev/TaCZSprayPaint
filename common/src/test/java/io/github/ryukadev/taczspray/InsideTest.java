@@ -15,6 +15,37 @@ class InsideTest {
     }
 
     @Test
+    void anItemMayLieLeanedAndFloat() {
+        Inside in = Inside.parse(json("{\"item\": \"minecraft:amethyst_shard\", \"at\": [0, 8.5, -8], "
+                + "\"tilt\": -45, \"bob\": [0.25, 4], \"sway\": [10, -8]}"));
+        assertEquals(new Inside.Drift(-45, 0.25, 4, 10, -8), in.drift());
+        // up, back, down, back, in four seconds
+        assertEquals(0, in.drift().lifted(0), 1e-9);
+        assertEquals(0.25, in.drift().lifted(1000), 1e-9);
+        assertEquals(-0.25, in.drift().lifted(3000), 1e-9);
+        // its ends go round: ten degrees off all the while, the other way round for the negative pace
+        assertEquals(10, in.drift().swayed(0)[0], 1e-4);
+        assertEquals(-10, in.drift().swayed(2000)[1], 1e-4);
+        float[] at = in.drift().swayed(1234);
+        assertEquals(10, Math.hypot(at[0], at[1]), 1e-4);
+        // none of either, whatever its pace, is none; and nothing said is none
+        assertEquals(Inside.Drift.NONE, Inside.parse(json("{\"item\": \"minecraft:diamond\", \"at\": [1, 2, 3], "
+                + "\"bob\": [0, 3], \"sway\": [0, 0]}")).drift());
+        assertEquals(Inside.Drift.NONE, Inside.parse(json("{\"item\": \"minecraft:diamond\", \"at\": [1, 2, 3]}"))
+                .drift());
+        assertEquals(0, Inside.Drift.NONE.lifted(777));
+        for (String bad : new String[]{"\"tilt\": 400", "\"bob\": 1", "\"bob\": [1]", "\"bob\": [9, 3]",
+                "\"bob\": [1, 0.1]", "\"bob\": [-1, 3]", "\"sway\": [60, 3]", "\"sway\": [5, 0]",
+                "\"sway\": [5, 1e9]"}) {
+            assertThrows(RuntimeException.class, () -> Inside.parse(json("{\"item\": \"minecraft:diamond\", "
+                    + "\"at\": [1, 2, 3], " + bad + "}")), bad);
+        }
+        assertThrows(IllegalArgumentException.class, () -> new Inside.Drift(Double.NaN, 0, 0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new Inside.Drift(0, Double.NaN, 3, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new Inside.Drift(0, 0, 0, 5, Double.NaN));
+    }
+
+    @Test
     void readsWhatTheFileSays() {
         Inside in = Inside.parse(json("{\"item\": \"minecraft:amethyst_shard\", \"at\": [0, 8.5, -8], \"size\": 2.5,"
                 + " \"spin\": 6, \"bone\": \"handguard\"}"));

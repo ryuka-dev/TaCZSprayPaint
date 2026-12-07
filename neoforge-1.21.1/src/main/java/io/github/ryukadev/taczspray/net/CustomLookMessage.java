@@ -101,6 +101,11 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
             buf.writeDouble(in.turn());
             buf.writeDouble(in.spin());
             buf.writeUtf(in.bone(), Inside.MAX_BONE);
+            buf.writeDouble(in.drift().tilt());
+            buf.writeDouble(in.drift().bob());
+            buf.writeDouble(in.drift().bobSeconds());
+            buf.writeDouble(in.drift().sway());
+            buf.writeDouble(in.drift().swaySeconds());
         }
         write(buf, head);
         write(buf, far);
@@ -157,7 +162,8 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
         int glass = buf.readUnsignedByte();
         Inside inside = buf.readBoolean() ? new Inside(buf.readUtf(Inside.MAX_ITEM), buf.readDouble(),
                 buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
-                buf.readUtf(Inside.MAX_BONE))
+                buf.readUtf(Inside.MAX_BONE), new Inside.Drift(buf.readDouble(), buf.readDouble(),
+                buf.readDouble(), buf.readDouble(), buf.readDouble()))
                 : null;
         Picture.Head head = readHead(buf);
         Picture.Head far = readHead(buf);

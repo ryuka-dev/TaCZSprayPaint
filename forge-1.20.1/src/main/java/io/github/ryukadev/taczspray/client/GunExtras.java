@@ -187,12 +187,18 @@ public final class GunExtras {
         }
         // the place as the model file has it, in the bone's own frame: a part's cubes lie about its pivot, and
         // the pivots along the chain add up to where the bone is
-        pose.translate(((float) inside.fileX() - x) / 16f, (TOP - (float) inside.y() - y) / 16f,
-                ((float) inside.z() - z) / 16f);
+        long now = Util.getMillis();
+        pose.translate(((float) inside.fileX() - x) / 16f,
+                (TOP - (float) (inside.y() + inside.drift().lifted(now)) - y) / 16f, ((float) inside.z() - z) / 16f);
+        // afloat, it leans about its middle: its ends go round
+        float[] sway = inside.drift().swayed(now);
+        pose.mulPose(Axis.XP.rotationDegrees(sway[0]));
+        pose.mulPose(Axis.YP.rotationDegrees(sway[1]));
         // the drawn model hangs upside down; the item stands upright in it. An item's flat face looks along the
         // gun as the game makes it, a quarter turn from where a finish counts from
         pose.mulPose(Axis.ZP.rotationDegrees(180));
-        pose.mulPose(Axis.YP.rotationDegrees(SIDEWAYS + inside.turned(Util.getMillis())));
+        pose.mulPose(Axis.YP.rotationDegrees(SIDEWAYS + inside.turned(now)));
+        pose.mulPose(Axis.ZP.rotationDegrees((float) inside.drift().tilt()));
         float size = (float) inside.size() / 16f;
         pose.scale(size, size, size);
         MultiBufferSource.BufferSource buffers = itemBuffers();

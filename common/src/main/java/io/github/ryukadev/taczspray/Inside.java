@@ -25,9 +25,88 @@ import java.util.regex.Pattern;
  *             keeps still
  * @param bone the bone of the gun's model it moves with, so that it follows the gun's animations; it is not drawn
  *             while that bone, or one it hangs on, is hidden
+ * @param drift how it leans in its place, and how it floats there
  */
 public record Inside(String item, double x, double y, double z, double size, double turn, double spin,
-                     String bone) {
+                     String bone, Drift drift) {
+    /**
+     * How an item leans in its place and floats there: so that a shard can lie along the barrel, rise and sink a
+     * little, and sway as something afloat does.
+     *
+     * @param tilt        how far the item is turned in its own plane, in degrees: about the line through its face
+     * @param bob         how far it rises above its place and sinks below it, in model units; 0 for none
+     * @param bobSeconds  seconds for one rise and fall
+     * @param sway        how far its ends lean away from where they point, in degrees: each goes round a small
+     *                    circle; 0 for none
+     * @param swaySeconds seconds for one such circle, the other way round when negative
+     */
+    public record Drift(double tilt, double bob, double bobSeconds, double sway, double swaySeconds) {
+        public static final Drift NONE = new Drift(0, 0, 0, 0, 0);
+        public static final double MAX_BOB = 4;
+        public static final double MAX_SWAY = 45;
+
+        public Drift {
+            if (!(Math.abs(tilt) <= MAX_TURN)) {
+                throw new IllegalArgumentException("\"inside\": \"tilt\" is degrees in the item's own plane, within "
+                        + (int) MAX_TURN + " either way");
+            }
+            if (!(bob >= 0 && bob <= MAX_BOB) || (bob == 0 ? bobSeconds != 0
+                    : !(bobSeconds >= MIN_SPIN && bobSeconds <= MAX_SPIN))) {
+                throw new IllegalArgumentException("\"inside\": \"bob\" is [how far, seconds]: up to "
+                        + (int) MAX_BOB + " model units, and " + MIN_SPIN + " to " + (int) MAX_SPIN + " seconds");
+            }
+            if (!(sway >= 0 && sway <= MAX_SWAY) || (sway == 0 ? swaySeconds != 0
+                    : !(Math.abs(swaySeconds) >= MIN_SPIN && Math.abs(swaySeconds) <= MAX_SPIN))) {
+                throw new IllegalArgumentException("\"inside\": \"sway\" is [degrees, seconds]: up to "
+                        + (int) MAX_SWAY + " degrees, and " + MIN_SPIN + " to " + (int) MAX_SPIN
+                        + " seconds (negative to go round the other way)");
+            }
+        }
+
+        /** {@code "tilt"}, {@code "bob": [how far, seconds]} and {@code "sway": [degrees, seconds]}, each optional. */
+        static Drift parse(JsonObject o) {
+            double[] bob = pair(o, "bob");
+            double[] sway = pair(o, "sway");
+            return new Drift(o.has("tilt") ? o.get("tilt").getAsDouble() : 0, bob[0], bob[1], sway[0], sway[1]);
+        }
+
+        private static double[] pair(JsonObject o, String key) {
+            if (!o.has(key)) {
+                return new double[2];
+            }
+            JsonArray a = o.get(key).isJsonArray() ? o.getAsJsonArray(key) : null;
+            if (a == null || a.size() != 2) {
+                throw new IllegalArgumentException("\"inside\": \"" + key + "\" is two numbers, [how much, seconds]");
+            }
+            double much = a.get(0).getAsDouble();
+            // none of it is none at any pace
+            return much == 0 ? new double[2] : new double[]{much, a.get(1).getAsDouble()};
+        }
+
+        /** How far above its place the item is at a moment, in model units; below it when negative. */
+        public double lifted(long millis) {
+            return bob == 0 ? 0 : bob * Math.sin(2 * Math.PI * part(millis, bobSeconds));
+        }
+
+        /**
+         * How far the item leans at a moment, in degrees: about the gun's side-to-side axis, then about its upright
+         * one. Between them its ends go round a circle.
+         */
+        public float[] swayed(long millis) {
+            if (sway == 0) {
+                return new float[2];
+            }
+            double part = part(millis, Math.abs(swaySeconds));
+            double angle = 2 * Math.PI * (swaySeconds < 0 ? -part : part);
+            return new float[]{(float) (sway * Math.cos(angle)), (float) (sway * Math.sin(angle))};
+        }
+
+        private static double part(long millis, double seconds) {
+            double period = seconds * 1000;
+            return (millis % (long) period) / period;
+        }
+    }
+
     /** The bone a gun's model hangs everything on. */
     public static final String ROOT = "root";
     public static final double DEFAULT_SIZE = 1.5;
@@ -70,9 +149,20 @@ public record Inside(String item, double x, double y, double z, double size, dou
         if (!BONE.matcher(bone).matches()) {
             throw new IllegalArgumentException("\"inside\": \"bone\" is the name of a bone of the gun's model");
         }
+        if (drift == null) {
+            throw new IllegalArgumentException("\"inside\": how it leans and floats is missing");
+        }
     }
 
-    /** {"item", "at": [x, y, z], "size", "turn", "spin", "bone"}; only {@code item} and {@code at} are needed. */
+    /** An item that stands in its place and does not float. */
+    public Inside(String item, double x, double y, double z, double size, double turn, double spin, String bone) {
+        this(item, x, y, z, size, turn, spin, bone, Drift.NONE);
+    }
+
+    /**
+     * {"item", "at": [x, y, z], "size", "turn", "tilt", "spin", "bob", "sway", "bone"}; only {@code item} and
+     * {@code at} are needed.
+     */
     public static Inside parse(JsonObject o) {
         if (!o.has("item") || !o.has("at")) {
             throw new IllegalArgumentException("\"inside\" needs \"item\" (an item's id) and \"at\" ([x, y, z])");
@@ -84,7 +174,7 @@ public record Inside(String item, double x, double y, double z, double size, dou
         return new Inside(o.get("item").getAsString(), at.get(0).getAsDouble(), at.get(1).getAsDouble(),
                 at.get(2).getAsDouble(), o.has("size") ? o.get("size").getAsDouble() : DEFAULT_SIZE,
                 o.has("turn") ? o.get("turn").getAsDouble() : 0, o.has("spin") ? o.get("spin").getAsDouble() : 0,
-                o.has("bone") ? o.get("bone").getAsString() : ROOT);
+                o.has("bone") ? o.get("bone").getAsString() : ROOT, Drift.parse(o));
     }
 
     /** Where its middle is along x as the gun's model file has it. */

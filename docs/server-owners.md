@@ -314,13 +314,23 @@ To put an item inside the gun, where glass or a hidden part lets it be seen, add
 "inside": {"item": "minecraft:amethyst_shard", "at": [0, 8.8, -6], "size": 1.5, "turn": 0, "spin": 4, "bone": "root"}
 ```
 
+An item that lies along the barrel and floats there, rising and sinking a little while its ends go round small
+circles:
+
+```json
+"inside": {"item": "minecraft:amethyst_shard", "at": [0, 8.7, -6.6], "size": 3.2, "tilt": -45, "bob": [0.18, 4.3], "sway": [6, 6.7]}
+```
+
 | Field | Default | Description |
 |---|---|---|
 | `item` | (required) | The item's id; items from other mods work too. Items the game draws with special code (shields, tridents, banners, heads, chests and the like) cannot be used. |
 | `at` | (required) | Where the middle of the item is, `[x, y, z]`, in the coordinates Blockbench shows for the gun's model, each within 128 of the origin. Select a cube at the spot: its Position is the cube's lowest corner, so add half its Size on each axis to get the middle. |
 | `size` | `1.5` | How large the item is, in model units (1/16 of a block), from 0.25 to 16. |
 | `turn` | `0` | How far the item is turned about the upright axis, in degrees. At 0 a flat item shows its face to the side of the gun. From -360 to 360. |
+| `tilt` | `0` | How far the item is turned in its own plane, in degrees, from -360 to 360. An item whose picture runs from corner to corner, as a shard's does, lies level at 45 or -45; which of the two points it at the muzzle depends on the picture. |
 | `spin` | `0` | Seconds for one full turn, from 0.5 to 3600; negative turns the other way; 0 keeps it still. |
+| `bob` | none | `[how far, seconds]`: the item rises and sinks by up to that many model units (at most 4) either side of its place, once in that many seconds (0.5 to 3600). |
+| `sway` | none | `[degrees, seconds]`: the item leans by that many degrees (at most 45) and its ends go round a circle once in that many seconds (0.5 to 3600; negative goes round the other way). With `bob` at another pace it looks afloat. |
 | `bone` | `"root"` | The bone of the model the item moves with, as named in Blockbench's outliner. Hang it on the magazine's bone, for example, and it leaves with the magazine on a reload. It is not drawn while that bone is hidden. |
 
 The item is drawn at its place whatever is around it; it is up to you to make the part in front of it glass, or to

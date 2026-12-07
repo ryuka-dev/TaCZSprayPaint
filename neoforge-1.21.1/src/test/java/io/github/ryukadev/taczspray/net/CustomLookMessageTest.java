@@ -77,6 +77,7 @@ class CustomLookMessageTest {
         CustomFinish f = CustomFinish.parse("shard", JsonParser.parseString("""
                 {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "ak47_full_12",
                  "inside": {"item": "minecraft:amethyst_shard", "at": [0.5, 8.8, -6], "size": 1.25, "spin": -4,
+                            "tilt": -45, "bob": [0.2, 4.5], "sway": [6, -7],
                             "bone": "handguard2"}}
                 """).getAsJsonObject(), 16, tile(16), picture, far);
         CustomLook back = NetworkTestAccess.roundTripPainted(f.look());
