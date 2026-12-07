@@ -1,9 +1,12 @@
 package io.github.ryukadev.taczspray.dev;
 
 import com.tacz.guns.api.TimelessAPI;
+import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.api.item.builder.GunItemBuilder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+
+import java.util.Map;
 
 /** Guns for the development tools, made the way TaCZ's gun smith table makes them. Not part of the mod's behaviour. */
 final class DevGuns {
@@ -22,8 +25,14 @@ final class DevGuns {
      * rest pose.
      */
     static ItemStack make(String gunId) {
+        return make(gunId, Map.of());
+    }
+
+    /** A gun as crafted, with these attachments on it; nothing checks that the gun takes them. */
+    static ItemStack make(String gunId, Map<AttachmentType, ResourceLocation> attachments) {
         ResourceLocation id = ResourceLocation.tryParse(gunId);
         GunItemBuilder builder = GunItemBuilder.create().setId(id);
+        attachments.forEach(builder::putAttachment);
         TimelessAPI.getCommonGunIndex(id)
                 .map(index -> index.getGunData().getFireModeSet())
                 .filter(modes -> !modes.isEmpty())

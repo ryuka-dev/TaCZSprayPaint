@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.dev;
 
+import com.tacz.guns.api.item.attachment.AttachmentType;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.FinishTable;
@@ -34,6 +35,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +50,9 @@ import java.util.function.Consumer;
  * are {@code taczspray-gallery-<n>-<gun>-<shot>.png}; then it quits. {@code -Dtaczspray.gallery.guns=<id>,<id>} shoots only
  * those guns; {@code -Dtaczspray.gallery.plain=true} leaves them unpainted, to tell the mod's doing from TaCZ's own;
  * {@code -Dtaczspray.gallery.looks=<a>,<b>} hangs pattern a and pattern b instead (guns without both are skipped);
- * {@code -Dtaczspray.gallery.pbr=true} also logs the specular textures Oculus gives each gun ({@link PbrProbe}).
+ * {@code -Dtaczspray.gallery.pbr=true} also logs the specular textures Oculus gives each gun ({@link PbrProbe});
+ * {@code -Dtaczspray.gallery.attach=EXTENDED_MAG=tacz:extended_mag_1,STOCK=tacz:oem_stock_heavy} puts attachments on
+ * the guns, for the parts of a gun that only show with one.
  * Not part of the mod's behaviour.
  */
 public final class Gallery {
@@ -239,11 +243,28 @@ public final class Gallery {
     }
 
     private static ItemStack painted(String gunId, FinishTable.Entry entry) {
-        ItemStack stack = DevGuns.make(gunId);
+        ItemStack stack = DevGuns.make(gunId, attachments());
         if (!Boolean.getBoolean("taczspray.gallery.plain")) {
             FinishTag.write(new Finish(entry.id(), entry.look(), entry.grade(), 1, entry.wearMin(), 500, 500), stack);
         }
         return stack;
+    }
+
+    /** @throws IllegalArgumentException when the property names no such kind of attachment or a bad id */
+    private static Map<AttachmentType, ResourceLocation> attachments() {
+        Map<AttachmentType, ResourceLocation> out = new EnumMap<>(AttachmentType.class);
+        for (String one : System.getProperty("taczspray.gallery.attach", "").split(",")) {
+            if (one.isBlank()) {
+                continue;
+            }
+            String[] parts = one.trim().split("=", 2);
+            ResourceLocation id = parts.length == 2 ? ResourceLocation.tryParse(parts[1]) : null;
+            if (id == null) {
+                throw new IllegalArgumentException("taczspray.gallery.attach wants KIND=namespace:id, not " + one);
+            }
+            out.put(AttachmentType.valueOf(parts[0]), id);
+        }
+        return out;
     }
 
     private static void onServer(Minecraft mc, Consumer<ServerPlayer> work) {
