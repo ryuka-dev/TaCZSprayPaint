@@ -1,5 +1,7 @@
 package io.github.ryukadev.taczspray.client;
 
+import io.github.ryukadev.taczspray.Picture;
+
 import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -303,6 +305,11 @@ public final class SkinAlgo {
          * for a pattern, which is looked up in its tile instead.
          */
         final int[] colour;
+        /**
+         * With a picture, how each texel looks lit, ARGB, alpha 0 for one that looks as painted; null when none is
+         * ever lit.
+         */
+        int[] lit;
 
         Prepared(int n, int turns) {
             this(n, turns, false);
@@ -327,6 +334,7 @@ public final class SkinAlgo {
 
         private Prepared(Prepared p, double zmin, double zmax) {
             this.colour = p.colour;
+            this.lit = p.lit;
             this.n = p.n;
             this.at = p.at;
             this.base = p.base;
@@ -449,7 +457,21 @@ public final class SkinAlgo {
      */
     public static Prepared preparePicture(int[] base, SkinTexels.Samples t, double sampleSize, int[] picture,
                                           int pictureWidth, byte[] readiness, int skin, double wear, int wearNo) {
+        return preparePicture(base, t, sampleSize, picture, pictureWidth, readiness, null, skin, wear, wearNo);
+    }
+
+    /**
+     * The same for a picture some of whose pixels look otherwise when lit.
+     *
+     * @param lit how each of the picture's pixels looks lit, ARGB, alpha 0 where it looks as painted; or null
+     */
+    public static Prepared preparePicture(int[] base, SkinTexels.Samples t, double sampleSize, int[] picture,
+                                          int pictureWidth, byte[] readiness, @Nullable int[] lit, int skin,
+                                          double wear, int wearNo) {
         fits(t, picture, pictureWidth);
+        if (lit != null && lit.length != picture.length) {
+            throw new IllegalArgumentException("the picture's lit colours are not the picture's size");
+        }
         if (readiness != null && readiness.length != picture.length) {
             throw new IllegalArgumentException("the picture's wear is not the picture's size");
         }
@@ -462,6 +484,7 @@ public final class SkinAlgo {
             }
         }
         Prepared p = new Prepared(n, 0, true);
+        p.lit = lit == null ? null : new int[n];
         double zmin = n > 0 ? Double.MAX_VALUE : 0;
         double zmax = n > 0 ? -Double.MAX_VALUE : 0;
         int m = 0;
@@ -479,6 +502,9 @@ public final class SkinAlgo {
             p.shade[m] = 1.0;
             p.grime[m] = 1 - 0.25 * wear * (0.4 + 1.2 * wr[1][k] / 255);
             p.colour[m] = colour;
+            if (lit != null) {
+                p.lit[m] = lit[pictureIndex(pictureWidth, t.width, p.hidden[m] ? t.from[k] : t.at[k])];
+            }
             p.z[m] = t.pos(k, 2);
             zmin = Math.min(zmin, p.z[m]);
             zmax = Math.max(zmax, p.z[m]);
@@ -803,6 +829,16 @@ public final class SkinAlgo {
      * or at a frame.
      */
     public static void paint(Prepared p, int[] tile, int size, Frame frame, int[] out) {
+        paint(p, tile, size, frame, 0, out);
+    }
+
+    /**
+     * The same with a picture's paint lit so far: each texel that looks otherwise lit is between its painted colour
+     * and its lit one.
+     *
+     * @param lit 0 for the paint as painted to 1 for all of its lit colours
+     */
+    public static void paint(Prepared p, int[] tile, int size, Frame frame, double lit, int[] out) {
         int flow = frame == null ? 0 : frame.flow;
         double[] rgb = new double[3];
         for (int k = 0; k < p.n; k++) {
@@ -824,6 +860,9 @@ public final class SkinAlgo {
                 int pc;
                 if (p.colour != null) {
                     pc = p.colour[k];
+                    if (lit > 0 && p.lit != null && p.lit[k] >>> 24 != 0) {
+                        pc = Picture.mix(pc, p.lit[k], lit);
+                    }
                 } else {
                     int i = p.i[k];
                     int j = p.j[k] + flow;

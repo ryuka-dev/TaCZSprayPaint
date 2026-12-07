@@ -218,7 +218,7 @@ painted finishes alike.
 ### When the gun is inspected (`on_inspect`)
 
 A finish can do something of its own while its gun is inspected: grow brighter, send a band of light along the gun,
-or move the item inside it. `on_inspect` in `finish.json` lists key frames on a clock that starts with the
+switch its lit parts on or off, or move the items inside it. `on_inspect` in `finish.json` lists key frames on a clock that starts with the
 inspection:
 
 ```json
@@ -246,12 +246,14 @@ it, so two values need not share their frames.
 | `size` | 1 | The item's size, times its own, from 0.25 to 4. |
 | `glow` | 0 | The whole gun brighter, its bright places the most, from 0 to 1. |
 | `sweep` | none | Where a band of light lies along the gun: 0 at the muzzle, 1 at the other end, from -0.2 to 1.2, both of which are off the gun. The band is there only between the first frame that sets it and the last. |
+| `lit` | the finish's `lit` | How much of `lit.png` shows in place of the paint, from 0 to 1; see [Parts that light up](#parts-that-light-up-litpng). |
 
 - There may be at most 32 frames; `t` goes from 0 to 30, each frame later than the one before.
 - A value's first and last frames have to set it to its rest, so that nothing jumps: for `roll` and `spin` a whole
-  number of turns (0, 360, 720 and so on) is rest. A value needs at least two frames.
-- `roll`, `spin`, `tilt`, `lift` and `size` move the item of `inside`, which only a painted finish has. `glow` and
-  `sweep` work on any custom finish.
+  number of turns (0, 360, 720 and so on) is rest, and for `lit` the finish's own `lit`. A value needs at least two
+  frames.
+- `roll`, `spin`, `tilt`, `lift` and `size` move the items of `inside`, all of them alike, which only a painted
+  finish has. `lit` needs a painted finish with a `lit.png`. `glow` and `sweep` work on any custom finish.
 - A finish whose `on_inspect` breaks these rules is left out, and the log says why.
 - The clock starts when TaCZ starts the gun's inspection animation and runs to the last frame even when the
   inspection is cut short. Inspecting again while it runs does not start it over; taking another gun in hand stops
@@ -394,7 +396,8 @@ Things to know:
   so it is seen only where the part in front of it is hidden, not through glass.
 - With Accelerated Rendering installed, guns with such a finish are drawn without it.
 
-To put an item inside the gun, where glass or a hidden part lets it be seen, add `inside` to `finish.json`:
+To put an item inside the gun, where glass or a hidden part lets it be seen, add `inside` to `finish.json`. It is
+one item, or a list of up to 4 of them in square brackets:
 
 ```json
 "inside": {"item": "minecraft:amethyst_shard", "at": [0, 8.8, -6], "size": 1.5, "turn": 0, "spin": 4, "bone": "root"}
@@ -423,7 +426,38 @@ The item is drawn at its place whatever is around it; it is up to you to make th
 hide it. While the painting is open the game says so in chat when the bone or the item does not exist. On a server
 an item the server does not have is logged and the finish loads all the same: players whose game has the item see
 it, the others see the finish without it. A bone the gun does not have, or an item drawn with special code, is
-logged on the player's side and the item is left out. One finish holds one item.
+logged on the player's side and the item is left out.
+
+An item need not be behind glass. It can stand in for something the gun already has: hide the gun's cartridges
+with `glass.png`, hang an item on a cartridge's bone, and the magazine is loaded with it.
+
+### Parts that light up (`lit.png`)
+
+A painted finish can have parts that look one way unlit and another way lit: a lamp, a row of windows, a gem that
+glows. Paint them unlit in `paint.png`, and put a second picture, `lit.png`, in the finish's folder beside it:
+
+- `lit.png` is exactly `paint.png`'s size. It holds only the pixels that look different lit, in the colours they
+  have then; everywhere else it is transparent. A pixel of it where `paint.png` has no paint is ignored.
+- `"lit"` in `finish.json` says how much of `lit.png` shows while nothing else is going on, from 0 (the paint as
+  painted, the default) to 1 (the lit picture); a number between mixes the two.
+- `on_inspect` can move it with the value `lit`, which begins and ends at the finish's own `lit`.
+
+A lamp that is on all the time and goes out for a moment when the gun is inspected:
+
+```json
+"lit": 1,
+"on_inspect": [{"t": 1.0, "lit": 1}, {"t": 1.05, "lit": 0}, {"t": 1.35, "lit": 0}, {"t": 1.4, "lit": 1}]
+```
+
+- Everybody sees the gun as lit as `"lit"` says, on the far model too: while the far model is left unpainted, the
+  painting carried over to it is the one that is lit that much; a `far.png` of your own you paint as lit as it
+  should look. What `on_inspect` does to it only the player holding the gun sees, as with everything else there.
+- It is a change of picture, not a light: nothing around the gun is lit, and a shader pack does not make it glow.
+- Wear and glass go by `paint.png` and its marks, lit or not.
+- `lit.png` is a file you make yourself; `/taczpaint` does not write one. While the painting is open, a `lit.png`
+  in the finish's folder is read at the next save, and the game says so when it does not fit.
+- A finish that uses `lit` and has no `lit.png` is left out, and the log says why. Only a painted finish has one.
+- On a server it is sent to players with the painting and counts towards the same limits.
 
 ### The far model: what other players see
 
@@ -461,6 +495,7 @@ Every save also writes the finish to `config/taczspray/finishes/<name>/`:
   [Glass, hidden parts and an item inside](#glass-hidden-parts-and-an-item-inside).
 - `far.png` and `far_wear.png`: the far model's paint and its wear marks, there only while you have painted the far
   model.
+- `lit.png`: yours to add, never written by the mod; see [Parts that light up](#parts-that-light-up-litpng).
 - `finish.json`: written once, with the highest grade, then yours to edit. Changes show in the game while the
   painting is open.
 
@@ -480,7 +515,8 @@ Every save also writes the finish to `config/taczspray/finishes/<name>/`:
 
 `gun` and `layout` say which gun, and which arrangement of its texture, the picture was painted for; the mod fills
 them in, and they must not be changed. `name`, `grade`, `wear`, `anim`, `material` and `plain_cans` work as for any
-custom finish. `inside` is described [above](#glass-hidden-parts-and-an-item-inside), `on_inspect` under
+custom finish. `inside` is described [above](#glass-hidden-parts-and-an-item-inside), `lit` under
+[Parts that light up](#parts-that-light-up-litpng), `on_inspect` under
 [When the gun is inspected](#when-the-gun-is-inspected-on_inspect). `cover`, `projection`,
 `pixel`, `guns`, `glass` and the `flow` effect belong to patterns: a painted finish with any of them is refused. While the painting is open the game says what is wrong with `finish.json` and goes on
 showing the painting without it; on a server the log says so and the finish is left out.

@@ -11,10 +11,11 @@ import java.util.zip.Inflater;
  * A finish painted by hand for one gun: only the paint, laid out as that gun's texture is, bare where nothing was
  * painted. It holds none of the gun's own texture, so it can be handed on with a server or a modpack. With the paint
  * goes where a worn gun loses it: the painter marks that, and nowhere else does it come off. And with it, how
- * see-through the gun is drawn at each place, painted or not: glass, or not drawn at all.
+ * see-through the gun is drawn at each place, painted or not: glass, or not drawn at all. And, for a finish that has
+ * it, how some of the painted places look lit ({@code lit.png}; {@link Reactions}).
  *
  * <p>Kept packed (deflated), as it travels to clients: a server keeps every finish for as long as it runs, and a
- * picture unpacked is up to 4 MB.
+ * picture unpacked is up to 10 MB.
  *
  * @param layout which laying-out of the gun's texture it was painted for: the name of that gun's whole-gun texel
  *               directory under {@code finishes/} (the default gun pack's models change between TaCZ releases)
@@ -48,8 +49,32 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      * @param see       how see-through the gun is drawn, a byte for each pixel, painted or not: {@link #SOLID},
      *                  glass the thinner the higher up to {@link #THINNEST}, or {@link #GONE}; null when all of it
      *                  is solid
+     * @param lit       how the paint looks lit, ARGB for each pixel, alpha 0 where it looks as painted; null when
+     *                  none of it is ever lit
      */
-    public record Pixels(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see) {
+    public record Pixels(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see, @Nullable int[] lit) {
+        public Pixels(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see) {
+            this(argb, readiness, see, null);
+        }
+
+        /**
+         * The paint as it looks lit so far: each pixel between what was painted and its lit colour, alpha and all.
+         *
+         * @param much 0 for the paint as painted to 1 for the lit picture
+         */
+        public int[] shown(double much) {
+            if (lit == null || !(much > 0)) {
+                return argb;
+            }
+            int[] out = argb.clone();
+            for (int i = 0; i < out.length; i++) {
+                if (lit[i] >>> 24 != 0) {
+                    out[i] = mix(argb[i], lit[i], much);
+                }
+            }
+            return out;
+        }
+
         /** Whether anything is painted. */
         public boolean painted() {
             for (int c : argb) {
@@ -59,6 +84,18 @@ public record Picture(String layout, int width, int height, byte[] packed) {
             }
             return false;
         }
+    }
+
+    /** A colour between two, alpha and all: {@code much} 0 for the first to 1 for the second. */
+    public static int mix(int from, int to, double much) {
+        double t = Math.max(0, Math.min(1, much));
+        int out = 0;
+        for (int shift = 0; shift < 32; shift += 8) {
+            int a = (from >>> shift) & 0xFF;
+            int b = (to >>> shift) & 0xFF;
+            out |= ((int) Math.round(a + (b - a) * t) & 0xFF) << shift;
+        }
+        return out;
     }
 
     /** A picture still to come, as a client is told of it: what it is of, and how many packed bytes. */
@@ -135,9 +172,20 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      */
     public static Picture of(String layout, int width, int height, int[] argb, @Nullable byte[] readiness,
                              @Nullable byte[] see) {
+        return of(layout, width, height, argb, readiness, see, null);
+    }
+
+    /**
+     * The same, with how some of the paint looks lit: {@code lit} as {@link Pixels#lit}, or null. What it says of a
+     * place where nothing is painted is left out.
+     *
+     * @throws IllegalArgumentException as above
+     */
+    public static Picture of(String layout, int width, int height, int[] argb, @Nullable byte[] readiness,
+                             @Nullable byte[] see, @Nullable int[] lit) {
         checkSize(width, height);
         if (argb.length != width * height || (readiness != null && readiness.length != argb.length)
-                || (see != null && see.length != argb.length)) {
+                || (see != null && see.length != argb.length) || (lit != null && lit.length != argb.length)) {
             throw new IllegalArgumentException("the picture's pixels do not fill " + width + "x" + height);
         }
         boolean any = false;
@@ -147,7 +195,7 @@ public record Picture(String layout, int width, int height, byte[] packed) {
         if (!any) {
             throw new IllegalArgumentException(NOTHING);
         }
-        return new Picture(layout, width, height, pack(argb, readiness, see));
+        return new Picture(layout, width, height, pack(argb, readiness, see, lit));
     }
 
     private static final String NOTHING = "the picture has no paint on it, and makes nothing see-through";
@@ -230,8 +278,8 @@ public record Picture(String layout, int width, int height, byte[] packed) {
         return any ? out : null;
     }
 
-    /** Bytes a pixel, unpacked: four of colour, one of wear, one of how see-through. */
-    private static final int PLANES = 6;
+    /** Bytes a pixel, unpacked: four of colour, one of wear, one of how see-through, four of the colour lit. */
+    private static final int PLANES = 10;
 
     /** The pixels four bytes each (alpha, red, green, blue), bare ones all zero, deflated. */
     static byte[] pack(int[] argb) {
@@ -251,6 +299,14 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      * when {@code see} is null). Where it is not drawn at all, the paint is left out.
      */
     static byte[] pack(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see) {
+        return pack(argb, readiness, see, null);
+    }
+
+    /**
+     * The same, then four bytes each of how the paint looks lit ({@link Pixels#lit}; all zero where it looks as
+     * painted, where nothing is painted, and everywhere when {@code lit} is null).
+     */
+    static byte[] pack(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see, @Nullable int[] lit) {
         byte[] raw = new byte[argb.length * PLANES];
         for (int i = 0; i < argb.length; i++) {
             int s = see == null ? SOLID : see(see[i] & 0xFF);
@@ -261,6 +317,12 @@ public record Picture(String layout, int width, int height, byte[] packed) {
             raw[i * 4 + 3] = (byte) c;
             raw[argb.length * 4 + i] = c == 0 || readiness == null ? 0 : readiness[i];
             raw[argb.length * 5 + i] = (byte) s;
+            int l = c == 0 || lit == null || lit[i] >>> 24 == 0 ? 0 : lit[i];
+            int at = argb.length * 6 + i * 4;
+            raw[at] = (byte) (l >>> 24);
+            raw[at + 1] = (byte) (l >>> 16);
+            raw[at + 2] = (byte) (l >>> 8);
+            raw[at + 3] = (byte) l;
         }
         Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION);
         try {
@@ -292,7 +354,7 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      *
      * @throws IllegalArgumentException as {@link #argb()}; also when it says what a picture this mod packed never
      *                                  says (wear without paint, paint where the gun is not drawn, glass thinner
-     *                                  than is drawn)
+     *                                  than is drawn, a lit colour without paint)
      */
     public Pixels pixels() {
         int count = width * height;
@@ -353,6 +415,24 @@ public record Picture(String layout, int width, int height, byte[] packed) {
         if (!any && see == null) {
             throw new IllegalArgumentException(NOTHING);
         }
-        return new Pixels(argb, readiness, see);
+        int[] lit = null;
+        for (int i = 0; i < count; i++) {
+            int at = count * 6 + i * 4;
+            int a = raw[at] & 0xFF;
+            if (a == 0) {
+                if (raw[at + 1] != 0 || raw[at + 2] != 0 || raw[at + 3] != 0) {
+                    throw new IllegalArgumentException("the picture's data has a lit colour that is not there");
+                }
+                continue;
+            }
+            if (argb[i] == 0) {
+                throw new IllegalArgumentException("the picture's data has a lit colour where there is no paint");
+            }
+            if (lit == null) {
+                lit = new int[count];
+            }
+            lit[i] = a << 24 | (raw[at + 1] & 0xFF) << 16 | (raw[at + 2] & 0xFF) << 8 | (raw[at + 3] & 0xFF);
+        }
+        return new Pixels(argb, readiness, see, lit);
     }
 }

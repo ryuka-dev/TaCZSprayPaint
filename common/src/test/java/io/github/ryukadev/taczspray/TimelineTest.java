@@ -2,7 +2,7 @@ package io.github.ryukadev.taczspray;
 
 import com.google.gson.JsonParser;
 import io.github.ryukadev.taczspray.Timeline.Channel;
-import io.github.ryukadev.taczspray.client.InspectionClock;
+import io.github.ryukadev.taczspray.client.MomentClock;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -117,30 +117,69 @@ class TimelineTest {
 
     @Test
     void onceBegunTheClockPlaysToTheEndAndDoesNotBeginAgainMeanwhile() {
-        InspectionClock<String> clock = new InspectionClock<>();
-        assertTrue(Double.isNaN(clock.seconds("ak", 0)));
-        assertTrue(clock.began("ak", 3, 1000));
-        assertEquals(1.5, clock.seconds("ak", 2500));
+        MomentClock<String> clock = new MomentClock<>();
+        assertTrue(Double.isNaN(clock.seconds("ak", Moment.INSPECT, 0)));
+        assertTrue(clock.began("ak", Moment.INSPECT, 3, 1000));
+        assertEquals(1.5, clock.seconds("ak", Moment.INSPECT, 2500));
         // inspecting again while it plays changes nothing
-        assertFalse(clock.began("ak", 3, 2500));
-        assertEquals(2.0, clock.seconds("ak", 3000));
-        assertEquals(3.0, clock.seconds("ak", 4000));
-        assertTrue(Double.isNaN(clock.seconds("ak", 4001)));
+        assertFalse(clock.began("ak", Moment.INSPECT, 3, 2500));
+        assertEquals(2.0, clock.seconds("ak", Moment.INSPECT, 3000));
+        assertEquals(3.0, clock.seconds("ak", Moment.INSPECT, 4000));
+        assertTrue(Double.isNaN(clock.seconds("ak", Moment.INSPECT, 4001)));
         // played out, it begins anew
-        assertTrue(clock.began("ak", 3, 4001));
-        assertEquals(0.0, clock.seconds("ak", 4001));
+        assertTrue(clock.began("ak", Moment.INSPECT, 3, 4001));
+        assertEquals(0.0, clock.seconds("ak", Moment.INSPECT, 4001));
+    }
+
+    @Test
+    void aLampThatIsAlwaysOnBlinksWhileItsGunIsInspected() {
+        String json = """
+                {"lit": 1,
+                 "on_inspect": [{"t": 0, "glow": 0}, {"t": 1, "lit": 1}, {"t": 2, "lit": 0.5}, {"t": 3, "lit": 1},
+                                {"t": 4, "glow": 0}]}
+                """;
+        Reactions lamp = Reactions.parse(JsonParser.parseString(json).getAsJsonObject());
+        assertEquals(1, lamp.lit());
+        assertTrue(lamp.usesLit());
+        assertTrue(lamp.lights());
+        assertFalse(lamp.movesItem());
+        assertEquals(1, lamp.at(Channel.LIT, Reactions.Playing.NOTHING), "at rest it is on");
+        assertEquals(0.75, lamp.at(Channel.LIT, new Reactions.Playing().with(Moment.INSPECT, 1.5, 100)), 1e-9);
+        assertEquals(0.5, lamp.at(Channel.LIT, new Reactions.Playing().with(Moment.INSPECT, 2, 100)), 1e-9);
+        assertEquals(1, lamp.at(Channel.LIT, new Reactions.Playing().with(Moment.INSPECT, 3.5, 100)),
+                "its frames are done with it, and it rests where the finish does");
+        assertEquals(1, lamp.rest(Channel.LIT));
+
+        // a time line begins and ends where the finish rests, whatever that is
+        String refused = assertThrows(IllegalArgumentException.class, () -> Reactions.parse(JsonParser.parseString(
+                "{\"lit\": 1, \"on_inspect\": [{\"t\": 0, \"lit\": 0}, {\"t\": 1, \"lit\": 1}]}")
+                .getAsJsonObject())).getMessage();
+        assertTrue(refused.contains("on_inspect") && refused.contains("lit"), refused);
+        assertThrows(IllegalArgumentException.class, () -> Reactions.parse(
+                JsonParser.parseString("{\"lit\": 1.5}").getAsJsonObject()));
+        assertEquals(Reactions.NONE, Reactions.parse(JsonParser.parseString("{\"v\": 1}").getAsJsonObject()));
+        assertEquals(lamp, Reactions.parse(JsonParser.parseString(json).getAsJsonObject()));
+        // a finish that is unlit at rest and comes on when inspected
+        Reactions off = Reactions.parse(JsonParser.parseString(
+                "{\"on_inspect\": [{\"t\": 0, \"lit\": 0}, {\"t\": 1, \"lit\": 1}, {\"t\": 2, \"lit\": 0}]}")
+                .getAsJsonObject());
+        assertEquals(0, off.lit());
+        assertTrue(off.usesLit());
+        assertEquals(1, off.at(Channel.LIT, new Reactions.Playing().with(Moment.INSPECT, 1, 0)));
     }
 
     @Test
     void theClockIsOneGunsAtATime() {
-        InspectionClock<String> clock = new InspectionClock<>();
-        clock.began("ak", 3, 0);
-        assertTrue(Double.isNaN(clock.seconds("m4", 100)));
+        MomentClock<String> clock = new MomentClock<>();
+        clock.began("ak", Moment.INSPECT, 3, 0);
+        assertTrue(Double.isNaN(clock.seconds("m4", Moment.INSPECT, 100)));
         // another gun's inspection takes the clock at once
-        assertTrue(clock.began("m4", 2, 100));
-        assertTrue(Double.isNaN(clock.seconds("ak", 200)));
-        assertEquals(0.1, clock.seconds("m4", 200), 1e-9);
+        assertTrue(clock.began("m4", Moment.INSPECT, 2, 100));
+        assertTrue(Double.isNaN(clock.seconds("ak", Moment.INSPECT, 200)));
+        assertFalse(clock.playing("ak", 200).any());
+        assertEquals(0.1, clock.playing("m4", 200).seconds(Moment.INSPECT), 1e-9);
+        assertEquals(0.1, clock.seconds("m4", Moment.INSPECT, 200), 1e-9);
         clock.stop();
-        assertTrue(Double.isNaN(clock.seconds("m4", 300)));
+        assertTrue(Double.isNaN(clock.seconds("m4", Moment.INSPECT, 300)));
     }
 }

@@ -66,8 +66,14 @@ public final class MultiplayerWatch {
                 CustomLook look = ClientCatalog.custom(painted);
                 Picture picture = look == null ? null : look.picture();
                 if (look != null) {
+                    io.github.ryukadev.taczspray.Reactions does = look.reactions();
+                    TaczSpray.LOG.info("[mp] client: {} is lit {} at rest and has {} pixels of a lit picture",
+                            painted, does.lit(), picture == null || picture.pixels().lit() == null ? 0
+                                    : java.util.Arrays.stream(picture.pixels().lit()).filter(c -> c != 0).count());
+                    io.github.ryukadev.taczspray.Timeline inspected =
+                            does.on(io.github.ryukadev.taczspray.Moment.INSPECT);
                     TaczSpray.LOG.info("[mp] client: {} when inspected: {} frames over {} s; its icon: {}", painted,
-                            look.onInspect().frames().size(), look.onInspect().seconds(), look.icon() == null
+                            inspected.frames().size(), inspected.seconds(), look.icon() == null
                                     ? "none" : look.icon().frames().size() + " frames of " + look.icon().size()
                                     + " px, " + java.util.Arrays.hashCode(look.icon().frames().get(0)));
                 }

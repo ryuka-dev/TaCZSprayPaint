@@ -4,6 +4,8 @@ import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.client.animation.AnimationController;
 import com.tacz.guns.client.resource.GunDisplayInstance;
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.Moment;
+import io.github.ryukadev.taczspray.Reactions;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.Timeline;
 import net.minecraft.Util;
@@ -12,25 +14,25 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * When the player inspects the gun in hand: the clock its finish's {@code on_inspect} time line plays on.
+ * When something happens to the gun in the player's own hand that its finish answers ({@link Moment}): the clocks
+ * the finish's time lines play on.
  *
  * <p>TaCZ inspects by playing one of the gun's animations, named {@code inspect} and on ({@code inspect_empty},
  * {@code inspect_xmag}); that it begins to is told here ({@code AnimationControllerMixin}), and that is all there is
- * to go by. A gun pack that names its inspection otherwise goes without. Only the player's own inspection is ever
- * played, by TaCZ as by this.
+ * to go by. A gun pack that names its inspection otherwise goes without. Only what the player's own gun does is ever played.
  *
  * <p>Whatever goes wrong costs the time lines, not the guns: it is logged once and none is played until restart.
  * Render thread only.
  */
-public final class Inspection {
+public final class Moments {
     private static final String INSPECTING = "inspect";
     /** The animation of a gun taken into the hand: whatever was playing was another gun's. */
     private static final String DRAWING = "draw";
 
-    private static final InspectionClock<Finish> CLOCK = new InspectionClock<>();
+    private static final MomentClock<Finish> CLOCK = new MomentClock<>();
     private static boolean broken;
 
-    private Inspection() {
+    private Moments() {
     }
 
     /** One of TaCZ's animation controllers begins to play an animation. */
@@ -54,15 +56,23 @@ public final class Inspection {
                 CLOCK.stop();
                 return;
             }
-            Timeline timeline = FinishTextures.instance().onInspect(finish);
-            if (!timeline.isEmpty()) {
-                CLOCK.began(finish, timeline.seconds(), Util.getMillis());
-            }
+            start(finish, Moment.INSPECT);
         } catch (RuntimeException | LinkageError e) {
-            broken = true;
-            TaczSpray.LOG.error("Telling when a gun is inspected failed; until restart finishes do nothing of "
-                    + "their own when inspected", e);
+            broke(e);
         }
+    }
+
+    private static void start(Finish finish, Moment moment) {
+        Timeline timeline = FinishTextures.instance().reactions(finish).on(moment);
+        if (!timeline.isEmpty()) {
+            CLOCK.began(finish, moment, timeline.seconds(), Util.getMillis());
+        }
+    }
+
+    private static void broke(Throwable e) {
+        broken = true;
+        TaczSpray.LOG.error("Telling what happens to the gun in hand failed; until restart finishes do nothing of "
+                + "their own when inspected", e);
     }
 
     /** Whether it is this gun's animations the controller plays. */
@@ -72,9 +82,9 @@ public final class Inspection {
                 && display.getAnimationStateMachine().getAnimationController() == controller;
     }
 
-    /** Seconds since the inspection of this gun began; NaN when its finish's time line is not playing. */
-    public static double seconds(ItemStack gun) {
+    /** Which of this gun's finish's time lines are playing, and how far each is. */
+    public static Reactions.Playing playing(ItemStack gun) {
         Finish finish = broken || gun.isEmpty() ? null : FinishTextures.finishOf(gun);
-        return finish == null ? Double.NaN : CLOCK.seconds(finish, Util.getMillis());
+        return finish == null ? Reactions.Playing.NOTHING : CLOCK.playing(finish, Util.getMillis());
     }
 }

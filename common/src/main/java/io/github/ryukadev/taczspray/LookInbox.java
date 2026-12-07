@@ -163,9 +163,12 @@ public final class LookInbox {
                     throw new IllegalArgumentException("the far model's picture is paint, and nothing see-through");
                 }
             }
+            CustomLook made = c.look().withPictures(picture, far);
+            // a finish that is lit came with what it looks like lit, or is refused
+            made.checkLit();
             kept.remove(look);
             taken.put(look, whole.length);
-            return c.look().withPictures(picture, far);
+            return made;
         } catch (IllegalArgumentException e) {
             coming.remove(look);
             // the one shown before it is shown no longer

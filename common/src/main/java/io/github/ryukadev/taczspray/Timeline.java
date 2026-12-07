@@ -10,8 +10,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * What a finish does while its gun is inspected, as {@code finish.json} lists it under {@code on_inspect}: key frames
- * on a clock that starts with the inspection.
+ * What a finish does at a {@link Moment}, as {@code finish.json} lists it under that moment's key
+ * ({@code on_inspect}): key frames on a clock that starts when the thing happens.
  *
  * <pre>
  * "on_inspect": [
@@ -49,7 +49,12 @@ public final class Timeline {
         /** The whole gun brighter, its bright places the most: 0 for none to 1. */
         GLOW(false, 0, 0, 1),
         /** Where a band of light lies along the gun: 0 at the muzzle, 1 at the other end. */
-        SWEEP(false, Double.NaN, -0.2, 1.2);
+        SWEEP(false, Double.NaN, -0.2, 1.2),
+        /**
+         * How much of the finish's lit picture shows in place of its paint, 0 to 1. Its rest is the finish's own
+         * {@code lit} ({@link Timeline#lit()}), not the one written here.
+         */
+        LIT(false, 0, 0, 1);
 
         /** Whether it moves the item inside the gun, which the finish then has to have. */
         public final boolean item;
@@ -99,20 +104,20 @@ public final class Timeline {
             return name().toLowerCase(Locale.ROOT);
         }
 
-        static Ease of(String key) {
+        static Ease of(String key, String of) {
             for (Ease e : values()) {
                 if (e.key().equals(key)) {
                     return e;
                 }
             }
-            throw new IllegalArgumentException("\"on_inspect\": \"ease\" is linear, in, out or in_out");
+            throw new IllegalArgumentException("\"" + of + "\": \"ease\" is linear, in, out or in_out");
         }
     }
 
     /**
      * One key frame.
      *
-     * @param t      seconds from when the inspection began
+     * @param t      seconds from when the moment came
      * @param ease   how each channel it names gets here from that channel's frame before
      * @param values by {@link Channel#ordinal()}, NaN for a channel this frame does not name
      */
@@ -137,9 +142,13 @@ public final class Timeline {
     public static final int MAX_FRAMES = 32;
     public static final double LONGEST = 30;
     private static final Channel[] CHANNELS = Channel.values();
-    /** A finish that does nothing of its own when inspected. */
+    /** A finish that does nothing of its own at a moment. */
     public static final Timeline NONE = new Timeline(List.of());
 
+    /** The key of {@code finish.json} it is under, for whoever is told what is wrong with it. */
+    private final String key;
+    /** Where {@link Channel#LIT} rests: how far the finish's paint is lit when nothing plays. */
+    private final double lit;
     private final List<Frame> frames;
     /** For each channel, the indices of the frames that name it. */
     private final int[][] keys;
@@ -149,14 +158,27 @@ public final class Timeline {
      *                                  channel that does not begin and end at rest
      */
     public Timeline(List<Frame> frames) {
+        this(frames, Moment.INSPECT.key, 0);
+    }
+
+    /**
+     * @param key the key of {@code finish.json} the frames are under
+     * @param lit how far the finish's paint is lit when nothing plays, which is where {@link Channel#LIT} begins
+     *            and ends
+     * @throws IllegalArgumentException when the frames are not a time line: out of order, out of range, or with a
+     *                                  channel that does not begin and end at rest
+     */
+    public Timeline(List<Frame> frames, String key, double lit) {
+        this.key = key;
+        this.lit = lit;
         if (frames.size() > MAX_FRAMES) {
-            throw new IllegalArgumentException("\"on_inspect\": at most " + MAX_FRAMES + " frames");
+            throw new IllegalArgumentException("\"" + key + "\": at most " + MAX_FRAMES + " frames");
         }
         this.frames = List.copyOf(frames);
         double before = -1;
         for (Frame f : this.frames) {
             if (!(f.t() >= 0 && f.t() <= LONGEST) || f.t() <= before) {
-                throw new IllegalArgumentException("\"on_inspect\": each frame's \"t\" is seconds from 0 to "
+                throw new IllegalArgumentException("\"" + key + "\": each frame's \"t\" is seconds from 0 to "
                         + (int) LONGEST + ", later than the frame before");
             }
             before = f.t();
@@ -168,12 +190,12 @@ public final class Timeline {
                 any = true;
                 double v = f.values[c.ordinal()];
                 if (!(v >= c.min && v <= c.max)) {
-                    throw new IllegalArgumentException("\"on_inspect\": \"" + c.key() + "\" is " + plain(c.min)
+                    throw new IllegalArgumentException("\"" + key + "\": \"" + c.key() + "\" is " + plain(c.min)
                             + " to " + plain(c.max));
                 }
             }
             if (!any) {
-                throw new IllegalArgumentException("\"on_inspect\": a frame sets at least one of " + channelKeys());
+                throw new IllegalArgumentException("\"" + key + "\": a frame sets at least one of " + channelKeys());
             }
         }
         keys = new int[CHANNELS.length][];
@@ -189,13 +211,15 @@ public final class Timeline {
                 continue;
             }
             if (named.size() < 2) {
-                throw new IllegalArgumentException("\"on_inspect\": \"" + c.key() + "\" needs at least two frames, "
+                throw new IllegalArgumentException("\"" + key + "\": \"" + c.key() + "\" needs at least two frames, "
                         + "one to begin at and one to end at");
             }
             for (int at : new int[]{named.get(0), named.get(named.size() - 1)}) {
-                if (!c.rests(this.frames.get(at).values[c.ordinal()])) {
-                    throw new IllegalArgumentException("\"on_inspect\": \"" + c.key() + "\" begins and ends at "
-                            + (c.turns() ? "a whole number of turns (0, 360, 720...)" : plain(c.rest))
+                double v = this.frames.get(at).values[c.ordinal()];
+                if (c == Channel.LIT ? Math.abs(v - lit) > 1e-9 : !c.rests(v)) {
+                    throw new IllegalArgumentException("\"" + key + "\": \"" + c.key() + "\" begins and ends at "
+                            + (c.turns() ? "a whole number of turns (0, 360, 720...)"
+                            : c == Channel.LIT ? "the finish's own \"lit\", " + plain(lit) : plain(c.rest))
                             + ", so that nothing jumps");
                 }
             }
@@ -204,51 +228,59 @@ public final class Timeline {
 
     /** {@code [{"t": seconds, "<channel>": value..., "ease": "linear|in|out|in_out"}, ...]} */
     public static Timeline parse(JsonElement json) {
+        return parse(json, Moment.INSPECT.key, 0);
+    }
+
+    /**
+     * @param key the key of {@code finish.json} it is under
+     * @param lit the finish's own {@code lit}
+     */
+    public static Timeline parse(JsonElement json, String key, double lit) {
         if (!json.isJsonArray()) {
-            throw new IllegalArgumentException("\"on_inspect\" is a list of frames: [{\"t\": 0.5, \"spin\": 0}, ...]");
+            throw new IllegalArgumentException("\"" + key + "\" is a list of frames: [{\"t\": 0.5, \"spin\": 0}, ...]");
         }
         JsonArray list = json.getAsJsonArray();
         if (list.size() > MAX_FRAMES) {
-            throw new IllegalArgumentException("\"on_inspect\": at most " + MAX_FRAMES + " frames");
+            throw new IllegalArgumentException("\"" + key + "\": at most " + MAX_FRAMES + " frames");
         }
         List<Frame> frames = new ArrayList<>();
         for (JsonElement e : list) {
             if (!e.isJsonObject() || !e.getAsJsonObject().has("t")) {
-                throw new IllegalArgumentException("\"on_inspect\": a frame is {\"t\": seconds, ...}");
+                throw new IllegalArgumentException("\"" + key + "\": a frame is {\"t\": seconds, ...}");
             }
             JsonObject o = e.getAsJsonObject();
             double[] values = new double[CHANNELS.length];
             java.util.Arrays.fill(values, Double.NaN);
             Ease ease = Ease.LINEAR;
             for (Map.Entry<String, JsonElement> entry : o.entrySet()) {
-                String key = entry.getKey();
-                if (key.equals("t")) {
+                String name = entry.getKey();
+                if (name.equals("t")) {
                     continue;
                 }
-                if (key.equals("ease")) {
-                    ease = Ease.of(entry.getValue().getAsString());
+                if (name.equals("ease")) {
+                    ease = Ease.of(entry.getValue().getAsString(), key);
                     continue;
                 }
-                Channel c = channel(key);
+                Channel c = channel(name, key);
                 double v = entry.getValue().getAsDouble();
                 if (Double.isNaN(v)) {
-                    throw new IllegalArgumentException("\"on_inspect\": \"" + key + "\" is a number");
+                    throw new IllegalArgumentException("\"" + key + "\": \"" + name + "\" is a number");
                 }
                 values[c.ordinal()] = v;
             }
             frames.add(new Frame(o.get("t").getAsDouble(), ease, values));
         }
-        return new Timeline(frames);
+        return new Timeline(frames, key, lit);
     }
 
-    private static Channel channel(String key) {
+    private static Channel channel(String name, String key) {
         for (Channel c : CHANNELS) {
-            if (c.key().equals(key)) {
+            if (c.key().equals(name)) {
                 return c;
             }
         }
-        throw new IllegalArgumentException("\"on_inspect\": a frame has \"t\", \"ease\" and any of " + channelKeys()
-                + "; not \"" + key + "\"");
+        throw new IllegalArgumentException("\"" + key + "\": a frame has \"t\", \"ease\" and any of " + channelKeys()
+                + "; not \"" + name + "\"");
     }
 
     private static String channelKeys() {
@@ -290,15 +322,32 @@ public final class Timeline {
         return false;
     }
 
-    /** Whether it changes how the gun's paint is lit, which has the paint painted again as it plays. */
+    /** Whether it changes how the gun's paint looks, which has the paint painted again as it plays. */
     public boolean lights() {
-        return moves(Channel.GLOW) || moves(Channel.SWEEP);
+        return moves(Channel.GLOW) || moves(Channel.SWEEP) || moves(Channel.LIT);
+    }
+
+    /** How far the finish's paint is lit when nothing plays: where {@link Channel#LIT} rests. */
+    public double lit() {
+        return lit;
+    }
+
+    /** Where a channel is when this time line does not move it; NaN for one that is simply not there then. */
+    public double rest(Channel c) {
+        return c == Channel.LIT ? lit : c.rest;
+    }
+
+    /** Whether it is moving a channel at a moment: from that channel's first frame to its last. */
+    public boolean within(Channel c, double seconds) {
+        int[] named = keys[c.ordinal()];
+        return named.length > 0 && seconds >= frames.get(named[0]).t()
+                && seconds <= frames.get(named[named.length - 1]).t();
     }
 
     /**
      * A channel at a moment.
      *
-     * @param seconds since the inspection began; NaN when none is playing
+     * @param seconds since the moment came; NaN when it is not playing
      * @return its value, which outside its frames is its rest: NaN for {@link Channel#SWEEP}, whose light is then
      *         not there
      */
@@ -306,7 +355,7 @@ public final class Timeline {
         int[] named = keys[c.ordinal()];
         if (named.length == 0 || Double.isNaN(seconds) || seconds < frames.get(named[0]).t()
                 || seconds > frames.get(named[named.length - 1]).t()) {
-            return c.rest;
+            return rest(c);
         }
         for (int k = 1; k < named.length; k++) {
             Frame to = frames.get(named[k]);
@@ -317,12 +366,12 @@ public final class Timeline {
                 return a + (b - a) * to.ease().at((seconds - from.t()) / (to.t() - from.t()));
             }
         }
-        return c.rest;
+        return rest(c);
     }
 
     @Override
     public boolean equals(Object o) {
-        if (!(o instanceof Timeline other) || other.frames.size() != frames.size()) {
+        if (!(o instanceof Timeline other) || other.frames.size() != frames.size() || other.lit != lit) {
             return false;
         }
         for (int i = 0; i < frames.size(); i++) {

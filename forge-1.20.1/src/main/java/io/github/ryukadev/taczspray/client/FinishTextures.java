@@ -11,6 +11,7 @@ import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.Inside;
 import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.Picture;
+import io.github.ryukadev.taczspray.Reactions;
 import io.github.ryukadev.taczspray.Timeline;
 import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
@@ -95,12 +96,14 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * One finish's data; either model may be missing (a gun without a LOD model).
      *
      * @param glass  how see-through a pattern's paint is, 0 for solid
-     * @param inside an item drawn inside the gun, or null
+     * @param inside the items drawn inside the gun, none for a gun without
+     * @param reactions what the finish does of its own when its gun is inspected, and how far its
+     *                  paint is lit meanwhile
      */
     private record FinishData(@Nullable SkinTexels main, @Nullable SkinTexels lod, int[] tile, int tileSize,
                               double pixel, double lodPixel, List<SkinAlgo.Effect> anim, boolean side,
                               FinishTexture.Material material, @Nullable Painted painted, int glass,
-                              @Nullable Inside inside, Timeline onInspect) {
+                              List<Inside> inside, Reactions reactions) {
     }
 
     /**
@@ -158,15 +161,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         final int y0;
         final int x1;
         final int y1;
-        /** What the finish does to its paint while the gun is inspected. */
-        final Timeline onInspect;
+        /** What the finish does to its paint of its own. */
+        final Reactions reactions;
         long paintedAt;
-        /** Whether the paint as last painted was lit by an inspection: then it is owed one more painting, unlit. */
-        boolean lit;
+        /** Whether the paint as last painted was not as it rests: then it is owed one more painting, at rest. */
+        boolean moved;
 
         Moving(SkinAlgo.Prepared prepared, int[] tile, int tileSize, List<SkinAlgo.Effect> anim, DynamicTexture texture,
-               @Nullable DynamicTexture glass, @Nullable byte[] see, int[] argb, int width, Timeline onInspect) {
-            this.onInspect = onInspect;
+               @Nullable DynamicTexture glass, @Nullable byte[] see, int[] argb, int width, Reactions reactions) {
+            this.reactions = reactions;
             this.prepared = prepared;
             this.tile = tile;
             this.tileSize = tileSize;
@@ -195,20 +198,21 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
 
         /**
-         * @param inspected seconds since an inspection of the gun began; NaN when its time line is not playing
+         * @param playing which of the finish's time lines play for this gun, and how far each is
          */
-        void repaint(long now, double inspected) {
-            double glow = onInspect.at(Timeline.Channel.GLOW, inspected);
-            double band = onInspect.at(Timeline.Channel.SWEEP, inspected);
-            boolean lights = glow > 0 || !Double.isNaN(band);
-            // a finish that only moves when inspected is still between inspections
-            if (now - paintedAt < FRAME_MS || x1 < 0 || (anim.isEmpty() && !lights && !lit)) {
+        void repaint(long now, Reactions.Playing playing) {
+            double glow = reactions.at(Timeline.Channel.GLOW, playing);
+            double band = reactions.at(Timeline.Channel.SWEEP, playing);
+            double lit = reactions.at(Timeline.Channel.LIT, playing);
+            boolean moves = glow > 0 || !Double.isNaN(band) || lit != reactions.lit();
+            // a finish that only moves at a moment of its gun's is still between them
+            if (now - paintedAt < FRAME_MS || x1 < 0 || (anim.isEmpty() && !moves && !moved)) {
                 return;
             }
             paintedAt = now;
-            lit = lights;
+            moved = moves;
             SkinAlgo.paint(prepared, tile, tileSize,
-                    new SkinAlgo.Frame(anim, now / 1000.0, prepared.zmin, prepared.zmax, glow, band), argb);
+                    new SkinAlgo.Frame(anim, now / 1000.0, prepared.zmin, prepared.zmax, glow, band), lit, argb);
             NativeImage image = texture.getPixels();
             if (image == null) {
                 return;
@@ -275,10 +279,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return finish != null && layered.contains(finish.id());
     }
 
-    /** What a finish does while its gun is inspected; nothing for one not drawn yet, which is then not in a hand. */
-    Timeline onInspect(Finish finish) {
+    /** What a finish does of its own; nothing for one not drawn yet, which is then not in a hand. */
+    Reactions reactions(Finish finish) {
         Optional<FinishData> known = data.get(finish.id());
-        return known == null || known.isEmpty() ? Timeline.NONE : known.get().onInspect();
+        return known == null || known.isEmpty() ? Reactions.NONE : known.get().reactions();
     }
 
     /** The finish a gun is drawn with: a painting open in the studio stands in for whatever its kind of gun carries. */
@@ -326,7 +330,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         // a moving finish moves on the full-detail model only: at a distance the low-detail one stays still
         if (found.moving() != null && !lod) {
             Moving moving = found.moving();
-            moving.repaint(now, moving.onInspect.lights() ? Inspection.seconds(gun) : Double.NaN);
+            moving.repaint(now, moving.reactions.lights() ? Moments.playing(gun) : Reactions.Playing.NOTHING);
         }
         return found.drawn();
     }
@@ -410,6 +414,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         int[] picture;
         byte[] readiness;
         int pictureWidth;
+        // how far the paint is lit when nothing plays: so it is drawn wherever the gun is, and by whomever held
+        double rest = d.reactions().lit();
+        // how each of the picture's pixels looks lit: the near picture's, which alone moves between the two
+        int[] lit = null;
         // whether the picture is one painted for this very model, so that what it paints anywhere shows
         boolean own = !key.lod() || farOf != null;
         if (!key.lod()) {
@@ -418,6 +426,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             picture = painted.near.argb();
             readiness = painted.near.readiness();
             pictureWidth = of.width();
+            lit = painted.near.lit();
         } else if (farOf != null) {
             // painted for the low-detail model: nothing is carried over but, when it has no marks of its own, where
             // the paint comes off, so that a gun worn in the hand is worn at a distance too
@@ -437,6 +446,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         } else {
             n = texels.scale;
             samples = texels.expand(n);
+            // carried over as the paint rests: a lamp that is on is on at a distance
             SkinAlgo.Carried carried = carried(painted, d, of, samples, n, height, texels);
             picture = carried.argb();
             readiness = carried.readiness();
@@ -444,12 +454,13 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
         // worn as a pattern on this gun is, however finely the picture is drawn
         SkinAlgo.Prepared prepared = SkinAlgo.preparePicture(base, samples, texels.texelSize / texels.scale, picture,
-                pictureWidth, readiness, SkinAlgo.strHash(key.finish()), wear, key.wearNo());
+                pictureWidth, readiness, lit, SkinAlgo.strHash(key.finish()), wear, key.wearNo());
         int[] argb = SkinAlgo.drawUp(base, width, height, n);
-        SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, argb);
+        SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, rest, argb);
         BitSet showing = paintShowing(prepared);
         if (own) {
-            int[][] loose = SkinAlgo.loosePaint(base, samples, picture, pictureWidth);
+            int[][] loose = SkinAlgo.loosePaint(base, samples, lit == null ? picture : painted.near.shown(rest),
+                    pictureWidth);
             for (int i = 0; i < loose[0].length; i++) {
                 argb[loose[0][i]] = loose[1][i];
                 showing.set(loose[0][i]);
@@ -477,7 +488,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 throw new IllegalArgumentException("no full-detail texels to carry the picture over from");
             }
             int fine = Math.max(main.scale, Picture.times(of.width(), of.height(), main.width, main.height));
-            painted.far = SkinAlgo.farPicture(main.expand(fine), painted.near.argb(), of.width(),
+            painted.far = SkinAlgo.farPicture(main.expand(fine), painted.near.shown(d.reactions().lit()), of.width(),
                     painted.near.readiness(), samples, height * n, texels.texelSize / n);
             painted.carriedTimes = n;
         }
@@ -508,16 +519,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             Minecraft.getInstance().getTextureManager().register(glassId, glassTexture);
             glass = new GunTextures.Glass(glassId, new GlassMap(over, width / times, times));
         }
-        // the item is inside the gun as it is seen close up; the low-detail model has no inside
-        Inside inside = key.lod() ? null : d.inside();
-        if (glass != null || inside != null) {
+        // the items are inside the gun as it is seen close up; the low-detail model has no inside
+        List<Inside> inside = key.lod() ? List.of() : d.inside();
+        if (glass != null || !inside.isEmpty()) {
             layered.add(key.finish());
         }
-        // the low-detail model stays still, inspected or not
-        Timeline onInspect = key.lod() ? Timeline.NONE : d.onInspect();
-        Moving moving = d.anim().isEmpty() && !onInspect.lights() ? null : new Moving(prepared, d.tile(),
-                d.tileSize(), d.anim(), texture, glassTexture, see, argb, width, onInspect);
-        return new Made(id, moving, new GunTextures.Drawn(id, glass, inside, onInspect));
+        // the low-detail model stays still, whatever its gun does: it is drawn as the finish rests
+        Reactions reactions = key.lod() ? new Reactions(d.reactions().lit(), Map.of()) : d.reactions();
+        Moving moving = d.anim().isEmpty() && !reactions.lights() ? null : new Moving(prepared, d.tile(),
+                d.tileSize(), d.anim(), texture, glassTexture, see, argb, width, reactions);
+        return new Made(id, moving, new GunTextures.Drawn(id, glass, inside, reactions));
     }
 
     private static NativeImage image(int[] argb, int width, int height) {
@@ -594,7 +605,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return Optional.of(new FinishData(models[0], models[1], tile[0], tile[1][0], json.get("pixel").getAsDouble(),
                     json.get("lod_pixel").getAsDouble(), anim(json),
                     json.has("projection") && "side".equals(json.get("projection").getAsString()), material(json),
-                    null, CustomFinish.glass(json), null, Timeline.NONE));
+                    null, CustomFinish.glass(json), List.of(), Reactions.NONE));
         } catch (IOException | RuntimeException e) {
             report(finish, e.toString());
             return Optional.empty();
@@ -698,7 +709,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                     : new FinishTexture.Material(c.material().smoothness(), c.material().metal());
             return Optional.of(new FinishData(models[0], models[1], tile, c.size(), c.pixel(), c.pixel(), anim,
                     c.side(), material, picture == null ? null : new Painted(picture, c.far(), models[2]), c.glass(),
-                    picture == null ? null : c.inside(), c.onInspect()));
+                    picture == null ? List.of() : c.inside(), c.reactions()));
         } catch (IOException | RuntimeException e) {
             report(finish, e.toString());
             return Optional.empty();

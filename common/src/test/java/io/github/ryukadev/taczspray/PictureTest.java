@@ -440,8 +440,8 @@ class PictureTest {
         });
         assertEquals(1, read.size(), "an item this game has not does not cost the finish");
         assertEquals(List.of("minecraft:amethyst_shard"), asked);
-        assertEquals(new Inside("minecraft:amethyst_shard", 0, 8.5, -6, Inside.DEFAULT_SIZE, 0, 6, Inside.ROOT),
-                read.get(0).look().inside());
+        assertEquals(List.of(new Inside("minecraft:amethyst_shard", 0, 8.5, -6, Inside.DEFAULT_SIZE, 0, 6,
+                Inside.ROOT)), read.get(0).look().inside());
 
         Picture p = Picture.of("ak47_full_12", 64, 64, filled(64 * 64));
         int[] swatch = new int[CustomFinish.SWATCH * CustomFinish.SWATCH];
@@ -478,8 +478,8 @@ class PictureTest {
         Files.writeString(dir.resolve("shard/pattern.png"), "not a picture");
         CustomFinish finish = only(dir);
         CustomLook look = finish.look();
-        assertEquals(3, look.onInspect().seconds());
-        assertEquals(540, look.onInspect().at(Timeline.Channel.ROLL, 2), 1e-9);
+        assertEquals(3, look.reactions().on(Moment.INSPECT).seconds());
+        assertEquals(540, look.reactions().on(Moment.INSPECT).at(Timeline.Channel.ROLL, 2), 1e-9);
         assertNotNull(look.icon());
         assertEquals(32, look.icon().size());
         assertEquals(0xFF336699, look.icon().frames().get(0)[4 * 32 + 3]);
@@ -497,9 +497,9 @@ class PictureTest {
         String pattern = "{\"v\": 1, \"grade\": 2";
         String glow = ", \"on_inspect\": [{\"t\": 0, \"glow\": 0}, {\"t\": 1, \"glow\": 1}, {\"t\": 2, \"glow\": 0}]";
         CustomLook lit = CustomFinish.parse("x", json(pattern + glow + "}"), 16, new int[256]).look();
-        assertTrue(lit.onInspect().lights());
+        assertTrue(lit.reactions().lights());
         assertNull(lit.icon());
-        assertTrue(CustomFinish.parse("x", json(pattern + "}"), 16, new int[256]).look().onInspect().isEmpty());
+        assertTrue(CustomFinish.parse("x", json(pattern + "}"), 16, new int[256]).look().reactions().isEmpty());
         assertThrows(IllegalArgumentException.class, () -> CustomFinish.parse("x", json(pattern + roll + "}"), 16,
                 new int[256]));
 
@@ -524,6 +524,68 @@ class PictureTest {
         assertThrows(IllegalArgumentException.class, () -> in.add(3, new byte[]{1}), "after the last");
         assertThrows(IllegalArgumentException.class, () -> new PictureParts(PictureParts.MAX + 1));
         assertThrows(IllegalArgumentException.class, () -> new PictureParts(0));
+    }
+
+    @Test
+    void aFinishMayHaveSeveralItemsInsideItsGun(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        String two = ", \"inside\": [{\"item\": \"minecraft:emerald\", \"at\": [0, 8, -2], \"bone\": \"bullet\"},"
+                + " {\"item\": \"minecraft:gold_nugget\", \"at\": [0, 5, 6], \"turn\": 90}]";
+        write(dir.resolve("two"), AK + two + "}", paint(size[0], size[1]));
+        List<Inside> inside = only(dir).look().inside();
+        assertEquals(2, inside.size());
+        assertEquals("bullet", inside.get(0).bone());
+        assertEquals(90, inside.get(1).turn());
+
+        Picture p = Picture.of("ak47_full_12", 64, 64, filled(64 * 64));
+        int[] swatch = new int[CustomFinish.SWATCH * CustomFinish.SWATCH];
+        String one = "{\"item\": \"minecraft:stick\", \"at\": [0, 0, 0]}";
+        assertTrue(CustomFinish.parse("x", json(AK + ", \"inside\": []}"), CustomFinish.SWATCH, swatch, p).look()
+                .inside().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> CustomFinish.parse("x",
+                json(AK + ", \"inside\": [" + String.join(", ", java.util.Collections.nCopies(Inside.MAX + 1, one))
+                        + "]}"), CustomFinish.SWATCH, swatch, p), "more than a finish may have");
+        assertThrows(IllegalArgumentException.class, () -> CustomFinish.parse("x",
+                json(AK + ", \"inside\": [3]}"), CustomFinish.SWATCH, swatch, p));
+    }
+
+    @Test
+    void aPictureOfThePaintLitGoesWithThePaintAndIsShownAsFarAsTheFinishSays(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        String lamp = ", \"lit\": 1, \"on_inspect\": [{\"t\": 0, \"lit\": 1}, {\"t\": 0.1, \"lit\": 0},"
+                + " {\"t\": 0.2, \"lit\": 1}]";
+        write(dir.resolve("lamp"), AK + lamp + "}", paint(size[0], size[1]));
+        assertTrue(CustomFinish.readAll(dir, layouts("1.2.0")).isEmpty(), "lit, and no picture of it lit");
+
+        BufferedImage lit = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_ARGB);
+        lit.setRGB(12, 12, 0xFFF6DAB4);
+        // where nothing is painted there is nothing to light
+        lit.setRGB(2, 2, 0xFFF6DAB4);
+        ImageIO.write(lit, "png", dir.resolve("lamp/lit.png").toFile());
+        CustomLook look = only(dir).look();
+        assertEquals(1, look.reactions().lit());
+        Picture.Pixels pixels = look.picture().pixels();
+        assertNotNull(pixels.lit());
+        assertEquals(0xFFF6DAB4, pixels.lit()[12 * size[0] + 12]);
+        assertEquals(0, pixels.lit()[2 * size[0] + 2]);
+        assertEquals(0xFF2060C0, pixels.argb()[12 * size[0] + 12], "the paint is as painted");
+        assertEquals(0xFFF6DAB4, pixels.shown(1)[12 * size[0] + 12]);
+        assertEquals(0xFF2060C0, pixels.shown(1)[13 * size[0] + 13], "a pixel the lit picture leaves is the paint's");
+        assertEquals(Picture.mix(0xFF2060C0, 0xFFF6DAB4, 0.5), pixels.shown(0.5)[12 * size[0] + 12]);
+        assertEquals(0xFF8B9DBA, Picture.mix(0xFF2060C0, 0xFFF6DAB4, 0.5));
+        assertTrue(pixels.argb() == pixels.shown(0), "nothing lit is the paint itself");
+
+        // it is the painting's size, and only what changes
+        ImageIO.write(new BufferedImage(size[0] * 2, size[1] * 2, BufferedImage.TYPE_INT_ARGB), "png",
+                dir.resolve("lamp/lit.png").toFile());
+        assertTrue(CustomFinish.readAll(dir, layouts("1.2.0")).isEmpty());
+        ImageIO.write(new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB), "png",
+                dir.resolve("lamp/lit.png").toFile());
+        assertTrue(CustomFinish.readAll(dir, layouts("1.2.0")).isEmpty());
+
+        // a pattern has no such picture
+        assertThrows(IllegalArgumentException.class, () -> CustomFinish.parse("x",
+                json("{\"v\": 1, \"grade\": 2, \"lit\": 1}"), 16, new int[256]));
     }
 
     private static JsonObject json(String s) {

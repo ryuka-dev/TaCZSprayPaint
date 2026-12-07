@@ -46,6 +46,8 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
     static final long MAX_PICTURE_FILE = 4 << 20;
     /** A painted finish's paint. */
     public static final String PAINT = "paint.png";
+    /** How some of the paint looks lit: beside {@link #PAINT}, its size, see-through wherever it looks as painted. */
+    public static final String LIT = "lit.png";
     /** Beside {@code paint.png}: where the paint comes off a worn gun. */
     public static final String WEAR = "wear.png";
     /** Where the gun is drawn as glass (greys, the brighter the thinner) or not at all (white). */
@@ -107,8 +109,8 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
     }
 
     /**
-     * The same with the finish's {@link Icon}, when its folder has one. Any finish may say what it does while its
-     * gun is inspected, {@code "on_inspect"} ({@link Timeline}).
+     * The same with the finish's {@link Icon}, when its folder has one. Any finish may say what it does of its own
+     * when its gun is inspected, {@code "on_inspect"} ({@link Reactions}). A painted one with a lit picture may say how far it is lit, {@code "lit"}.
      */
     public static CustomFinish parse(String folder, JsonObject json, int size, int[] rgb, @Nullable Picture picture,
                                      @Nullable Picture far, @Nullable Icon icon) {
@@ -135,10 +137,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
                     + "), which knows where the inside of that gun is");
         }
         int glass = glass(json);
-        if (json.has("inside") && !json.get("inside").isJsonObject()) {
-            throw new IllegalArgumentException("\"inside\" is {\"item\": ..., \"at\": [x, y, z]}");
-        }
-        Inside inside = json.has("inside") ? Inside.parse(json.getAsJsonObject("inside")) : null;
+        List<Inside> inside = json.has("inside") ? Inside.parseAll(json.get("inside")) : List.of();
         if (!CustomLook.FOLDER.matcher(folder).matches()) {
             throw new IllegalArgumentException("the folder's name: lower-case letters, digits and _ only, at most 40");
         }
@@ -185,11 +184,16 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             material = new CustomLook.Material(m.has("smoothness") ? m.get("smoothness").getAsDouble() : 0.35,
                     m.has("metal") && m.get("metal").getAsBoolean());
         }
-        Timeline onInspect = json.has("on_inspect") ? Timeline.parse(json.get("on_inspect")) : Timeline.NONE;
+        Reactions reactions = Reactions.parse(json);
+        if (picture == null && reactions.usesLit()) {
+            throw new IllegalArgumentException("\"lit\" is for a finish painted for one gun (" + PAINT + "), which "
+                    + "may have " + LIT + " beside it");
+        }
         CustomLook look = new CustomLook(CustomLook.PREFIX + folder, Series.names(json.get("name")),
                 cover.equals("full"), projection.equals("side"),
                 json.has("pixel") ? json.get("pixel").getAsDouble() : CustomLook.DEFAULT_PIXEL, anim, material, size,
-                rgb, picture, far, inside, glass, onInspect, icon);
+                rgb, picture, far, inside, glass, reactions, icon);
+        look.checkLit();
         if (picture != null) {
             guns = Set.of(json.get("gun").getAsString());
         }
@@ -258,10 +262,11 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
                 }
                 pictures += packed;
             }
-            Inside inside = f.get().look().inside();
-            if (inside != null && !items.test(inside.item())) {
-                ModLog.LOG.warn("Custom finish {}: there is no item {} here; players who have none either see the "
-                        + "finish without it", folder, inside.item());
+            for (Inside inside : f.get().look().inside()) {
+                if (!items.test(inside.item())) {
+                    ModLog.LOG.warn("Custom finish {}: there is no item {} here; players who have none either see "
+                            + "the finish without it", folder, inside.item());
+                }
             }
             if (out.size() == MAX) {
                 ModLog.LOG.error("More than {} custom finishes in {}; {} and those after it (by name) are left out",
@@ -359,7 +364,35 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
                     (mw, mh) -> Picture.checkMarks("the glass picture", mw, mh, w, h));
             see = Picture.see(Images.argb(marks), marks.getWidth(), w, h);
         }
-        return Picture.of(layout, w, h, Images.argb(image), readWear(png.resolveSibling(WEAR), w, h), see);
+        return Picture.of(layout, w, h, Images.argb(image), readWear(png.resolveSibling(WEAR), w, h), see,
+                readLit(png.resolveSibling(LIT), w, h));
+    }
+
+    /**
+     * {@code lit.png}, how some of the paint looks lit: the painting's size, see-through wherever the paint looks as
+     * painted.
+     *
+     * @return its pixels, ARGB; null when there is no such file
+     */
+    @Nullable
+    public static int[] readLit(Path png, int width, int height) throws IOException {
+        if (!Files.isRegularFile(png)) {
+            return null;
+        }
+        if (Files.size(png) > MAX_PICTURE_FILE) {
+            throw new IllegalArgumentException(LIT + " is over " + (MAX_PICTURE_FILE >> 20) + " MB");
+        }
+        BufferedImage image = Images.read(png, (w, h) -> {
+            if (w != width || h != height) {
+                throw new IllegalArgumentException(LIT + " is " + w + "x" + h + "; it goes pixel for pixel with "
+                        + PAINT + ", which is " + width + "x" + height);
+            }
+        });
+        if (!image.getColorModel().hasAlpha()) {
+            throw new IllegalArgumentException(LIT + " has no see-through pixels: it is to hold only the pixels that "
+                    + "look otherwise when lit");
+        }
+        return Images.argb(image);
     }
 
     /**

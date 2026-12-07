@@ -9,6 +9,7 @@ import com.tacz.guns.client.model.IFunctionalRenderer;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
 import com.tacz.guns.client.model.bedrock.ModelRendererWrapper;
 import io.github.ryukadev.taczspray.Inside;
+import io.github.ryukadev.taczspray.Reactions;
 import io.github.ryukadev.taczspray.Timeline;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.mixin.BedrockModelAccess;
@@ -86,11 +87,14 @@ public final class GunExtras {
         }
         BedrockModelAccess parts = (BedrockModelAccess) model;
         try {
-            if (drawn.inside() != null && alpha >= 1f) {
-                // an inspection is the player's own, of the gun in the hand: only there does the item play it
-                double inspected = context.firstPerson() && drawn.onInspect().movesItem()
-                        ? Inspection.seconds(GunTextures.gun()) : Double.NaN;
-                inside(drawn.inside(), drawn.onInspect(), inspected, parts, pose, light);
+            if (!drawn.inside().isEmpty() && alpha >= 1f) {
+                // what a finish answers is the player's own doing, with the gun in the hand: only there do the
+                // items play it
+                Reactions.Playing playing = context.firstPerson() && drawn.reactions().movesItem()
+                        ? Moments.playing(GunTextures.gun()) : Reactions.Playing.NOTHING;
+                for (Inside inside : drawn.inside()) {
+                    inside(inside, drawn.reactions(), playing, parts, pose, light);
+                }
             }
             if (drawn.glass() != null) {
                 glass(drawn.glass(), parts, pose, context, light, overlay, alpha, buffers);
@@ -150,11 +154,11 @@ public final class GunExtras {
     }
 
     /**
-     * @param onInspect what the finish does while the gun is inspected
-     * @param inspected seconds since an inspection of this gun began; NaN when none plays here
+     * @param reactions what the finish does of its own
+     * @param playing   which of its time lines play here, and how far each is
      */
-    private static void inside(Inside inside, Timeline onInspect, double inspected, BedrockModelAccess parts,
-                               PoseStack gunPose, int light) {
+    private static void inside(Inside inside, Reactions reactions, Reactions.Playing playing,
+                               BedrockModelAccess parts, PoseStack gunPose, int light) {
         ItemStack stack = item(inside.item());
         if (stack.isEmpty()) {
             return;
@@ -199,7 +203,7 @@ public final class GunExtras {
         long now = Util.getMillis();
         pose.translate(((float) inside.fileX() - x) / 16f,
                 (TOP - (float) (inside.y() + inside.drift().lifted(now)
-                        + onInspect.at(Timeline.Channel.LIFT, inspected)) - y) / 16f, ((float) inside.z() - z) / 16f);
+                        + reactions.at(Timeline.Channel.LIFT, playing)) - y) / 16f, ((float) inside.z() - z) / 16f);
         // afloat, it leans about its middle: its ends go round
         float[] sway = inside.drift().swayed(now);
         pose.mulPose(Axis.XP.rotationDegrees(sway[0]));
@@ -208,12 +212,12 @@ public final class GunExtras {
         // gun as the game makes it, a quarter turn from where a finish counts from
         pose.mulPose(Axis.ZP.rotationDegrees(180));
         pose.mulPose(Axis.YP.rotationDegrees(SIDEWAYS + inside.turned(now)
-                + (float) (onInspect.at(Timeline.Channel.SPIN, inspected) % 360)));
+                + (float) (reactions.at(Timeline.Channel.SPIN, playing) % 360)));
         // about the line the item lies along once leaned: its two ends stay where they are
-        pose.mulPose(Axis.XP.rotationDegrees((float) (onInspect.at(Timeline.Channel.ROLL, inspected) % 360)));
+        pose.mulPose(Axis.XP.rotationDegrees((float) (reactions.at(Timeline.Channel.ROLL, playing) % 360)));
         pose.mulPose(Axis.ZP.rotationDegrees((float) (inside.drift().tilt()
-                + onInspect.at(Timeline.Channel.TILT, inspected))));
-        float size = (float) (inside.size() * onInspect.at(Timeline.Channel.SIZE, inspected)) / 16f;
+                + reactions.at(Timeline.Channel.TILT, playing))));
+        float size = (float) (inside.size() * reactions.at(Timeline.Channel.SIZE, playing)) / 16f;
         pose.scale(size, size, size);
         MultiBufferSource.BufferSource buffers = itemBuffers();
         renderer.render(stack, ItemDisplayContext.NONE, false, pose, buffers, light, OverlayTexture.NO_OVERLAY,

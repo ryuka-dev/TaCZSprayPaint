@@ -3,8 +3,10 @@ package io.github.ryukadev.taczspray.net;
 import com.google.gson.JsonParser;
 import io.github.ryukadev.taczspray.CustomFinish;
 import io.github.ryukadev.taczspray.CustomLook;
+import io.github.ryukadev.taczspray.Moment;
 import io.github.ryukadev.taczspray.Picture;
 import io.github.ryukadev.taczspray.PictureParts;
+import io.github.ryukadev.taczspray.Timeline;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -85,6 +87,35 @@ class CustomLookMessageTest {
         assertArrayEquals(see, back.picture().pixels().see());
         assertArrayEquals(farArgb, back.far().argb());
         assertEquals(128, back.far().width());
+    }
+
+    @Test
+    void severalItemsAndThePaintLitAreSentWithAPaintedFinish() {
+        int[] argb = new int[256 * 256];
+        int[] lit = new int[argb.length];
+        for (int i = 0; i < argb.length; i += 3) {
+            argb[i] = 0xFF4060A0;
+        }
+        for (int i = 0; i < 300; i += 3) {
+            lit[i] = 0xFFF6DAB4;
+        }
+        Picture picture = Picture.of("ak47_full_12", 256, 256, argb, null, null, lit);
+        CustomFinish f = CustomFinish.parse("lamp", JsonParser.parseString("""
+                {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "ak47_full_12", "lit": 1,
+                 "inside": [{"item": "minecraft:emerald", "at": [0, 9.8, -0.7], "turn": 90, "bone": "bullet"},
+                            {"item": "minecraft:emerald", "at": [0, 6.8, 2.5], "size": 3.4}],
+                 "on_inspect": [{"t": 1, "roll": 0}, {"t": 1.5, "lit": 1}, {"t": 1.6, "lit": 0},
+                                {"t": 2.4, "lit": 1, "ease": "out"}, {"t": 3, "roll": 720}]}
+                """).getAsJsonObject(), 16, tile(16), picture);
+        CustomLook back = NetworkTestAccess.roundTripPainted(f.look());
+        assertEquals(2, back.inside().size());
+        assertEquals(f.look().inside(), back.inside());
+        assertEquals(f.look().reactions(), back.reactions());
+        assertEquals(1, back.reactions().lit());
+        assertEquals(3, back.reactions().on(Moment.INSPECT).seconds());
+        assertEquals(0, back.reactions().on(Moment.INSPECT).at(Timeline.Channel.LIT, 1.6));
+        assertArrayEquals(lit, back.picture().pixels().lit());
+        assertArrayEquals(argb, back.picture().argb());
     }
 
     @Test

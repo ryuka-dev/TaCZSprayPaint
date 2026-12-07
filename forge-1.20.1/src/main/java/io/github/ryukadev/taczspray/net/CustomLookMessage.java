@@ -4,12 +4,15 @@ import io.github.ryukadev.taczspray.Anim;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Icon;
 import io.github.ryukadev.taczspray.Inside;
+import io.github.ryukadev.taczspray.Moment;
 import io.github.ryukadev.taczspray.Picture;
+import io.github.ryukadev.taczspray.Reactions;
 import io.github.ryukadev.taczspray.Timeline;
 import net.minecraft.network.FriendlyByteBuf;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,9 +89,8 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
             }
         }
         buf.writeByte(l.glass());
-        Inside in = l.inside();
-        buf.writeBoolean(in != null);
-        if (in != null) {
+        buf.writeByte(l.inside().size());
+        for (Inside in : l.inside()) {
             buf.writeUtf(in.item(), Inside.MAX_ITEM);
             buf.writeDouble(in.x());
             buf.writeDouble(in.y());
@@ -105,7 +107,11 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
         }
         write(buf, head);
         write(buf, far);
-        write(buf, l.onInspect());
+        // how far it is lit first: its time lines are checked against it as they are put together
+        buf.writeDouble(l.reactions().lit());
+        for (Moment m : Moment.values()) {
+            write(buf, l.reactions().on(m));
+        }
         write(buf, l.icon());
     }
 
@@ -129,7 +135,7 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
     }
 
     /** Checked again as it is put together: {@link Timeline} refuses what a finish's own file could not say. */
-    private static Timeline readTimeline(FriendlyByteBuf buf) {
+    private static Timeline readTimeline(FriendlyByteBuf buf, Moment moment, double lit) {
         int count = buf.readVarInt();
         if (count < 0 || count > Timeline.MAX_FRAMES) {
             throw new IllegalArgumentException("bad frame count " + count);
@@ -153,7 +159,7 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
             }
             frames.add(new Timeline.Frame(t, eases[ease], values));
         }
-        return new Timeline(frames);
+        return new Timeline(frames, moment.key, lit);
     }
 
     private static void write(FriendlyByteBuf buf, @Nullable Icon icon) {
@@ -244,16 +250,26 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
             rgb[i] = buf.readUnsignedMedium();
         }
         int glass = buf.readUnsignedByte();
-        Inside inside = buf.readBoolean() ? new Inside(buf.readUtf(Inside.MAX_ITEM), buf.readDouble(),
-                buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
-                buf.readUtf(Inside.MAX_BONE), new Inside.Drift(buf.readDouble(), buf.readDouble(),
-                buf.readDouble(), buf.readDouble(), buf.readDouble()))
-                : null;
+        int items = buf.readUnsignedByte();
+        if (items > Inside.MAX) {
+            throw new IllegalArgumentException("bad item count " + items);
+        }
+        List<Inside> inside = new ArrayList<>();
+        for (int i = 0; i < items; i++) {
+            inside.add(new Inside(buf.readUtf(Inside.MAX_ITEM), buf.readDouble(), buf.readDouble(),
+                    buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
+                    buf.readUtf(Inside.MAX_BONE), new Inside.Drift(buf.readDouble(), buf.readDouble(),
+                    buf.readDouble(), buf.readDouble(), buf.readDouble())));
+        }
         Picture.Head head = readHead(buf);
         Picture.Head far = readHead(buf);
-        Timeline onInspect = readTimeline(buf);
+        double lit = buf.readDouble();
+        Map<Moment, Timeline> timelines = new EnumMap<>(Moment.class);
+        for (Moment m : Moment.values()) {
+            timelines.put(m, readTimeline(buf, m, lit));
+        }
         Icon icon = readIcon(buf);
         return new CustomLookMessage(new CustomLook(look, names, full, side, pixel, anim, material, size, rgb, null,
-                null, inside, glass, onInspect, icon), head, far);
+                null, inside, glass, new Reactions(lit, timelines), icon), head, far);
     }
 }

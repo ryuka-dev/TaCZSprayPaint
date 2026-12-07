@@ -639,7 +639,7 @@ class StudioWorkTest {
         StudioWork.Seen seen = settle(work);
         assertEquals("taczspray.studio.bad_inside", seen.problem().key());
         assertTrue(seen.problem().args().get(0).toString().contains("root"), "the bones there are, to pick from");
-        assertNotNull(work.look().inside(), "it is the finish all the same");
+        assertEquals(1, work.look().inside().size(), "it is the finish all the same");
 
         Files.writeString(json, finish.formatted(layout, "root"));
         clock += 5000;
@@ -651,5 +651,48 @@ class StudioWorkTest {
         clock += 5000;
         Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
         assertTrue(settle(work).problem().args().get(0).toString().contains("minecraft:amethyst_shard"));
+    }
+
+    @Test
+    void aPictureOfThePaintLitPutInTheFinishFolderIsShownWithThePainting(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "lamp");
+        Path texture = dir.resolve("studio/lamp/" + StudioFiles.TEXTURE);
+        BufferedImage image = ImageIO.read(texture.toFile());
+        image.setRGB(12, 5, 0xFF603318);
+        save(texture, image);
+        assertNull(settle(work).problem());
+        assertNull(work.look().picture().pixels().lit());
+
+        // lit, and no picture of it lit yet: said, and the painting shown as it was
+        Path json = dir.resolve("finishes/lamp/finish.json");
+        String finish = "{\"v\": 1, \"grade\": 5, \"gun\": \"tacz:ak47\", \"layout\": \"" + layouts().of(GUN)
+                + "\", \"lit\": 1}";
+        Files.writeString(json, finish);
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        StudioWork.Seen seen = settle(work);
+        assertEquals("taczspray.studio.bad_finish", seen.problem().key());
+        assertTrue(seen.problem().args().get(0).toString().contains("lit.png"), seen.problem().args().toString());
+        assertEquals(0, work.look().reactions().lit());
+
+        // the picture is the painter's own file, read with the next save
+        BufferedImage lit = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        lit.setRGB(12, 5, 0xFFF6DAB4);
+        ImageIO.write(lit, "png", dir.resolve("finishes/lamp/lit.png").toFile());
+        Files.writeString(json, finish + " ");
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        assertNull(settle(work).problem());
+        assertEquals(1, work.look().reactions().lit());
+        assertEquals(0xFFF6DAB4, work.look().picture().pixels().lit()[5 * image.getWidth() + 12]);
+        assertTrue(Files.exists(dir.resolve("finishes/lamp/lit.png")), "a save leaves it where it is");
+
+        // one of another size is said, and the painting shown without it
+        ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB), "png",
+                dir.resolve("finishes/lamp/lit.png").toFile());
+        Files.writeString(json, finish + "  ");
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        assertEquals("taczspray.studio.bad_finish", settle(work).problem().key());
     }
 }

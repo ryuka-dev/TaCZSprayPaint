@@ -619,7 +619,15 @@ public final class StudioWork {
                 glassy += b != Picture.SOLID && (b & 0xFF) != Picture.GONE ? 1 : 0;
             }
         }
-        byte[] packed = Picture.pack(paint, readiness, see);
+        // how the paint looks lit is not painted here: it is the picture its painter put in the finish's folder
+        int[] lit = null;
+        Note litProblem = null;
+        try {
+            lit = CustomFinish.readLit(finishDir.resolve(CustomFinish.LIT), w, h);
+        } catch (IOException | RuntimeException e) {
+            litProblem = Note.of("taczspray.studio.bad_finish", String.valueOf(e.getMessage()));
+        }
+        byte[] packed = Picture.pack(paint, readiness, see, lit);
         if (packed.length > Picture.MAX_PACKED) {
             throw new Told(Note.of("taczspray.studio.too_detailed"));
         }
@@ -650,7 +658,9 @@ public final class StudioWork {
             try {
                 JsonObject o = JsonParser.parseString(Files.readString(json)).getAsJsonObject();
                 read = CustomFinish.parse(name, o, CustomFinish.SWATCH, swatch, picture, farPicture).look();
-                problem = insideProblem(read.inside());
+                for (Inside inside : read.inside()) {
+                    problem = problem != null ? problem : insideProblem(inside);
+                }
             } catch (CharacterCodingException e) {
                 problem = Note.of("taczspray.studio.bad_finish", "it is not UTF-8 text");
             } catch (RuntimeException e) {
@@ -676,7 +686,7 @@ public final class StudioWork {
         look = read;
         Note status = glassy + hidden + farPainted == 0 ? Note.of("taczspray.studio.updated", painted)
                 : Note.of("taczspray.studio.updated_all", painted, glassy, hidden, farPainted);
-        return new Seen(true, status, problem != null ? problem : farProblem);
+        return new Seen(true, status, problem != null ? problem : litProblem != null ? litProblem : farProblem);
     }
 
     /**

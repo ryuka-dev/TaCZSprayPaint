@@ -136,8 +136,9 @@ public final class Gallery {
                     } else if (INSPECT_SHOTS.contains(at - HAND_AT - 1)) {
                         shot(mc, String.format("%s-inspect-%03d", name, at - HAND_AT - 1));
                         TaczSpray.LOG.info("[gallery] {} ticks into the inspection of {}: its time line is at {}",
-                                at - HAND_AT - 1, gun.id(),
-                                io.github.ryukadev.taczspray.client.Inspection.seconds(mc.player.getMainHandItem()));
+                                at - HAND_AT - 1, gun.id(), io.github.ryukadev.taczspray.client.Moments
+                                        .playing(mc.player.getMainHandItem())
+                                        .seconds(io.github.ryukadev.taczspray.Moment.INSPECT));
                     }
                 }
             }

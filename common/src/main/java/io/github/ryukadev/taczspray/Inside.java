@@ -1,8 +1,11 @@
 package io.github.ryukadev.taczspray;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -120,6 +123,8 @@ public record Inside(String item, double x, double y, double z, double size, dou
     public static final double MAX_SPIN = 3600;
     public static final double MAX_TURN = 360;
     public static final int MAX_ITEM = 128;
+    /** The most items one finish has inside its gun. */
+    public static final int MAX = 4;
     public static final int MAX_BONE = 64;
     private static final Pattern ITEM = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
     private static final Pattern BONE = Pattern.compile("[A-Za-z0-9_]{1," + MAX_BONE + "}");
@@ -175,6 +180,29 @@ public record Inside(String item, double x, double y, double z, double size, dou
                 at.get(2).getAsDouble(), o.has("size") ? o.get("size").getAsDouble() : DEFAULT_SIZE,
                 o.has("turn") ? o.get("turn").getAsDouble() : 0, o.has("spin") ? o.get("spin").getAsDouble() : 0,
                 o.has("bone") ? o.get("bone").getAsString() : ROOT, Drift.parse(o));
+    }
+
+    /**
+     * {@code "inside"} as a finish has it: one item, or a list of up to {@link #MAX} of them.
+     *
+     * @return the items, none for an empty list
+     */
+    public static List<Inside> parseAll(JsonElement json) {
+        if (json.isJsonObject()) {
+            return List.of(parse(json.getAsJsonObject()));
+        }
+        if (!json.isJsonArray() || json.getAsJsonArray().size() > MAX) {
+            throw new IllegalArgumentException("\"inside\" is {\"item\": ..., \"at\": [x, y, z]}, or a list of up to "
+                    + MAX + " of them");
+        }
+        List<Inside> all = new ArrayList<>();
+        for (JsonElement e : json.getAsJsonArray()) {
+            if (!e.isJsonObject()) {
+                throw new IllegalArgumentException("\"inside\": each item is {\"item\": ..., \"at\": [x, y, z]}");
+            }
+            all.add(parse(e.getAsJsonObject()));
+        }
+        return List.copyOf(all);
     }
 
     /** Where its middle is along x as the gun's model file has it. */

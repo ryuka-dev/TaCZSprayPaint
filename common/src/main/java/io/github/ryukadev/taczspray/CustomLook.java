@@ -22,16 +22,17 @@ import java.util.regex.Pattern;
  * @param picture    a finish painted by hand for one gun, in place of a pattern laid over any gun; null for a pattern
  * @param far        with a picture, the same finish painted again for the gun's low-detail model, which has a
  *                   texture of its own; null to have the picture carried over to that model by place
- * @param inside     with a picture, an item drawn inside the gun; or null
+ * @param inside     with a picture, the items drawn inside the gun; none for a finish without
  * @param glass      for a pattern, how see-through its paint is, as a {@link Picture}'s pixels say it: 0 for
  *                   solid, up to {@link Picture#THINNEST}. A picture says it pixel by pixel instead
- * @param onInspect  what it does while its gun is inspected; {@link Timeline#NONE} for nothing
+ * @param reactions  what it does of its own when its gun is inspected, and how far its paint is lit
+ *                   when nothing plays; {@link Reactions#NONE} for nothing
  * @param icon       the picture it is shown by where finishes are drawn from, in place of its pattern; or null
  */
 public record CustomLook(String look, Map<String, String> names, boolean full, boolean side, double pixel,
                          List<Anim> anim, @Nullable Material material, int size, int[] rgb,
-                         @Nullable Picture picture, @Nullable Picture far, @Nullable Inside inside, int glass,
-                         Timeline onInspect, @Nullable Icon icon) {
+                         @Nullable Picture picture, @Nullable Picture far, List<Inside> inside, int glass,
+                         Reactions reactions, @Nullable Icon icon) {
     public static final String PREFIX = "custom_";
     /** A folder name: what follows the prefix. */
     public static final Pattern FOLDER = Pattern.compile("[a-z0-9_]{1,40}");
@@ -89,21 +90,37 @@ public record CustomLook(String look, Map<String, String> names, boolean full, b
         if (far != null && (picture == null || !far.layout().equals(picture.layout()))) {
             throw new IllegalArgumentException("a picture for the far model goes with one for the gun's own layout");
         }
-        if (onInspect == null) {
-            throw new IllegalArgumentException("what it does when inspected is missing");
+        if (reactions == null) {
+            throw new IllegalArgumentException("what it does of its own is missing");
         }
-        if (onInspect.movesItem() && inside == null) {
-            throw new IllegalArgumentException("\"on_inspect\" moves the item inside the gun (spin, tilt, lift, "
+        if (inside.size() > Inside.MAX) {
+            throw new IllegalArgumentException("at most " + Inside.MAX + " items inside a gun");
+        }
+        inside = List.copyOf(inside);
+        if (reactions.movesItem() && inside.isEmpty()) {
+            throw new IllegalArgumentException("a time line moves the item inside the gun (roll, spin, tilt, lift, "
                     + "size), and this finish has no \"inside\"");
         }
     }
 
-    /** A finish that does nothing of its own when inspected and is shown by its pattern. */
+    /** A finish that does nothing of its own and is shown by its pattern. */
     public CustomLook(String look, Map<String, String> names, boolean full, boolean side, double pixel,
                       List<Anim> anim, @Nullable Material material, int size, int[] rgb,
                       @Nullable Picture picture, @Nullable Picture far, @Nullable Inside inside, int glass) {
-        this(look, names, full, side, pixel, anim, material, size, rgb, picture, far, inside, glass, Timeline.NONE,
-                null);
+        this(look, names, full, side, pixel, anim, material, size, rgb, picture, far,
+                inside == null ? List.of() : List.of(inside), glass, Reactions.NONE, null);
+    }
+
+    /**
+     * Whether its picture has what its paint being lit needs.
+     *
+     * @throws IllegalArgumentException when it is lit, or a time line lights it, and no lit picture came with it
+     */
+    public void checkLit() {
+        if (reactions.usesLit() && (picture == null || picture.pixels().lit() == null)) {
+            throw new IllegalArgumentException("\"lit\" shows the picture " + CustomFinish.LIT + " in place of the "
+                    + "paint, and this finish has none");
+        }
     }
 
     /** @throws IllegalArgumentException when this finish could not be a painted one, whatever its picture */
@@ -141,7 +158,7 @@ public record CustomLook(String look, Map<String, String> names, boolean full, b
     public CustomLook withPictures(@Nullable Picture other, @Nullable Picture otherFar) {
         // a look without its picture is only a carrier: the pattern's own rules (a flow effect) are not asked of it
         return new CustomLook(look, names, full, side, pixel, anim, material, size, rgb, other, otherFar, inside,
-                glass, onInspect, icon);
+                glass, reactions, icon);
     }
 
     /**
@@ -157,8 +174,10 @@ public record CustomLook(String look, Map<String, String> names, boolean full, b
             if (glass != Picture.SOLID) {
                 throw new IllegalArgumentException("a painted finish says pixel by pixel where it is glass");
             }
-        } else if (inside != null) {
+        } else if (!inside.isEmpty()) {
             throw new IllegalArgumentException("only a finish painted for one gun has an item inside it");
+        } else if (reactions.usesLit()) {
+            throw new IllegalArgumentException("only a finish painted for one gun has a lit picture");
         }
     }
 
