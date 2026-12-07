@@ -137,6 +137,22 @@ class LookInboxTest {
     }
 
     @Test
+    void oneShownUntilWhatIsSentInItsPlaceIsWholeStillCounts() {
+        LookInbox inbox = new LookInbox();
+        inbox.list(Set.of("custom_a", "custom_b", "custom_c", "custom_d", "custom_e"));
+        Picture big = picture(512, true);
+        // each sent whole, then said again as a small one that never comes: the large one is shown all the while
+        for (String folder : new String[]{"a", "b", "c", "d"}) {
+            assertNotNull(sendBoth(inbox, folder, big, big));
+            assertNull(inbox.look(look(folder), Picture.Head.of(picture(16, false))));
+        }
+        assertTrue(inbox.outdated().isEmpty());
+        // a fifth does not fit beside the four still shown, so they are shown no longer
+        assertNotNull(sendBoth(inbox, "e", big, big));
+        assertEquals(Set.of("custom_a", "custom_b", "custom_c", "custom_d"), Set.copyOf(inbox.outdated()));
+    }
+
+    @Test
     void whatIsStillShownFromTheListBeforeCountsAndGivesWay() {
         LookInbox inbox = new LookInbox();
         Set<String> all = Set.of("custom_a", "custom_b", "custom_c", "custom_d", "custom_e");
@@ -163,7 +179,7 @@ class LookInboxTest {
     void whatOnlyOneKindOfFinishHasIsRefusedOfTheOther() {
         LookInbox inbox = new LookInbox();
         inbox.list(Set.of("custom_x"));
-        Inside inside = new Inside("minecraft:stick", 0, 0, 0, 1, 0, "root");
+        Inside inside = new Inside("minecraft:stick", 0, 0, 0, 1, 0, 0, "root");
         CustomLook withItem = new CustomLook("custom_x", Map.of(), true, false, CustomLook.DEFAULT_PIXEL, List.of(),
                 null, CustomFinish.SWATCH, new int[CustomFinish.SWATCH * CustomFinish.SWATCH], null, null, inside, 0);
         assertThrows(IllegalArgumentException.class, () -> inbox.look(withItem, null), "a pattern with an item");

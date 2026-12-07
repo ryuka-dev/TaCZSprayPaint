@@ -69,7 +69,9 @@ public final class ClientCatalog {
     public static void accept(CustomLookMessage message) {
         String look = message.look().look();
         try {
-            CustomLook whole = inbox.look(message.look(), message.head());
+            CustomLook whole = inbox.look(message.look(), message.head(), message.far());
+            // finishes of the list before that have to make room for what the server sends now
+            inbox.outdated().forEach(ClientCatalog::drop);
             if (whole != null) {
                 take(whole);
             }

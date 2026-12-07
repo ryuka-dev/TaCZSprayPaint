@@ -15,6 +15,8 @@ import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.item.Items;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -126,7 +128,7 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
             messages.add(CustomLookMessage.of(c.look()));
             Picture picture = c.look().picture();
             if (picture != null) {
-                List<byte[]> parts = PictureParts.split(picture.packed());
+                List<byte[]> parts = PictureParts.split(picture, c.look().far());
                 for (int i = 0; i < parts.size(); i++) {
                     messages.add(new PicturePartMessage(c.look().look(), i, parts.get(i)));
                 }
@@ -171,7 +173,14 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     @Override
     protected Loaded prepare(ResourceManager manager, ProfilerFiller profiler) {
         return new Loaded(readTable(manager), FinishOffer.readSeries(folder().resolve("series")),
-                CustomFinish.readAll(folder().resolve("finishes"), layouts()));
+                CustomFinish.readAll(folder().resolve("finishes"), layouts(), FinishTables::isItem));
+    }
+
+    /** Whether an id names an item of this game: asked for the item a finish puts inside a gun. */
+    private static boolean isItem(String id) {
+        ResourceLocation name = ResourceLocation.tryParse(id);
+        // an id the registry does not know comes back as air, so it is asked whether it knows it
+        return name != null && BuiltInRegistries.ITEM.containsKey(name) && BuiltInRegistries.ITEM.get(name) != Items.AIR;
     }
 
     /** How the installed TaCZ lays out each gun's texture, or null (logged) when the mod's list does not read. */

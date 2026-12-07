@@ -82,8 +82,10 @@ public final class LookInbox {
     @Nullable
     public CustomLook look(CustomLook look, @Nullable Picture.Head head, @Nullable Picture.Head far) {
         coming.remove(look.look());
-        taken.remove(look.look());
-        kept.remove(look.look());
+        // the one sent before is shown until this one is whole, or refused: it goes on counting until then
+        Integer shown = taken.remove(look.look());
+        Integer before = kept.remove(look.look());
+        shown = shown != null ? shown : before;
         if (!listed.contains(look.look())) {
             throw new IllegalArgumentException("the server sent it without listing it");
         }
@@ -110,15 +112,20 @@ public final class LookInbox {
             throw new IllegalArgumentException("with it the server's painted finishes are over "
                     + (CustomFinish.MAX_PICTURES >> 20) + " MB together");
         }
-        for (int size : kept.values()) {
-            bytes += size;
+        if (shown != null) {
+            kept.put(look.look(), shown);
+        }
+        coming.put(look.look(), c);
+        // one shown until the picture sent in its place is whole takes the room of the larger of the two
+        for (Map.Entry<String, Integer> e : kept.entrySet()) {
+            Coming inItsPlace = coming.get(e.getKey());
+            bytes += inItsPlace == null ? e.getValue() : Math.max(0, e.getValue() - inItsPlace.bytes());
         }
         if (bytes > CustomFinish.MAX_PICTURES) {
             // a server sends all of its finishes after a list: those of the list before give way to them
             outdated.addAll(kept.keySet());
             kept.clear();
         }
-        coming.put(look.look(), c);
         return null;
     }
 
@@ -156,10 +163,13 @@ public final class LookInbox {
                     throw new IllegalArgumentException("the far model's picture is paint, and nothing see-through");
                 }
             }
+            kept.remove(look);
             taken.put(look, whole.length);
             return c.look().withPictures(picture, far);
         } catch (IllegalArgumentException e) {
             coming.remove(look);
+            // the one shown before it is shown no longer
+            kept.remove(look);
             throw e;
         }
     }

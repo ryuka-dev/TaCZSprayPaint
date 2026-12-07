@@ -125,15 +125,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             throw new IllegalArgumentException("\"inside\" is for a finish painted for one gun (" + PAINT
                     + "), which knows where the inside of that gun is");
         }
-        int glass = Picture.SOLID;
-        if (json.has("glass")) {
-            double g = json.get("glass").getAsDouble();
-            if (g != 0 && !(g >= MIN_GLASS && g <= MAX_GLASS)) {
-                throw new IllegalArgumentException("\"glass\" is how see-through the paint is: " + MIN_GLASS
-                        + " to " + MAX_GLASS + ", or 0 for paint that is not");
-            }
-            glass = (int) Math.round(g * 255);
-        }
+        int glass = glass(json);
         if (json.has("inside") && !json.get("inside").isJsonObject()) {
             throw new IllegalArgumentException("\"inside\" is {\"item\": ..., \"at\": [x, y, z]}");
         }
@@ -266,6 +258,24 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         return out;
     }
 
+    /**
+     * A pattern's {@code "glass"}, how see-through its paint is, as a {@link Picture}'s pixels say it: 0 when the
+     * finish does not say.
+     *
+     * @throws IllegalArgumentException when it is neither 0 nor {@value #MIN_GLASS} to {@value #MAX_GLASS}
+     */
+    public static int glass(JsonObject json) {
+        if (!json.has("glass")) {
+            return Picture.SOLID;
+        }
+        double g = json.get("glass").getAsDouble();
+        if (g != 0 && !(g >= MIN_GLASS && g <= MAX_GLASS)) {
+            throw new IllegalArgumentException("\"glass\" is how see-through the paint is: " + MIN_GLASS + " to "
+                    + MAX_GLASS + ", or 0 for paint that is not");
+        }
+        return (int) Math.round(g * 255);
+    }
+
     /** How many bytes of pictures a finish is to send: its picture's and its far picture's, packed. */
     public static long packed(CustomLook look) {
         return (look.picture() == null ? 0 : look.picture().packed().length)
@@ -389,8 +399,12 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             throw new IllegalArgumentException(name + " is over " + (MAX_PICTURE_FILE >> 20) + " MB");
         }
         return Images.read(png, (w, h) -> {
-            Picture.checkSize(w, h);
-            fits.check(w, h);
+            try {
+                Picture.checkSize(w, h);
+                fits.check(w, h);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException(name + ": " + e.getMessage());
+            }
         });
     }
 

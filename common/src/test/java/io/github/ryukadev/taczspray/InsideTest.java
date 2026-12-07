@@ -18,7 +18,7 @@ class InsideTest {
     void readsWhatTheFileSays() {
         Inside in = Inside.parse(json("{\"item\": \"minecraft:amethyst_shard\", \"at\": [0, 8.5, -8], \"size\": 2.5,"
                 + " \"spin\": 6, \"bone\": \"handguard\"}"));
-        assertEquals(new Inside("minecraft:amethyst_shard", 0, 8.5, -8, 2.5, 6, "handguard"), in);
+        assertEquals(new Inside("minecraft:amethyst_shard", 0, 8.5, -8, 2.5, 0, 6, "handguard"), in);
     }
 
     @Test
@@ -48,24 +48,30 @@ class InsideTest {
             assertThrows(RuntimeException.class, () -> Inside.parse(json(bad)), bad);
         }
         assertThrows(IllegalArgumentException.class,
-                () -> new Inside("minecraft:diamond", Double.NaN, 0, 0, 2, 0, "root"), "not a number is no place");
+                () -> new Inside("minecraft:diamond", Double.NaN, 0, 0, 2, 0, 0, "root"), "not a number is no place");
         assertThrows(IllegalArgumentException.class,
-                () -> new Inside("minecraft:diamond", 0, 0, 0, Double.NaN, 0, "root"));
+                () -> new Inside("minecraft:diamond", 0, 0, 0, Double.NaN, 0, 0, "root"));
         assertThrows(IllegalArgumentException.class,
-                () -> new Inside("minecraft:diamond", 0, 0, 0, 2, Double.NaN, "root"));
+                () -> new Inside("minecraft:diamond", 0, 0, 0, 2, 0, Double.NaN, "root"));
         assertThrows(IllegalArgumentException.class,
-                () -> new Inside("a:" + "b".repeat(200), 0, 0, 0, 2, 0, "root"), "an id longer than any item's");
+                () -> new Inside("a:" + "b".repeat(200), 0, 0, 0, 2, 0, 0, "root"), "an id longer than any item's");
     }
 
     @Test
     void turnsOnceInItsTimeAndTheOtherWayWhenNegative() {
-        Inside still = new Inside("minecraft:diamond", 0, 0, 0, 2, 0, "root");
+        Inside still = new Inside("minecraft:diamond", 0, 0, 0, 2, 0, 0, "root");
         assertEquals(0, still.turned(123_456));
-        Inside slow = new Inside("minecraft:diamond", 0, 0, 0, 2, 4, "root");
+        Inside slow = new Inside("minecraft:diamond", 0, 0, 0, 2, 0, 4, "root");
         assertEquals(0, slow.turned(0));
         assertEquals(90, slow.turned(1000), 1e-3);
         assertEquals(90, slow.turned(5000), 1e-3, "and round again");
-        Inside back = new Inside("minecraft:diamond", 0, 0, 0, 2, -4, "root");
+        Inside turned = new Inside("minecraft:diamond", 0, 0, 0, 2, 30, 0, "root");
+        assertEquals(30, turned.turned(123_456), "one that keeps still stays as it was turned");
+        Inside both = new Inside("minecraft:diamond", 0, 0, 0, 2, 30, 4, "root");
+        assertEquals(120, both.turned(1000), 1e-3, "one that spins starts from there");
+        assertThrows(IllegalArgumentException.class,
+                () -> new Inside("minecraft:diamond", 0, 0, 0, 2, 720, 0, "root"));
+        Inside back = new Inside("minecraft:diamond", 0, 0, 0, 2, 0, -4, "root");
         assertEquals(270, back.turned(1000), 1e-3);
         assertTrue(slow.turned(Long.MAX_VALUE) >= 0 && slow.turned(Long.MAX_VALUE) < 360);
     }

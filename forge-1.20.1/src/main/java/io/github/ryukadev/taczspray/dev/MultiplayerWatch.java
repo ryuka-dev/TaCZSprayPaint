@@ -78,6 +78,15 @@ public final class MultiplayerWatch {
                     TaczSpray.LOG.info("[mp] client: {} arrived as {}x{} for {}, {} bytes packed, crc {}", painted,
                             picture.width(), picture.height(), picture.layout(), picture.packed().length,
                             Long.toHexString(crc.getValue()));
+                    byte[] see = picture.pixels().see();
+                    int marked = 0;
+                    for (int i = 0; see != null && i < see.length; i++) {
+                        marked += see[i] != 0 ? 1 : 0;
+                    }
+                    Picture far = look.far();
+                    TaczSpray.LOG.info("[mp] client: {} has {} pixels glass or not drawn, far picture {}, inside {}",
+                            painted, marked, far == null ? "none" : far.width() + "x" + far.height() + " "
+                                    + far.packed().length + " bytes", look.inside());
                 }
             }
             quitAt = ticks + 20;

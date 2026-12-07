@@ -4,12 +4,15 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
+import io.github.ryukadev.taczspray.CustomFinish;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.Inside;
 import io.github.ryukadev.taczspray.Picture;
 import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.client.compat.Shaders;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -60,6 +63,11 @@ import java.util.Set;
  * {@code material}, so that under an Iris shader pack painted guns keep the gun pack's LabPBR maps ({@code
  * client/compat/IrisPbr}).
  *
+ * <p>A finish may make parts of a gun glass, or leave them out. Its texture is then two: one with those texels
+ * see-through, which TaCZ draws as ever, and one with only the glass, which is drawn over the gun afterwards
+ * ({@link GunExtras}). The low-detail model is always solid, and so is everything while a shader pack is on, which
+ * draws a held gun in a pass where blending is that pack's affair: glass is then the paint it is of.
+ *
  * <p>Textures are kept for the {@value #KEPT} guns drawn last and released after; a full-detail one is as large as the
  * gun's texture drawn up (4 MB for a 1024 square). Anything missing or wrong (no data, a texture of another size, a
  * newer format) draws the gun's own texture and is logged once. Render thread only.
@@ -73,34 +81,55 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     static final int UNPACKED = 2;
     private static final String DATA = "finishes/";
 
+    /**
+     * @param solid whether glass is drawn as solid paint: a shader pack is on, or drawing glass has failed. Never
+     *              set for the low-detail model, which is solid anyway
+     */
     private record Key(String finish, String look, ResourceLocation original, boolean lod, long wear, int pattern,
-                       int wearNo) {
+                       int wearNo, boolean solid) {
     }
 
-    /** One finish's data; either model may be missing (a gun without a LOD model). */
+    /**
+     * One finish's data; either model may be missing (a gun without a LOD model).
+     *
+     * @param glass  how see-through a pattern's paint is, 0 for solid
+     * @param inside an item drawn inside the gun, or null
+     */
     private record FinishData(@Nullable SkinTexels main, @Nullable SkinTexels lod, int[] tile, int tileSize,
                               double pixel, double lodPixel, List<SkinAlgo.Effect> anim, boolean side,
-                              FinishTexture.Material material, @Nullable Painted painted) {
+                              FinishTexture.Material material, @Nullable Painted painted, int glass,
+                              @Nullable Inside inside) {
     }
 
-    /** A finish painted by hand: its picture as it came, packed. */
-    private record Painted(Picture picture) {
+    /** A finish painted by hand: its picture as it came, packed, and one for the low-detail model when it has one. */
+    private record Painted(Picture picture, @Nullable Picture far) {
     }
 
-    /** A picture unpacked to compose with, and once the low-detail model was drawn, the picture carried to it. */
+    /** A picture unpacked to compose with, and once the low-detail model was drawn, what that model takes. */
     private static final class Unpacked {
         final Picture.Pixels near;
-        /** For the low-detail model's texture drawn up its own number of times; null until first needed. */
+        /** The picture painted for the low-detail model, unpacked; null until first needed, and when there is none. */
+        @Nullable
+        Picture.Pixels farOwn;
+        /**
+         * The near picture carried to the low-detail model's texture, drawn up {@link #carriedTimes} times; null
+         * until first needed.
+         */
         @Nullable
         SkinAlgo.Carried far;
+        int carriedTimes;
 
         Unpacked(Picture picture) {
             this.near = picture.pixels();
         }
     }
 
-    /** A composed texture; a moving one also keeps what it needs to repaint. */
-    private record Made(ResourceLocation id, @Nullable Moving moving) {
+    /**
+     * A composed texture; a moving one also keeps what it needs to repaint.
+     *
+     * @param drawn how the gun is drawn with it; null for {@link #NOTHING}
+     */
+    private record Made(ResourceLocation id, @Nullable Moving moving, @Nullable GunTextures.Drawn drawn) {
     }
 
     /** A moving finish's texture: the prepared texels, the image to paint into, and the box they lie in. */
@@ -110,6 +139,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         final int tileSize;
         final List<SkinAlgo.Effect> anim;
         final DynamicTexture texture;
+        /** The texture of the glass alone, when part of the finish is glass. */
+        @Nullable
+        final DynamicTexture glass;
+        /** How see-through each texel is; null when all of it is solid. */
+        @Nullable
+        final byte[] see;
         final int[] argb;
         final int width;
         final int x0;
@@ -119,12 +154,14 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         long paintedAt;
 
         Moving(SkinAlgo.Prepared prepared, int[] tile, int tileSize, List<SkinAlgo.Effect> anim, DynamicTexture texture,
-               int[] argb, int width) {
+               @Nullable DynamicTexture glass, @Nullable byte[] see, int[] argb, int width) {
             this.prepared = prepared;
             this.tile = tile;
             this.tileSize = tileSize;
             this.anim = anim;
             this.texture = texture;
+            this.glass = glass;
+            this.see = see;
             this.argb = argb;
             this.width = width;
             int ax = Integer.MAX_VALUE;
@@ -156,18 +193,28 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             if (image == null) {
                 return;
             }
+            // each texel on the layer it is drawn in: the paint moves, where the glass is does not
+            NativeImage over = glass == null ? null : glass.getPixels();
             for (int k = 0; k < prepared.n; k++) {
                 int at = prepared.at[k];
-                image.setPixelRGBA(at % width, at / width, abgr(argb[at]));
+                int s = see == null ? Layers.SOLID : see[at] & 0xFF;
+                image.setPixelRGBA(at % width, at / width, abgr(Layers.solidAt(argb[at], s)));
+                if (over != null) {
+                    over.setPixelRGBA(at % width, at / width, abgr(Layers.glassAt(argb[at], s)));
+                }
             }
             texture.bind();
             image.upload(0, x0, y0, x0, y0, x1 - x0 + 1, y1 - y0 + 1, false, false, false, false);
+            if (over != null) {
+                glass.bind();
+                over.upload(0, x0, y0, x0, y0, x1 - x0 + 1, y1 - y0 + 1, false, false, false, false);
+            }
         }
     }
 
     private static final FinishTextures INSTANCE = new FinishTextures();
     private static final ResourceLocation NONE = TaczSpray.id("finish/none");
-    private static final Made NOTHING = new Made(NONE, null);
+    private static final Made NOTHING = new Made(NONE, null, null);
 
     private final Map<Key, Made> made = new LinkedHashMap<>(32, 0.75f, true);
     private final Map<String, Optional<FinishData>> data = new HashMap<>();
@@ -180,6 +227,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     @Nullable
     private JsonObject regions;
     private final Set<String> reported = new HashSet<>();
+    /** The finishes found to have glass or an item inside when their texture was composed. */
+    private final Set<String> layered = new HashSet<>();
     private int next;
     private long composedAt;
     /** The server's finishes changed: forget everything before the next texture (once for a batch of messages). */
@@ -197,17 +246,36 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return FinishTag.of(gun) != null || Studio.preview(gun) != null;
     }
 
+    @Override
+    public boolean layered(ItemStack gun) {
+        if (layered.isEmpty() || stale) {
+            return false;
+        }
+        Finish finish = finishOf(gun);
+        return finish != null && layered.contains(finish.id());
+    }
+
+    /** The finish a gun is drawn with: a painting open in the studio stands in for whatever its kind of gun carries. */
+    @Nullable
+    private static Finish finishOf(ItemStack gun) {
+        Finish finish = Studio.preview(gun);
+        return finish != null ? finish : FinishTag.of(gun);
+    }
+
+    /** The texture alone, as {@link #drawn} gives it. */
+    @Nullable
+    public ResourceLocation texture(ItemStack gun, ResourceLocation original, boolean lod) {
+        GunTextures.Drawn drawn = drawn(gun, original, lod);
+        return drawn == null ? null : drawn.texture();
+    }
+
     @Nullable
     @Override
-    public ResourceLocation texture(ItemStack gun, ResourceLocation original, boolean lod) {
+    public GunTextures.Drawn drawn(ItemStack gun, ResourceLocation original, boolean lod) {
         if (!Minecraft.getInstance().isSameThread()) {
             return null;
         }
-        // a painting open in the studio stands in for whatever finish its kind of gun carries
-        Finish finish = Studio.preview(gun);
-        if (finish == null) {
-            finish = FinishTag.of(gun);
-        }
+        Finish finish = finishOf(gun);
         if (finish == null) {
             return null;
         }
@@ -215,7 +283,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             forget();
         }
         Key key = new Key(finish.id(), finish.look(), original, lod, Double.doubleToLongBits(finish.wear()),
-                finish.patternNo(), finish.wearNo());
+                finish.patternNo(), finish.wearNo(), !lod && (Shaders.inUse() || GunExtras.broken()));
         Made found = made.get(key);
         long now = Util.getMillis();
         if (found == null) {
@@ -233,7 +301,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (found.moving() != null && !lod) {
             found.moving().repaint(now);
         }
-        return found.id() == NONE ? null : found.id();
+        return found.drawn();
     }
 
     private static int abgr(int argb) {
@@ -284,7 +352,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 key.pattern(), key.wearNo(), d.side());
         int[] argb = SkinAlgo.drawUp(base.get()[0], width, height, n);
         SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, argb);
-        return register(key, d, prepared, argb, width * n, height * n, paintShowing(prepared));
+        // the low-detail model is solid, and so is everything under a shader pack
+        byte[] see = d.glass() == Layers.SOLID || key.lod() || key.solid() ? null
+                : Layers.see(prepared, d.glass(), width * n, height * n);
+        return register(key, d, prepared, argb, width * n, height * n, n, paintShowing(prepared), see);
     }
 
     /**
@@ -304,31 +375,42 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 unpacked.remove(unpacked.keySet().iterator().next());
             }
         }
+        Picture farOf = d.painted().far();
         int n;
         SkinTexels.Samples samples;
         int[] picture;
         byte[] readiness;
         int pictureWidth;
+        // whether the picture is one painted for this very model, so that what it paints anywhere shows
+        boolean own = !key.lod() || farOf != null;
         if (!key.lod()) {
             n = Math.max(texels.scale, Picture.times(of.width(), of.height(), width, height));
             samples = texels.expand(n);
             picture = painted.near.argb();
             readiness = painted.near.readiness();
             pictureWidth = of.width();
+        } else if (farOf != null) {
+            // painted for the low-detail model: nothing is carried over but, when it has no marks of its own, where
+            // the paint comes off, so that a gun worn in the hand is worn at a distance too
+            int times = Picture.times(farOf.width(), farOf.height(), width, height);
+            n = Math.max(texels.scale, times);
+            samples = texels.expand(n);
+            if (painted.farOwn == null) {
+                painted.farOwn = farOf.pixels();
+            }
+            picture = painted.farOwn.argb();
+            pictureWidth = farOf.width();
+            readiness = painted.farOwn.readiness();
+            if (readiness == null && painted.near.readiness() != null) {
+                readiness = SkinAlgo.coarser(carried(painted, d, of, samples, n, height, texels).readiness(),
+                        width * n, n / times);
+            }
         } else {
             n = texels.scale;
             samples = texels.expand(n);
-            if (painted.far == null) {
-                SkinTexels main = d.main();
-                if (main == null) {
-                    throw new IllegalArgumentException("no full-detail texels to carry the picture over from");
-                }
-                int fine = Math.max(main.scale, Picture.times(of.width(), of.height(), main.width, main.height));
-                painted.far = SkinAlgo.farPicture(main.expand(fine), painted.near.argb(), of.width(),
-                        painted.near.readiness(), samples, height * n, texels.texelSize / n);
-            }
-            picture = painted.far.argb();
-            readiness = painted.far.readiness();
+            SkinAlgo.Carried carried = carried(painted, d, of, samples, n, height, texels);
+            picture = carried.argb();
+            readiness = carried.readiness();
             pictureWidth = width * n;
         }
         // worn as a pattern on this gun is, however finely the picture is drawn
@@ -337,31 +419,96 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         int[] argb = SkinAlgo.drawUp(base, width, height, n);
         SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, argb);
         BitSet showing = paintShowing(prepared);
-        if (!key.lod()) {
+        if (own) {
             int[][] loose = SkinAlgo.loosePaint(base, samples, picture, pictureWidth);
             for (int i = 0; i < loose[0].length; i++) {
                 argb[loose[0][i]] = loose[1][i];
                 showing.set(loose[0][i]);
             }
         }
-        return register(key, d, prepared, argb, width * n, height * n, showing);
+        byte[] see = null;
+        if (!key.lod() && painted.near.see() != null) {
+            see = Layers.see(samples, prepared, painted.near.see(), of.width(), width * n, height * n);
+            if (key.solid()) {
+                see = Layers.withoutGlass(see);
+            }
+        }
+        return register(key, d, prepared, argb, width * n, height * n, n, showing, see);
     }
 
-    /** Makes the composed pixels a texture of the game's; a moving finish keeps what it needs to repaint it. */
+    /**
+     * The near picture carried to the low-detail model's texture drawn up {@code n} times, worked out once for that
+     * fineness.
+     */
+    private static SkinAlgo.Carried carried(Unpacked painted, FinishData d, Picture of, SkinTexels.Samples samples,
+                                            int n, int height, SkinTexels texels) {
+        if (painted.far == null || painted.carriedTimes != n) {
+            SkinTexels main = d.main();
+            if (main == null) {
+                throw new IllegalArgumentException("no full-detail texels to carry the picture over from");
+            }
+            int fine = Math.max(main.scale, Picture.times(of.width(), of.height(), main.width, main.height));
+            painted.far = SkinAlgo.farPicture(main.expand(fine), painted.near.argb(), of.width(),
+                    painted.near.readiness(), samples, height * n, texels.texelSize / n);
+            painted.carriedTimes = n;
+        }
+        return painted.far;
+    }
+
+    /**
+     * Makes the composed pixels textures of the game's: the gun's, and one of its glass alone when part of it is
+     * glass. A moving finish keeps what it needs to repaint them.
+     *
+     * @param times how many times the gun's own texture was drawn up
+     * @param see   how see-through each texel is, or null when all of it is solid
+     */
     private Made register(Key key, FinishData d, SkinAlgo.Prepared prepared, int[] argb, int width, int height,
-                          BitSet showing) {
+                          int times, BitSet showing, @Nullable byte[] see) {
+        int[] solid = Layers.solid(argb, see);
+        int[] over = Layers.glass(argb, see);
+        int number = next++;
+        ResourceLocation id = TaczSpray.id("finish/" + number);
+        DynamicTexture texture = new FinishTexture(image(solid, width, height), key.original(), showing,
+                d.material());
+        Minecraft.getInstance().getTextureManager().register(id, texture);
+        GunTextures.Glass glass = null;
+        DynamicTexture glassTexture = null;
+        if (over != null) {
+            ResourceLocation glassId = TaczSpray.id("finish/" + number + "_glass");
+            glassTexture = new DynamicTexture(image(over, width, height));
+            Minecraft.getInstance().getTextureManager().register(glassId, glassTexture);
+            glass = new GunTextures.Glass(glassId, new GlassMap(over, width / times, times));
+        }
+        // the item is inside the gun as it is seen close up; the low-detail model has no inside
+        Inside inside = key.lod() ? null : d.inside();
+        if (glass != null || inside != null) {
+            layered.add(key.finish());
+        }
+        Moving moving = d.anim().isEmpty() ? null
+                : new Moving(prepared, d.tile(), d.tileSize(), d.anim(), texture, glassTexture, see, argb, width);
+        return new Made(id, moving, new GunTextures.Drawn(id, glass, inside));
+    }
+
+    private static NativeImage image(int[] argb, int width, int height) {
         NativeImage image = new NativeImage(width, height, false);
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 image.setPixelRGBA(x, y, abgr(argb[y * width + x]));
             }
         }
-        ResourceLocation id = TaczSpray.id("finish/" + next++);
-        DynamicTexture texture = new FinishTexture(image, key.original(), showing, d.material());
-        Minecraft.getInstance().getTextureManager().register(id, texture);
-        Moving moving = d.anim().isEmpty() ? null
-                : new Moving(prepared, d.tile(), d.tileSize(), d.anim(), texture, argb, width);
-        return new Made(id, moving);
+        return image;
+    }
+
+    /** Gives a composed texture's textures back to the game. */
+    private static void release(Made made) {
+        GunTextures.Drawn drawn = made.drawn();
+        if (drawn == null) {
+            return;
+        }
+        Minecraft.getInstance().getTextureManager().release(drawn.texture());
+        if (drawn.glass() != null) {
+            Minecraft.getInstance().getTextureManager().release(drawn.glass().texture());
+        }
     }
 
     /** The texels where the paint shows: painted, not worn through, not hidden under another part. */
@@ -379,9 +526,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         while (made.size() > KEPT) {
             Map.Entry<Key, Made> eldest = made.entrySet().iterator().next();
             made.remove(eldest.getKey());
-            if (eldest.getValue().id() != NONE) {
-                Minecraft.getInstance().getTextureManager().release(eldest.getValue().id());
-            }
+            release(eldest.getValue());
         }
     }
 
@@ -418,7 +563,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return Optional.of(new FinishData(models[0], models[1], tile[0], tile[1][0], json.get("pixel").getAsDouble(),
                     json.get("lod_pixel").getAsDouble(), anim(json),
                     json.has("projection") && "side".equals(json.get("projection").getAsString()), material(json),
-                    null));
+                    null, CustomFinish.glass(json), null));
         } catch (IOException | RuntimeException e) {
             report(finish, e.toString());
             return Optional.empty();
@@ -493,7 +638,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             FinishTexture.Material material = c.material() == null ? FinishTexture.Material.PAINT
                     : new FinishTexture.Material(c.material().smoothness(), c.material().metal());
             return Optional.of(new FinishData(models[0], models[1], tile, c.size(), c.pixel(), c.pixel(), anim,
-                    c.side(), material, picture == null ? null : new Painted(picture)));
+                    c.side(), material, picture == null ? null : new Painted(picture, c.far()), c.glass(),
+                    picture == null ? null : c.inside()));
         } catch (IOException | RuntimeException e) {
             report(finish, e.toString());
             return Optional.empty();
@@ -620,11 +766,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             if (!e.getKey().look().equals(look)) {
                 return false;
             }
-            if (e.getValue().id() != NONE) {
-                Minecraft.getInstance().getTextureManager().release(e.getValue().id());
-            }
+            release(e.getValue());
             return true;
         });
+        layered.removeIf(finish -> finish.endsWith(suffix));
+        GunExtras.forget();
         data.keySet().removeIf(finish -> finish.endsWith(suffix));
         unpacked.keySet().removeIf(finish -> finish.endsWith(suffix));
         reported.removeIf(finish -> finish.endsWith(suffix) || finish.endsWith(suffix + " (lod)"));
@@ -634,9 +780,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     public void forget() {
         stale = false;
         regions = null;
-        made.values().stream().filter(m -> m.id() != NONE)
-                .forEach(m -> Minecraft.getInstance().getTextureManager().release(m.id()));
+        made.values().forEach(FinishTextures::release);
         made.clear();
+        layered.clear();
+        GunExtras.forget();
         data.clear();
         unpacked.clear();
         shared.clear();

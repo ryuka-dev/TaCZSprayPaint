@@ -60,4 +60,37 @@ class CustomLookMessageTest {
         assertEquals("ak47_full_12", back.picture().layout());
         assertArrayEquals(argb, back.picture().argb());
     }
+
+    @Test
+    void glassAnItemInsideAndTheFarPictureAreSentWithAPaintedFinish() {
+        int[] argb = new int[256 * 256];
+        byte[] see = new byte[argb.length];
+        for (int i = 0; i < argb.length; i += 3) {
+            argb[i] = 0xFF4060A0;
+            see[i] = (byte) 140;
+        }
+        see[1] = (byte) 255;
+        Picture picture = Picture.of("ak47_full_12", 256, 256, argb, null, see);
+        int[] farArgb = new int[128 * 128];
+        java.util.Arrays.fill(farArgb, 0xFF20A090);
+        Picture far = Picture.of("ak47_full_12", 128, 128, farArgb);
+        CustomFinish f = CustomFinish.parse("shard", JsonParser.parseString("""
+                {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "ak47_full_12",
+                 "inside": {"item": "minecraft:amethyst_shard", "at": [0.5, 8.8, -6], "size": 1.25, "spin": -4,
+                            "bone": "handguard2"}}
+                """).getAsJsonObject(), 16, tile(16), picture, far);
+        CustomLook back = NetworkTestAccess.roundTripPainted(f.look());
+        assertEquals(f.look().inside(), back.inside());
+        assertArrayEquals(see, back.picture().pixels().see());
+        assertArrayEquals(farArgb, back.far().argb());
+        assertEquals(128, back.far().width());
+    }
+
+    @Test
+    void aPatternsGlassIsSentWithIt() {
+        CustomFinish f = CustomFinish.parse("ice", JsonParser.parseString("""
+                {"v": 1, "grade": 3, "glass": 0.6}
+                """).getAsJsonObject(), 16, tile(16));
+        assertEquals(153, NetworkTestAccess.roundTrip(f.look()).glass());
+    }
 }

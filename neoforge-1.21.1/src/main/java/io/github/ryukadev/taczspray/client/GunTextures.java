@@ -1,25 +1,56 @@
 package io.github.ryukadev.taczspray.client;
 
+import io.github.ryukadev.taczspray.Inside;
 import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.client.compat.Acceleration;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
 
 /**
- * Which texture a gun is drawn with. TaCZ only knows textures per gun display, so the renderer hooks note which gun
- * stack is being drawn ({@link #enter}, {@link #exit}) and ask here whenever TaCZ reads that display's texture.
- * Render thread only.
+ * Which texture a gun is drawn with, and what else is drawn with it. TaCZ only knows textures per gun display, so
+ * the renderer hooks note which gun stack is being drawn ({@link #enter}, {@link #exit}) and ask here whenever TaCZ
+ * reads that display's texture. What the gun was last given is kept while it is drawn, for the hook that draws its
+ * glass and the item inside it once TaCZ has drawn the gun ({@link #drawn}).
+ *
+ * <p>Guns are drawn one inside another's drawing at times (an item that is itself a gun), so what is being drawn is
+ * a stack. Render thread only.
  */
 public final class GunTextures {
+    /** The glass of a gun: the texture that holds only its glass texels, and which faces take any of them. */
+    public record Glass(ResourceLocation texture, GlassMap map) {
+    }
+
+    /**
+     * How a gun is drawn.
+     *
+     * @param texture what TaCZ draws it with, in place of the gun's own
+     * @param glass   drawn over it afterwards, blended; null for a gun with no glass
+     * @param inside  an item drawn inside it; or null
+     */
+    public record Drawn(ResourceLocation texture, @Nullable Glass glass, @Nullable Inside inside) {
+        /** Whether there is more to it than the texture. */
+        public boolean layered() {
+            return glass != null || inside != null;
+        }
+    }
+
     /** Repaints some guns. */
     public interface Source {
         /** Cheap: whether this gun gets a texture of its own at all. */
         boolean paints(ItemStack gun);
 
-        /** The texture for this gun, or null to keep TaCZ's own. Only asked when {@link #paints} said yes. */
+        /**
+         * Cheap: whether this gun is known to be drawn with glass or an item inside it. Such a gun has to be drawn
+         * at once, part by part, for those to come after it.
+         */
+        boolean layered(ItemStack gun);
+
+        /** How this gun is drawn, or null to keep TaCZ's own texture. Only asked when {@link #paints} said yes. */
         @Nullable
-        ResourceLocation texture(ItemStack gun, ResourceLocation original, boolean lod);
+        Drawn drawn(ItemStack gun, ResourceLocation original, boolean lod);
     }
 
     private static final Source NONE = new Source() {
@@ -29,13 +60,36 @@ public final class GunTextures {
         }
 
         @Override
-        public ResourceLocation texture(ItemStack gun, ResourceLocation original, boolean lod) {
+        public boolean layered(ItemStack gun) {
+            return false;
+        }
+
+        @Override
+        public Drawn drawn(ItemStack gun, ResourceLocation original, boolean lod) {
             return null;
         }
     };
 
+    /** One gun being drawn. */
+    private static final class Frame {
+        final ItemStack gun;
+        /** Whether TaCZ's accelerated drawing was switched off for this gun, to be switched back on after it. */
+        final boolean plain;
+        /** What the gun was given when TaCZ last read its texture; null when it kept TaCZ's own. */
+        @Nullable
+        Drawn last;
+
+        Frame(ItemStack gun, boolean plain) {
+            this.gun = gun;
+            this.plain = plain;
+        }
+    }
+
+    /** Deeper than guns are ever drawn inside one another: more than this, and drawings were left without being ended. */
+    private static final int DEEPEST = 8;
+
     private static Source source = NONE;
-    private static ItemStack drawing = ItemStack.EMPTY;
+    private static final ArrayDeque<Frame> drawing = new ArrayDeque<>();
 
     private GunTextures() {
     }
@@ -45,25 +99,62 @@ public final class GunTextures {
     }
 
     public static void enter(ItemStack gun) {
-        drawing = gun;
+        if (drawing.size() >= DEEPEST) {
+            // a drawing that threw never reached its end: what it left is not being drawn any more
+            while (!drawing.isEmpty()) {
+                exit();
+            }
+        }
+        boolean plain = false;
+        if (gun != null && !gun.isEmpty() && layered(gun)) {
+            plain = Acceleration.off();
+        }
+        drawing.push(new Frame(gun == null ? ItemStack.EMPTY : gun, plain));
+    }
+
+    /**
+     * Between two frames nothing is being drawn: a drawing that threw, and so never reached its end, is ended here
+     * rather than left to answer for guns drawn after it.
+     */
+    public static void settle() {
+        while (!drawing.isEmpty()) {
+            exit();
+        }
     }
 
     public static void exit() {
-        drawing = ItemStack.EMPTY;
+        Frame frame = drawing.poll();
+        if (frame != null && frame.plain) {
+            Acceleration.back();
+        }
     }
 
     /** The texture for the gun being drawn now; {@code original} when it has none of its own. */
     public static ResourceLocation resolve(ResourceLocation original, boolean lod) {
-        if (original == null || drawing.isEmpty() || !paints(drawing)) {
+        Frame frame = drawing.peek();
+        if (frame == null) {
+            return original;
+        }
+        // whatever it was given before is over: TaCZ is choosing again (the far model first, then the gun's own)
+        frame.last = null;
+        if (original == null || frame.gun.isEmpty() || !paints(frame.gun)) {
             return original;
         }
         try {
-            ResourceLocation replaced = source.texture(drawing, original, lod);
-            return replaced == null ? original : replaced;
+            Drawn drawn = source.drawn(frame.gun, original, lod);
+            frame.last = drawn;
+            return drawn == null ? original : drawn.texture();
         } catch (RuntimeException e) {
             disable(e);
             return original;
         }
+    }
+
+    /** How the gun being drawn now was last told to be drawn; null when it keeps TaCZ's own texture. */
+    @Nullable
+    public static Drawn drawn() {
+        Frame frame = drawing.peek();
+        return frame == null ? null : frame.last;
     }
 
     /** Whether this gun is repainted; such guns skip TaCZ's cached-mesh path, which bakes the display's texture. */
@@ -79,8 +170,17 @@ public final class GunTextures {
         }
     }
 
+    private static boolean layered(ItemStack gun) {
+        try {
+            return source.layered(gun);
+        } catch (RuntimeException e) {
+            disable(e);
+            return false;
+        }
+    }
+
     /** A broken source must not take gun rendering down with it: log once and draw TaCZ's own textures. */
-    private static void disable(RuntimeException e) {
+    static void disable(RuntimeException e) {
         if (source != NONE) {
             TaczSpray.LOG.error("Gun repainting failed; guns are drawn with TaCZ's own textures until restart", e);
             source = NONE;

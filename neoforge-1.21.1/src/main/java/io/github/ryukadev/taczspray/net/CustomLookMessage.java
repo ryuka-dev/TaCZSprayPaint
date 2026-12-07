@@ -2,6 +2,7 @@ package io.github.ryukadev.taczspray.net;
 
 import io.github.ryukadev.taczspray.Anim;
 import io.github.ryukadev.taczspray.CustomLook;
+import io.github.ryukadev.taczspray.Inside;
 import io.github.ryukadev.taczspray.Picture;
 import io.github.ryukadev.taczspray.TaczSpray;
 import net.minecraft.network.FriendlyByteBuf;
@@ -21,22 +22,30 @@ import java.util.Map;
  *
  * <p>A finish painted by hand has a {@link Picture} too large for one message: this one carries the rest of the finish
  * (with a swatch for its pattern) and says what picture is to come, and the picture's packed pixels follow in
- * {@link PicturePartMessage}s. The client has the finish once the last of them is in.
+ * {@link PicturePartMessage}s, those of its picture for the far model, when it has one, after them. The client has
+ * the finish once the last of them is in.
  *
- * @param look the finish, without its picture
+ * @param look the finish, without its pictures
  * @param head the picture that follows, or null for a pattern
+ * @param far  the picture for the far model that follows it, or null
  */
-public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head) implements CustomPacketPayload {
+public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @Nullable Picture.Head far)
+        implements CustomPacketPayload {
     public CustomLookMessage {
-        if (look.picture() != null) {
-            throw new IllegalArgumentException("the picture travels in parts, not with the finish");
+        if (look.picture() != null || look.far() != null) {
+            throw new IllegalArgumentException("the pictures travel in parts, not with the finish");
+        }
+        if (far != null && head == null) {
+            throw new IllegalArgumentException("a picture for the far model goes with one for the gun");
         }
     }
 
-    /** The message for a finish; its picture, when it has one, is to be sent after it in parts. */
+    /** The message for a finish; its pictures, when it has any, are to be sent after it in parts. */
     public static CustomLookMessage of(CustomLook look) {
         Picture p = look.picture();
-        return new CustomLookMessage(look.withPicture(null), p == null ? null : Picture.Head.of(p));
+        Picture f = look.far();
+        return new CustomLookMessage(look.withPictures(null, null), p == null ? null : Picture.Head.of(p),
+                f == null ? null : Picture.Head.of(f));
     }
 
     private static final int MAX_LAYOUT = 64;
@@ -80,6 +89,24 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head) im
                 buf.writeMedium(l.at(x, y));
             }
         }
+        buf.writeByte(l.glass());
+        Inside in = l.inside();
+        buf.writeBoolean(in != null);
+        if (in != null) {
+            buf.writeUtf(in.item(), Inside.MAX_ITEM);
+            buf.writeDouble(in.x());
+            buf.writeDouble(in.y());
+            buf.writeDouble(in.z());
+            buf.writeDouble(in.size());
+            buf.writeDouble(in.turn());
+            buf.writeDouble(in.spin());
+            buf.writeUtf(in.bone(), Inside.MAX_BONE);
+        }
+        write(buf, head);
+        write(buf, far);
+    }
+
+    private static void write(FriendlyByteBuf buf, @Nullable Picture.Head head) {
         buf.writeBoolean(head != null);
         if (head != null) {
             buf.writeUtf(head.layout(), MAX_LAYOUT);
@@ -87,6 +114,12 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head) im
             buf.writeVarInt(head.height());
             buf.writeVarInt(head.packed());
         }
+    }
+
+    @Nullable
+    private static Picture.Head readHead(FriendlyByteBuf buf) {
+        return buf.readBoolean()
+                ? new Picture.Head(buf.readUtf(MAX_LAYOUT), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()) : null;
     }
 
     static CustomLookMessage decode(FriendlyByteBuf buf) {
@@ -121,9 +154,15 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head) im
         for (int i = 0; i < rgb.length; i++) {
             rgb[i] = buf.readUnsignedMedium();
         }
-        Picture.Head head = buf.readBoolean()
-                ? new Picture.Head(buf.readUtf(MAX_LAYOUT), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()) : null;
-        return new CustomLookMessage(new CustomLook(look, names, full, side, pixel, anim, material, size, rgb), head);
+        int glass = buf.readUnsignedByte();
+        Inside inside = buf.readBoolean() ? new Inside(buf.readUtf(Inside.MAX_ITEM), buf.readDouble(),
+                buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
+                buf.readUtf(Inside.MAX_BONE))
+                : null;
+        Picture.Head head = readHead(buf);
+        Picture.Head far = readHead(buf);
+        return new CustomLookMessage(new CustomLook(look, names, full, side, pixel, anim, material, size, rgb, null,
+                null, inside, glass), head, far);
     }
 
     @Override

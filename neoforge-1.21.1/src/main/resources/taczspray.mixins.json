@@ -5,6 +5,8 @@
   "plugin": "io.github.ryukadev.taczspray.mixin.TaczSprayMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "BedrockGunModelMixin",
+    "BedrockModelAccess",
     "BedrockModelMixin",
     "ExternalGunItemVboRendererMixin",
     "GunDisplayInstanceMixin",

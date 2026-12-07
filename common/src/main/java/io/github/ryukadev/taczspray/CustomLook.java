@@ -72,8 +72,10 @@ public record CustomLook(String look, Map<String, String> names, boolean full, b
                     + " pixels a side");
         }
         rgb = rgb.clone();
-        if (glass < Picture.SOLID || glass > Picture.THINNEST) {
-            throw new IllegalArgumentException("a pattern's glass is 0 to " + Picture.THINNEST);
+        if (glass != Picture.SOLID && (glass < Math.round(CustomFinish.MIN_GLASS * 255)
+                || glass > Math.round(CustomFinish.MAX_GLASS * 255))) {
+            throw new IllegalArgumentException("a pattern's glass is 0, or " + Math.round(CustomFinish.MIN_GLASS * 255)
+                    + " to " + Math.round(CustomFinish.MAX_GLASS * 255));
         }
         if (picture != null) {
             checkPaintable(full, side, anim);

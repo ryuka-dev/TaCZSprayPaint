@@ -29,6 +29,7 @@ import java.util.Map;
  */
 final class GunModel {
     private static final Map<String, Bounds> BOUNDS = new HashMap<>();
+    private static boolean measuring;
 
     private GunModel() {
     }
@@ -97,6 +98,11 @@ final class GunModel {
         bounds(gun);
     }
 
+    /** Whether a gun is being drawn only to be measured: nothing of it is to reach the screen. */
+    static boolean measuring() {
+        return measuring;
+    }
+
     private static Bounds bounds(ItemStack gun) {
         String key = FinishTables.gunId(gun);
         if (key == null) {
@@ -108,6 +114,7 @@ final class GunModel {
         }
         Corners corners = new Corners();
         Minecraft mc = Minecraft.getInstance();
+        measuring = true;
         // TaCZ (1.2, the only one on NeoForge) draws a gun into the buffers it is handed
         RenderSystem.backupProjectionMatrix();
         Matrix4fStack view = RenderSystem.getModelViewStack();
@@ -116,6 +123,7 @@ final class GunModel {
             mc.getItemRenderer().renderStatic(gun, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT,
                     OverlayTexture.NO_OVERLAY, new PoseStack(), type -> corners, mc.level, 0);
         } finally {
+            measuring = false;
             view.popMatrix();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.restoreProjectionMatrix();

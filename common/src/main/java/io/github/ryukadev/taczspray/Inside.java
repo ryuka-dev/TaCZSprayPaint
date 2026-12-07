@@ -19,12 +19,15 @@ import java.util.regex.Pattern;
  * @param y    upwards
  * @param z    along the gun
  * @param size the side of the cube it is drawn in, in model units
+ * @param turn how far it is turned about the upright axis, in degrees: at 0 a flat item shows its face to whoever
+ *             looks at the gun from the side
  * @param spin seconds for one turn about the upright axis, the other way round when negative; 0 for an item that
  *             keeps still
  * @param bone the bone of the gun's model it moves with, so that it follows the gun's animations; it is not drawn
  *             while that bone, or one it hangs on, is hidden
  */
-public record Inside(String item, double x, double y, double z, double size, double spin, String bone) {
+public record Inside(String item, double x, double y, double z, double size, double turn, double spin,
+                     String bone) {
     /** The bone a gun's model hangs everything on. */
     public static final String ROOT = "root";
     public static final double DEFAULT_SIZE = 1.5;
@@ -36,6 +39,7 @@ public record Inside(String item, double x, double y, double z, double size, dou
     /** The quickest turn, in seconds: quicker is a blur. */
     public static final double MIN_SPIN = 0.5;
     public static final double MAX_SPIN = 3600;
+    public static final double MAX_TURN = 360;
     public static final int MAX_ITEM = 128;
     public static final int MAX_BONE = 64;
     private static final Pattern ITEM = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
@@ -55,6 +59,10 @@ public record Inside(String item, double x, double y, double z, double size, dou
             throw new IllegalArgumentException("\"inside\": \"size\" is " + MIN_SIZE + " to " + (int) MAX_SIZE
                     + " model units");
         }
+        if (!(Math.abs(turn) <= MAX_TURN)) {
+            throw new IllegalArgumentException("\"inside\": \"turn\" is degrees about the upright axis, within "
+                    + (int) MAX_TURN + " either way");
+        }
         if (spin != 0 && !(Math.abs(spin) >= MIN_SPIN && Math.abs(spin) <= MAX_SPIN)) {
             throw new IllegalArgumentException("\"inside\": \"spin\" is the seconds one turn takes, " + MIN_SPIN
                     + " to " + (int) MAX_SPIN + " (negative to turn the other way), or 0 to keep still");
@@ -64,7 +72,7 @@ public record Inside(String item, double x, double y, double z, double size, dou
         }
     }
 
-    /** {"item", "at": [x, y, z], "size", "spin", "bone"}; only {@code item} and {@code at} are needed. */
+    /** {"item", "at": [x, y, z], "size", "turn", "spin", "bone"}; only {@code item} and {@code at} are needed. */
     public static Inside parse(JsonObject o) {
         if (!o.has("item") || !o.has("at")) {
             throw new IllegalArgumentException("\"inside\" needs \"item\" (an item's id) and \"at\" ([x, y, z])");
@@ -75,7 +83,8 @@ public record Inside(String item, double x, double y, double z, double size, dou
         }
         return new Inside(o.get("item").getAsString(), at.get(0).getAsDouble(), at.get(1).getAsDouble(),
                 at.get(2).getAsDouble(), o.has("size") ? o.get("size").getAsDouble() : DEFAULT_SIZE,
-                o.has("spin") ? o.get("spin").getAsDouble() : 0, o.has("bone") ? o.get("bone").getAsString() : ROOT);
+                o.has("turn") ? o.get("turn").getAsDouble() : 0, o.has("spin") ? o.get("spin").getAsDouble() : 0,
+                o.has("bone") ? o.get("bone").getAsString() : ROOT);
     }
 
     /** Where its middle is along x as the gun's model file has it. */
@@ -84,16 +93,17 @@ public record Inside(String item, double x, double y, double z, double size, dou
     }
 
     /**
-     * How far the item has turned at a moment, in degrees, 0 for one that keeps still.
+     * How far the item is turned at a moment, in degrees from showing its face to the gun's side: {@link #turn},
+     * and for one that spins, how far it has spun.
      *
      * @param millis any clock that runs on
      */
     public float turned(long millis) {
         if (spin == 0) {
-            return 0;
+            return (float) turn;
         }
         double period = Math.abs(spin) * 1000;
         double part = (millis % (long) period) / period;
-        return (float) (360 * (spin < 0 && part > 0 ? 1 - part : part));
+        return (float) ((turn + 360 * (spin < 0 && part > 0 ? 1 - part : part)) % 360);
     }
 }

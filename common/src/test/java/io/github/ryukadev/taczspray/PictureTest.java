@@ -440,7 +440,7 @@ class PictureTest {
         });
         assertEquals(1, read.size(), "an item this game has not does not cost the finish");
         assertEquals(List.of("minecraft:amethyst_shard"), asked);
-        assertEquals(new Inside("minecraft:amethyst_shard", 0, 8.5, -6, Inside.DEFAULT_SIZE, 6, Inside.ROOT),
+        assertEquals(new Inside("minecraft:amethyst_shard", 0, 8.5, -6, Inside.DEFAULT_SIZE, 0, 6, Inside.ROOT),
                 read.get(0).look().inside());
 
         Picture p = Picture.of("ak47_full_12", 64, 64, filled(64 * 64));
