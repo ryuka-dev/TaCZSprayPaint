@@ -72,12 +72,11 @@ public final class StudioFiles {
             } else if (text.startsWith("/*", i)) {
                 int end = text.indexOf("*/", i + 2);
                 i = end < 0 ? n : end + 1;
+                // what it stood between stays apart
+                out.append(' ');
             } else if (c == ',') {
-                // a comma with nothing but space before the closing bracket is dropped
-                int j = i + 1;
-                while (j < n && Character.isWhitespace(text.charAt(j))) {
-                    j++;
-                }
+                // a comma with nothing but space and comments before the closing bracket is dropped
+                int j = afterBlank(text, i + 1);
                 if (j >= n || (text.charAt(j) != '}' && text.charAt(j) != ']')) {
                     out.append(c);
                 }
@@ -90,6 +89,25 @@ public final class StudioFiles {
         } catch (RuntimeException e) {
             throw new IllegalArgumentException("not JSON: " + e.getMessage());
         }
+    }
+
+    /** Where the next thing that is neither space nor a comment starts, from {@code i} on. */
+    private static int afterBlank(String text, int i) {
+        int n = text.length();
+        while (i < n) {
+            if (Character.isWhitespace(text.charAt(i))) {
+                i++;
+            } else if (text.startsWith("//", i)) {
+                int end = text.indexOf('\n', i);
+                i = end < 0 ? n : end + 1;
+            } else if (text.startsWith("/*", i)) {
+                int end = text.indexOf("*/", i + 2);
+                i = end < 0 ? n : end + 2;
+            } else {
+                break;
+            }
+        }
+        return i;
     }
 
     /**

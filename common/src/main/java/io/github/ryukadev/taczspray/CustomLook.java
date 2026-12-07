@@ -68,12 +68,21 @@ public record CustomLook(String look, Map<String, String> names, boolean full, b
         }
         rgb = rgb.clone();
         if (picture != null) {
-            if (!full || side) {
-                throw new IllegalArgumentException("a painted finish is the whole gun, as it was painted");
-            }
-            if (anim.stream().anyMatch(a -> a.type().equals("flow"))) {
-                throw new IllegalArgumentException("\"flow\" moves a pattern; a painted finish has none");
-            }
+            checkPaintable(full, side, anim);
+        }
+    }
+
+    /** @throws IllegalArgumentException when this finish could not be a painted one, whatever its picture */
+    public void checkPaintable() {
+        checkPaintable(full, side, anim);
+    }
+
+    private static void checkPaintable(boolean full, boolean side, List<Anim> anim) {
+        if (!full || side) {
+            throw new IllegalArgumentException("a painted finish is the whole gun, as it was painted");
+        }
+        if (anim.stream().anyMatch(a -> a.type().equals("flow"))) {
+            throw new IllegalArgumentException("\"flow\" moves a pattern; a painted finish has none");
         }
     }
 

@@ -7,10 +7,13 @@ import javax.annotation.Nullable;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -24,7 +27,8 @@ import java.util.stream.Stream;
  * studio/&lt;name&gt;/textures/entity/gun.png     the texture the player paints on
  * studio/&lt;name&gt;/original.png                the same texture, never touched again: what is not paint
  * studio/&lt;name&gt;/studio.json                 which gun and texture layout this is for
- * finishes/&lt;name&gt;/paint.png                 the paint alone, written whenever the texture is saved
+ * finishes/&lt;name&gt;/paint.png                 the paint alone, written whenever the texture is saved, and taken
+ *                                          away when nothing is painted any more
  * finishes/&lt;name&gt;/finish.json               written once, then the player's to edit
  * </pre>
  *
@@ -85,11 +89,38 @@ public final class StudioWork {
     private final int ownHeight;
     @Nullable
     private CustomLook look;
-    private long seenTexture = -1;
-    private long seenFinish = -1;
-    private long doneTexture = -1;
-    private long doneFinish = -1;
+    @Nullable
+    private Stamp seenTexture;
+    @Nullable
+    private Stamp seenFinish;
+    @Nullable
+    private Stamp doneTexture;
+    @Nullable
+    private Stamp doneFinish;
     private int failures;
+
+    /** A file's time and size, which between them change whenever it is written; {@link #GONE} when it is not there. */
+    private record Stamp(long time, long size) {
+        static final Stamp GONE = new Stamp(0, -1);
+
+        static Stamp of(Path file) {
+            try {
+                return new Stamp(Files.getLastModifiedTime(file).toMillis(), Files.size(file));
+            } catch (IOException e) {
+                return GONE;
+            }
+        }
+    }
+
+    /** Something about the saved texture that the player is to be told, found before or after reading it. */
+    private static final class Told extends RuntimeException {
+        private final transient Note note;
+
+        Told(Note note) {
+            super(note.key(), null, false, false);
+            this.note = note;
+        }
+    }
 
     private StudioWork(String name, String gun, String layout, Path work, Path finishDir, int[] own, int ownWidth,
                        int ownHeight) {
@@ -137,8 +168,12 @@ public final class StudioWork {
         }
         Path work = studio.resolve(name);
         Path finishDir = finishes.resolve(name);
-        if (Files.exists(work)) {
+        if (Files.isRegularFile(work.resolve(StudioFiles.ABOUT))) {
             throw new Refused(Note.of("taczspray.studio.exists", name, name));
+        }
+        // a folder left empty is no painting and is taken over; anything else there is not ours to write into
+        if (Files.exists(work) && !isEmptyFolder(work)) {
+            throw new Refused(Note.of("taczspray.studio.failed", work + " is in the way: it is not a painting"));
         }
         // never paint into a finish folder that was made some other way
         if (Files.exists(finishDir)) {
@@ -158,14 +193,23 @@ public final class StudioWork {
             writeImage(work.resolve(ORIGINAL), image);
             write(work.resolve(StudioFiles.ABOUT), StudioFiles.aboutJson(gun, layout).getBytes(StandardCharsets.UTF_8));
             return new StudioWork(name, gun, layout, work, finishDir, argb.clone(), width, height);
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (IOException | RuntimeException e) {
+            // a gun pack's model can be anything: whatever goes wrong reading it is told, not thrown at the game
             discard(work);
             throw new Refused(Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
         }
     }
 
+    private static boolean isEmptyFolder(Path folder) {
+        try (Stream<Path> list = Files.list(folder)) {
+            return list.findAny().isEmpty();
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     /** Takes back what a start that failed half way wrote, so that the name is free again. Only our own files. */
-    private static void discard(Path work) {
+    static void discard(Path work) {
         for (String file : new String[]{StudioFiles.MODEL, StudioFiles.TEXTURE, ORIGINAL, StudioFiles.ABOUT}) {
             try {
                 Path p = work.resolve(file);
@@ -183,25 +227,51 @@ public final class StudioWork {
     /**
      * Opens a painting started before, to go on with it.
      *
-     * @throws Refused when there is none of that name, or the installed TaCZ lays that gun's texture out differently
+     * @throws Refused when there is none of that name, the installed TaCZ lays that gun's texture out differently, or
+     *                 the finish folder of that name holds another finish
      */
     public static StudioWork open(Path studio, Path finishes, Layouts layouts, String name) throws Refused {
-        Path work = studio.resolve(name);
-        if (!CustomLook.FOLDER.matcher(name).matches() || !Files.isRegularFile(work.resolve(StudioFiles.ABOUT))) {
+        if (!CustomLook.FOLDER.matcher(name).matches()
+                || !Files.isRegularFile(studio.resolve(name).resolve(StudioFiles.ABOUT))) {
             throw new Refused(Note.of("taczspray.studio.no_such", name));
         }
+        Path work = studio.resolve(name);
+        Path finishDir = finishes.resolve(name);
         try {
             String[] about = StudioFiles.about(Files.readString(work.resolve(StudioFiles.ABOUT)));
             if (!about[1].equals(layouts.of(about[0]))) {
                 throw new Refused(Note.of("taczspray.studio.other_layout", name, about[0]));
             }
-            BufferedImage original = readImage(work.resolve(ORIGINAL));
-            int w = original.getWidth();
-            int h = original.getHeight();
-            return new StudioWork(name, about[0], about[1], work, finishes.resolve(name),
-                    original.getRGB(0, 0, w, h, null, 0, w), w, h);
-        } catch (IOException | IllegalArgumentException e) {
+            // saving writes paint.png there: never over a finish that came from somewhere else since
+            if (!ours(finishDir.resolve(FINISH), about[0], about[1])) {
+                throw new Refused(Note.of("taczspray.studio.other_finish", name));
+            }
+            int[] size = layouts.size(about[1]);
+            BufferedImage original = readImage(work.resolve(ORIGINAL), (w, h) -> {
+                if (w != size[0] || h != size[1]) {
+                    throw new IllegalArgumentException(ORIGINAL + " is " + w + "x" + h + ", not the gun's texture");
+                }
+            });
+            return new StudioWork(name, about[0], about[1], work, finishDir, Images.argb(original), size[0], size[1]);
+        } catch (IOException | RuntimeException e) {
             throw new Refused(Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
+        }
+    }
+
+    /**
+     * Whether the finish folder's {@code finish.json} is this painting's: none yet, or one for the same gun and
+     * layout. One that does not read counts as ours with a mistake in it, which is told when it is read.
+     */
+    private static boolean ours(Path finishJson, String gun, String layout) {
+        if (!Files.exists(finishJson)) {
+            return true;
+        }
+        try {
+            JsonObject json = JsonParser.parseString(Files.readString(finishJson)).getAsJsonObject();
+            return json.has("gun") && json.has("layout") && gun.equals(json.get("gun").getAsString())
+                    && layout.equals(json.get("layout").getAsString());
+        } catch (IOException | RuntimeException e) {
+            return true;
         }
     }
 
@@ -243,12 +313,13 @@ public final class StudioWork {
      */
     @Nullable
     public Seen poll() {
-        long textureNow = stamp(texture);
-        long finishNow = stamp(finishDir.resolve(FINISH));
-        if (textureNow == doneTexture && finishNow == doneFinish) {
+        Path json = finishDir.resolve(FINISH);
+        Stamp textureNow = Stamp.of(texture);
+        Stamp finishNow = Stamp.of(json);
+        if (textureNow.equals(doneTexture) && finishNow.equals(doneFinish)) {
             return null;
         }
-        if (textureNow != seenTexture || finishNow != seenFinish) {
+        if (!textureNow.equals(seenTexture) || !finishNow.equals(seenFinish)) {
             seenTexture = textureNow;
             seenFinish = finishNow;
             return null;
@@ -265,84 +336,135 @@ public final class StudioWork {
             failures = 0;
             seen = new Seen(false, null,
                     Note.of("taczspray.studio.unreadable", texture.toString(), String.valueOf(e.getMessage())));
+        } catch (RuntimeException e) {
+            // nothing a saved file holds may stop the game: it is told, and the next save is read afresh
+            failures = 0;
+            seen = new Seen(false, null, Note.of("taczspray.studio.failed", String.valueOf(e)));
         }
         doneTexture = textureNow;
-        // reading may have written finish.json itself
-        doneFinish = stamp(finishDir.resolve(FINISH));
+        // reading writes finish.json when there is none: that is not a change to read again. Any other change since
+        // the look above shows as one the next time
+        doneFinish = finishNow.equals(Stamp.GONE) ? Stamp.of(json) : finishNow;
         seenFinish = doneFinish;
         return seen.changed() || seen.status() != null || seen.problem() != null ? seen : null;
     }
 
-    /** A file's time and size as one number that changes when either does; 0 when it is not there. */
-    private static long stamp(Path file) {
-        try {
-            return Files.getLastModifiedTime(file).toMillis() * 31 + Files.size(file);
-        } catch (IOException e) {
-            return 0;
-        }
-    }
-
-    /** Reads the painted texture, takes the paint out of it and writes it; the finish is {@link #look()} after. */
+    /**
+     * Reads the painted texture, takes the paint out of it and writes it; the finish is {@link #look()} after.
+     *
+     * @throws IOException when the texture does not read (it may still be being written)
+     */
     private Seen read() throws IOException {
-        BufferedImage image = readImage(texture);
+        BufferedImage image;
+        try {
+            // refused by what its header says, before a texture of any size is decoded
+            image = readImage(texture, (w, h) -> {
+                try {
+                    Picture.times(w, h, ownWidth, ownHeight);
+                } catch (IllegalArgumentException e) {
+                    throw new Told(Note.of("taczspray.studio.bad_size", w, h, ownWidth, ownHeight));
+                }
+                if (w > Picture.MAX_SIDE || h > Picture.MAX_SIDE) {
+                    throw new Told(Note.of("taczspray.studio.too_large", w, h, Picture.MAX_SIDE));
+                }
+            });
+        } catch (Told e) {
+            return new Seen(false, null, e.note);
+        }
         int w = image.getWidth();
         int h = image.getHeight();
-        boolean had = look != null;
-        int[] saved = image.getRGB(0, 0, w, h, null, 0, w);
-        int[] paint;
-        try {
-            paint = StudioFiles.paint(own, ownWidth, ownHeight, saved, w, h);
-            if (StudioFiles.enlargedUnscaled(own, ownWidth, ownHeight, saved, w, h)) {
-                return new Seen(false, null, Note.of("taczspray.studio.not_scaled"));
-            }
-        } catch (IllegalArgumentException e) {
-            return new Seen(false, null, Note.of("taczspray.studio.bad_size", w, h, ownWidth, ownHeight));
+        int[] saved = Images.argb(image);
+        int[] paint = StudioFiles.paint(own, ownWidth, ownHeight, saved, w, h);
+        if (StudioFiles.enlargedUnscaled(own, ownWidth, ownHeight, saved, w, h)) {
+            return new Seen(false, null, Note.of("taczspray.studio.not_scaled"));
         }
+        boolean had = look != null;
         int painted = StudioFiles.painted(paint);
         if (painted == 0) {
+            // no paint, no finish: what an earlier save wrote is not left for a server to load
             look = null;
+            try {
+                had |= Files.deleteIfExists(finishDir.resolve(PAINT));
+            } catch (IOException e) {
+                return new Seen(had, null, Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
+            }
             return new Seen(had, had ? Note.of("taczspray.studio.bare") : null, null);
         }
+        byte[] packed = Picture.pack(paint);
+        if (packed.length > Picture.MAX_PACKED) {
+            return new Seen(false, null, Note.of("taczspray.studio.too_detailed"));
+        }
+        Picture picture = new Picture(layout, w, h, packed);
+        int[] swatch = CustomFinish.swatch(paint, w);
         Note problem = null;
-        CustomLook read;
+        CustomLook read = null;
         try {
-            Picture picture = Picture.of(layout, w, h, paint);
             Path json = finishDir.resolve(FINISH);
-            if (!Files.isRegularFile(json)) {
-                write(json, StudioFiles.finishJson(name, gun, layout).getBytes(StandardCharsets.UTF_8));
+            if (!Files.exists(json)) {
+                Files.createDirectories(finishDir);
+                // only ever where there is none: the file is the player's from then on
+                Files.write(json, StudioFiles.finishJson(name, gun, layout).getBytes(StandardCharsets.UTF_8),
+                        StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
             }
-            int[] swatch = CustomFinish.swatch(paint, w);
             try {
                 JsonObject o = JsonParser.parseString(Files.readString(json)).getAsJsonObject();
                 read = CustomFinish.parse(name, o, CustomFinish.SWATCH, swatch, picture).look();
+            } catch (CharacterCodingException e) {
+                problem = Note.of("taczspray.studio.bad_finish", "it is not UTF-8 text");
             } catch (RuntimeException e) {
-                // the painting is still shown, by the finish.json a painting starts with
                 problem = Note.of("taczspray.studio.bad_finish", String.valueOf(e.getMessage()));
+            }
+            if (read == null) {
+                // the painting is still shown, by the finish.json a painting starts with
                 read = CustomFinish.parse(name, JsonParser.parseString(StudioFiles.finishJson(name, gun, layout))
                         .getAsJsonObject(), CustomFinish.SWATCH, swatch, picture).look();
             }
-        } catch (IllegalArgumentException e) {
-            return new Seen(false, null, Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
+            BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+            out.setRGB(0, 0, w, h, paint, 0, w);
+            // written beside it and moved over it: a server reloading at this moment reads the old file or the new
+            Path part = finishDir.resolve(PAINT + ".part");
+            writeImage(part, out);
+            try {
+                Files.move(part, finishDir.resolve(PAINT), StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(part, finishDir.resolve(PAINT), StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            // the finish folder, not the texture: nothing to wait for, and the painting shown stays the one written
+            return new Seen(false, null, Note.of("taczspray.studio.failed", String.valueOf(e)));
         }
-        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-        out.setRGB(0, 0, w, h, paint, 0, w);
-        // written whole or not at all: a server reloading at this moment never reads half a file
-        Path part = finishDir.resolve(PAINT + ".part");
-        writeImage(part, out);
-        Files.move(part, finishDir.resolve(PAINT), StandardCopyOption.REPLACE_EXISTING);
         look = read;
         return new Seen(true, Note.of("taczspray.studio.updated", painted), problem);
     }
 
-    private static BufferedImage readImage(Path file) throws IOException {
+    /** @throws IOException when the file is not there, too large or no image; whatever {@code size} throws passes */
+    private static BufferedImage readImage(Path file, Images.SizeCheck size) throws IOException {
         if (Files.size(file) > MAX_TEXTURE_FILE) {
             throw new IOException("over " + (MAX_TEXTURE_FILE >> 20) + " MB");
         }
-        BufferedImage image = ImageIO.read(file.toFile());
-        if (image == null) {
+        try {
+            return Images.read(file, (w, h) -> {
+                try {
+                    size.check(w, h);
+                } catch (Told e) {
+                    throw e;
+                } catch (IllegalArgumentException e) {
+                    throw new Unfit(e.getMessage());
+                }
+            });
+        } catch (Unfit e) {
+            throw new IllegalArgumentException(e.getMessage());
+        } catch (IllegalArgumentException e) {
             throw new IOException("not an image");
         }
-        return image;
+    }
+
+    /** What a size check said, kept apart from a file that is no image at all. */
+    private static final class Unfit extends RuntimeException {
+        Unfit(String message) {
+            super(message, null, false, false);
+        }
     }
 
     private static void writeImage(Path file, BufferedImage image) throws IOException {

@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -126,6 +127,133 @@ class StudioWorkTest {
         assertNotNull(bare);
         assertTrue(bare.changed());
         assertNull(work.look());
+        // and nothing for a server to load: the paint written before is taken away, the player's finish.json stays
+        assertFalse(work.hasFinish());
+        assertFalse(Files.exists(dir.resolve("finishes/dragon/paint.png")));
+        assertTrue(Files.exists(dir.resolve("finishes/dragon/finish.json")));
+        assertEquals(List.of(), CustomFinish.readAll(dir.resolve("finishes"), layouts()));
+    }
+
+    @Test
+    void aPaintingOpenedAgainWithItsPaintErasedLeavesNoFinish(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "dragon");
+        Path texture = dir.resolve("studio/dragon/textures/entity/gun.png");
+        BufferedImage own = ImageIO.read(texture.toFile());
+        BufferedImage image = ImageIO.read(texture.toFile());
+        image.setRGB(12, 5, 0xFFE02020);
+        save(texture, image);
+        assertNotNull(settle(work));
+        assertTrue(work.hasFinish());
+
+        save(texture, own);
+        StudioWork again = StudioWork.open(dir.resolve("studio"), dir.resolve("finishes"), layouts(), "dragon");
+        StudioWork.Seen seen = settle(again);
+        assertNotNull(seen);
+        assertEquals(StudioWork.Note.of("taczspray.studio.bare"), seen.status());
+        assertFalse(again.hasFinish());
+    }
+
+    @Test
+    void aFinishFolderThatIsNotThePaintingsIsNeverWrittenOver(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "camo");
+        Path texture = dir.resolve("studio/camo/textures/entity/gun.png");
+        BufferedImage image = ImageIO.read(texture.toFile());
+        image.setRGB(12, 5, 0xFFE02020);
+        save(texture, image);
+        assertNotNull(settle(work));
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        Path json = finishes.resolve("camo/finish.json");
+        Path paint = finishes.resolve("camo/paint.png");
+
+        // someone else's finish of that name put in its place: a pattern, or a painting for another gun
+        byte[] theirs = {1, 2, 3};
+        Files.write(paint, theirs);
+        for (String other : new String[]{"{\"v\": 1, \"grade\": 3}",
+                "{\"v\": 1, \"grade\": 3, \"gun\": \"tacz:m4a1\", \"layout\": \"ak47_full_12\"}",
+                "{\"v\": 1, \"grade\": 3, \"gun\": \"tacz:ak47\", \"layout\": \"ak47_full_10\"}"}) {
+            Files.writeString(json, other);
+            assertEquals("taczspray.studio.other_finish", refusal(() -> StudioWork.open(studio, finishes, layouts(),
+                    "camo")), other);
+        }
+        assertArrayEquals(theirs, Files.readAllBytes(paint));
+
+        // the painting's own, even with a mistake made editing it, is gone on with
+        Files.writeString(json, "{\"v\": 1, \"grade\": 3, \"gun\": \"tacz:ak47\", \"layout\": \"ak47_full_12\", }");
+        assertNotNull(StudioWork.open(studio, finishes, layouts(), "camo"));
+        Files.writeString(json, "{\"v\": 1, \"name\": \"Camo\", \"grade\": 3, \"gun\": \"tacz:ak47\", "
+                + "\"layout\": \"ak47_full_12\"}");
+        StudioWork again = StudioWork.open(studio, finishes, layouts(), "camo");
+        assertNotNull(settle(again));
+        assertEquals("Camo", again.look().name("en_us"));
+    }
+
+    @Test
+    void aTextureTooLargeOrTooDetailedIsSaidAndThePaintingStaysAsItWas(@TempDir Path dir) throws Exception {
+        Layouts layouts = layouts();
+        String gun = "tacz:aa12";
+        int[] size = layouts.size(layouts.of(gun));
+        assertEquals(512, size[0], "a gun whose texture cannot be made four times finer");
+        StudioWork work = StudioWork.start(dir.resolve("studio"), dir.resolve("finishes"), layouts, "big", gun, GEO,
+                ownTexture(size), size[0], size[1]);
+        Path texture = dir.resolve("studio/big/textures/entity/gun.png");
+        save(texture, new BufferedImage(2048, 2048, BufferedImage.TYPE_INT_ARGB));
+        StudioWork.Seen seen = settle(work);
+        assertNotNull(seen);
+        assertEquals(StudioWork.Note.of("taczspray.studio.too_large", 2048, 2048, 1024), seen.problem());
+
+        // noise all over at twice the size packs to more than a picture may
+        BufferedImage noise = new BufferedImage(1024, 1024, BufferedImage.TYPE_INT_ARGB);
+        java.util.Random random = new java.util.Random(1);
+        for (int y = 0; y < 1024; y++) {
+            for (int x = 0; x < 1024; x++) {
+                noise.setRGB(x, y, 0xFF000000 | random.nextInt(0x1000000));
+            }
+        }
+        save(texture, noise);
+        seen = settle(work);
+        assertNotNull(seen);
+        assertFalse(seen.changed());
+        assertEquals(StudioWork.Note.of("taczspray.studio.too_detailed"), seen.problem());
+        assertFalse(work.hasFinish());
+        assertNull(work.look());
+    }
+
+    @Test
+    void aFinishJsonThatIsNotTextIsSaidAndThePaintingShown(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "dragon");
+        Path texture = dir.resolve("studio/dragon/textures/entity/gun.png");
+        BufferedImage image = ImageIO.read(texture.toFile());
+        image.setRGB(12, 5, 0xFFE02020);
+        save(texture, image);
+        assertNotNull(settle(work));
+        Path json = dir.resolve("finishes/dragon/finish.json");
+        Files.write(json, new byte[]{(byte) 0xFF, (byte) 0xFE, '{', 0, '}', 0});
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock += 5000));
+        StudioWork.Seen seen = settle(work);
+        assertNotNull(seen);
+        assertEquals("taczspray.studio.bad_finish", seen.problem().key());
+        assertNotNull(work.look());
+        assertTrue(work.hasFinish());
+    }
+
+    @Test
+    void whatAFailedStartWroteIsTakenBack(@TempDir Path dir) throws Exception {
+        Path work = dir.resolve("studio/dragon");
+        for (String file : new String[]{"models/gun.geo.json", "textures/entity/gun.png", "original.png"}) {
+            Files.createDirectories(work.resolve(file).getParent());
+            Files.writeString(work.resolve(file), "x");
+        }
+        StudioWork.discard(work);
+        assertFalse(Files.exists(work));
+
+        // never more than it wrote
+        Files.createDirectories(work.resolve("models"));
+        Files.writeString(work.resolve("models/gun.geo.json"), "x");
+        Files.writeString(work.resolve("models/notes.txt"), "mine");
+        StudioWork.discard(work);
+        assertFalse(Files.exists(work.resolve("models/gun.geo.json")));
+        assertEquals("mine", Files.readString(work.resolve("models/notes.txt")));
     }
 
     @Test
@@ -233,8 +361,21 @@ class StudioWorkTest {
                 "dragon", GUN, GEO, new int[64 * 64], 64, 64)));
         assertEquals("taczspray.studio.failed", refusal(() -> StudioWork.start(studio, finishes, layouts,
                 "dragon", GUN, "{}", own, size[0], size[1])));
+        // a model that is JSON but no model is said too, not thrown
+        for (String odd : new String[]{"{\"minecraft:geometry\": [{\"description\": 5, \"bones\": []}]}",
+                "{\"minecraft:geometry\": [{\"description\": {}, \"bones\": [5]}]}", "[]"}) {
+            assertEquals("taczspray.studio.failed", refusal(() -> StudioWork.start(studio, finishes, layouts,
+                    "dragon", GUN, odd, own, size[0], size[1])), odd);
+        }
         // a start that failed leaves the name free
         assertFalse(Files.exists(studio.resolve("dragon")));
+        // a folder of that name that is no painting is not written into; an empty one is taken over
+        Files.createDirectories(studio.resolve("notes"));
+        Files.writeString(studio.resolve("notes/todo.txt"), "mine");
+        assertEquals("taczspray.studio.failed", refusal(() -> StudioWork.start(studio, finishes, layouts,
+                "notes", GUN, GEO, own, size[0], size[1])));
+        Files.createDirectories(studio.resolve("empty"));
+        assertNotNull(StudioWork.start(studio, finishes, layouts, "empty", GUN, GEO, own, size[0], size[1]));
         // a finish folder made some other way is never painted into
         Files.createDirectories(finishes.resolve("stripes"));
         assertEquals("taczspray.studio.taken", refusal(() -> StudioWork.start(studio, finishes, layouts,

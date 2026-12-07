@@ -149,7 +149,31 @@ class PictureTest {
         write(dir.resolve("c_twice"), json, paint(size[0] * 2, size[1] * 2));
         write(dir.resolve("d_whole_texture"), json, new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB));
         write(dir.resolve("e_nothing_painted"), json, new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_ARGB));
-        assertEquals(List.of("custom_c_twice"), read(dir, "1.2.0"));
+        // a pattern beside it for the reveal does not make a bare picture a finish
+        write(dir.resolve("f_nothing_painted_with_a_pattern"), json,
+                new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_ARGB));
+        ImageIO.write(new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB), "png",
+                dir.resolve("f_nothing_painted_with_a_pattern/pattern.png").toFile());
+        write(dir.resolve("g_with_a_pattern"), json, paint(size[0], size[1]));
+        ImageIO.write(new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB), "png",
+                dir.resolve("g_with_a_pattern/pattern.png").toFile());
+        assertEquals(List.of("custom_c_twice", "custom_g_with_a_pattern"), read(dir, "1.2.0"));
+    }
+
+    @Test
+    void aPictureWithNothingPaintedIsNoPicture() {
+        assertThrows(IllegalArgumentException.class, () -> Picture.of("ak47_full_12", 64, 64, new int[64 * 64]));
+        // see-through pixels with a colour left in them are bare as well
+        int[] ghosts = new int[64 * 64];
+        java.util.Arrays.fill(ghosts, 0x00FFFFFF);
+        assertThrows(IllegalArgumentException.class, () -> Picture.of("ak47_full_12", 64, 64, ghosts));
+    }
+
+    @Test
+    void nothingMayFollowAPicturesPackedPixels() {
+        Picture p = Picture.of("ak47_full_12", 64, 64, filled(64 * 64));
+        byte[] more = java.util.Arrays.copyOf(p.packed(), p.packed().length + 3);
+        assertThrows(IllegalArgumentException.class, () -> new Picture("ak47_full_12", 64, 64, more).argb());
     }
 
     @Test

@@ -26,6 +26,20 @@ public record Picture(String layout, int width, int height, byte[] packed) {
     /** Packed, a picture is at most this many bytes. */
     public static final int MAX_PACKED = 1 << 20;
 
+    /** A picture still to come, as a client is told of it: what it is of, and how many packed bytes. */
+    public record Head(String layout, int width, int height, int packed) {
+        public Head {
+            if (!LAYOUT.matcher(layout).matches() || packed < 1 || packed > MAX_PACKED) {
+                throw new IllegalArgumentException("bad picture of " + packed + " bytes for " + layout);
+            }
+            checkSize(width, height);
+        }
+
+        public static Head of(Picture p) {
+            return new Head(p.layout, p.width, p.height, p.packed.length);
+        }
+    }
+
     public Picture {
         if (!LAYOUT.matcher(layout).matches()) {
             throw new IllegalArgumentException("bad layout name " + layout);
@@ -59,11 +73,22 @@ public record Picture(String layout, int width, int height, byte[] packed) {
                 + textureWidth + "x" + textureHeight + ", and the picture must be that, or 2 or 4 times it");
     }
 
-    /** A picture of these pixels, ARGB row by row; whatever is wholly see-through counts as bare. */
+    /**
+     * A picture of these pixels, ARGB row by row; whatever is wholly see-through counts as bare.
+     *
+     * @throws IllegalArgumentException when nothing is painted, or it packs to more than {@link #MAX_PACKED}
+     */
     public static Picture of(String layout, int width, int height, int[] argb) {
         checkSize(width, height);
         if (argb.length != width * height) {
             throw new IllegalArgumentException("the picture's pixels do not fill " + width + "x" + height);
+        }
+        boolean any = false;
+        for (int i = 0; i < argb.length && !any; i++) {
+            any = argb[i] >>> 24 != 0;
+        }
+        if (!any) {
+            throw new IllegalArgumentException("the picture has no paint on it");
         }
         return new Picture(layout, width, height, pack(argb));
     }
@@ -113,7 +138,8 @@ public record Picture(String layout, int width, int height, byte[] packed) {
                 got += n;
             }
             // one more byte asked for: a picture of this size has none left
-            if (got != raw.length || inflater.inflate(new byte[1]) != 0 || !inflater.finished()) {
+            if (got != raw.length || inflater.inflate(new byte[1]) != 0 || !inflater.finished()
+                    || inflater.getRemaining() != 0) {
                 throw new IllegalArgumentException("the picture's data is not " + width + "x" + height + " pixels");
             }
         } catch (DataFormatException e) {

@@ -6,9 +6,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import javax.annotation.Nullable;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.Reader;
@@ -16,7 +13,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -205,42 +201,19 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         return out;
     }
 
-    /** Says whether an image of this width and height may be decoded; throws when it may not. */
-    private interface SizeCheck {
-        void check(int width, int height);
-    }
-
-    /** The image, its size checked from its header before any pixel is decoded (a small file can claim a huge one). */
-    private static BufferedImage readImage(Path png, SizeCheck size) throws IOException {
-        try (ImageInputStream in = ImageIO.createImageInputStream(png.toFile())) {
-            Iterator<ImageReader> readers = in == null ? null : ImageIO.getImageReaders(in);
-            if (readers == null || !readers.hasNext()) {
-                throw new IllegalArgumentException(png.getFileName() + " is not a PNG image");
-            }
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(in, true, true);
-                size.check(reader.getWidth(0), reader.getHeight(0));
-                return reader.read(0);
-            } finally {
-                reader.dispose();
-            }
-        }
-    }
-
     /** {@code pattern.png}: {its side, its pixels as {@code 0xRRGGBB} row by row}. */
     private static int[][] readPattern(Path png) throws IOException {
         if (Files.size(png) > MAX_FILE) {
             throw new IllegalArgumentException("pattern.png is over 1 MB");
         }
-        BufferedImage image = readImage(png, (w, h) -> {
+        BufferedImage image = Images.read(png, (w, h) -> {
             if (w != h || w < CustomLook.MIN_SIZE || w > CustomLook.MAX_SIZE) {
                 throw new IllegalArgumentException("pattern.png is " + w + "x" + h + "; it must be square, "
                         + CustomLook.MIN_SIZE + " to " + CustomLook.MAX_SIZE + " pixels");
             }
         });
         int size = image.getWidth();
-        int[] rgb = image.getRGB(0, 0, size, size, null, 0, size);
+        int[] rgb = Images.argb(image);
         for (int i = 0; i < rgb.length; i++) {
             rgb[i] &= 0xFFFFFF;
         }
@@ -277,7 +250,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             throw new IllegalArgumentException("paint.png is over " + (MAX_PICTURE_FILE >> 20) + " MB");
         }
         int[] texture = layouts.size(layout);
-        BufferedImage image = readImage(png, (w, h) -> {
+        BufferedImage image = Images.read(png, (w, h) -> {
             Picture.checkSize(w, h);
             Picture.times(w, h, texture[0], texture[1]);
         });
@@ -287,7 +260,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         }
         int w = image.getWidth();
         int h = image.getHeight();
-        return Picture.of(layout, w, h, image.getRGB(0, 0, w, h, null, 0, w));
+        return Picture.of(layout, w, h, Images.argb(image));
     }
 
     /**

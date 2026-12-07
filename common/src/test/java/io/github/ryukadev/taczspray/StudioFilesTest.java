@@ -38,6 +38,11 @@ class StudioFilesTest {
         assertEquals("x // not a comment, } \" still", o.get("a").getAsString());
         assertEquals(2, o.getAsJsonArray("b").size());
         assertThrows(IllegalArgumentException.class, () -> StudioFiles.loose("{\"a\": }"));
+        // a comment between the last comma and the bracket, and one between two values
+        JsonObject commented = StudioFiles.loose("{\"a\": [1, 2, // two\n /* and no more */ ], // done\n}")
+                .getAsJsonObject();
+        assertEquals(2, commented.getAsJsonArray("a").size());
+        assertThrows(IllegalArgumentException.class, () -> StudioFiles.loose("{\"a\": 1/* */2}"));
     }
 
     @Test
