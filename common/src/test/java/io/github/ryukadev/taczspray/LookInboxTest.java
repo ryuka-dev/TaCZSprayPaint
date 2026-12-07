@@ -63,6 +63,118 @@ class LookInboxTest {
         assertArrayEquals(picture.argb(), dragon.picture().argb());
     }
 
+    /** A picture for the far model: paint, with where it comes off. */
+    private static Picture far(int side) {
+        int[] argb = new int[side * side];
+        byte[] readiness = new byte[argb.length];
+        Arrays.fill(argb, 0xFF806040);
+        readiness[3] = (byte) 200;
+        return Picture.of("ak47_full_12", side, side, argb, readiness);
+    }
+
+    private static CustomLook sendBoth(LookInbox inbox, String folder, Picture picture, Picture far) {
+        assertNull(inbox.look(look(folder), Picture.Head.of(picture), Picture.Head.of(far)));
+        List<byte[]> parts = PictureParts.split(picture, far);
+        CustomLook whole = null;
+        for (int i = 0; i < parts.size(); i++) {
+            assertNull(whole);
+            whole = inbox.part(CustomLook.PREFIX + folder, i, parts.get(i));
+        }
+        return whole;
+    }
+
+    @Test
+    void aPictureForTheFarModelComesInTheSamePartsAfterTheOther() {
+        LookInbox inbox = new LookInbox();
+        inbox.list(Set.of("custom_dragon"));
+        Picture picture = picture(512, true);
+        Picture far = far(128);
+        CustomLook dragon = sendBoth(inbox, "dragon", picture, far);
+        assertNotNull(dragon);
+        assertArrayEquals(picture.argb(), dragon.picture().argb());
+        assertArrayEquals(far.argb(), dragon.far().argb());
+        assertEquals(200, dragon.far().pixels().readiness()[3] & 0xFF);
+    }
+
+    @Test
+    void aFarPictureThatIsNoPaintOrSeeThroughIsRefused() {
+        LookInbox inbox = new LookInbox();
+        inbox.list(Set.of("custom_dragon"));
+        Picture picture = picture(64, false);
+        byte[] see = new byte[64 * 64];
+        see[0] = (byte) 128;
+        int[] argb = new int[64 * 64];
+        Arrays.fill(argb, 0xFF806040);
+        Picture glassy = Picture.of("ak47_full_12", 64, 64, argb, null, see);
+        assertThrows(IllegalArgumentException.class, () -> sendBoth(inbox, "dragon", picture, glassy));
+        // and the finish is not waited for any longer
+        assertNull(inbox.part("custom_dragon", 0, new byte[]{1}));
+        // a far picture without the picture it goes with, or for another layout, is refused at once
+        assertThrows(IllegalArgumentException.class,
+                () -> inbox.look(look("dragon"), null, Picture.Head.of(far(128))));
+        Picture other = Picture.of("m4a1_full", 64, 64, argb);
+        assertThrows(IllegalArgumentException.class,
+                () -> inbox.look(look("dragon"), Picture.Head.of(picture), Picture.Head.of(other)));
+    }
+
+    @Test
+    void bothPicturesCountAgainstWhatAServerMayHave() {
+        LookInbox inbox = new LookInbox();
+        inbox.list(Set.of("custom_a", "custom_b", "custom_c", "custom_d", "custom_e"));
+        Picture big = picture(512, true);
+        assertTrue(big.packed().length > 700_000, "nearly as large as a picture may be");
+        // 2 a finish: four fit in 8 MiB (about 6.3), the fifth with its two does not
+        for (String folder : new String[]{"a", "b", "c", "d"}) {
+            assertNotNull(sendBoth(inbox, folder, big, big));
+        }
+        assertNotNull(sendBoth(inbox, "e", big, far(128)), "one more picture still fits");
+        inbox.list(Set.of("custom_a", "custom_b", "custom_c", "custom_d", "custom_e", "custom_f"));
+        assertThrows(IllegalArgumentException.class, () -> {
+            for (String folder : new String[]{"a", "b", "c", "d", "e", "f"}) {
+                sendBoth(inbox, folder, big, big);
+            }
+        });
+    }
+
+    @Test
+    void whatIsStillShownFromTheListBeforeCountsAndGivesWay() {
+        LookInbox inbox = new LookInbox();
+        Set<String> all = Set.of("custom_a", "custom_b", "custom_c", "custom_d", "custom_e");
+        inbox.list(all);
+        Picture big = picture(512, true);
+        for (String folder : new String[]{"a", "b", "c", "d"}) {
+            assertNotNull(sendBoth(inbox, folder, big, big));
+        }
+        // the same list again: the four are still shown, and nothing is outdated while what comes fits with them
+        inbox.list(all);
+        assertNotNull(sendBoth(inbox, "a", big, big), "sent again in place of itself");
+        assertTrue(inbox.outdated().isEmpty());
+        // a fifth as large does not fit with the old ones: they give way, once
+        assertNotNull(sendBoth(inbox, "e", big, big));
+        assertEquals(Set.of("custom_b", "custom_c", "custom_d"), Set.copyOf(inbox.outdated()));
+        assertTrue(inbox.outdated().isEmpty());
+        // one no longer listed is not counted any more
+        inbox.list(Set.of("custom_a"));
+        assertNotNull(sendBoth(inbox, "a", big, big));
+        assertTrue(inbox.outdated().isEmpty());
+    }
+
+    @Test
+    void whatOnlyOneKindOfFinishHasIsRefusedOfTheOther() {
+        LookInbox inbox = new LookInbox();
+        inbox.list(Set.of("custom_x"));
+        Inside inside = new Inside("minecraft:stick", 0, 0, 0, 1, 0, "root");
+        CustomLook withItem = new CustomLook("custom_x", Map.of(), true, false, CustomLook.DEFAULT_PIXEL, List.of(),
+                null, CustomFinish.SWATCH, new int[CustomFinish.SWATCH * CustomFinish.SWATCH], null, null, inside, 0);
+        assertThrows(IllegalArgumentException.class, () -> inbox.look(withItem, null), "a pattern with an item");
+        assertNull(inbox.look(withItem, Picture.Head.of(picture(64, false))));
+        CustomLook glass = new CustomLook("custom_x", Map.of(), true, false, CustomLook.DEFAULT_PIXEL, List.of(),
+                null, CustomFinish.SWATCH, new int[CustomFinish.SWATCH * CustomFinish.SWATCH], null, null, null, 153);
+        assertSame(glass, inbox.look(glass, null));
+        assertThrows(IllegalArgumentException.class, () -> inbox.look(glass, Picture.Head.of(picture(64, false))),
+                "a painting with a pattern's glass");
+    }
+
     @Test
     void whatWasNotListedIsRefused() {
         LookInbox inbox = new LookInbox();

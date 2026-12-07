@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.client;
 
+import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -654,6 +655,33 @@ public final class SkinAlgo {
             }
         }
         return new Carried(out, outReadiness);
+    }
+
+    /**
+     * Marks made for a texture drawn up finely, for the same texture drawn up less: each coarser place takes the
+     * strongest mark of the finer ones in it.
+     *
+     * @param marks a byte for each place, {@code width} wide
+     * @param step  how many times coarser, a whole number of times
+     * @return a byte for each coarser place, or null when {@code marks} is
+     */
+    @Nullable
+    public static byte[] coarser(@Nullable byte[] marks, int width, int step) {
+        if (marks == null || step == 1) {
+            return marks;
+        }
+        if (step < 1 || width % step != 0 || marks.length % width != 0 || (marks.length / width) % step != 0) {
+            throw new IllegalArgumentException("marks " + width + " wide are not " + step + " times a texture");
+        }
+        int w = width / step;
+        byte[] out = new byte[w * (marks.length / width / step)];
+        for (int i = 0; i < marks.length; i++) {
+            int at = (i / width / step) * w + (i % width) / step;
+            if ((marks[i] & 0xFF) > (out[at] & 0xFF)) {
+                out[at] = marks[i];
+            }
+        }
+        return out;
     }
 
     /** How far, squared, a near sample counts as being from a far one: further when its face is turned another way. */

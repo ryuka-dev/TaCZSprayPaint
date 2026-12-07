@@ -10,7 +10,8 @@ import java.util.zip.Inflater;
 /**
  * A finish painted by hand for one gun: only the paint, laid out as that gun's texture is, bare where nothing was
  * painted. It holds none of the gun's own texture, so it can be handed on with a server or a modpack. With the paint
- * goes where a worn gun loses it: the painter marks that, and nowhere else does it come off.
+ * goes where a worn gun loses it: the painter marks that, and nowhere else does it come off. And with it, how
+ * see-through the gun is drawn at each place, painted or not: glass, or not drawn at all.
  *
  * <p>Kept packed (deflated), as it travels to clients: a server keeps every finish for as long as it runs, and a
  * picture unpacked is up to 4 MB.
@@ -19,7 +20,8 @@ import java.util.zip.Inflater;
  *               directory under {@code finishes/} (the default gun pack's models change between TaCZ releases)
  * @param width  in pixels: the gun's texture's, or 2 or 4 times it
  * @param height in pixels
- * @param packed the pixels and how readily each loses its paint, {@link #pack packed}; not to be changed
+ * @param packed the pixels, how readily each loses its paint and how see-through each is, {@link #pack packed};
+ *               not to be changed
  */
 public record Picture(String layout, int width, int height, byte[] packed) {
     public static final Pattern LAYOUT = Pattern.compile("[a-z0-9_]{1,64}");
@@ -27,6 +29,15 @@ public record Picture(String layout, int width, int height, byte[] packed) {
     public static final int MAX_SIDE = 1024;
     /** Packed, a picture is at most this many bytes. */
     public static final int MAX_PACKED = 1 << 20;
+    /** How see-through a place is: drawn as the gun always is. */
+    public static final int SOLID = 0;
+    /** Not drawn at all. */
+    public static final int GONE = 255;
+    /**
+     * The most see-through glass there is. The game does not draw what is under a tenth opaque, so glass marked
+     * thinner than this would be drawn nowhere: it is {@link #GONE}, and is kept as that.
+     */
+    public static final int THINNEST = 229;
 
     /**
      * A picture unpacked.
@@ -34,8 +45,20 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      * @param argb      the pixels, ARGB row by row, alpha 0 where bare
      * @param readiness how readily the paint comes off a worn gun, a byte for each pixel: never at 0, as a built-in
      *                  finish's at 128, twice as readily at 255; null when it comes off nowhere
+     * @param see       how see-through the gun is drawn, a byte for each pixel, painted or not: {@link #SOLID},
+     *                  glass the thinner the higher up to {@link #THINNEST}, or {@link #GONE}; null when all of it
+     *                  is solid
      */
-    public record Pixels(int[] argb, @Nullable byte[] readiness) {
+    public record Pixels(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see) {
+        /** Whether anything is painted. */
+        public boolean painted() {
+            for (int c : argb) {
+                if (c >>> 24 != 0) {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     /** A picture still to come, as a client is told of it: what it is of, and how many packed bytes. */
@@ -100,29 +123,52 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      * @throws IllegalArgumentException when nothing is painted, or it packs to more than {@link #MAX_PACKED}
      */
     public static Picture of(String layout, int width, int height, int[] argb, @Nullable byte[] readiness) {
+        return of(layout, width, height, argb, readiness, null);
+    }
+
+    /**
+     * The same, with how see-through the gun is drawn: {@code see} as {@link Pixels#see}, or null. Where the gun is
+     * not drawn at all, whatever was painted is left out: it could never be seen.
+     *
+     * @throws IllegalArgumentException when nothing is painted and nothing see-through, or it packs to more than
+     *                                  {@link #MAX_PACKED}
+     */
+    public static Picture of(String layout, int width, int height, int[] argb, @Nullable byte[] readiness,
+                             @Nullable byte[] see) {
         checkSize(width, height);
-        if (argb.length != width * height || (readiness != null && readiness.length != argb.length)) {
+        if (argb.length != width * height || (readiness != null && readiness.length != argb.length)
+                || (see != null && see.length != argb.length)) {
             throw new IllegalArgumentException("the picture's pixels do not fill " + width + "x" + height);
         }
         boolean any = false;
         for (int i = 0; i < argb.length && !any; i++) {
-            any = argb[i] >>> 24 != 0;
+            any = (see != null && see[i] != 0) || argb[i] >>> 24 != 0;
         }
         if (!any) {
-            throw new IllegalArgumentException("the picture has no paint on it");
+            throw new IllegalArgumentException(NOTHING);
         }
-        return new Picture(layout, width, height, pack(argb, readiness));
+        return new Picture(layout, width, height, pack(argb, readiness, see));
     }
+
+    private static final String NOTHING = "the picture has no paint on it, and makes nothing see-through";
 
     /** @throws IllegalArgumentException when marks of this size do not go with a painting of that size */
     public static void checkMarks(int marksWidth, int marksHeight, int width, int height) {
+        checkMarks("the wear picture", marksWidth, marksHeight, width, height);
+    }
+
+    /**
+     * @param what the marks' name for whoever made them, "the wear picture"
+     * @throws IllegalArgumentException when marks of this size do not go with a painting of that size
+     */
+    public static void checkMarks(String what, int marksWidth, int marksHeight, int width, int height) {
         for (int k = 1; k <= 4; k *= 2) {
             if ((marksWidth == width * k && marksHeight == height * k)
                     || (marksWidth * k == width && marksHeight * k == height)) {
                 return;
             }
         }
-        throw new IllegalArgumentException("the wear picture is " + marksWidth + "x" + marksHeight
+        throw new IllegalArgumentException(what + " is " + marksWidth + "x" + marksHeight
                 + "; the painting is " + width + "x" + height + ", and it must be that, or 2 or 4 times larger or "
                 + "smaller");
     }
@@ -138,13 +184,35 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      */
     @Nullable
     public static byte[] readiness(int[] marks, int marksWidth, int width, int height) {
+        return marks("the wear picture", marks, marksWidth, width, height, false);
+    }
+
+    /**
+     * How see-through the gun is drawn, from a picture a painter marked it on, read as {@link #readiness} is: the
+     * brightness of each mark, so that white is {@link #GONE} and what is unmarked, or marked black, is solid. Glass
+     * marked thinner than the game draws is {@link #GONE}.
+     *
+     * @return a byte for each of the picture's pixels, or null when nothing is marked
+     * @throws IllegalArgumentException when the marks are not the picture's shape at one of those sizes
+     */
+    @Nullable
+    public static byte[] see(int[] marks, int marksWidth, int width, int height) {
+        return marks("the glass picture", marks, marksWidth, width, height, true);
+    }
+
+    /** Glass too thin to be drawn is not drawn: one way to say it, so that it is one thing everywhere. */
+    static int see(int marked) {
+        return marked > THINNEST ? GONE : marked;
+    }
+
+    @Nullable
+    private static byte[] marks(String what, int[] marks, int marksWidth, int width, int height, boolean see) {
         int marksHeight = marksWidth < 1 ? 0 : marks.length / marksWidth;
-        checkMarks(marksWidth, marksHeight, width, height);
+        checkMarks(what, marksWidth, marksHeight, width, height);
         if (marks.length != marksWidth * marksHeight) {
-            throw new IllegalArgumentException("the wear picture's pixels do not fill " + marksWidth + "x"
-                    + marksHeight);
+            throw new IllegalArgumentException(what + "'s pixels do not fill " + marksWidth + "x" + marksHeight);
         }
-        byte[] readiness = new byte[width * height];
+        byte[] out = new byte[width * height];
         boolean any = false;
         for (int y = 0; y < height; y++) {
             int my = (int) ((y + 0.5) * marksHeight / height);
@@ -152,12 +220,18 @@ public record Picture(String layout, int width, int height, byte[] packed) {
                 int c = marks[my * marksWidth + (int) ((x + 0.5) * marksWidth / width)];
                 int grey = (299 * ((c >> 16) & 0xFF) + 587 * ((c >> 8) & 0xFF) + 114 * (c & 0xFF) + 500) / 1000;
                 int value = (grey * (c >>> 24) + 127) / 255;
-                readiness[y * width + x] = (byte) value;
+                if (see) {
+                    value = see(value);
+                }
+                out[y * width + x] = (byte) value;
                 any |= value != 0;
             }
         }
-        return any ? readiness : null;
+        return any ? out : null;
     }
+
+    /** Bytes a pixel, unpacked: four of colour, one of wear, one of how see-through. */
+    private static final int PLANES = 6;
 
     /** The pixels four bytes each (alpha, red, green, blue), bare ones all zero, deflated. */
     static byte[] pack(int[] argb) {
@@ -169,14 +243,24 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      * paint comes off (0 where bare, and everywhere when {@code readiness} is null), deflated.
      */
     static byte[] pack(int[] argb, @Nullable byte[] readiness) {
-        byte[] raw = new byte[argb.length * 5];
+        return pack(argb, readiness, null);
+    }
+
+    /**
+     * The same, then a byte each of how see-through the gun is drawn there ({@link Pixels#see}; solid everywhere
+     * when {@code see} is null). Where it is not drawn at all, the paint is left out.
+     */
+    static byte[] pack(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see) {
+        byte[] raw = new byte[argb.length * PLANES];
         for (int i = 0; i < argb.length; i++) {
-            int c = argb[i] >>> 24 == 0 ? 0 : argb[i];
+            int s = see == null ? SOLID : see(see[i] & 0xFF);
+            int c = argb[i] >>> 24 == 0 || s == GONE ? 0 : argb[i];
             raw[i * 4] = (byte) (c >>> 24);
             raw[i * 4 + 1] = (byte) (c >>> 16);
             raw[i * 4 + 2] = (byte) (c >>> 8);
             raw[i * 4 + 3] = (byte) c;
             raw[argb.length * 4 + i] = c == 0 || readiness == null ? 0 : readiness[i];
+            raw[argb.length * 5 + i] = (byte) s;
         }
         Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION);
         try {
@@ -204,13 +288,15 @@ public record Picture(String layout, int width, int height, byte[] packed) {
     }
 
     /**
-     * The pixels and where their paint comes off.
+     * The pixels, where their paint comes off and how see-through the gun is drawn.
      *
-     * @throws IllegalArgumentException as {@link #argb()}
+     * @throws IllegalArgumentException as {@link #argb()}; also when it says what a picture this mod packed never
+     *                                  says (wear without paint, paint where the gun is not drawn, glass thinner
+     *                                  than is drawn)
      */
     public Pixels pixels() {
         int count = width * height;
-        byte[] raw = new byte[count * 5];
+        byte[] raw = new byte[count * PLANES];
         Inflater inflater = new Inflater();
         try {
             inflater.setInput(packed);
@@ -240,10 +326,8 @@ public record Picture(String layout, int width, int height, byte[] packed) {
                     | (raw[i * 4 + 3] & 0xFF);
             any |= a != 0;
         }
-        if (!any) {
-            throw new IllegalArgumentException("the picture has no paint on it");
-        }
         byte[] readiness = null;
+        byte[] see = null;
         for (int i = 0; i < count; i++) {
             if (raw[count * 4 + i] != 0) {
                 if (argb[i] == 0) {
@@ -254,7 +338,21 @@ public record Picture(String layout, int width, int height, byte[] packed) {
                 }
                 readiness[i] = raw[count * 4 + i];
             }
+            int s = raw[count * 5 + i] & 0xFF;
+            if (s != SOLID) {
+                if (s != see(s) || (s == GONE && argb[i] != 0)) {
+                    throw new IllegalArgumentException("the picture's data has "
+                            + (s == GONE ? "paint where the gun is not drawn" : "glass thinner than is drawn"));
+                }
+                if (see == null) {
+                    see = new byte[count];
+                }
+                see[i] = (byte) s;
+            }
         }
-        return new Pixels(argb, readiness);
+        if (!any && see == null) {
+            throw new IllegalArgumentException(NOTHING);
+        }
+        return new Pixels(argb, readiness, see);
     }
 }

@@ -53,6 +53,100 @@ class PictureTest {
     }
 
     @Test
+    void howSeeThroughTheGunIsTravelsWithThePicture() {
+        int[] argb = new int[64 * 32];
+        byte[] see = new byte[argb.length];
+        argb[0] = 0xFF204060;
+        argb[1] = 0xFF204060;
+        see[1] = (byte) 128;            // painted glass
+        see[2] = (byte) 200;            // the gun's own surface as glass: nothing painted there
+        argb[3] = 0xFF204060;
+        see[3] = (byte) 255;            // painted, then hidden: the paint could never be seen and is left out
+        see[4] = (byte) 240;            // glass thinner than the game draws is not drawn
+        Picture.Pixels back = Picture.of("ak47_full_12", 64, 32, argb, null, see).pixels();
+        assertEquals(0xFF204060, back.argb()[1]);
+        assertEquals(0, back.argb()[3]);
+        assertNotNull(back.see());
+        assertEquals(0, back.see()[0]);
+        assertEquals(128, back.see()[1] & 0xFF);
+        assertEquals(200, back.see()[2] & 0xFF);
+        assertEquals(255, back.see()[3] & 0xFF);
+        assertEquals(255, back.see()[4] & 0xFF);
+        assertTrue(back.painted());
+        assertNull(Picture.of("ak47_full_12", 64, 32, argb).pixels().see(), "none marked: all of it solid");
+        assertNull(Picture.of("ak47_full_12", 64, 32, argb, null, new byte[argb.length]).pixels().see());
+        assertThrows(IllegalArgumentException.class,
+                () -> Picture.of("ak47_full_12", 64, 32, argb, null, new byte[5]));
+    }
+
+    @Test
+    void aPictureThatOnlyHidesPartsIsAPicture() {
+        byte[] see = new byte[64 * 32];
+        see[100] = (byte) 255;
+        Picture.Pixels back = Picture.of("ak47_full_12", 64, 32, new int[64 * 32], null, see).pixels();
+        assertEquals(255, back.see()[100] & 0xFF);
+        assertTrue(!back.painted());
+    }
+
+    /** What a server could send that this mod never packs. */
+    @Test
+    void seeThroughDataThisModNeverPacksIsRefused() throws Exception {
+        int count = 64 * 32;
+        // six bytes a pixel: colour, wear, how see-through
+        byte[] raw = new byte[count * 6];
+        raw[0] = (byte) 0xFF;                   // pixel 0 painted
+        raw[count * 5] = (byte) 255;            // and not drawn
+        assertThrows(IllegalArgumentException.class,
+                () -> new Picture("ak47_full_12", 64, 32, deflate(raw)).pixels(), "paint where the gun is not drawn");
+        byte[] thin = new byte[count * 6];
+        thin[count * 5 + 9] = (byte) 240;
+        assertThrows(IllegalArgumentException.class,
+                () -> new Picture("ak47_full_12", 64, 32, deflate(thin)).pixels(), "glass thinner than is drawn");
+        // the format before this plane, five bytes a pixel, is not this one
+        byte[] old = new byte[count * 5];
+        old[0] = (byte) 0xFF;
+        assertThrows(IllegalArgumentException.class,
+                () -> new Picture("ak47_full_12", 64, 32, deflate(old)).pixels());
+        assertThrows(IllegalArgumentException.class,
+                () -> new Picture("ak47_full_12", 64, 32, deflate(new byte[count * 6])).pixels(), "nothing at all");
+    }
+
+    private static byte[] deflate(byte[] raw) {
+        java.util.zip.Deflater deflater = new java.util.zip.Deflater();
+        deflater.setInput(raw);
+        deflater.finish();
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        while (!deflater.finished()) {
+            out.write(buffer, 0, deflater.deflate(buffer));
+        }
+        deflater.end();
+        return out.toByteArray();
+    }
+
+    @Test
+    void glassMarksAreReadByBrightness() {
+        // 4x1 marks for a 4x1 picture... the smallest picture is 16 a side, so 16x16 with the first row marked
+        int[] marks = new int[16 * 16];
+        marks[0] = 0xFF000000;      // black: solid
+        marks[1] = 0xFF808080;      // mid grey: glass
+        marks[2] = 0xFFFFFFFF;      // white: not drawn
+        marks[3] = 0xFFF0F0F0;      // nearly white: thinner than is drawn, so not drawn
+        marks[4] = 0x80FFFFFF;      // white brushed on half as hard: glass
+        byte[] see = Picture.see(marks, 16, 16, 16);
+        assertNotNull(see);
+        assertEquals(0, see[0]);
+        assertEquals(128, see[1] & 0xFF);
+        assertEquals(255, see[2] & 0xFF);
+        assertEquals(255, see[3] & 0xFF);
+        assertEquals(128, see[4] & 0xFF);
+        assertNull(Picture.see(new int[16 * 16], 16, 16, 16));
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> Picture.see(new int[24 * 24], 24, 16, 16));
+        assertTrue(e.getMessage().startsWith("the glass picture"), e.getMessage());
+    }
+
+    @Test
     void whereThePaintComesOffTravelsWithThePicture() {
         int[] argb = new int[64 * 32];
         byte[] readiness = new byte[argb.length];
@@ -258,6 +352,119 @@ class PictureTest {
                 json("{" + base + "}"), 16, new int[256]));
     }
 
+    private static final String AK = "{\"v\": 1, \"grade\": 5, \"gun\": \"tacz:ak47\", \"layout\": \"ak47_full_12\"";
+
+    private static BufferedImage marks(int w, int h, int argb) {
+        BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 12; y < 20; y++) {
+            for (int x = 12; x < 30; x++) {
+                image.setRGB(x, y, argb);
+            }
+        }
+        return image;
+    }
+
+    private static CustomFinish only(Path dir) throws IOException {
+        List<CustomFinish> all = CustomFinish.readAll(dir, layouts("1.2.0"));
+        assertEquals(1, all.size());
+        return all.get(0);
+    }
+
+    @Test
+    void glassMarkedBesideAPaintingIsReadWithIt(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        write(dir.resolve("glassy"), AK + "}", paint(size[0], size[1]));
+        ImageIO.write(marks(size[0], size[1], 0xFF808080), "png", dir.resolve("glassy/glass.png").toFile());
+        Picture.Pixels pixels = only(dir).look().picture().pixels();
+        assertNotNull(pixels.see());
+        assertEquals(128, pixels.see()[12 * size[0] + 12] & 0xFF, "painted glass");
+        assertEquals(0xFF2060C0, pixels.argb()[12 * size[0] + 12]);
+        assertEquals(128, pixels.see()[12 * size[0] + 29] & 0xFF);
+        assertEquals(0, pixels.see()[30 * size[0] + 12]);
+    }
+
+    @Test
+    void aFinishMayOnlyMakeTheGunSeeThrough(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        Path folder = dir.resolve("hole");
+        Files.createDirectories(folder);
+        Files.writeString(folder.resolve("finish.json"), AK + "}");
+        // nothing there yet: a finish for one gun with neither paint nor marks
+        assertTrue(CustomFinish.readAll(dir, layouts("1.2.0")).isEmpty());
+        ImageIO.write(marks(size[0], size[1], 0xFFFFFFFF), "png", folder.resolve("glass.png").toFile());
+        CustomFinish f = only(dir);
+        Picture.Pixels pixels = f.look().picture().pixels();
+        assertTrue(!pixels.painted());
+        assertEquals(255, pixels.see()[12 * size[0] + 12] & 0xFF);
+        assertEquals(CustomFinish.NO_PAINT, f.look().at(0, 0), "its swatch is a plain grey, not black");
+        assertEquals(Set.of("tacz:ak47"), f.guns());
+    }
+
+    @Test
+    void theFarModelMayBePaintedOnItsOwnTexture(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        int[] far = layouts("1.2.0").farSize("ak47_full_12");
+        assertNotNull(far);
+        Path folder = dir.resolve("both");
+        write(folder, AK + "}", paint(size[0], size[1]));
+        ImageIO.write(paint(far[0], far[1]), "png", folder.resolve("far.png").toFile());
+        ImageIO.write(marks(far[0], far[1], 0xFFFFFFFF), "png", folder.resolve("far_wear.png").toFile());
+        CustomFinish f = only(dir);
+        Picture farPicture = f.look().far();
+        assertNotNull(farPicture);
+        assertEquals(far[0], farPicture.width());
+        Picture.Pixels pixels = farPicture.pixels();
+        assertEquals(0xFF2060C0, pixels.argb()[12 * far[0] + 12]);
+        assertEquals(255, pixels.readiness()[12 * far[0] + 12] & 0xFF);
+        assertNull(pixels.see());
+        assertEquals(f.look().picture().packed().length + farPicture.packed().length, CustomFinish.packed(f.look()));
+
+        // one that is not the far model's texture's size, or 2 or 4 times it, is not the far model's
+        ImageIO.write(paint(far[0] * 3, far[1] * 3), "png", folder.resolve("far.png").toFile());
+        assertTrue(CustomFinish.readAll(dir, layouts("1.2.0")).isEmpty());
+        // and one with nothing on it is a mistake, not a far model left bare
+        ImageIO.write(new BufferedImage(far[0], far[1], BufferedImage.TYPE_INT_ARGB), "png",
+                folder.resolve("far.png").toFile());
+        assertTrue(CustomFinish.readAll(dir, layouts("1.2.0")).isEmpty());
+    }
+
+    @Test
+    void anItemInsideIsForAPaintedFinishAndGlassByNumberForAPattern(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        String inside = ", \"inside\": {\"item\": \"minecraft:amethyst_shard\", \"at\": [0, 8.5, -6], \"spin\": 6}";
+        write(dir.resolve("shard"), AK + inside + "}", paint(size[0], size[1]));
+        List<String> asked = new java.util.ArrayList<>();
+        List<CustomFinish> read = CustomFinish.readAll(dir, layouts("1.2.0"), item -> {
+            asked.add(item);
+            return false;
+        });
+        assertEquals(1, read.size(), "an item this game has not does not cost the finish");
+        assertEquals(List.of("minecraft:amethyst_shard"), asked);
+        assertEquals(new Inside("minecraft:amethyst_shard", 0, 8.5, -6, Inside.DEFAULT_SIZE, 6, Inside.ROOT),
+                read.get(0).look().inside());
+
+        Picture p = Picture.of("ak47_full_12", 64, 64, filled(64 * 64));
+        int[] swatch = new int[CustomFinish.SWATCH * CustomFinish.SWATCH];
+        assertThrows(IllegalArgumentException.class, () -> CustomFinish.parse("x",
+                json(AK + ", \"glass\": 0.5}"), CustomFinish.SWATCH, swatch, p), "a painting marks its glass");
+        assertThrows(IllegalArgumentException.class, () -> CustomFinish.parse("x",
+                json(AK + ", \"inside\": 3}"), CustomFinish.SWATCH, swatch, p));
+        assertThrows(IllegalArgumentException.class, () -> CustomFinish.parse("x",
+                json(AK + ", \"inside\": {\"item\": \"minecraft:stick\", \"at\": [0, 0, 999]}}"),
+                CustomFinish.SWATCH, swatch, p));
+
+        String pattern = "{\"v\": 1, \"grade\": 2";
+        assertEquals(0, CustomFinish.parse("x", json(pattern + "}"), 16, new int[256]).look().glass());
+        assertEquals(153, CustomFinish.parse("x", json(pattern + ", \"glass\": 0.6}"), 16, new int[256]).look().glass());
+        assertEquals(0, CustomFinish.parse("x", json(pattern + ", \"glass\": 0}"), 16, new int[256]).look().glass());
+        for (String bad : new String[]{"0.95", "0.01", "-0.5", "1", "NaN"}) {
+            assertThrows(RuntimeException.class, () -> CustomFinish.parse("x",
+                    json(pattern + ", \"glass\": " + bad + "}"), 16, new int[256]), bad);
+        }
+        assertThrows(IllegalArgumentException.class, () -> CustomFinish.parse("x",
+                json(pattern + inside + "}"), 16, new int[256]), "a pattern knows no inside of a gun");
+    }
+
     @Test
     void aPictureTravelsInPartsAndIsPutTogetherInOrder() {
         byte[] packed = new byte[PictureParts.PART * 2 + 17];
@@ -271,7 +478,7 @@ class PictureTest {
         assertThrows(IllegalArgumentException.class, () -> in.add(2, parts.get(0)), "more than was said");
         assertArrayEquals(packed, in.add(2, parts.get(2)));
         assertThrows(IllegalArgumentException.class, () -> in.add(3, new byte[]{1}), "after the last");
-        assertThrows(IllegalArgumentException.class, () -> new PictureParts(Picture.MAX_PACKED + 1));
+        assertThrows(IllegalArgumentException.class, () -> new PictureParts(PictureParts.MAX + 1));
         assertThrows(IllegalArgumentException.class, () -> new PictureParts(0));
     }
 

@@ -1,0 +1,72 @@
+package io.github.ryukadev.taczspray;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** An item inside a gun, as a finish's file says it and as a server sends it. */
+class InsideTest {
+    private static JsonObject json(String text) {
+        return JsonParser.parseString(text).getAsJsonObject();
+    }
+
+    @Test
+    void readsWhatTheFileSays() {
+        Inside in = Inside.parse(json("{\"item\": \"minecraft:amethyst_shard\", \"at\": [0, 8.5, -8], \"size\": 2.5,"
+                + " \"spin\": 6, \"bone\": \"handguard\"}"));
+        assertEquals(new Inside("minecraft:amethyst_shard", 0, 8.5, -8, 2.5, 6, "handguard"), in);
+    }
+
+    @Test
+    void whatIsLeftOutIsTheUsual() {
+        Inside in = Inside.parse(json("{\"item\": \"minecraft:diamond\", \"at\": [1, 2, 3]}"));
+        assertEquals(Inside.DEFAULT_SIZE, in.size());
+        assertEquals(0, in.spin());
+        assertEquals(Inside.ROOT, in.bone());
+    }
+
+    @Test
+    void refusesWhatIsNoItemNoPlaceOrOutOfRange() {
+        for (String bad : new String[]{
+                "{\"at\": [0, 0, 0]}",
+                "{\"item\": \"minecraft:diamond\"}",
+                "{\"item\": \"Diamond\", \"at\": [0, 0, 0]}",
+                "{\"item\": \"minecraft:diamond{a:1}\", \"at\": [0, 0, 0]}",
+                "{\"item\": \"minecraft:diamond\", \"at\": [0, 0]}",
+                "{\"item\": \"minecraft:diamond\", \"at\": 3}",
+                "{\"item\": \"minecraft:diamond\", \"at\": [0, 1e9, 0]}",
+                "{\"item\": \"minecraft:diamond\", \"at\": [0, 0, 0], \"size\": 0}",
+                "{\"item\": \"minecraft:diamond\", \"at\": [0, 0, 0], \"size\": 17}",
+                "{\"item\": \"minecraft:diamond\", \"at\": [0, 0, 0], \"spin\": 0.1}",
+                "{\"item\": \"minecraft:diamond\", \"at\": [0, 0, 0], \"spin\": -1e9}",
+                "{\"item\": \"minecraft:diamond\", \"at\": [0, 0, 0], \"bone\": \"\"}",
+                "{\"item\": \"minecraft:diamond\", \"at\": [0, 0, 0], \"bone\": \"a/b\"}"}) {
+            assertThrows(RuntimeException.class, () -> Inside.parse(json(bad)), bad);
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> new Inside("minecraft:diamond", Double.NaN, 0, 0, 2, 0, "root"), "not a number is no place");
+        assertThrows(IllegalArgumentException.class,
+                () -> new Inside("minecraft:diamond", 0, 0, 0, Double.NaN, 0, "root"));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Inside("minecraft:diamond", 0, 0, 0, 2, Double.NaN, "root"));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Inside("a:" + "b".repeat(200), 0, 0, 0, 2, 0, "root"), "an id longer than any item's");
+    }
+
+    @Test
+    void turnsOnceInItsTimeAndTheOtherWayWhenNegative() {
+        Inside still = new Inside("minecraft:diamond", 0, 0, 0, 2, 0, "root");
+        assertEquals(0, still.turned(123_456));
+        Inside slow = new Inside("minecraft:diamond", 0, 0, 0, 2, 4, "root");
+        assertEquals(0, slow.turned(0));
+        assertEquals(90, slow.turned(1000), 1e-3);
+        assertEquals(90, slow.turned(5000), 1e-3, "and round again");
+        Inside back = new Inside("minecraft:diamond", 0, 0, 0, 2, -4, "root");
+        assertEquals(270, back.turned(1000), 1e-3);
+        assertTrue(slow.turned(Long.MAX_VALUE) >= 0 && slow.turned(Long.MAX_VALUE) < 360);
+    }
+}

@@ -103,6 +103,20 @@ public final class Layouts {
         }
     }
 
+    /**
+     * The width and height of the texture of the low-detail model that goes with a layout, which is another texture
+     * laid out another way; null when that gun has no such model.
+     */
+    @Nullable
+    public int[] farSize(String layout) throws IOException {
+        if (!Picture.LAYOUT.matcher(layout).matches()) {
+            throw new IOException("bad layout name " + layout);
+        }
+        try (InputStream in = Layouts.class.getResourceAsStream(DATA + layout + "/lod.bin")) {
+            return in == null ? null : SkinTexels.size(in);
+        }
+    }
+
     private static String path(String gun) {
         return gun.substring(gun.indexOf(':') + 1);
     }

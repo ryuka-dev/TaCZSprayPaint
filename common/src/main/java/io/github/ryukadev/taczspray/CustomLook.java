@@ -20,10 +20,15 @@ import java.util.regex.Pattern;
  * @param rgb        the pattern, {@code 0xRRGGBB} row by row; for a painted finish, a swatch of it, which is what
  *                   the reveal shows
  * @param picture    a finish painted by hand for one gun, in place of a pattern laid over any gun; null for a pattern
+ * @param far        with a picture, the same finish painted again for the gun's low-detail model, which has a
+ *                   texture of its own; null to have the picture carried over to that model by place
+ * @param inside     with a picture, an item drawn inside the gun; or null
+ * @param glass      for a pattern, how see-through its paint is, as a {@link Picture}'s pixels say it: 0 for
+ *                   solid, up to {@link Picture#THINNEST}. A picture says it pixel by pixel instead
  */
 public record CustomLook(String look, Map<String, String> names, boolean full, boolean side, double pixel,
                          List<Anim> anim, @Nullable Material material, int size, int[] rgb,
-                         @Nullable Picture picture) {
+                         @Nullable Picture picture, @Nullable Picture far, @Nullable Inside inside, int glass) {
     public static final String PREFIX = "custom_";
     /** A folder name: what follows the prefix. */
     public static final Pattern FOLDER = Pattern.compile("[a-z0-9_]{1,40}");
@@ -67,8 +72,17 @@ public record CustomLook(String look, Map<String, String> names, boolean full, b
                     + " pixels a side");
         }
         rgb = rgb.clone();
+        if (glass < Picture.SOLID || glass > Picture.THINNEST) {
+            throw new IllegalArgumentException("a pattern's glass is 0 to " + Picture.THINNEST);
+        }
         if (picture != null) {
             checkPaintable(full, side, anim);
+            if (glass != Picture.SOLID) {
+                throw new IllegalArgumentException("a painted finish says pixel by pixel where it is glass");
+            }
+        }
+        if (far != null && (picture == null || !far.layout().equals(picture.layout()))) {
+            throw new IllegalArgumentException("a picture for the far model goes with one for the gun's own layout");
         }
     }
 
@@ -89,13 +103,43 @@ public record CustomLook(String look, Map<String, String> names, boolean full, b
     /** A pattern, laid over any gun. */
     public CustomLook(String look, Map<String, String> names, boolean full, boolean side, double pixel,
                       List<Anim> anim, @Nullable Material material, int size, int[] rgb) {
-        this(look, names, full, side, pixel, anim, material, size, rgb, null);
+        this(look, names, full, side, pixel, anim, material, size, rgb, null, null, null, Picture.SOLID);
+    }
+
+    /** A finish painted by hand, with nothing but its picture. */
+    public CustomLook(String look, Map<String, String> names, boolean full, boolean side, double pixel,
+                      List<Anim> anim, @Nullable Material material, int size, int[] rgb, @Nullable Picture picture) {
+        this(look, names, full, side, pixel, anim, material, size, rgb, picture, null, null, Picture.SOLID);
     }
 
     /** This look with another picture, or with none: a painted finish's picture travels apart from the rest of it. */
     public CustomLook withPicture(@Nullable Picture other) {
+        return withPictures(other, null);
+    }
+
+    /** This look with other pictures, or with none: a painted finish's pictures travel apart from the rest of it. */
+    public CustomLook withPictures(@Nullable Picture other, @Nullable Picture otherFar) {
         // a look without its picture is only a carrier: the pattern's own rules (a flow effect) are not asked of it
-        return new CustomLook(look, names, full, side, pixel, anim, material, size, rgb, other);
+        return new CustomLook(look, names, full, side, pixel, anim, material, size, rgb, other, otherFar, inside,
+                glass);
+    }
+
+    /**
+     * What a carrier, a look whose pictures are still to come or that has none, must not say: a pattern has no item
+     * inside it, a painted finish no glass of a pattern's kind.
+     *
+     * @param painted whether pictures follow
+     * @throws IllegalArgumentException when it does
+     */
+    public void checkCarrier(boolean painted) {
+        if (painted) {
+            checkPaintable(full, side, anim);
+            if (glass != Picture.SOLID) {
+                throw new IllegalArgumentException("a painted finish says pixel by pixel where it is glass");
+            }
+        } else if (inside != null) {
+            throw new IllegalArgumentException("only a finish painted for one gun has an item inside it");
+        }
     }
 
     public static boolean isCustom(String look) {

@@ -17,12 +17,15 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
  * A server owner's own finish, from {@code config/taczspray/finishes/<folder>/}: {@code finish.json} with either
- * {@code pattern.png}, a tile laid over the guns that have our finishes, where ours of the same cover are; or
- * {@code paint.png}, a {@link Picture} painted by hand for one gun.
+ * {@code pattern.png}, a tile laid over the guns that have our finishes, where ours of the same cover are; or, when
+ * it names the one {@code "gun"} it is for, a {@link Picture} painted by hand: {@code paint.png}, with
+ * {@code wear.png} (where the paint comes off) and {@code glass.png} (where the gun is glass, or not drawn) beside
+ * it, and {@code far.png} with {@code far_wear.png} for the gun's low-detail model.
  *
  * @param look      how it looks, which every client is sent
  * @param grade     1 to 5
@@ -41,8 +44,22 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
     static final long MAX_FILE = 1 << 20;
     /** Nor a painted picture's file larger than this. */
     static final long MAX_PICTURE_FILE = 4 << 20;
+    /** A painted finish's paint. */
+    public static final String PAINT = "paint.png";
     /** Beside {@code paint.png}: where the paint comes off a worn gun. */
     public static final String WEAR = "wear.png";
+    /** Where the gun is drawn as glass (greys, the brighter the thinner) or not at all (white). */
+    public static final String GLASS = "glass.png";
+    /** The finish painted again for the gun's low-detail model, on that model's texture. */
+    public static final String FAR = "far.png";
+    /** Beside {@code far.png}: where its paint comes off. */
+    public static final String FAR_WEAR = "far_wear.png";
+    /** A pattern's paint is at least this see-through when it is glass at all, and at most {@link #MAX_GLASS}. */
+    public static final double MIN_GLASS = 0.05;
+    /** More see-through than this the game does not draw. */
+    public static final double MAX_GLASS = 0.85;
+    /** A swatch's colour where a finish paints nothing (one that only makes the gun see-through). */
+    static final int NO_PAINT = 0x9AA7AE;
     /** All the painted pictures together, packed as they are sent to every player who joins, are at most this. */
     public static final long MAX_PICTURES = 8 << 20;
     /** The side of the swatch made of a painted picture for the reveal. */
@@ -76,6 +93,16 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
      * {@code flow} effect) is refused. {@code rgb} is then its swatch.
      */
     public static CustomFinish parse(String folder, JsonObject json, int size, int[] rgb, @Nullable Picture picture) {
+        return parse(folder, json, size, rgb, picture, null);
+    }
+
+    /**
+     * The same with the finish painted again for the gun's low-detail model, when {@code far} is given. A painted
+     * finish may have {@code "inside"}, an item drawn inside the gun ({@link Inside}); a pattern may have
+     * {@code "glass"}, how see-through its paint is, {@value #MIN_GLASS} to {@value #MAX_GLASS} (0 for solid).
+     */
+    public static CustomFinish parse(String folder, JsonObject json, int size, int[] rgb, @Nullable Picture picture,
+                                     @Nullable Picture far) {
         if (picture != null) {
             for (String key : new String[]{"cover", "projection", "pixel", "guns"}) {
                 if (json.has(key)) {
@@ -83,14 +110,34 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
                             + "finish (paint.png) goes on its one \"gun\", where it was painted: take it out");
                 }
             }
+            if (json.has("glass")) {
+                throw new IllegalArgumentException("\"glass\" makes a pattern's paint see-through; a painted "
+                        + "finish marks where it is glass on " + GLASS + ": take it out");
+            }
             if (!json.has("gun") || !json.get("gun").getAsString().matches(GUN_ID)) {
                 throw new IllegalArgumentException("a painted finish needs \"gun\", the TaCZ gun it was painted "
                         + "for, like \"tacz:ak47\"");
             }
         } else if (json.has("gun") || json.has("layout")) {
             throw new IllegalArgumentException("\"gun\" and \"layout\" are for a painted finish, but there is no "
-                    + "paint.png");
+                    + PAINT + " and no " + GLASS);
+        } else if (json.has("inside")) {
+            throw new IllegalArgumentException("\"inside\" is for a finish painted for one gun (" + PAINT
+                    + "), which knows where the inside of that gun is");
         }
+        int glass = Picture.SOLID;
+        if (json.has("glass")) {
+            double g = json.get("glass").getAsDouble();
+            if (g != 0 && !(g >= MIN_GLASS && g <= MAX_GLASS)) {
+                throw new IllegalArgumentException("\"glass\" is how see-through the paint is: " + MIN_GLASS
+                        + " to " + MAX_GLASS + ", or 0 for paint that is not");
+            }
+            glass = (int) Math.round(g * 255);
+        }
+        if (json.has("inside") && !json.get("inside").isJsonObject()) {
+            throw new IllegalArgumentException("\"inside\" is {\"item\": ..., \"at\": [x, y, z]}");
+        }
+        Inside inside = json.has("inside") ? Inside.parse(json.getAsJsonObject("inside")) : null;
         if (!CustomLook.FOLDER.matcher(folder).matches()) {
             throw new IllegalArgumentException("the folder's name: lower-case letters, digits and _ only, at most 40");
         }
@@ -147,7 +194,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         CustomLook look = new CustomLook(CustomLook.PREFIX + folder, Series.names(json.get("name")),
                 cover.equals("full"), projection.equals("side"),
                 json.has("pixel") ? json.get("pixel").getAsDouble() : CustomLook.DEFAULT_PIXEL, anim, material, size,
-                rgb, picture);
+                rgb, picture, far, inside, glass);
         if (picture != null) {
             guns = Set.of(json.get("gun").getAsString());
         }
@@ -167,6 +214,17 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
      *                that could not be read, and then painted finishes are left out
      */
     public static List<CustomFinish> readAll(Path dir, @Nullable Layouts layouts) {
+        return readAll(dir, layouts, item -> true);
+    }
+
+    /**
+     * The same, knowing which items there are: a finish that puts an item inside a gun which this game does not
+     * have is read all the same and the lack logged, since a client that has the item draws it, and one that has
+     * not draws the finish without.
+     *
+     * @param items whether an item's id ({@code minecraft:amethyst_shard}) names an item here
+     */
+    public static List<CustomFinish> readAll(Path dir, @Nullable Layouts layouts, Predicate<String> items) {
         if (!Files.isDirectory(dir)) {
             return List.of();
         }
@@ -184,14 +242,19 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             if (f.isEmpty()) {
                 continue;
             }
-            Picture picture = f.get().look().picture();
-            if (picture != null) {
-                if (pictures + picture.packed().length > MAX_PICTURES) {
+            long packed = packed(f.get().look());
+            if (packed > 0) {
+                if (pictures + packed > MAX_PICTURES) {
                     ModLog.LOG.error("Custom finish {} left out: with it the painted finishes would be over {} MB "
                             + "to send to every player", folder, MAX_PICTURES >> 20);
                     continue;
                 }
-                pictures += picture.packed().length;
+                pictures += packed;
+            }
+            Inside inside = f.get().look().inside();
+            if (inside != null && !items.test(inside.item())) {
+                ModLog.LOG.warn("Custom finish {}: there is no item {} here; players who have none either see the "
+                        + "finish without it", folder, inside.item());
             }
             if (out.size() == MAX) {
                 ModLog.LOG.error("More than {} custom finishes in {}; {} and those after it (by name) are left out",
@@ -201,6 +264,12 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             out.add(f.get());
         }
         return out;
+    }
+
+    /** How many bytes of pictures a finish is to send: its picture's and its far picture's, packed. */
+    public static long packed(CustomLook look) {
+        return (look.picture() == null ? 0 : look.picture().packed().length)
+                + (look.far() == null ? 0 : look.far().packed().length);
     }
 
     /** {@code pattern.png}: {its side, its pixels as {@code 0xRRGGBB} row by row}. */
@@ -224,9 +293,112 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
 
     /**
      * {@code paint.png} as a picture for the gun and layout {@code finish.json} names, once the installed TaCZ is
-     * found to lay that gun's texture out the same way and the image to be that texture's size, or 2 or 4 times it.
+     * found to lay that gun's texture out the same way and the image to be that texture's size, or 2 or 4 times it;
+     * with {@code wear.png} and {@code glass.png} beside it, when they are there. A finish may be {@code glass.png}
+     * alone: one that paints nothing and only makes the gun see-through.
+     *
+     * @param png where {@code paint.png} is, or would be
      */
     static Picture readPicture(Path png, JsonObject json, @Nullable Layouts layouts) throws IOException {
+        String layout = layoutHere(json, layouts);
+        Path glass = png.resolveSibling(GLASS);
+        int[] texture = layouts.size(layout);
+        if (!Files.isRegularFile(png)) {
+            if (!Files.isRegularFile(glass)) {
+                throw new IllegalArgumentException("a finish for one \"gun\" needs " + PAINT + " (what is painted) "
+                        + "or " + GLASS + " (where the gun is see-through); /taczpaint writes them");
+            }
+            // nothing painted: the picture is as large as its marks, which must then be a size a painting may be
+            BufferedImage marks = readMarks(glass, GLASS, (w, h) -> Picture.times(w, h, texture[0], texture[1]));
+            int w = marks.getWidth();
+            int h = marks.getHeight();
+            return Picture.of(layout, w, h, new int[w * h], null, Picture.see(Images.argb(marks), w, w, h));
+        }
+        if (Files.size(png) > MAX_PICTURE_FILE) {
+            throw new IllegalArgumentException("paint.png is over " + (MAX_PICTURE_FILE >> 20) + " MB");
+        }
+        BufferedImage image = Images.read(png, (w, h) -> {
+            Picture.checkSize(w, h);
+            Picture.times(w, h, texture[0], texture[1]);
+        });
+        if (!image.getColorModel().hasAlpha()) {
+            throw new IllegalArgumentException("paint.png has no see-through pixels: it is to hold only the paint, "
+                    + "not the gun's whole texture (/taczpaint writes it from the texture you paint on)");
+        }
+        int w = image.getWidth();
+        int h = image.getHeight();
+        byte[] see = null;
+        if (Files.isRegularFile(glass)) {
+            BufferedImage marks = readMarks(glass, GLASS,
+                    (mw, mh) -> Picture.checkMarks("the glass picture", mw, mh, w, h));
+            see = Picture.see(Images.argb(marks), marks.getWidth(), w, h);
+        }
+        return Picture.of(layout, w, h, Images.argb(image), readWear(png.resolveSibling(WEAR), w, h), see);
+    }
+
+    /**
+     * {@code far.png} as a picture for the low-detail model of the gun {@code finish.json} names, with
+     * {@code far_wear.png} beside it when it is there: the low-detail model's texture's size, or 2 or 4 times it.
+     */
+    static Picture readFar(Path png, JsonObject json, @Nullable Layouts layouts) throws IOException {
+        String layout = layoutHere(json, layouts);
+        int[] texture = layouts.farSize(layout);
+        if (texture == null) {
+            throw new IllegalArgumentException(FAR + ": " + json.get("gun").getAsString() + " has no low-detail "
+                    + "model to paint; take the file out");
+        }
+        if (Files.size(png) > MAX_PICTURE_FILE) {
+            throw new IllegalArgumentException(FAR + " is over " + (MAX_PICTURE_FILE >> 20) + " MB");
+        }
+        BufferedImage image;
+        try {
+            image = Images.read(png, (w, h) -> {
+                Picture.checkSize(w, h);
+                Picture.times(w, h, texture[0], texture[1]);
+            });
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(FAR + " (the low-detail model's): " + e.getMessage());
+        }
+        if (!image.getColorModel().hasAlpha()) {
+            throw new IllegalArgumentException(FAR + " has no see-through pixels: it is to hold only the paint");
+        }
+        int w = image.getWidth();
+        int h = image.getHeight();
+        int[] argb = Images.argb(image);
+        byte[] readiness = null;
+        Path wear = png.resolveSibling(FAR_WEAR);
+        if (Files.isRegularFile(wear)) {
+            BufferedImage marks = readMarks(wear, FAR_WEAR,
+                    (mw, mh) -> Picture.checkMarks("the far wear picture", mw, mh, w, h));
+            readiness = Picture.readiness(Images.argb(marks), marks.getWidth(), w, h);
+        }
+        boolean any = false;
+        for (int i = 0; i < argb.length && !any; i++) {
+            any = argb[i] >>> 24 != 0;
+        }
+        if (!any) {
+            throw new IllegalArgumentException(FAR + " has no paint on it; take the file out to have the painting "
+                    + "carried over to the low-detail model");
+        }
+        return Picture.of(layout, w, h, argb, readiness);
+    }
+
+    /** A picture of marks beside a painting, refused by its header before any of it is decoded. */
+    private static BufferedImage readMarks(Path png, String name, Images.SizeCheck fits) throws IOException {
+        if (Files.size(png) > MAX_PICTURE_FILE) {
+            throw new IllegalArgumentException(name + " is over " + (MAX_PICTURE_FILE >> 20) + " MB");
+        }
+        return Images.read(png, (w, h) -> {
+            Picture.checkSize(w, h);
+            fits.check(w, h);
+        });
+    }
+
+    /**
+     * The layout a painted finish's {@code finish.json} names, once the installed TaCZ is found to lay that gun's
+     * texture out the same way.
+     */
+    private static String layoutHere(JsonObject json, @Nullable Layouts layouts) {
         if (layouts == null) {
             throw new IllegalArgumentException("painted finishes are left out: the mod's list of layouts did not read");
         }
@@ -248,21 +420,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
                     + "texture out (" + layout + "); TaCZ " + layouts.tacz() + " lays it out differently (" + here
                     + "), so it has to be painted again on this one");
         }
-        if (Files.size(png) > MAX_PICTURE_FILE) {
-            throw new IllegalArgumentException("paint.png is over " + (MAX_PICTURE_FILE >> 20) + " MB");
-        }
-        int[] texture = layouts.size(layout);
-        BufferedImage image = Images.read(png, (w, h) -> {
-            Picture.checkSize(w, h);
-            Picture.times(w, h, texture[0], texture[1]);
-        });
-        if (!image.getColorModel().hasAlpha()) {
-            throw new IllegalArgumentException("paint.png has no see-through pixels: it is to hold only the paint, "
-                    + "not the gun's whole texture (/taczpaint writes it from the texture you paint on)");
-        }
-        int w = image.getWidth();
-        int h = image.getHeight();
-        return Picture.of(layout, w, h, Images.argb(image), readWear(png.resolveSibling(WEAR), w, h));
+        return layout;
     }
 
     /**
@@ -274,19 +432,14 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         if (!Files.isRegularFile(png)) {
             return null;
         }
-        if (Files.size(png) > MAX_PICTURE_FILE) {
-            throw new IllegalArgumentException("wear.png is over " + (MAX_PICTURE_FILE >> 20) + " MB");
-        }
-        BufferedImage marks = Images.read(png, (w, h) -> {
-            Picture.checkSize(w, h);
-            Picture.checkMarks(w, h, width, height);
-        });
+        BufferedImage marks = readMarks(png, WEAR, (w, h) -> Picture.checkMarks(w, h, width, height));
         return Picture.readiness(Images.argb(marks), marks.getWidth(), width, height);
     }
 
     /**
      * A small square of a picture, to show where a pattern's tile is shown: the painted part divided into
-     * {@value #SWATCH} cells a side, each the average of its paint, a cell with none the average of all of it.
+     * {@value #SWATCH} cells a side, each the average of its paint, a cell with none the average of all of it. A
+     * picture with no paint at all (one that only makes the gun see-through) gives a plain grey.
      *
      * @return {@code 0xRRGGBB} row by row
      */
@@ -325,7 +478,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         long[] all = sum[SWATCH * SWATCH];
         for (int i = 0; i < rgb.length; i++) {
             long[] s = sum[i][3] > 0 ? sum[i] : all;
-            rgb[i] = s[3] == 0 ? 0 : (int) (s[0] / s[3]) << 16 | (int) (s[1] / s[3]) << 8 | (int) (s[2] / s[3]);
+            rgb[i] = s[3] == 0 ? NO_PAINT : (int) (s[0] / s[3]) << 16 | (int) (s[1] / s[3]) << 8 | (int) (s[2] / s[3]);
         }
         return rgb;
     }
@@ -336,9 +489,25 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             try (Reader in = Files.newBufferedReader(folder.resolve("finish.json"), StandardCharsets.UTF_8)) {
                 json = JsonParser.parseReader(in).getAsJsonObject();
             }
-            Path paint = folder.resolve("paint.png");
+            Path paint = folder.resolve(PAINT);
             Path pattern = folder.resolve("pattern.png");
-            Picture picture = Files.isRegularFile(paint) ? readPicture(paint, json, layouts) : null;
+            // a finish for one gun says so: it is painted by hand, or only makes that gun see-through
+            boolean painted = Files.isRegularFile(paint) || json.has("gun");
+            Picture picture = painted ? readPicture(paint, json, layouts) : null;
+            Path farPaint = folder.resolve(FAR);
+            Picture far = painted && Files.isRegularFile(farPaint) ? readFar(farPaint, json, layouts) : null;
+            // a file that looks meant but does nothing is said, not passed over; the finish loads all the same
+            if (!painted) {
+                for (String file : new String[]{GLASS, FAR, FAR_WEAR, WEAR}) {
+                    if (Files.exists(folder.resolve(file))) {
+                        ModLog.LOG.warn("Custom finish {}: {} is not used, this being a pattern (pattern.png) and "
+                                + "not a finish painted for one gun", folder, file);
+                    }
+                }
+            } else if (far == null && Files.exists(folder.resolve(FAR_WEAR))) {
+                ModLog.LOG.warn("Custom finish {}: {} is not used, there being no {} for it to go with", folder,
+                        FAR_WEAR, FAR);
+            }
             int[][] tile;
             if (Files.isRegularFile(pattern)) {
                 // beside a painted picture, the pattern is only what the reveal shows for it
@@ -348,7 +517,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             } else {
                 throw new IllegalArgumentException("no pattern.png (a pattern) and no paint.png (a painted finish)");
             }
-            return Optional.of(parse(folder.getFileName().toString(), json, tile[0][0], tile[1], picture));
+            return Optional.of(parse(folder.getFileName().toString(), json, tile[0][0], tile[1], picture, far));
         } catch (Exception e) {
             ModLog.LOG.error("Custom finish {} left out: {}", folder, e.getMessage() != null ? e.getMessage() : e);
             return Optional.empty();
