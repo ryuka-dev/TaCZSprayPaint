@@ -3,12 +3,15 @@ package io.github.ryukadev.taczspray;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.awt.color.ColorSpace;
 import java.awt.image.BufferedImage;
 import java.awt.image.ColorModel;
 import java.awt.image.IndexColorModel;
 import java.awt.image.Raster;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Iterator;
 
@@ -28,9 +31,12 @@ final class Images {
      * @throws IllegalArgumentException when the file is no image, or {@code size} refuses it
      */
     static BufferedImage read(Path file, SizeCheck size) throws IOException {
-        try (ImageInputStream in = ImageIO.createImageInputStream(file.toFile())) {
-            Iterator<ImageReader> readers = in == null ? null : ImageIO.getImageReaders(in);
-            if (readers == null || !readers.hasNext()) {
+        // through a stream and kept in memory: the file may be one inside the mod's jar, and callers have seen to
+        // its size
+        try (InputStream bytes = Files.newInputStream(file);
+             ImageInputStream in = new MemoryCacheImageInputStream(bytes)) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) {
                 throw new IllegalArgumentException(file.getFileName() + " is not a PNG image");
             }
             ImageReader reader = readers.next();

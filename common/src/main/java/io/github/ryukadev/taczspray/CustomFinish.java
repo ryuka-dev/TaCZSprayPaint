@@ -147,16 +147,9 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         if (!projection.equals("box") && !projection.equals("side")) {
             throw new IllegalArgumentException("\"projection\" is \"box\" or \"side\"");
         }
-        double wearMin = 0;
-        double wearMax = 1;
-        if (json.has("wear")) {
-            JsonArray w = json.getAsJsonArray("wear");
-            if (w.size() != 2) {
-                throw new IllegalArgumentException("\"wear\" is [least, most]");
-            }
-            wearMin = w.get(0).getAsDouble();
-            wearMax = w.get(1).getAsDouble();
-        }
+        double[] wear = wear(json);
+        double wearMin = wear[0];
+        double wearMax = wear[1];
         Set<String> guns = null;
         if (json.has("guns")) {
             guns = new LinkedHashSet<>();
@@ -192,6 +185,18 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         }
         return new CustomFinish(look, json.get("grade").getAsInt(), wearMin, wearMax, guns,
                 !json.has("plain_cans") || json.get("plain_cans").getAsBoolean());
+    }
+
+    /** {@code "wear"}, the least and the most wear a finish is rolled with: [0, 1] when the file does not say. */
+    static double[] wear(JsonObject json) {
+        if (!json.has("wear")) {
+            return new double[]{0, 1};
+        }
+        JsonArray w = json.getAsJsonArray("wear");
+        if (w.size() != 2) {
+            throw new IllegalArgumentException("\"wear\" is [least, most]");
+        }
+        return new double[]{w.get(0).getAsDouble(), w.get(1).getAsDouble()};
     }
 
     /** Every pattern finish in the folder that reads; painted ones are left out, there being nothing to check them by. */
@@ -499,42 +504,51 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
 
     private static Optional<CustomFinish> read(Path folder, @Nullable Layouts layouts) {
         try {
-            JsonObject json;
-            try (Reader in = Files.newBufferedReader(folder.resolve("finish.json"), StandardCharsets.UTF_8)) {
-                json = JsonParser.parseReader(in).getAsJsonObject();
-            }
-            Path paint = folder.resolve(PAINT);
-            Path pattern = folder.resolve("pattern.png");
-            // a finish for one gun says so: it is painted by hand, or only makes that gun see-through
-            boolean painted = Files.isRegularFile(paint) || json.has("gun");
-            Picture picture = painted ? readPicture(paint, json, layouts) : null;
-            Path farPaint = folder.resolve(FAR);
-            Picture far = painted && Files.isRegularFile(farPaint) ? readFar(farPaint, json, layouts) : null;
-            // a file that looks meant but does nothing is said, not passed over; the finish loads all the same
-            if (!painted) {
-                for (String file : new String[]{GLASS, FAR, FAR_WEAR, WEAR}) {
-                    if (Files.exists(folder.resolve(file))) {
-                        ModLog.LOG.warn("Custom finish {}: {} is not used, this being a pattern (pattern.png) and "
-                                + "not a finish painted for one gun", folder, file);
-                    }
-                }
-            } else if (far == null && Files.exists(folder.resolve(FAR_WEAR))) {
-                ModLog.LOG.warn("Custom finish {}: {} is not used, there being no {} for it to go with", folder,
-                        FAR_WEAR, FAR);
-            }
-            int[][] tile;
-            if (Files.isRegularFile(pattern)) {
-                // beside a painted picture, the pattern is only what the reveal shows for it
-                tile = readPattern(pattern);
-            } else if (picture != null) {
-                tile = new int[][]{{SWATCH}, swatch(picture.argb(), picture.width())};
-            } else {
-                throw new IllegalArgumentException("no pattern.png (a pattern) and no paint.png (a painted finish)");
-            }
-            return Optional.of(parse(folder.getFileName().toString(), json, tile[0][0], tile[1], picture, far));
+            return Optional.of(readFolder(folder, layouts));
         } catch (Exception e) {
             ModLog.LOG.error("Custom finish {} left out: {}", folder, e.getMessage() != null ? e.getMessage() : e);
             return Optional.empty();
         }
+    }
+
+    /**
+     * The finish in one folder, named {@code custom_<the folder's name>}.
+     *
+     * @throws Exception when it does not read, saying why in words an owner can act on
+     */
+    static CustomFinish readFolder(Path folder, @Nullable Layouts layouts) throws Exception {
+        JsonObject json;
+        try (Reader in = Files.newBufferedReader(folder.resolve("finish.json"), StandardCharsets.UTF_8)) {
+            json = JsonParser.parseReader(in).getAsJsonObject();
+        }
+        Path paint = folder.resolve(PAINT);
+        Path pattern = folder.resolve("pattern.png");
+        // a finish for one gun says so: it is painted by hand, or only makes that gun see-through
+        boolean painted = Files.isRegularFile(paint) || json.has("gun");
+        Picture picture = painted ? readPicture(paint, json, layouts) : null;
+        Path farPaint = folder.resolve(FAR);
+        Picture far = painted && Files.isRegularFile(farPaint) ? readFar(farPaint, json, layouts) : null;
+        // a file that looks meant but does nothing is said, not passed over; the finish loads all the same
+        if (!painted) {
+            for (String file : new String[]{GLASS, FAR, FAR_WEAR, WEAR}) {
+                if (Files.exists(folder.resolve(file))) {
+                    ModLog.LOG.warn("Custom finish {}: {} is not used, this being a pattern (pattern.png) and "
+                            + "not a finish painted for one gun", folder, file);
+                }
+            }
+        } else if (far == null && Files.exists(folder.resolve(FAR_WEAR))) {
+            ModLog.LOG.warn("Custom finish {}: {} is not used, there being no {} for it to go with", folder,
+                    FAR_WEAR, FAR);
+        }
+        int[][] tile;
+        if (Files.isRegularFile(pattern)) {
+            // beside a painted picture, the pattern is only what the reveal shows for it
+            tile = readPattern(pattern);
+        } else if (picture != null) {
+            tile = new int[][]{{SWATCH}, swatch(picture.argb(), picture.width())};
+        } else {
+            throw new IllegalArgumentException("no pattern.png (a pattern) and no paint.png (a painted finish)");
+        }
+        return parse(folder.getFileName().toString(), json, tile[0][0], tile[1], picture, far);
     }
 }

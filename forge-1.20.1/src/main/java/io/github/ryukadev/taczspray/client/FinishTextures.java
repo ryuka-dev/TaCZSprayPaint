@@ -9,6 +9,7 @@ import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.Inside;
+import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.Picture;
 import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
@@ -316,7 +317,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     private Made make(Key key, double wear) {
         Optional<FinishData> finish = data.computeIfAbsent(key.finish(), f -> CustomLook.isCustom(key.look())
-                ? loadCustom(f, key.look()) : load(f));
+                ? loadCustom(f, key.look()) : Paintings.shipped().has(key.look()) ? loadShipped(f, key.look())
+                : load(f));
         if (finish.isEmpty()) {
             return NOTHING;
         }
@@ -611,6 +613,24 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             report(finish, "the server has not sent " + look);
             return Optional.empty();
         }
+        return ofLook(finish, look, c);
+    }
+
+    /** One of the finishes painted by hand that come with the mod ({@code <gun>_<look>}), read from its files. */
+    private Optional<FinishData> loadShipped(String finish, String look) {
+        Optional<CustomLook> c = Paintings.shipped().content(look);
+        if (c.isEmpty()) {
+            report(finish, "the mod's painted finish " + look + " did not read");
+            return Optional.empty();
+        }
+        return ofLook(finish, look, c.get());
+    }
+
+    /**
+     * {@code look} on the gun the finish's name begins with, looking as {@code c} holds it, whatever {@code c}
+     * itself is named.
+     */
+    private Optional<FinishData> ofLook(String finish, String look, CustomLook c) {
         String suffix = "_" + look;
         if (!finish.endsWith(suffix)) {
             report(finish, "not a finish of " + look);

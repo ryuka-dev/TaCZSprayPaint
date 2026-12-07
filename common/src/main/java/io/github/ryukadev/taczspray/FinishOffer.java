@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -52,11 +53,27 @@ public record FinishOffer(FinishTable table, Map<String, CustomFinish> custom, M
      */
     public static FinishOffer build(FinishTable read, Supplier<double[]> grades, Supplier<double[]> wearBands,
                                     @Nullable String plainSeries, List<CustomFinish> custom, List<Series> series) {
+        return build(read, grades, wearBands, plainSeries, custom, series, ShippedPaintings.NONE);
+    }
+
+    /**
+     * The same with the finishes painted by hand that come with the mod, which join the table as finishes of ours:
+     * a plain can gives them, a series may name them.
+     */
+    public static FinishOffer build(FinishTable read, Supplier<double[]> grades, Supplier<double[]> wearBands,
+                                    @Nullable String plainSeries, List<CustomFinish> custom, List<Series> series,
+                                    ShippedPaintings shipped) {
         FinishTable table = read;
         try {
             table = table.withOdds(grades.get(), wearBands.get());
         } catch (IllegalArgumentException e) {
             LOG.error("settings.toml odds not used: {}", e.getMessage());
+        }
+        Set<String> unplaced = new TreeSet<>();
+        table = table.withShipped(shipped.entries(), unplaced);
+        if (!unplaced.isEmpty()) {
+            LOG.error("Painted finishes {} left out: no finish of ours is on their gun, or a pattern has their name",
+                    unplaced);
         }
         Map<String, Set<String>> skipped = new TreeMap<>();
         table = table.withCustom(custom, skipped);

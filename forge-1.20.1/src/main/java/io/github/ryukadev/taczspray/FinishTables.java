@@ -217,6 +217,6 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
             TaczSpray.LOG.info("{} finishes loaded", t.size());
         });
         offer = FinishOffer.build(read, Settings::grades, Settings::wearBands, Settings.plainSeries(), loaded.custom(),
-                loaded.series());
+                loaded.series(), Paintings.shipped());
     }
 }

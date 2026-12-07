@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.LookInbox;
+import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.net.CatalogMessage;
@@ -41,6 +42,8 @@ public final class ClientCatalog {
     private static volatile double[] bands = Finish.defaultBandUppers();
     private static final Map<String, CustomLook> custom = new HashMap<>();
     private static final Map<String, ResourceLocation> patterns = new HashMap<>();
+    /** The swatches of the mod's own painted finishes, made when first shown; they outlast a server. */
+    private static final Map<String, ResourceLocation> shipped = new HashMap<>();
     private ClientCatalog() {
     }
 
@@ -98,6 +101,13 @@ public final class ClientCatalog {
 
     private static void take(CustomLook look) {
         custom.put(look.look(), look);
+        patterns.put(look.look(), swatch(TaczSpray.id("custom_pattern/" + look.look()), look));
+        // only what is drawn with this finish is drawn again: the others arrive over many frames
+        FinishTextures.instance().forget(look.look());
+    }
+
+    /** A look's pattern (a painted one's swatch) as a texture of that name. */
+    private static ResourceLocation swatch(ResourceLocation id, CustomLook look) {
         NativeImage image = new NativeImage(look.size(), look.size(), false);
         for (int y = 0; y < look.size(); y++) {
             for (int x = 0; x < look.size(); x++) {
@@ -106,12 +116,9 @@ public final class ClientCatalog {
                 image.setPixelRGBA(x, y, 0xFF000000 | ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF));
             }
         }
-        ResourceLocation id = TaczSpray.id("custom_pattern/" + look.look());
         // registering again under the same name closes the texture before it
         Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(image));
-        patterns.put(look.look(), id);
-        // only what is drawn with this finish is drawn again: the others arrive over many frames
-        FinishTextures.instance().forget(look.look());
+        return id;
     }
 
     /** Left the server (or the world): nothing it sent is kept for the next one. */
@@ -156,6 +163,12 @@ public final class ClientCatalog {
         if (CustomLook.isCustom(look)) {
             ResourceLocation id = patterns.get(look);
             return id != null ? id : MissingTextureAtlasSprite.getLocation();
+        }
+        if (Paintings.shipped().has(look)) {
+            // one of the mod's own painted finishes: a swatch of the painting, as a server owner's has
+            return shipped.computeIfAbsent(look, l -> Paintings.shipped().content(l)
+                    .map(c -> swatch(TaczSpray.id("painted_pattern/" + l), c))
+                    .orElse(MissingTextureAtlasSprite.getLocation()));
         }
         return TaczSpray.id("finishes/" + finish + "/pattern.png");
     }

@@ -319,11 +319,17 @@ def write(mapping):
         regions[short] = {c: texels_of(mapping, f"{short}_{c}") for c in ("shell", "full")}
     (ASSETS / "finishes" / "regions.json").write_text(json.dumps(regions, indent=1, sort_keys=True) + "\n",
                                                       encoding="utf-8")
+    painted = {d.name for d in (ASSETS / "painted").iterdir() if d.is_dir()} if (ASSETS / "painted").is_dir() else set()
+    clash = painted & set(patterns)
+    if clash:
+        raise SystemExit(f"patterns {sorted(clash)} are named as finishes in assets/taczspray/painted are")
     for lang, names in (("zh_cn", {p: patterns[p]["name"] for p in patterns}),
                         ("en_us", {p: ENGLISH.get(p, patterns[p]["name"]) for p in patterns})):
         path = ASSETS / "lang" / f"{lang}.json"
         cur = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-        cur = {k: v for k, v in cur.items() if not k.startswith("taczspray.pattern.")}
+        # the names of the finishes painted by hand (assets/taczspray/painted/<look>/, not made here) are kept
+        cur = {k: v for k, v in cur.items()
+               if not k.startswith("taczspray.pattern.") or k.removeprefix("taczspray.pattern.") in painted}
         cur.update({f"taczspray.pattern.{p}": n for p, n in names.items()})
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(dict(sorted(cur.items())), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

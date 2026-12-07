@@ -4,6 +4,9 @@ English | [中文](CHANGELOG.zh_cn.md)
 
 ## Unreleased
 
+- The mod comes with a finish painted by hand, of the unique grade: Amethyst for the AK-47, on TaCZ 1.1.7 and later.
+  A plain spray can gives it rarely (the fifth grade's weight); a series can list it as `amethyst`, and
+  `/taczspray give <player> look amethyst` gives a can for it.
 - Finishes painted by hand: `/taczpaint new <name>` writes the held gun's model and texture to a work folder that
   opens in Blockbench. Paint on the gun and save, and the gun in the game shows it about a second later.
   `/taczpaint wear` previews wear. The result is a finish folder that works like any custom finish, for that one gun.

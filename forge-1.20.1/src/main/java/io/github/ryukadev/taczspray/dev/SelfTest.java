@@ -4,6 +4,8 @@ import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishOffer;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.Paintings;
+import io.github.ryukadev.taczspray.ShippedPaintings;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.TenPull;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
@@ -125,6 +127,11 @@ public final class SelfTest {
                 TaczSpray.LOG.info("[selftest] client: series {} is called \"{}\"; a can of it says {}", SERIES,
                         ClientCatalog.seriesName(SERIES), can.getTooltipLines(mc.player, TooltipFlag.NORMAL).stream()
                                 .map(Component::getString).toList());
+                Paintings.shipped().entries().forEach(painted -> TaczSpray.LOG.info("[selftest] client: painted "
+                                + "finish {} is called \"{}\"; its swatch is {}", painted.look(),
+                        ClientCatalog.lookName(painted.look()).getString(), ClientCatalog.pattern(
+                                painted.gun().substring(painted.gun().indexOf(':') + 1) + "_" + painted.look(),
+                                painted.look())));
                 TaczSpray.LOG.info("[selftest] reveal open for the one-finish can: {}", mc.screen != null);
                 shot(mc, "reveal-one");
             }
@@ -375,6 +382,13 @@ public final class SelfTest {
                 "tacz:ak47"));
         TaczSpray.LOG.info("[selftest] finish the gun lacks: {}", sprayWith(player, CanLabel.ofLook("gold"),
                 "tacz:m4a1"));
+        // the mod's own painted finishes: a can for one on its gun, and on a gun it was not painted for
+        for (ShippedPaintings.Entry painted : Paintings.shipped().entries()) {
+            String other = painted.gun().equals("tacz:m4a1") ? "tacz:ak47" : "tacz:m4a1";
+            TaczSpray.LOG.info("[selftest] painted finish of ours, {} on {}: {}; on {}: {}", painted.look(),
+                    painted.gun(), sprayWith(player, CanLabel.ofLook(painted.look()), painted.gun()), other,
+                    sprayWith(player, CanLabel.ofLook(painted.look()), other));
+        }
         ItemStack damaged = new ItemStack(ModItems.SPRAY_CAN.get());
         damaged.getOrCreateTag().putString(CanLabel.TAG, "not a label");
         TaczSpray.LOG.info("[selftest] damaged label: {}", sprayWith(player, damaged, "tacz:ak47"));
