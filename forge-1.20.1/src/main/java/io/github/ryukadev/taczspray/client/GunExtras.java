@@ -214,7 +214,8 @@ public final class GunExtras {
         pose.mulPose(Axis.YP.rotationDegrees(SIDEWAYS + inside.turned(now)
                 + (float) (reactions.at(Timeline.Channel.SPIN, playing) % 360)));
         // about the line the item lies along once leaned: its two ends stay where they are
-        pose.mulPose(Axis.XP.rotationDegrees((float) (reactions.at(Timeline.Channel.ROLL, playing) % 360)));
+        pose.mulPose(Axis.XP.rotationDegrees((float) ((inside.drift().roll()
+                + reactions.at(Timeline.Channel.ROLL, playing)) % 360)));
         pose.mulPose(Axis.ZP.rotationDegrees((float) (inside.drift().tilt()
                 + reactions.at(Timeline.Channel.TILT, playing))));
         float size = (float) (inside.size() * reactions.at(Timeline.Channel.SIZE, playing)) / 16f;

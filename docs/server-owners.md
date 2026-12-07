@@ -239,7 +239,7 @@ it, so two values need not share their frames.
 
 | Value | At rest | What it does |
 |---|---|---|
-| `roll` | 0 | Turns the item inside about the line it lies along, in degrees, from -36000 to 36000. An item laid along the barrel turns as a drill does, its two ends staying where they are. |
+| `roll` | 0 | Turns the item inside about the line it lies along, in degrees, from -36000 to 36000. An item laid along the barrel turns as a drill does, its two ends staying where they are. On top of its own `roll`. |
 | `spin` | 0 | Turns the item about the upright axis, in degrees, from -36000 to 36000, on top of its own `turn` and `spin`. |
 | `tilt` | 0 | Leans the item further in its own plane, in degrees, from -360 to 360. |
 | `lift` | 0 | Raises the item, in model units, from -4 to 4. |
@@ -417,6 +417,7 @@ circles:
 | `size` | `1.5` | How large the item is, in model units (1/16 of a block), from 0.25 to 16. |
 | `turn` | `0` | How far the item is turned about the upright axis, in degrees. At 0 a flat item shows its face to the side of the gun. From -360 to 360. |
 | `tilt` | `0` | How far the item is turned in its own plane, in degrees, from -360 to 360. An item whose picture runs from corner to corner, as a shard's does, lies level at 45 or -45; which of the two points it at the muzzle depends on the picture. |
+| `roll` | `0` | How far the item is turned about the line it lies along, in degrees, from -360 to 360: the line across its face from side to side, which runs along the gun while `turn` is 0. At 90 or -90 a flat item lies flat, its face up or down. |
 | `spin` | `0` | Seconds for one full turn, from 0.5 to 3600; negative turns the other way; 0 keeps it still. |
 | `bob` | none | `[how far, seconds]`: the item rises and sinks by up to that many model units (at most 4) either side of its place, once in that many seconds (0.5 to 3600). |
 | `sway` | none | `[degrees, seconds]`: the item leans by that many degrees (at most 45) and its ends go round a circle once in that many seconds (0.5 to 3600; negative goes round the other way). With `bob` at another pace it looks afloat. |

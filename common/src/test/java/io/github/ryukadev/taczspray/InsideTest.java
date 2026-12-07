@@ -17,8 +17,8 @@ class InsideTest {
     @Test
     void anItemMayLieLeanedAndFloat() {
         Inside in = Inside.parse(json("{\"item\": \"minecraft:amethyst_shard\", \"at\": [0, 8.5, -8], "
-                + "\"tilt\": -45, \"bob\": [0.25, 4], \"sway\": [10, -8]}"));
-        assertEquals(new Inside.Drift(-45, 0.25, 4, 10, -8), in.drift());
+                + "\"tilt\": -45, \"roll\": 90, \"bob\": [0.25, 4], \"sway\": [10, -8]}"));
+        assertEquals(new Inside.Drift(-45, 90, 0.25, 4, 10, -8), in.drift());
         // up, back, down, back, in four seconds
         assertEquals(0, in.drift().lifted(0), 1e-9);
         assertEquals(0.25, in.drift().lifted(1000), 1e-9);
@@ -34,15 +34,16 @@ class InsideTest {
         assertEquals(Inside.Drift.NONE, Inside.parse(json("{\"item\": \"minecraft:diamond\", \"at\": [1, 2, 3]}"))
                 .drift());
         assertEquals(0, Inside.Drift.NONE.lifted(777));
-        for (String bad : new String[]{"\"tilt\": 400", "\"bob\": 1", "\"bob\": [1]", "\"bob\": [9, 3]",
+        for (String bad : new String[]{"\"tilt\": 400", "\"roll\": -361", "\"bob\": 1", "\"bob\": [1]", "\"bob\": [9, 3]",
                 "\"bob\": [1, 0.1]", "\"bob\": [-1, 3]", "\"sway\": [60, 3]", "\"sway\": [5, 0]",
                 "\"sway\": [5, 1e9]"}) {
             assertThrows(RuntimeException.class, () -> Inside.parse(json("{\"item\": \"minecraft:diamond\", "
                     + "\"at\": [1, 2, 3], " + bad + "}")), bad);
         }
-        assertThrows(IllegalArgumentException.class, () -> new Inside.Drift(Double.NaN, 0, 0, 0, 0));
-        assertThrows(IllegalArgumentException.class, () -> new Inside.Drift(0, Double.NaN, 3, 0, 0));
-        assertThrows(IllegalArgumentException.class, () -> new Inside.Drift(0, 0, 0, 5, Double.NaN));
+        assertThrows(IllegalArgumentException.class, () -> new Inside.Drift(Double.NaN, 0, 0, 0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new Inside.Drift(0, Double.NaN, 0, 0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new Inside.Drift(0, 0, Double.NaN, 3, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new Inside.Drift(0, 0, 0, 0, 5, Double.NaN));
     }
 
     @Test

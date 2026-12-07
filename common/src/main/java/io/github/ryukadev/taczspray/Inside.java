@@ -37,14 +37,17 @@ public record Inside(String item, double x, double y, double z, double size, dou
      * little, and sway as something afloat does.
      *
      * @param tilt        how far the item is turned in its own plane, in degrees: about the line through its face
+     * @param roll        how far it is turned about the line it lies along, in degrees: the one across its face
+     *                    from side to side, which runs along the gun when the item is not turned. At a quarter
+     *                    turn a flat item lies flat
      * @param bob         how far it rises above its place and sinks below it, in model units; 0 for none
      * @param bobSeconds  seconds for one rise and fall
      * @param sway        how far its ends lean away from where they point, in degrees: each goes round a small
      *                    circle; 0 for none
      * @param swaySeconds seconds for one such circle, the other way round when negative
      */
-    public record Drift(double tilt, double bob, double bobSeconds, double sway, double swaySeconds) {
-        public static final Drift NONE = new Drift(0, 0, 0, 0, 0);
+    public record Drift(double tilt, double roll, double bob, double bobSeconds, double sway, double swaySeconds) {
+        public static final Drift NONE = new Drift(0, 0, 0, 0, 0, 0);
         public static final double MAX_BOB = 4;
         public static final double MAX_SWAY = 45;
 
@@ -52,6 +55,10 @@ public record Inside(String item, double x, double y, double z, double size, dou
             if (!(Math.abs(tilt) <= MAX_TURN)) {
                 throw new IllegalArgumentException("\"inside\": \"tilt\" is degrees in the item's own plane, within "
                         + (int) MAX_TURN + " either way");
+            }
+            if (!(Math.abs(roll) <= MAX_TURN)) {
+                throw new IllegalArgumentException("\"inside\": \"roll\" is degrees about the line the item lies "
+                        + "along, within " + (int) MAX_TURN + " either way");
             }
             if (!(bob >= 0 && bob <= MAX_BOB) || (bob == 0 ? bobSeconds != 0
                     : !(bobSeconds >= MIN_SPIN && bobSeconds <= MAX_SPIN))) {
@@ -66,11 +73,15 @@ public record Inside(String item, double x, double y, double z, double size, dou
             }
         }
 
-        /** {@code "tilt"}, {@code "bob": [how far, seconds]} and {@code "sway": [degrees, seconds]}, each optional. */
+        /**
+         * {@code "tilt"}, {@code "roll"}, {@code "bob": [how far, seconds]} and {@code "sway": [degrees, seconds]},
+         * each optional.
+         */
         static Drift parse(JsonObject o) {
             double[] bob = pair(o, "bob");
             double[] sway = pair(o, "sway");
-            return new Drift(o.has("tilt") ? o.get("tilt").getAsDouble() : 0, bob[0], bob[1], sway[0], sway[1]);
+            return new Drift(o.has("tilt") ? o.get("tilt").getAsDouble() : 0,
+                    o.has("roll") ? o.get("roll").getAsDouble() : 0, bob[0], bob[1], sway[0], sway[1]);
         }
 
         private static double[] pair(JsonObject o, String key) {
@@ -165,7 +176,7 @@ public record Inside(String item, double x, double y, double z, double size, dou
     }
 
     /**
-     * {"item", "at": [x, y, z], "size", "turn", "tilt", "spin", "bob", "sway", "bone"}; only {@code item} and
+     * {"item", "at": [x, y, z], "size", "turn", "tilt", "roll", "spin", "bob", "sway", "bone"}; only {@code item} and
      * {@code at} are needed.
      */
     public static Inside parse(JsonObject o) {
