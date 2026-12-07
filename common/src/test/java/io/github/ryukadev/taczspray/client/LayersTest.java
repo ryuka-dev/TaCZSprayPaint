@@ -110,7 +110,7 @@ class LayersTest {
 
     /** Samples of a gun: where each is, and for one that lies under another face, where that face's sample is. */
     private static SkinTexels.Samples samples(int width, int[] at, int[] from, boolean[] hidden) {
-        SkinTexels.Samples t = new SkinTexels.Samples(at.length, width, 1);
+        SkinTexels.Samples t = new SkinTexels.Samples(at.length, width, 1, at.length);
         System.arraycopy(at, 0, t.at, 0, at.length);
         System.arraycopy(from, 0, t.from, 0, at.length);
         System.arraycopy(hidden, 0, t.hidden, 0, at.length);

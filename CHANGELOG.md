@@ -17,6 +17,8 @@ English | [中文](CHANGELOG.zh_cn.md)
   solid, and under a shader pack glass is drawn solid as well.
 - That simpler model can be painted on a texture of its own: `/taczpaint new` also writes `models/far.geo.json`.
   While it is left unpainted, the painting on the gun is carried over to it.
+- A painted finish paints the gun's longer magazines too: `/taczpaint new` writes them into the model, and the paint
+  on them wears and moves like the rest. Pattern finishes leave them as they are, as before.
 - The server's custom finishes are sent to a joining player a little at a time instead of all at once.
 - A greyscale `pattern.png` keeps its greys; they came out brighter than in the file.
 - Server and clients must both be updated: older versions of the mod cannot join.

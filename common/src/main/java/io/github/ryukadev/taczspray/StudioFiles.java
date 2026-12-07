@@ -52,13 +52,13 @@ public final class StudioFiles {
     private static final String FAR_IDENTIFIER = "geometry.far";
     /**
      * Bones that are not part of the gun as it is painted, their children with them: the hands, positioning points,
-     * the longer magazines, bullets, muzzle flash and shells. TaCZ shows them by animation or attachment, and no
-     * finish paints them. The same rule as {@code HIDDEN} in {@code tools/skingen.py}, which the finish data is made
-     * by; the two are to be changed together.
+     * bullets, muzzle flash and shells. TaCZ shows them by animation, and no finish paints them. The gun's longer
+     * magazines stay, as its stocks do: they are the gun's own parts, and a finish painted by hand paints them. The
+     * same rule as {@code NEVER} in {@code tools/skingen.py}, which the finish data is made by; the two are to be
+     * changed together.
      */
     private static final Pattern NOT_THE_GUN = Pattern.compile("^(lefthand|righthand)$|_pos$|^positioning"
-            + "|mag_extended|extended_mag|extend_magazine|additional_magazine|^bullet|muzzle_flash|^shell|^drum"
-            + "|^extdmb", Pattern.CASE_INSENSITIVE);
+            + "|additional_magazine|^bullet|muzzle_flash|^shell", Pattern.CASE_INSENSITIVE);
 
     private StudioFiles() {
     }

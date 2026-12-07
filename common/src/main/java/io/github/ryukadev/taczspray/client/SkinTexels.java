@@ -19,6 +19,11 @@ public final class SkinTexels {
     public final int scale;
     public final double texelSize;
     public final int count;
+    /**
+     * How many of the texels, the first ones, are the gun's as it always stands: the rest were joined on by
+     * {@link #with} and are of parts that show only at times. Wear is ranked among the first.
+     */
+    public final int standing;
     final int[] x;
     final int[] y;
     final int[] face;
@@ -33,12 +38,13 @@ public final class SkinTexels {
 
     private static final int FACE = 13;
 
-    private SkinTexels(int width, int height, int scale, double texelSize, int faceCount, int count) {
+    private SkinTexels(int width, int height, int scale, double texelSize, int faceCount, int count, int standing) {
         this.width = width;
         this.height = height;
         this.scale = scale;
         this.texelSize = texelSize;
         this.count = count;
+        this.standing = standing;
         x = new int[count];
         y = new int[count];
         face = new int[count];
@@ -84,7 +90,7 @@ public final class SkinTexels {
         if (scale < 1 || scale > 8 || count < 0 || count > width * height) {
             throw new IOException("bad texel file header");
         }
-        SkinTexels t = new SkinTexels(width, height, scale, texelSize, faceCount, count);
+        SkinTexels t = new SkinTexels(width, height, scale, texelSize, faceCount, count, count);
         for (int f = 0; f < faceCount; f++) {
             for (int k = 0; k < FACE; k++) {
                 t.faces[f * FACE + k] = data.readFloat();
@@ -112,6 +118,61 @@ public final class SkinTexels {
             if (t.x[k] >= width || t.y[k] >= height || t.face[k] >= faceCount || t.owner[k] >= faceCount) {
                 throw new IOException("texel " + k + " is outside the texture or names no face");
             }
+        }
+        return t;
+    }
+
+    /**
+     * These texels with more of the same texture joined on after them: those of parts the gun shows only at times
+     * (the longer magazines), which a finish painted by hand paints and a pattern does not. A place on the texture
+     * both name stays this one's. The joined texels are not {@link #standing}.
+     *
+     * @throws IllegalArgumentException when the two are not of one texture drawn up alike
+     */
+    public SkinTexels with(SkinTexels more) {
+        if (more.width != width || more.height != height || more.scale != scale) {
+            throw new IllegalArgumentException("texels of a " + more.width + "x" + more.height + " texture drawn up "
+                    + more.scale + " times do not join those of a " + width + "x" + height + " one drawn up " + scale);
+        }
+        boolean[] taken = new boolean[width * height];
+        for (int k = 0; k < count; k++) {
+            taken[y[k] * width + x[k]] = true;
+        }
+        int extra = 0;
+        for (int k = 0; k < more.count; k++) {
+            if (!taken[more.y[k] * width + more.x[k]]) {
+                extra++;
+            }
+        }
+        int faceCount = faceAxis.length;
+        SkinTexels t = new SkinTexels(width, height, scale, texelSize, faceCount + more.faceAxis.length, count + extra,
+                standing);
+        System.arraycopy(faces, 0, t.faces, 0, faces.length);
+        System.arraycopy(more.faces, 0, t.faces, faces.length, more.faces.length);
+        System.arraycopy(faceAxis, 0, t.faceAxis, 0, faceCount);
+        System.arraycopy(more.faceAxis, 0, t.faceAxis, faceCount, more.faceAxis.length);
+        System.arraycopy(faceTurned, 0, t.faceTurned, 0, faceCount);
+        System.arraycopy(more.faceTurned, 0, t.faceTurned, faceCount, more.faceTurned.length);
+        System.arraycopy(x, 0, t.x, 0, count);
+        System.arraycopy(y, 0, t.y, 0, count);
+        System.arraycopy(face, 0, t.face, 0, count);
+        System.arraycopy(owner, 0, t.owner, 0, count);
+        System.arraycopy(shared, 0, t.shared, 0, count);
+        System.arraycopy(hidden, 0, t.hidden, 0, count);
+        System.arraycopy(exposure, 0, t.exposure, 0, count);
+        int at = count;
+        for (int k = 0; k < more.count; k++) {
+            if (taken[more.y[k] * width + more.x[k]]) {
+                continue;
+            }
+            t.x[at] = more.x[k];
+            t.y[at] = more.y[k];
+            t.face[at] = more.face[k] + faceCount;
+            t.owner[at] = more.owner[k] < 0 ? -1 : more.owner[k] + faceCount;
+            t.shared[at] = more.shared[k];
+            t.hidden[at] = more.hidden[k];
+            t.exposure[at] = more.exposure[k];
+            at++;
         }
         return t;
     }
@@ -168,7 +229,7 @@ public final class SkinTexels {
         if (n < 1 || n > 8) {
             throw new IllegalArgumentException("a texel is split 1 to 8 times, not " + n);
         }
-        Samples s = new Samples(count * n * n, width * n, n);
+        Samples s = new Samples(count * n * n, width * n, n, standing * n * n);
         double[] p = new double[3];
         int k = 0;
         for (int t = 0; t < count; t++) {
@@ -216,6 +277,8 @@ public final class SkinTexels {
         /** The drawn-up texture's width (the gun's own times n). */
         public final int width;
         public final int scale;
+        /** How many of the samples, the first ones, are of the gun as it always stands ({@link SkinTexels#standing}). */
+        public final int standing;
         final int[] at;
         /**
          * Its owner's sample on the drawn-up texture when it lies on another face, else its own place. A painted
@@ -232,10 +295,11 @@ public final class SkinTexels {
         final boolean[] shared;
         final boolean[] hidden;
 
-        Samples(int count, int width, int scale) {
+        Samples(int count, int width, int scale, int standing) {
             this.count = count;
             this.width = width;
             this.scale = scale;
+            this.standing = standing;
             at = new int[count];
             from = new int[count];
             texel = new int[count];

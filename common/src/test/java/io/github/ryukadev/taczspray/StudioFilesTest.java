@@ -79,6 +79,8 @@ class StudioFilesTest {
                   {"name": "bullet_in_mag", "parent": "mag_and_bullet"},
                   {"name": "mag_extended_1", "parent": "body"},
                   {"name": "round", "parent": "mag_extended_1"},
+                  {"name": "bullet2", "parent": "mag_extended_1"},
+                  {"name": "tip", "parent": "bullet2"},
                   {"name": "muzzle_pos", "parent": "body"},
                   {"name": "positioning"},
                   {"name": "fixed", "parent": "positioning"},
@@ -88,8 +90,10 @@ class StudioFilesTest {
         java.util.List<String> names = new java.util.ArrayList<>();
         JsonParser.parseString(out).getAsJsonObject().getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject()
                 .getAsJsonArray("bones").forEach(b -> names.add(b.getAsJsonObject().get("name").getAsString()));
-        // the hands go, the bones that carry the gun with a hand stay; what an attachment shows stays to be painted
-        assertEquals(java.util.List.of("root", "gun_and_righthand", "body", "mag_and_bullet", "mount"), names);
+        // the hands go, the bones that carry the gun with a hand stay; what an attachment shows stays to be painted,
+        // and so do the longer magazines, without the rounds in them
+        assertEquals(java.util.List.of("root", "gun_and_righthand", "body", "mag_and_bullet", "mag_extended_1",
+                "round", "mount"), names);
     }
 
     @Test

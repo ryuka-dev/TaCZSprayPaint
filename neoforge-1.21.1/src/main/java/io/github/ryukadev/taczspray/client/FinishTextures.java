@@ -101,8 +101,13 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                               @Nullable Inside inside) {
     }
 
-    /** A finish painted by hand: its picture as it came, packed, and one for the low-detail model when it has one. */
-    private record Painted(Picture picture, @Nullable Picture far) {
+    /**
+     * A finish painted by hand: its picture as it came, packed, and one for the low-detail model when it has one.
+     *
+     * @param near the full-detail model's texels for it: the region's and, joined on, those of the gun's longer
+     *             magazines, which a painted finish paints and a pattern leaves alone
+     */
+    private record Painted(Picture picture, @Nullable Picture far, @Nullable SkinTexels near) {
     }
 
     /** A picture unpacked to compose with, and once the low-detail model was drawn, what that model takes. */
@@ -315,7 +320,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (finish.isEmpty()) {
             return NOTHING;
         }
-        SkinTexels texels = key.lod() ? finish.get().lod() : finish.get().main();
+        Painted hand = finish.get().painted();
+        SkinTexels texels = key.lod() ? finish.get().lod() : hand != null ? hand.near() : finish.get().main();
         if (texels == null) {
             report(key.finish() + (key.lod() ? " (lod)" : ""), "the finish has no texels for this model");
             return NOTHING;
@@ -570,12 +576,22 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
     }
 
-    /** The texels in a directory many finishes share, read once. */
+    /**
+     * The texels in a directory many finishes share, read once: the full-detail model's, the low-detail model's, and
+     * the full-detail model's with the longer magazines' ({@code mags.bin}, where the gun has any) joined on, which
+     * is what a finish painted by hand paints.
+     */
     private SkinTexels[] shared(ResourceManager rm, String from) throws IOException {
         SkinTexels[] models = shared.get(from);
         if (models == null) {
             String dir = DATA + from + "/";
-            models = new SkinTexels[]{texels(rm, dir + "main.bin"), texels(rm, dir + "lod.bin")};
+            SkinTexels main = texels(rm, dir + "main.bin");
+            SkinTexels mags = main == null ? null : texels(rm, dir + "mags.bin");
+            try {
+                models = new SkinTexels[]{main, texels(rm, dir + "lod.bin"), mags == null ? main : main.with(mags)};
+            } catch (IllegalArgumentException e) {
+                throw new IOException(dir + "mags.bin: " + e.getMessage());
+            }
             shared.put(from, models);
         }
         return models;
@@ -638,7 +654,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             FinishTexture.Material material = c.material() == null ? FinishTexture.Material.PAINT
                     : new FinishTexture.Material(c.material().smoothness(), c.material().metal());
             return Optional.of(new FinishData(models[0], models[1], tile, c.size(), c.pixel(), c.pixel(), anim,
-                    c.side(), material, picture == null ? null : new Painted(picture, c.far()), c.glass(),
+                    c.side(), material, picture == null ? null : new Painted(picture, c.far(), models[2]), c.glass(),
                     picture == null ? null : c.inside()));
         } catch (IOException | RuntimeException e) {
             report(finish, e.toString());

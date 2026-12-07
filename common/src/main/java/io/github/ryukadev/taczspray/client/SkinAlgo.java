@@ -163,11 +163,12 @@ public final class SkinAlgo {
         }
     }
 
-    /** Each texel's place in the order paint comes off (0..255), and its grime (0..255). */
     /**
      * Each sample's place in the order the paint comes off (0..255) and its grime (0..255): scratches first, the exposed
      * ones first, then the exposed parts in patches (by how exposed the whole gun is there, not by each small
-     * block's edges); grime gathers where it is not exposed. {@code sampleSize} sets the scratches' width.
+     * block's edges); grime gathers where it is not exposed. {@code sampleSize} sets the scratches' width. The order
+     * is the standing samples' ({@link SkinTexels.Samples#standing}); one of a part that shows only at times takes
+     * the place it would have among them, so that joining such parts on wears the rest of the gun no differently.
      */
     static int[][] wearRanks(SkinTexels.Samples t, double sampleSize, int skin, int wearNo) {
         Scratches scratches = new Scratches(skin, wearNo, Math.max(0.06, sampleSize));
@@ -188,12 +189,12 @@ public final class SkinAlgo {
             }
             dirt[k] = (int) (255 * noise(seed, qx + 100, qy + 100, qz + 100, 3.0) * (1 - 0.6 * e));
         }
-        double[] ordered = raw.clone();
+        double[] ordered = Arrays.copyOf(raw, t.standing);
         Arrays.sort(ordered);
-        int span = Math.max(1, n - 1);
+        int span = Math.max(1, t.standing - 1);
         int[] ranks = new int[n];
         for (int k = 0; k < n; k++) {
-            ranks[k] = (int) (255.0 * lowerBound(ordered, raw[k]) / span);
+            ranks[k] = (int) Math.min(255, 255.0 * lowerBound(ordered, raw[k]) / span);
         }
         return new int[][]{ranks, dirt};
     }

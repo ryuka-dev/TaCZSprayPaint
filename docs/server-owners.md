@@ -232,6 +232,23 @@ The finish folder of a painting is written from its work folder each time the pa
 the work folder does not account for is replaced or removed. So change the pictures in the work folder, not in the
 finish folder. `finish.json` is yours to edit and is never written over.
 
+### Stocks and longer magazines
+
+The model holds every part that belongs to the gun itself, also the ones it shows only with an attachment on: its
+own stocks and their adapter, a sight mount, and its longer magazines (`mag_extended_1`, `mag_extended_2` and
+`mag_extended_3` in Blockbench's outliner, one for each level of extended magazine). What you paint on them wears,
+moves with the finish's effects and can be glass, like the rest of the gun.
+
+- In Blockbench they all lie where they sit on the gun, on top of one another. Hide the ones you are not painting
+  with the eye next to their names in the outliner: to paint a longer magazine, hide `mag_standard` and the other two
+  levels.
+- On many guns the three levels are one magazine drawn once, and painting one paints all three. On others each level
+  has a picture of its own.
+- To see them in the game, put the attachment on the gun.
+- The far model has the standard magazine only, whatever is on the gun.
+- Attachments that are items of their own (scopes, muzzles, grips, most stocks) bring their own model and texture.
+  They are not part of the gun and are not painted.
+
 ### Where the paint comes off
 
 Wear never takes away what you painted unless you mark where it may. Without marks the painting stays whole however
