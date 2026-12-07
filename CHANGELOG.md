@@ -10,6 +10,13 @@ English | [中文](CHANGELOG.zh_cn.md)
 - Wear takes a painted finish's paint off only where its painter marked it on a second texture, `wear.png`, and as
   readily as the mark is bright. Unmarked paint only darkens.
 - A custom finish folder may hold `paint.png` (a picture painted for one gun) in place of `pattern.png`.
+- A painted finish can make parts of the gun glass or leave them out, marked on a third texture, `glass.png`, and put
+  an item inside the gun (`"inside"` in `finish.json`). The paint of a pattern finish can be see-through too
+  (`"glass"` in `finish.json`). Only the player holding the gun sees these, in first person, and on TaCZ 1.2.0 on the
+  reveal and case screens: the simpler model TaCZ draws everywhere else, which is what other players see, stays
+  solid, and under a shader pack glass is drawn solid as well.
+- That simpler model can be painted on a texture of its own: `/taczpaint new` also writes `models/far.geo.json`.
+  While it is left unpainted, the painting on the gun is carried over to it.
 - The server's custom finishes are sent to a joining player a little at a time instead of all at once.
 - A greyscale `pattern.png` keeps its greys; they came out brighter than in the file.
 - Server and clients must both be updated: older versions of the mod cannot join.

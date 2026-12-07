@@ -175,6 +175,7 @@ flat colours work well too.
 | `anim` | none | Moving effects, at most 8; see below. |
 | `material` | plain paint | The material under shader packs that support LabPBR: `smoothness` from 0 to 1, and `metal` for whether it is metal. No effect without such a shader pack. |
 | `plain_cans` | `true` | When `false`, plain spray cans never give this finish; it only comes from a series, a can for this finish, or a command. |
+| `glass` | `0` | How see-through the paint is, from 0.05 (barely) to 0.85 (very clear); 0 is ordinary paint. Seen only in first person, and on TaCZ 1.2.0 on the reveal and case screens; see [who sees this](#glass-hidden-parts-and-an-item-inside). |
 
 The `type` of each `anim` entry can be:
 
@@ -215,8 +216,8 @@ Only what you paint becomes the finish; the rest of the gun keeps its own look. 
 does in Blockbench, each face as you painted it. On a worn gun the paint gets darker and dirtier, and it comes off
 only where you say it does (see [Where the paint comes off](#where-the-paint-comes-off)). To get
 the gun's own look back in one spot, erase there: what is transparent in the saved texture counts as not painted. To
-start over, copy `original.png` from the work folder over `textures/entity/gun.png`. Once nothing is painted any
-more, `paint.png` is taken out of the finish folder again.
+start over, copy `original.png` from the work folder over `textures/entity/gun.png`. Once nothing is painted and
+nothing is marked as glass any more, the finish's pictures are taken out of the finish folder again.
 
 For finer detail, make the texture 2 or 4 times as large: right-click the texture, Resize Texture..., set **Mode** to
 **Scale**, and double or quadruple both sizes. The largest side allowed is 1024 pixels, so a gun whose texture is
@@ -224,8 +225,12 @@ For finer detail, make the texture 2 or 4 times as large: right-click the textur
 gradients all over a large texture can go past that; the game says so when it happens, and flatter colours or a
 smaller size bring it back under.
 
-The work folder holds the gun pack's own model and texture, so it stays on your computer. Leave `original.png` and
-`studio.json` as they are.
+The work folder holds the gun pack's own models and textures, so it stays on your computer. Leave `original.png`,
+`far_original.png` and `studio.json` as they are.
+
+The finish folder of a painting is written from its work folder each time the painting is read: a picture there that
+the work folder does not account for is replaced or removed. So change the pictures in the work folder, not in the
+finish folder. `finish.json` is yours to edit and is never written over.
 
 ### Where the paint comes off
 
@@ -254,14 +259,112 @@ wears as usual.
 The marks do not need the painting's size: either may be 1, 2 or 4 times the gun's texture. To clear the marks, erase
 them or delete `wear.png`; the next `/taczpaint open` writes a fresh one.
 
+### Glass, hidden parts and an item inside
+
+**Who sees this.** Only you, in first person, and on TaCZ 1.2.0 also on this mod's reveal and case screens.
+Everywhere else TaCZ draws a simpler model of the gun (TaCZ calls it the LOD model; this guide calls it the far
+model), and on TaCZ 1.1.6 to 1.1.8 it draws it on those screens too. The far model is always solid: glass shows as
+ordinary paint, hidden parts are still there, and nothing is inside. So with TaCZ's default settings other players
+never see what this section describes: not on the gun in your hands, not in an item frame, not on the ground. A
+player who raises `GunLodRenderDistance` in `config/tacz-client.toml` (0 by default) sees the full model, and these
+effects, on guns within that many blocks.
+
+Parts of the gun can be made see-through like glass, or left out altogether. Both are marked on a third texture,
+`textures/entity/glass.png` in the work folder:
+
+1. Drag `glass.png` into Blockbench as another texture and click it in the Textures panel. It is a dark, reddish
+   copy of the gun's texture (the one for wear is bluish).
+2. Paint over the places that should be glass or should not be drawn:
+
+   | Mark | In the game |
+   |---|---|
+   | White | Not drawn at all: the part is gone |
+   | Light grey | Clear glass |
+   | Mid grey (128) | Half see-through |
+   | Dark grey | Barely see-through |
+   | Nothing, or black | Solid, as always |
+
+3. Save. Click `gun.png` in the Textures panel to go on painting.
+
+To clear a mark, paint black over it or erase it; deleting `glass.png` clears them all, and the next
+`/taczpaint open` writes a fresh one. Like the wear marks, `glass.png` may be 1, 2 or 4 times the gun's texture,
+whatever the painting's size; each pixel of the painting takes the mark at its place, so marks finer than the
+painting gain nothing.
+
+Mark in white, black and greys, on this texture and on `wear.png`. A soft brush is fine: a mark laid on at half
+strength counts as half as bright, whatever part of the gun is under it.
+
+Glass takes the colour of what is there: where you painted, it is glass of your paint's colour; where you did not,
+it is glass of the gun's own colour. A finish may be marks alone, with nothing painted. Greys brighter than 229 count
+as white. On a worn gun, where the paint has come off glass, the gun's own surface shows solid.
+
+Things to know:
+
+- TaCZ's models often lay several faces on top of one another. A face lying exactly under a glass or hidden face is
+  left out with it, so that glass shows the inside of the gun and not the same surface again.
+- Marks follow the texture. Two parts that share the same place on the texture turn to glass, or disappear,
+  together. Hands, attachments, bullets and shells are not the gun's texture and are never affected.
+- With a shader pack on, glass is drawn as solid paint. Hidden parts stay hidden and an item inside is still drawn,
+  so it is seen only where the part in front of it is hidden, not through glass.
+- With Accelerated Rendering installed, guns with such a finish are drawn without it.
+
+To put an item inside the gun, where glass or a hidden part lets it be seen, add `inside` to `finish.json`:
+
+```json
+"inside": {"item": "minecraft:amethyst_shard", "at": [0, 8.8, -6], "size": 1.5, "turn": 0, "spin": 4, "bone": "root"}
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `item` | (required) | The item's id; items from other mods work too. Items the game draws with special code (shields, tridents, banners, heads, chests and the like) cannot be used. |
+| `at` | (required) | Where the middle of the item is, `[x, y, z]`, in the coordinates Blockbench shows for the gun's model, each within 128 of the origin. Select a cube at the spot: its Position is the cube's lowest corner, so add half its Size on each axis to get the middle. |
+| `size` | `1.5` | How large the item is, in model units (1/16 of a block), from 0.25 to 16. |
+| `turn` | `0` | How far the item is turned about the upright axis, in degrees. At 0 a flat item shows its face to the side of the gun. From -360 to 360. |
+| `spin` | `0` | Seconds for one full turn, from 0.5 to 3600; negative turns the other way; 0 keeps it still. |
+| `bone` | `"root"` | The bone of the model the item moves with, as named in Blockbench's outliner. Hang it on the magazine's bone, for example, and it leaves with the magazine on a reload. It is not drawn while that bone is hidden. |
+
+The item is drawn at its place whatever is around it; it is up to you to make the part in front of it glass, or to
+hide it. While the painting is open the game says so in chat when the bone or the item does not exist. On a server
+an item the server does not have is logged and the finish loads all the same: players whose game has the item see
+it, the others see the finish without it. A bone the gun does not have, or an item drawn with special code, is
+logged on the player's side and the item is left out. One finish holds one item.
+
+### The far model: what other players see
+
+The far model is what TaCZ draws wherever it does not draw the full one (see
+[who sees this](#glass-hidden-parts-and-an-item-inside)): with default settings that is every gun other players see,
+at any distance, not only far away. It is another model with a texture of its own. Unless you paint it, the mod
+carries your painting over to it by position, which is close but can look rough, since the two models are not the
+same shape.
+
+To paint it yourself, open `models/far.geo.json` from the work folder in Blockbench. It shows the far model with
+`textures/entity/far.png` on it; paint and save as on the gun. To see it in the game, put the gun in an item frame
+or look at yourself in third person.
+
+- Once anything is painted on it, the far model shows only what you painted there: nothing is carried over, and what
+  you left unpainted shows the gun's own look. So paint all of it or none of it.
+- `textures/entity/far_wear.png` marks where its paint comes off, in the same way as `wear.png`. Without marks of its
+  own, the far model wears where your marks on the gun say.
+- It can be made 2 or 4 times as large, like the gun's texture.
+- A gun that has no far model has none of these files.
+- Painting the far model alone makes no finish: something has to be painted on the gun itself, or marked as glass
+  there.
+
 ### The finish folder
 
 Every save also writes the finish to `config/taczspray/finishes/<name>/`:
 
-- `paint.png`: your paint alone, transparent everywhere else. It is rewritten on every save.
+- `paint.png`: your paint alone, transparent everywhere else. It is rewritten on every save, and is not there when
+  the finish is glass marks alone.
 - `wear.png`: your marks of where the paint comes off, transparent everywhere else. It is there only while you
   have marked something. Written by hand, it is a picture of `paint.png`'s size, or 2 or 4 times larger or
-  smaller, read by its brightness as in the table above.
+  smaller, read by its brightness as in the table under [Where the paint comes off](#where-the-paint-comes-off).
+- `glass.png`: your marks of where the gun is glass or not drawn, there only while you have marked something.
+  Written by hand, it may have the sizes `wear.png` may (the gun's texture's size, or 2 or 4 times it, when there is
+  no `paint.png`), read by its brightness as in the table under
+  [Glass, hidden parts and an item inside](#glass-hidden-parts-and-an-item-inside).
+- `far.png` and `far_wear.png`: the far model's paint and its wear marks, there only while you have painted the far
+  model.
 - `finish.json`: written once, with the highest grade, then yours to edit. Changes show in the game while the
   painting is open.
 
@@ -281,8 +384,8 @@ Every save also writes the finish to `config/taczspray/finishes/<name>/`:
 
 `gun` and `layout` say which gun, and which arrangement of its texture, the picture was painted for; the mod fills
 them in, and they must not be changed. `name`, `grade`, `wear`, `anim`, `material` and `plain_cans` work as for any
-custom finish. `cover`, `projection`, `pixel`, `guns` and the `flow` effect belong to patterns: a painted finish
-with any of them is refused. While the painting is open the game says what is wrong with `finish.json` and goes on
+custom finish. `inside` is described [above](#glass-hidden-parts-and-an-item-inside). `cover`, `projection`,
+`pixel`, `guns`, `glass` and the `flow` effect belong to patterns: a painted finish with any of them is refused. While the painting is open the game says what is wrong with `finish.json` and goes on
 showing the painting without it; on a server the log says so and the finish is left out.
 
 A `pattern.png` in the same folder, if there is one, is the small swatch shown on the reveal screen. It has to be a
@@ -299,12 +402,14 @@ from the paint's colours.
   go out a little at a time, so on a server with many large ones the last show up a few seconds after joining.
 
 A painted finish belongs to one gun. TaCZ releases sometimes arrange a gun's texture differently; a finish painted
-on one release is left out on a release where that gun's arrangement differs, and the log says so. A `paint.png`
-over 4 MB is not read; packed for sending, one picture may take up to 1 MB and all of them together up to 8 MB.
+on one release is left out on a release where that gun's arrangement differs, and the log says so. A picture file
+over 4 MB is not read. Packed for sending, the gun's picture and the far model's may each take up to 1 MB, and all
+pictures together up to 8 MB.
 
 ## Other notes
 
 - Each use of a spray can, case or paint remover uses up one. A gun can be sprayed again as often as you like.
   Nothing is used up in creative mode.
-- Finishes only change colours, not models, animations or sounds. With the mod removed, every gun is back to normal.
+- Finishes change how a gun is drawn, not its model files, animations, sounds or stats. With the mod removed, every
+  gun is back to normal.
 - The server and every client need the mod, at the same version.
