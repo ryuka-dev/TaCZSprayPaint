@@ -89,13 +89,13 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     /** A picture unpacked to compose with, and once the low-detail model was drawn, the picture carried to it. */
     private static final class Unpacked {
-        final int[] argb;
+        final Picture.Pixels near;
         /** For the low-detail model's texture drawn up its own number of times; null until first needed. */
         @Nullable
-        int[] far;
+        SkinAlgo.Carried far;
 
         Unpacked(Picture picture) {
-            this.argb = picture.argb();
+            this.near = picture.pixels();
         }
     }
 
@@ -307,11 +307,13 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         int n;
         SkinTexels.Samples samples;
         int[] picture;
+        byte[] readiness;
         int pictureWidth;
         if (!key.lod()) {
             n = Math.max(texels.scale, Picture.times(of.width(), of.height(), width, height));
             samples = texels.expand(n);
-            picture = painted.argb;
+            picture = painted.near.argb();
+            readiness = painted.near.readiness();
             pictureWidth = of.width();
         } else {
             n = texels.scale;
@@ -322,14 +324,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                     throw new IllegalArgumentException("no full-detail texels to carry the picture over from");
                 }
                 int fine = Math.max(main.scale, Picture.times(of.width(), of.height(), main.width, main.height));
-                painted.far = SkinAlgo.farPicture(main.expand(fine), painted.argb, of.width(), samples, height * n);
+                painted.far = SkinAlgo.farPicture(main.expand(fine), painted.near.argb(), of.width(),
+                        painted.near.readiness(), samples, height * n, texels.texelSize / n);
             }
-            picture = painted.far;
+            picture = painted.far.argb();
+            readiness = painted.far.readiness();
             pictureWidth = width * n;
         }
         // worn as a pattern on this gun is, however finely the picture is drawn
         SkinAlgo.Prepared prepared = SkinAlgo.preparePicture(base, samples, texels.texelSize / texels.scale, picture,
-                pictureWidth, SkinAlgo.strHash(key.finish()), wear, key.wearNo());
+                pictureWidth, readiness, SkinAlgo.strHash(key.finish()), wear, key.wearNo());
         int[] argb = SkinAlgo.drawUp(base, width, height, n);
         SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, argb);
         BitSet showing = paintShowing(prepared);

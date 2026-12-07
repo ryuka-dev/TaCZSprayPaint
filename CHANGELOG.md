@@ -7,6 +7,8 @@ English | [中文](CHANGELOG.zh_cn.md)
 - Finishes painted by hand: `/taczpaint new <name>` writes the held gun's model and texture to a work folder that
   opens in Blockbench. Paint on the gun and save, and the gun in the game shows it about a second later.
   `/taczpaint wear` previews wear. The result is a finish folder that works like any custom finish, for that one gun.
+- Wear takes a painted finish's paint off only where its painter marked it on a second texture, `wear.png`, and as
+  readily as the mark is bright. Unmarked paint only darkens.
 - A custom finish folder may hold `paint.png` (a picture painted for one gun) in place of `pattern.png`.
 - The server's custom finishes are sent to a joining player a little at a time instead of all at once.
 - A greyscale `pattern.png` keeps its greys; they came out brighter than in the file.

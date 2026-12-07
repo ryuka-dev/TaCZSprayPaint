@@ -28,6 +28,8 @@ public final class SkinTexels {
     final int[] exposure;
     private final double[] faces;
     private final int[] faceAxis;
+    /** Which way along its axis each face is turned: the two sides of a part are turned opposite ways. */
+    private final boolean[] faceTurned;
 
     private static final int FACE = 13;
 
@@ -46,6 +48,7 @@ public final class SkinTexels {
         exposure = new int[count];
         faces = new double[faceCount * FACE];
         faceAxis = new int[faceCount];
+        faceTurned = new boolean[faceCount];
     }
 
     /** Reads up to the texture's size: the magic and the version, which must be the ones this mod reads. */
@@ -90,6 +93,11 @@ public final class SkinTexels {
             if (t.faceAxis[f] > 2) {
                 throw new IOException("face " + f + " has no axis");
             }
+            // ea × eb along the axis: every face's corners are listed the same way round, so its sign tells the sides
+            int a = t.faceAxis[f];
+            int b = (a + 1) % 3;
+            int c = (a + 2) % 3;
+            t.faceTurned[f] = t.f(f, 3 + b) * t.f(f, 6 + c) - t.f(f, 3 + c) * t.f(f, 6 + b) > 0;
         }
         for (int k = 0; k < count; k++) {
             t.x[k] = data.readUnsignedShort();
@@ -176,11 +184,13 @@ public final class SkinTexels {
                     double sy = y[t] + (j + 0.5) / n;
                     point(fa, (sx - u1) / (u2 - u1), (sy - v1) / (v2 - v1), p);
                     int axis = faceAxis[fa];
+                    boolean turned = faceTurned[fa];
                     int at = (y[t] * n + j) * width * n + x[t] * n + i;
                     int from = at;
                     if (o >= 0) {
                         from = snapToOwner(o, p, n);
                         axis = faceAxis[o];
+                        turned = faceTurned[o];
                     }
                     s.at[k] = at;
                     s.from[k] = from;
@@ -189,6 +199,7 @@ public final class SkinTexels {
                     s.pos[k * 3 + 1] = p[1];
                     s.pos[k * 3 + 2] = p[2];
                     s.axis[k] = axis;
+                    s.turned[k] = turned;
                     s.exposure[k] = exposure[t];
                     s.shared[k] = shared[t];
                     s.hidden[k] = hidden[t];
@@ -215,6 +226,8 @@ public final class SkinTexels {
         final int[] texel;
         final double[] pos;
         final int[] axis;
+        /** Which of the two ways along {@link #axis} its face is turned. */
+        final boolean[] turned;
         final int[] exposure;
         final boolean[] shared;
         final boolean[] hidden;
@@ -228,6 +241,7 @@ public final class SkinTexels {
             texel = new int[count];
             pos = new double[count * 3];
             axis = new int[count];
+            turned = new boolean[count];
             exposure = new int[count];
             shared = new boolean[count];
             hidden = new boolean[count];

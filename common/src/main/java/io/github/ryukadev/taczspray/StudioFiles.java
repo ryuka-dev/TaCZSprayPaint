@@ -26,6 +26,11 @@ public final class StudioFiles {
     public static final String MODEL = "models/gun.geo.json";
     /** The texture to paint on, which the editor finds by the model's identifier. */
     public static final String TEXTURE = "textures/entity/gun.png";
+    /**
+     * Beside the texture, a second one to mark where the paint comes off a worn gun: a {@link #wearGround dim copy}
+     * of the gun to start with, and the painter's to open in the editor.
+     */
+    public static final String WEAR = "textures/entity/wear.png";
     /** Which gun and layout a work folder is for. */
     public static final String ABOUT = "studio.json";
     private static final String IDENTIFIER = "geometry.gun";
@@ -252,6 +257,23 @@ public final class StudioFiles {
             }
         }
         return true;
+    }
+
+    /**
+     * What the texture for wear marks starts as: the gun's own texture, dark and blue, so that the painter sees the
+     * gun to mark it. No pixel of it is a grey, so that a mark in white or any grey never happens to be the colour
+     * that was there already and goes unseen.
+     */
+    public static int[] wearGround(int[] own) {
+        int[] ground = new int[own.length];
+        for (int i = 0; i < own.length; i++) {
+            int c = own[i];
+            int r = ((c >> 16) & 0xFF) * 3 / 10;
+            int g = ((c >> 8) & 0xFF) * 3 / 10;
+            int b = (c & 0xFF) * 3 / 10 + 48;
+            ground[i] = (c & 0xFF000000) | r << 16 | g << 8 | b;
+        }
+        return ground;
     }
 
     /** How many pixels of a picture are painted. */

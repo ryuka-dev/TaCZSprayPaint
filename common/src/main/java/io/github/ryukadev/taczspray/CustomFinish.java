@@ -41,6 +41,8 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
     static final long MAX_FILE = 1 << 20;
     /** Nor a painted picture's file larger than this. */
     static final long MAX_PICTURE_FILE = 4 << 20;
+    /** Beside {@code paint.png}: where the paint comes off a worn gun. */
+    public static final String WEAR = "wear.png";
     /** All the painted pictures together, packed as they are sent to every player who joins, are at most this. */
     public static final long MAX_PICTURES = 8 << 20;
     /** The side of the swatch made of a painted picture for the reveal. */
@@ -260,7 +262,26 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         }
         int w = image.getWidth();
         int h = image.getHeight();
-        return Picture.of(layout, w, h, Images.argb(image));
+        return Picture.of(layout, w, h, Images.argb(image), readWear(png.resolveSibling(WEAR), w, h));
+    }
+
+    /**
+     * {@code wear.png} beside a painting, when there is one: where its painter marked that the paint comes off a worn
+     * gun ({@link Picture#readiness}). Without it the paint comes off nowhere.
+     */
+    @Nullable
+    static byte[] readWear(Path png, int width, int height) throws IOException {
+        if (!Files.isRegularFile(png)) {
+            return null;
+        }
+        if (Files.size(png) > MAX_PICTURE_FILE) {
+            throw new IllegalArgumentException("wear.png is over " + (MAX_PICTURE_FILE >> 20) + " MB");
+        }
+        BufferedImage marks = Images.read(png, (w, h) -> {
+            Picture.checkSize(w, h);
+            Picture.checkMarks(w, h, width, height);
+        });
+        return Picture.readiness(Images.argb(marks), marks.getWidth(), width, height);
     }
 
     /**

@@ -53,6 +53,70 @@ class PictureTest {
     }
 
     @Test
+    void whereThePaintComesOffTravelsWithThePicture() {
+        int[] argb = new int[64 * 32];
+        byte[] readiness = new byte[argb.length];
+        for (int i = 0; i < argb.length; i += 2) {
+            argb[i] = 0xFF204060;
+            readiness[i] = (byte) (i % 256);
+        }
+        readiness[1] = 77;   // on a bare pixel: nothing to come off
+        Picture.Pixels back = Picture.of("ak47_full_12", 64, 32, argb, readiness).pixels();
+        assertArrayEquals(argb, back.argb());
+        readiness[1] = 0;
+        assertArrayEquals(readiness, back.readiness());
+        // a picture nobody marked says so, rather than carry a map of nothing
+        assertNull(Picture.of("ak47_full_12", 64, 32, argb).pixels().readiness());
+        assertNull(Picture.of("ak47_full_12", 64, 32, argb, new byte[argb.length]).pixels().readiness());
+        assertThrows(IllegalArgumentException.class, () -> Picture.of("ak47_full_12", 64, 32, argb, new byte[5]));
+    }
+
+    @Test
+    void marksAreReadByTheirBrightnessAtAnyOfThePicturesSizes() {
+        // 4x2 marks for an 8x4 picture: white, mid grey, black, and nothing
+        int[] marks = {0xFFFFFFFF, 0xFF808080, 0xFF000000, 0, 0x80FFFFFF, 0xFFFF0000, 0, 0};
+        byte[] r = Picture.readiness(marks, 4, 8, 4);
+        assertNotNull(r);
+        assertEquals(255, r[0] & 0xFF);
+        assertEquals(255, r[8 + 1] & 0xFF);
+        assertEquals(128, r[2] & 0xFF);
+        assertEquals(0, r[4]);
+        assertEquals(0, r[6]);
+        assertEquals(128, r[2 * 8] & 0xFF);          // white laid on half as thick
+        assertEquals(76, r[2 * 8 + 2] & 0xFF);       // a colour counts by how bright it is
+        // twice as fine as the picture: each pixel takes the mark at its middle
+        byte[] fine = Picture.readiness(new int[]{0, 0, 0, 0xFFFFFFFF}, 2, 1, 1);
+        assertNotNull(fine);
+        assertEquals(255, fine[0] & 0xFF);
+        assertNull(Picture.readiness(new int[8], 4, 8, 4));
+        assertThrows(IllegalArgumentException.class, () -> Picture.readiness(new int[9], 3, 8, 4));
+        assertThrows(IllegalArgumentException.class, () -> Picture.checkMarks(64, 64, 512, 512));
+    }
+
+    @Test
+    void wearMarksBesideAPaintingAreReadWithIt(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        String json = "{\"v\": 1, \"name\": \"Dragon\", \"grade\": 5, \"gun\": \"tacz:ak47\", "
+                + "\"layout\": \"ak47_full_12\"}";
+        write(dir.resolve("dragon"), json, paint(size[0], size[1]));
+        assertNull(CustomFinish.readAll(dir, layouts("1.2.0")).get(0).look().picture().pixels().readiness());
+        BufferedImage marks = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_ARGB);
+        for (int x = 0; x < 30; x++) {
+            marks.setRGB(x, 12, 0xFFFFFFFF);
+        }
+        ImageIO.write(marks, "png", dir.resolve("dragon/wear.png").toFile());
+        byte[] r = CustomFinish.readAll(dir, layouts("1.2.0")).get(0).look().picture().pixels().readiness();
+        assertNotNull(r);
+        assertEquals(255, r[12 * size[0] + 20] & 0xFF);
+        assertEquals(0, r[12 * size[0] + 5]);       // marked, but nothing is painted there
+        assertEquals(0, r[13 * size[0] + 20]);
+        // marks that are not the painting's shape leave the finish out, and the log says why
+        ImageIO.write(new BufferedImage(100, 100, BufferedImage.TYPE_INT_ARGB), "png",
+                dir.resolve("dragon/wear.png").toFile());
+        assertEquals(List.of(), read(dir, "1.2.0"));
+    }
+
+    @Test
     void aPictureComesBackAsItWasPacked() {
         int[] argb = new int[64 * 32];
         Random random = new Random(5);

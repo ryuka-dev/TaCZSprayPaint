@@ -212,7 +212,8 @@ for, which are those of TaCZ's own gun pack.
    `/taczpaint open <name>` goes on with it later.
 
 Only what you paint becomes the finish; the rest of the gun keeps its own look. Unworn paint looks in the game as it
-does in Blockbench, each face as you painted it, and wear and dirt are added the same way as for any finish. To get
+does in Blockbench, each face as you painted it. On a worn gun the paint gets darker and dirtier, and it comes off
+only where you say it does (see [Where the paint comes off](#where-the-paint-comes-off)). To get
 the gun's own look back in one spot, erase there: what is transparent in the saved texture counts as not painted. To
 start over, copy `original.png` from the work folder over `textures/entity/gun.png`. Once nothing is painted any
 more, `paint.png` is taken out of the finish folder again.
@@ -226,11 +227,41 @@ smaller size bring it back under.
 The work folder holds the gun pack's own model and texture, so it stays on your computer. Leave `original.png` and
 `studio.json` as they are.
 
+### Where the paint comes off
+
+Wear never takes away what you painted unless you mark where it may. Without marks the painting stays whole however
+worn the gun is, and only darkens. To let it wear, mark the places on a second texture, `textures/entity/wear.png`
+in the work folder:
+
+1. Drag `wear.png` into Blockbench as a second texture and click it in the Textures panel, so that the gun shows
+   it. It is a dark, bluish copy of the gun's texture, there so that you can see where you are.
+2. Paint over the places where the paint should come off. How bright the mark is says how readily:
+
+   | Mark | On a worn gun |
+   |---|---|
+   | White | Comes off early, and is gone altogether once the gun is badly worn |
+   | Mid grey (128) | Comes off as the paint of the built-in finishes does |
+   | Dark grey | Holds on longer |
+   | Nothing, or black | Never comes off; it only gets darker and dirtier |
+
+3. Save, and look at it with `/taczpaint wear 0.6`. Click `gun.png` in the Textures panel to go on painting.
+
+Where paint comes off, the gun's own look shows under it. Within the places you marked, which spots go first follows
+the gun's shape, edges and exposed parts before sheltered ones, with scratches that differ from gun to gun. So a
+picture in the middle of the gun can be left unmarked and stay whole, while the paint around it is marked grey and
+wears as usual.
+
+The marks do not need the painting's size: either may be 1, 2 or 4 times the gun's texture. To clear the marks, erase
+them or delete `wear.png`; the next `/taczpaint open` writes a fresh one.
+
 ### The finish folder
 
 Every save also writes the finish to `config/taczspray/finishes/<name>/`:
 
 - `paint.png`: your paint alone, transparent everywhere else. It is rewritten on every save.
+- `wear.png`: your marks of where the paint comes off, transparent everywhere else. It is there only while you
+  have marked something. Written by hand, it is a picture of `paint.png`'s size, or 2 or 4 times larger or
+  smaller, read by its brightness as in the table above.
 - `finish.json`: written once, with the highest grade, then yours to edit. Changes show in the game while the
   painting is open.
 

@@ -25,10 +25,13 @@ import java.util.stream.Stream;
  * <pre>
  * studio/&lt;name&gt;/models/gun.geo.json          the gun's model, for the editor
  * studio/&lt;name&gt;/textures/entity/gun.png     the texture the player paints on
+ * studio/&lt;name&gt;/textures/entity/wear.png    marked where the paint comes off a worn gun: a dim copy of the
+ *                                          gun to start with, and what differs from that is a mark
  * studio/&lt;name&gt;/original.png                the same texture, never touched again: what is not paint
  * studio/&lt;name&gt;/studio.json                 which gun and texture layout this is for
  * finishes/&lt;name&gt;/paint.png                 the paint alone, written whenever the texture is saved, and taken
  *                                          away when nothing is painted any more
+ * finishes/&lt;name&gt;/wear.png                  the marks, while there are any
  * finishes/&lt;name&gt;/finish.json               written once, then the player's to edit
  * </pre>
  *
@@ -83,6 +86,7 @@ public final class StudioWork {
     private final String layout;
     private final Path work;
     private final Path texture;
+    private final Path wear;
     private final Path finishDir;
     private final int[] own;
     private final int ownWidth;
@@ -97,6 +101,10 @@ public final class StudioWork {
     private Stamp doneTexture;
     @Nullable
     private Stamp doneFinish;
+    @Nullable
+    private Stamp seenWear;
+    @Nullable
+    private Stamp doneWear;
     private int failures;
 
     /** A file's time and size, which between them change whenever it is written; {@link #GONE} when it is not there. */
@@ -129,6 +137,7 @@ public final class StudioWork {
         this.layout = layout;
         this.work = work;
         this.texture = work.resolve(StudioFiles.TEXTURE);
+        this.wear = work.resolve(StudioFiles.WEAR);
         this.finishDir = finishDir;
         this.own = own;
         this.ownWidth = ownWidth;
@@ -191,6 +200,7 @@ public final class StudioWork {
             // written by us rather than copied: no colour profile for an editor to convert by, and both copies alike
             writeImage(work.resolve(StudioFiles.TEXTURE), image);
             writeImage(work.resolve(ORIGINAL), image);
+            writeGround(work.resolve(StudioFiles.WEAR), argb, width, height);
             write(work.resolve(StudioFiles.ABOUT), StudioFiles.aboutJson(gun, layout).getBytes(StandardCharsets.UTF_8));
             return new StudioWork(name, gun, layout, work, finishDir, argb.clone(), width, height);
         } catch (IOException | RuntimeException e) {
@@ -252,7 +262,12 @@ public final class StudioWork {
                     throw new IllegalArgumentException(ORIGINAL + " is " + w + "x" + h + ", not the gun's texture");
                 }
             });
-            return new StudioWork(name, about[0], about[1], work, finishDir, Images.argb(original), size[0], size[1]);
+            int[] own = Images.argb(original);
+            // a painting from before there were marks, or one whose marks were thrown away, gets them afresh
+            if (!Files.exists(work.resolve(StudioFiles.WEAR))) {
+                writeGround(work.resolve(StudioFiles.WEAR), own, size[0], size[1]);
+            }
+            return new StudioWork(name, about[0], about[1], work, finishDir, own, size[0], size[1]);
         } catch (IOException | RuntimeException e) {
             throw new Refused(Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
         }
@@ -306,8 +321,9 @@ public final class StudioWork {
     }
 
     /**
-     * Looks at the painting's files. When the texture or {@code finish.json} changed and has stayed the same since the
-     * time before (the editor is done writing), reads them, writes the paint for a server and has the finish ready.
+     * Looks at the painting's files. When the texture, the wear marks or {@code finish.json} changed and have stayed
+     * the same since the time before (the editor is done writing), reads them, writes the paint for a server and has
+     * the finish ready.
      *
      * @return what came of it, or null when there was nothing to do
      */
@@ -316,12 +332,14 @@ public final class StudioWork {
         Path json = finishDir.resolve(FINISH);
         Stamp textureNow = Stamp.of(texture);
         Stamp finishNow = Stamp.of(json);
-        if (textureNow.equals(doneTexture) && finishNow.equals(doneFinish)) {
+        Stamp wearNow = Stamp.of(wear);
+        if (textureNow.equals(doneTexture) && finishNow.equals(doneFinish) && wearNow.equals(doneWear)) {
             return null;
         }
-        if (!textureNow.equals(seenTexture) || !finishNow.equals(seenFinish)) {
+        if (!textureNow.equals(seenTexture) || !finishNow.equals(seenFinish) || !wearNow.equals(seenWear)) {
             seenTexture = textureNow;
             seenFinish = finishNow;
+            seenWear = wearNow;
             return null;
         }
         Seen seen;
@@ -342,6 +360,7 @@ public final class StudioWork {
             seen = new Seen(false, null, Note.of("taczspray.studio.failed", String.valueOf(e)));
         }
         doneTexture = textureNow;
+        doneWear = wearNow;
         // reading writes finish.json when there is none: that is not a change to read again. Any other change since
         // the look above shows as one the next time
         doneFinish = finishNow.equals(Stamp.GONE) ? Stamp.of(json) : finishNow;
@@ -385,12 +404,43 @@ public final class StudioWork {
             look = null;
             try {
                 had |= Files.deleteIfExists(finishDir.resolve(PAINT));
+                Files.deleteIfExists(finishDir.resolve(CustomFinish.WEAR));
             } catch (IOException e) {
                 return new Seen(had, null, Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
             }
             return new Seen(had, had ? Note.of("taczspray.studio.bare") : null, null);
         }
-        byte[] packed = Picture.pack(paint);
+        // where the paint comes off: what the painter marked on the dim copy of the gun, when anything
+        BufferedImage marks = null;
+        byte[] readiness = null;
+        if (Files.isRegularFile(wear)) {
+            BufferedImage marked;
+            try {
+                marked = readImage(wear, (mw, mh) -> {
+                    Picture.times(mw, mh, ownWidth, ownHeight);
+                    Picture.checkSize(mw, mh);
+                });
+            } catch (IllegalArgumentException e) {
+                return new Seen(false, null, Note.of("taczspray.studio.failed", "wear.png: " + e.getMessage()));
+            } catch (IOException e) {
+                throw new IOException("wear.png: " + e.getMessage());
+            }
+            int mw = marked.getWidth();
+            int mh = marked.getHeight();
+            int[] ground = StudioFiles.wearGround(own);
+            int[] savedMarks = Images.argb(marked);
+            if (StudioFiles.enlargedUnscaled(ground, ownWidth, ownHeight, savedMarks, mw, mh)) {
+                return new Seen(false, null, Note.of("taczspray.studio.not_scaled"));
+            }
+            int[] made = StudioFiles.paint(ground, ownWidth, ownHeight, savedMarks, mw, mh);
+            readiness = Picture.readiness(made, mw, w, h);
+            if (readiness != null) {
+                // only the marks go to the finish folder: nothing of the gun's own texture
+                marks = new BufferedImage(mw, mh, BufferedImage.TYPE_INT_ARGB);
+                marks.setRGB(0, 0, mw, mh, made, 0, mw);
+            }
+        }
+        byte[] packed = Picture.pack(paint, readiness);
         if (packed.length > Picture.MAX_PACKED) {
             return new Seen(false, null, Note.of("taczspray.studio.too_detailed"));
         }
@@ -421,15 +471,14 @@ public final class StudioWork {
             }
             BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
             out.setRGB(0, 0, w, h, paint, 0, w);
-            // written beside it and moved over it: a server reloading at this moment reads the old file or the new
-            Path part = finishDir.resolve(PAINT + ".part");
-            writeImage(part, out);
-            try {
-                Files.move(part, finishDir.resolve(PAINT), StandardCopyOption.ATOMIC_MOVE,
-                        StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(part, finishDir.resolve(PAINT), StandardCopyOption.REPLACE_EXISTING);
+            // the marks first: a server reloading between the two reads the new marks with the old paint, never paint
+            // that comes off where its painter did not say
+            if (readiness != null) {
+                replace(finishDir.resolve(CustomFinish.WEAR), marks);
+            } else {
+                Files.deleteIfExists(finishDir.resolve(CustomFinish.WEAR));
             }
+            replace(finishDir.resolve(PAINT), out);
         } catch (IOException e) {
             // the finish folder, not the texture: nothing to wait for, and the painting shown stays the one written
             return new Seen(false, null, Note.of("taczspray.studio.failed", String.valueOf(e)));
@@ -465,6 +514,23 @@ public final class StudioWork {
         Unfit(String message) {
             super(message, null, false, false);
         }
+    }
+
+    /** Written beside it and moved over it: a server reloading at this moment reads the old file or the new. */
+    private static void replace(Path file, BufferedImage image) throws IOException {
+        Path part = file.resolveSibling(file.getFileName() + ".part");
+        writeImage(part, image);
+        try {
+            Files.move(part, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static void writeGround(Path file, int[] own, int width, int height) throws IOException {
+        BufferedImage ground = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        ground.setRGB(0, 0, width, height, StudioFiles.wearGround(own), 0, width);
+        writeImage(file, ground);
     }
 
     private static void writeImage(Path file, BufferedImage image) throws IOException {

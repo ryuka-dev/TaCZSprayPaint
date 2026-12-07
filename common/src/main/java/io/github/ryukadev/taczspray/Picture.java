@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray;
 
+import javax.annotation.Nullable;
 import java.io.ByteArrayOutputStream;
 import java.util.regex.Pattern;
 import java.util.zip.DataFormatException;
@@ -8,7 +9,8 @@ import java.util.zip.Inflater;
 
 /**
  * A finish painted by hand for one gun: only the paint, laid out as that gun's texture is, bare where nothing was
- * painted. It holds none of the gun's own texture, so it can be handed on with a server or a modpack.
+ * painted. It holds none of the gun's own texture, so it can be handed on with a server or a modpack. With the paint
+ * goes where a worn gun loses it: the painter marks that, and nowhere else does it come off.
  *
  * <p>Kept packed (deflated), as it travels to clients: a server keeps every finish for as long as it runs, and a
  * picture unpacked is up to 4 MB.
@@ -17,7 +19,7 @@ import java.util.zip.Inflater;
  *               directory under {@code finishes/} (the default gun pack's models change between TaCZ releases)
  * @param width  in pixels: the gun's texture's, or 2 or 4 times it
  * @param height in pixels
- * @param packed the pixels, {@link #pack packed}; not to be changed
+ * @param packed the pixels and how readily each loses its paint, {@link #pack packed}; not to be changed
  */
 public record Picture(String layout, int width, int height, byte[] packed) {
     public static final Pattern LAYOUT = Pattern.compile("[a-z0-9_]{1,64}");
@@ -25,6 +27,16 @@ public record Picture(String layout, int width, int height, byte[] packed) {
     public static final int MAX_SIDE = 1024;
     /** Packed, a picture is at most this many bytes. */
     public static final int MAX_PACKED = 1 << 20;
+
+    /**
+     * A picture unpacked.
+     *
+     * @param argb      the pixels, ARGB row by row, alpha 0 where bare
+     * @param readiness how readily the paint comes off a worn gun, a byte for each pixel: never at 0, as a built-in
+     *                  finish's at 128, twice as readily at 255; null when it comes off nowhere
+     */
+    public record Pixels(int[] argb, @Nullable byte[] readiness) {
+    }
 
     /** A picture still to come, as a client is told of it: what it is of, and how many packed bytes. */
     public record Head(String layout, int width, int height, int packed) {
@@ -79,8 +91,17 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      * @throws IllegalArgumentException when nothing is painted, or it packs to more than {@link #MAX_PACKED}
      */
     public static Picture of(String layout, int width, int height, int[] argb) {
+        return of(layout, width, height, argb, null);
+    }
+
+    /**
+     * The same, with where the paint comes off a worn gun: {@code readiness} as {@link Pixels#readiness}, or null.
+     *
+     * @throws IllegalArgumentException when nothing is painted, or it packs to more than {@link #MAX_PACKED}
+     */
+    public static Picture of(String layout, int width, int height, int[] argb, @Nullable byte[] readiness) {
         checkSize(width, height);
-        if (argb.length != width * height) {
+        if (argb.length != width * height || (readiness != null && readiness.length != argb.length)) {
             throw new IllegalArgumentException("the picture's pixels do not fill " + width + "x" + height);
         }
         boolean any = false;
@@ -90,18 +111,72 @@ public record Picture(String layout, int width, int height, byte[] packed) {
         if (!any) {
             throw new IllegalArgumentException("the picture has no paint on it");
         }
-        return new Picture(layout, width, height, pack(argb));
+        return new Picture(layout, width, height, pack(argb, readiness));
+    }
+
+    /** @throws IllegalArgumentException when marks of this size do not go with a painting of that size */
+    public static void checkMarks(int marksWidth, int marksHeight, int width, int height) {
+        for (int k = 1; k <= 4; k *= 2) {
+            if ((marksWidth == width * k && marksHeight == height * k)
+                    || (marksWidth * k == width && marksHeight * k == height)) {
+                return;
+            }
+        }
+        throw new IllegalArgumentException("the wear picture is " + marksWidth + "x" + marksHeight
+                + "; the painting is " + width + "x" + height + ", and it must be that, or 2 or 4 times larger or "
+                + "smaller");
+    }
+
+    /**
+     * How readily paint comes off, from a picture a painter marked it on: the brightness of each mark, so that white
+     * is 255 and what is unmarked, or marked black, is 0. The marks may be drawn 1, 2 or 4 times as finely as the
+     * picture or as coarsely; each of the picture's pixels takes the mark at its place.
+     *
+     * @param marks ARGB row by row, {@code marksWidth} wide
+     * @return a byte for each of the picture's pixels, or null when nothing is marked
+     * @throws IllegalArgumentException when the marks are not the picture's shape at one of those sizes
+     */
+    @Nullable
+    public static byte[] readiness(int[] marks, int marksWidth, int width, int height) {
+        int marksHeight = marksWidth < 1 ? 0 : marks.length / marksWidth;
+        checkMarks(marksWidth, marksHeight, width, height);
+        if (marks.length != marksWidth * marksHeight) {
+            throw new IllegalArgumentException("the wear picture's pixels do not fill " + marksWidth + "x"
+                    + marksHeight);
+        }
+        byte[] readiness = new byte[width * height];
+        boolean any = false;
+        for (int y = 0; y < height; y++) {
+            int my = (int) ((y + 0.5) * marksHeight / height);
+            for (int x = 0; x < width; x++) {
+                int c = marks[my * marksWidth + (int) ((x + 0.5) * marksWidth / width)];
+                int grey = (299 * ((c >> 16) & 0xFF) + 587 * ((c >> 8) & 0xFF) + 114 * (c & 0xFF) + 500) / 1000;
+                int value = (grey * (c >>> 24) + 127) / 255;
+                readiness[y * width + x] = (byte) value;
+                any |= value != 0;
+            }
+        }
+        return any ? readiness : null;
     }
 
     /** The pixels four bytes each (alpha, red, green, blue), bare ones all zero, deflated. */
     static byte[] pack(int[] argb) {
-        byte[] raw = new byte[argb.length * 4];
+        return pack(argb, null);
+    }
+
+    /**
+     * The pixels four bytes each (alpha, red, green, blue), bare ones all zero, then a byte each of how readily the
+     * paint comes off (0 where bare, and everywhere when {@code readiness} is null), deflated.
+     */
+    static byte[] pack(int[] argb, @Nullable byte[] readiness) {
+        byte[] raw = new byte[argb.length * 5];
         for (int i = 0; i < argb.length; i++) {
             int c = argb[i] >>> 24 == 0 ? 0 : argb[i];
             raw[i * 4] = (byte) (c >>> 24);
             raw[i * 4 + 1] = (byte) (c >>> 16);
             raw[i * 4 + 2] = (byte) (c >>> 8);
             raw[i * 4 + 3] = (byte) c;
+            raw[argb.length * 4 + i] = c == 0 || readiness == null ? 0 : readiness[i];
         }
         Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION);
         try {
@@ -125,7 +200,17 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      *                                  unpacked than the size asks for)
      */
     public int[] argb() {
-        byte[] raw = new byte[width * height * 4];
+        return pixels().argb();
+    }
+
+    /**
+     * The pixels and where their paint comes off.
+     *
+     * @throws IllegalArgumentException as {@link #argb()}
+     */
+    public Pixels pixels() {
+        int count = width * height;
+        byte[] raw = new byte[count * 5];
         Inflater inflater = new Inflater();
         try {
             inflater.setInput(packed);
@@ -158,6 +243,18 @@ public record Picture(String layout, int width, int height, byte[] packed) {
         if (!any) {
             throw new IllegalArgumentException("the picture has no paint on it");
         }
-        return argb;
+        byte[] readiness = null;
+        for (int i = 0; i < count; i++) {
+            if (raw[count * 4 + i] != 0) {
+                if (argb[i] == 0) {
+                    throw new IllegalArgumentException("the picture's data has wear where there is no paint");
+                }
+                if (readiness == null) {
+                    readiness = new byte[count];
+                }
+                readiness[i] = raw[count * 4 + i];
+            }
+        }
+        return new Pixels(argb, readiness);
     }
 }

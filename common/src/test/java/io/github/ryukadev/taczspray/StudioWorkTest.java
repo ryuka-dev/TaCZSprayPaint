@@ -389,4 +389,67 @@ class StudioWorkTest {
         assertEquals("taczspray.studio.other_layout", refusal(() -> StudioWork.open(studio, finishes,
                 Layouts.load("1.1.8"), "dragon")));
     }
+
+    @Test
+    void marksOfWhereThePaintComesOffGoWithTheFinish(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "dragon");
+        Path texture = dir.resolve("studio/dragon/" + StudioFiles.TEXTURE);
+        Path wear = dir.resolve("studio/dragon/" + StudioFiles.WEAR);
+        // a painting starts with nothing marked: a dim copy of the gun, there to be opened and marked on
+        BufferedImage marks = ImageIO.read(wear.toFile());
+        assertEquals(256, marks.getWidth());
+        int ground = marks.getRGB(12, 5);
+        assertEquals(0xFF, ground >>> 24);
+        assertTrue((ground & 0xFF) > ((ground >> 16) & 0xFF), "bluer than it is red: never a grey");
+        assertEquals(0, marks.getRGB(200, 5) >>> 24);
+        BufferedImage image = ImageIO.read(texture.toFile());
+        for (int x = 10; x < 20; x++) {
+            image.setRGB(x, 5, 0xFFE02020);
+        }
+        save(texture, image);
+        assertNotNull(settle(work));
+        assertNull(work.look().picture().pixels().readiness());
+        assertFalse(Files.exists(dir.resolve("finishes/dragon/wear.png")));
+
+        // marking is a change of its own: the finish is read again, and the marks are a server's to load
+        int[] under = marks.getRGB(10, 5, 5, 1, null, 0, 5);
+        for (int x = 10; x < 15; x++) {
+            marks.setRGB(x, 5, 0xFFFFFFFF);
+        }
+        save(wear, marks);
+        StudioWork.Seen seen = settle(work);
+        assertNotNull(seen);
+        assertTrue(seen.changed());
+        assertNull(seen.problem());
+        byte[] readiness = work.look().picture().pixels().readiness();
+        assertNotNull(readiness);
+        assertEquals(255, readiness[5 * 256 + 12] & 0xFF);
+        assertEquals(0, readiness[5 * 256 + 17]);
+        byte[] served = CustomFinish.readAll(dir.resolve("finishes"), layouts()).get(0).look().picture().pixels()
+                .readiness();
+        assertArrayEquals(readiness, served);
+        // what a server is handed is the marks alone, none of the gun
+        BufferedImage handed = ImageIO.read(dir.resolve("finishes/dragon/wear.png").toFile());
+        assertEquals(0xFFFFFFFF, handed.getRGB(12, 5));
+        assertEquals(0, handed.getRGB(40, 5) >>> 24);
+
+        // marks of another shape are told, and the finish stays as it was
+        save(wear, new BufferedImage(100, 60, BufferedImage.TYPE_INT_ARGB));
+        StudioWork.Seen bad = settle(work);
+        assertNotNull(bad);
+        assertFalse(bad.changed());
+        assertNotNull(bad.problem());
+        assertNotNull(work.look().picture().pixels().readiness());
+
+        // back as it began, the marks leave the finish folder too
+        save(wear, ImageIO.read(dir.resolve("studio/dragon/original.png").toFile()));
+        assertNotNull(settle(work));
+        assertNotNull(work.look().picture().pixels().readiness(), "the gun's own texture is not the ground");
+        marks.setRGB(10, 5, 5, 1, under, 0, 5);
+        save(wear, marks);
+        assertNotNull(settle(work));
+        assertNull(work.look().picture().pixels().readiness());
+        assertFalse(Files.exists(dir.resolve("finishes/dragon/wear.png")));
+        assertTrue(work.hasFinish());
+    }
 }
