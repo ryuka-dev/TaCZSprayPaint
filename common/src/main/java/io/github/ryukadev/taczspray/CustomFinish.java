@@ -48,7 +48,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
     /** All the painted pictures together, packed as they are sent to every player who joins, are at most this. */
     public static final long MAX_PICTURES = 8 << 20;
     /** The side of the swatch made of a painted picture for the reveal. */
-    static final int SWATCH = 32;
+    public static final int SWATCH = 32;
     private static final String GUN_ID = "[a-z0-9_.-]+:[a-z0-9_./-]+";
 
     public CustomFinish {
@@ -296,7 +296,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
      *
      * @return {@code 0xRRGGBB} row by row
      */
-    static int[] swatch(int[] argb, int width) {
+    public static int[] swatch(int[] argb, int width) {
         int height = argb.length / width;
         int x0 = width;
         int y0 = height;

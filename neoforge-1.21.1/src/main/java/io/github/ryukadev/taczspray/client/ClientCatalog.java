@@ -178,7 +178,8 @@ public final class ClientCatalog {
     /** The owner's finish, or null when it is ours or the server did not send it. */
     @Nullable
     public static CustomLook custom(String look) {
-        return custom.get(look);
+        CustomLook painting = Studio.look(look);
+        return painting != null ? painting : custom.get(look);
     }
 
     /** The pattern of a finish as one texture, for the reveal's cells. */

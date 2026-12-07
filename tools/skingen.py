@@ -64,6 +64,7 @@ def crosses(f, g):
 # 默认状态下看不到、永不上漆的骨骼（连子骨骼）：手、定位点、加长弹匣、子弹、枪口火焰、抛壳。TaCZ 靠动画与配件决定它们
 # 显不显示；"整把漆"选的是枪的根骨骼，这些要扣掉，否则枪口火焰也会被染色。手只认 lefthand / righthand 本身
 # （gun_and_righthand、mag_and_lefthand 是整把枪、弹匣的父骨骼）；mag_and_bullet 是弹匣的父骨骼，子弹只认 bullet 开头
+# 画板导出给模型编辑器的模型也按这条规则去掉骨骼（common 的 StudioFiles.NOT_THE_GUN），两处要一起改
 HIDDEN = re.compile(r"^(lefthand|righthand)$|_pos$|^positioning|mag_extended|extended_mag|extend_magazine"
                     r"|additional_magazine|^bullet|muzzle_flash|^shell|^drum|^extdmb", re.I)
 # 装了配件才显示的（TaCZ BedrockGunModel 的 attachmentAdapterNodeRender、scopeHiddenRender、handguardTacticalRender）：

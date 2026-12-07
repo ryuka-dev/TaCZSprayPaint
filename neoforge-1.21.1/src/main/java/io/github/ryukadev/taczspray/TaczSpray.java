@@ -6,6 +6,7 @@ import io.github.ryukadev.taczspray.dev.Gallery;
 import io.github.ryukadev.taczspray.dev.MultiplayerCheck;
 import io.github.ryukadev.taczspray.dev.MultiplayerWatch;
 import io.github.ryukadev.taczspray.dev.SelfTest;
+import io.github.ryukadev.taczspray.dev.StudioCheck;
 import io.github.ryukadev.taczspray.item.ModItems;
 import io.github.ryukadev.taczspray.net.Network;
 import net.minecraft.resources.ResourceLocation;
@@ -45,6 +46,8 @@ public final class TaczSpray {
             SelfTest.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && Gallery.enabled()) {
             Gallery.start();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && StudioCheck.enabled()) {
+            StudioCheck.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && MultiplayerWatch.enabled()) {
             MultiplayerWatch.start();
         }

@@ -1,0 +1,220 @@
+package io.github.ryukadev.taczspray;
+
+import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class StudioWorkTest {
+    private static final String GEO = """
+            {"format_version": "1.12.0", "minecraft:geometry": [{
+              "description": {"identifier": "geometry.unknown", "texture_width": 256, "texture_height": 256},
+              "bones": [{"name": "root", "pivot": [0, 0, 0]}]}]}
+            """;
+    private static final String GUN = "tacz:ak47";
+
+    private long clock = 1_700_000_000_000L;
+
+    private static Layouts layouts() throws IOException {
+        return Layouts.load("1.2.0");
+    }
+
+    private static int[] ownTexture(int[] size) {
+        int[] own = new int[size[0] * size[1]];
+        for (int i = 0; i < own.length; i++) {
+            // solid on the left, bare on the right, as a gun's texture has both
+            own[i] = i % size[0] < size[0] / 2 ? 0xFF303840 + (i % 7) : 0;
+        }
+        return own;
+    }
+
+    private StudioWork start(Path dir, String name) throws IOException, StudioWork.Refused {
+        Layouts layouts = layouts();
+        int[] size = layouts.size(layouts.of(GUN));
+        return StudioWork.start(dir.resolve("studio"), dir.resolve("finishes"), layouts, name, GUN, GEO,
+                ownTexture(size), size[0], size[1]);
+    }
+
+    /** Saves the texture as an editor would, at a time of its own, so that the change is seen whatever the clock. */
+    private void save(Path texture, BufferedImage image) throws IOException {
+        ImageIO.write(image, "png", texture.toFile());
+        clock += 5000;
+        Files.setLastModifiedTime(texture, FileTime.fromMillis(clock));
+    }
+
+    /** Looks until the change has settled and been read. */
+    private static StudioWork.Seen settle(StudioWork work) {
+        StudioWork.Seen first = work.poll();
+        return first != null ? first : work.poll();
+    }
+
+    private static String refusal(org.junit.jupiter.api.function.Executable run) {
+        return assertThrows(StudioWork.Refused.class, run).note().key();
+    }
+
+    @Test
+    void startingWritesAFolderTheEditorOpens(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "dragon");
+        Path folder = dir.resolve("studio/dragon");
+        assertEquals(folder.resolve("models/gun.geo.json"), work.model());
+        assertEquals("geometry.gun", JsonParser.parseString(Files.readString(work.model())).getAsJsonObject()
+                .getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonObject("description")
+                .get("identifier").getAsString());
+        BufferedImage texture = ImageIO.read(folder.resolve("textures/entity/gun.png").toFile());
+        assertEquals(256, texture.getWidth());
+        assertEquals(0xFF303840, texture.getRGB(0, 0));
+        assertEquals(List.of("dragon"), StudioWork.names(dir.resolve("studio")));
+        // nothing is a finish until something is painted
+        assertNull(settle(work));
+        assertNull(work.look());
+        assertFalse(work.hasFinish());
+        assertFalse(Files.exists(dir.resolve("finishes/dragon")));
+    }
+
+    @Test
+    void whatIsPaintedBecomesAFinishAServerReads(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "dragon");
+        Path texture = dir.resolve("studio/dragon/textures/entity/gun.png");
+        BufferedImage image = ImageIO.read(texture.toFile());
+        for (int x = 10; x < 20; x++) {
+            image.setRGB(x, 5, 0xFFE02020);
+        }
+        save(texture, image);
+        // the first look only notes the change; the next, finding it settled, reads it
+        assertNull(work.poll());
+        StudioWork.Seen seen = work.poll();
+        assertNotNull(seen);
+        assertTrue(seen.changed());
+        assertNull(seen.problem());
+        assertEquals(StudioWork.Note.of("taczspray.studio.updated", 10), seen.status());
+        assertNotNull(work.look());
+        assertEquals("custom_dragon", work.look().look());
+        assertNull(work.poll());
+
+        // the finish folder holds the paint alone, and reads as a server reads it
+        assertTrue(work.hasFinish());
+        List<CustomFinish> read = CustomFinish.readAll(dir.resolve("finishes"), layouts());
+        assertEquals(1, read.size());
+        Picture picture = read.get(0).look().picture();
+        assertNotNull(picture);
+        int[] paint = picture.argb();
+        assertEquals(0xFFE02020, paint[5 * 256 + 12]);
+        assertEquals(0, paint[5 * 256 + 30]);
+        assertEquals(10, StudioFiles.painted(paint));
+        assertEquals(java.util.Set.of(GUN), read.get(0).guns());
+
+        // painting it back to the gun's own colours leaves nothing
+        for (int x = 10; x < 20; x++) {
+            image.setRGB(x, 5, 0xFF303840 + ((5 * 256 + x) % 7));
+        }
+        save(texture, image);
+        StudioWork.Seen bare = settle(work);
+        assertNotNull(bare);
+        assertTrue(bare.changed());
+        assertNull(work.look());
+    }
+
+    @Test
+    void theFinishJsonIsThePlayersToEdit(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "dragon");
+        Path texture = dir.resolve("studio/dragon/textures/entity/gun.png");
+        BufferedImage image = ImageIO.read(texture.toFile());
+        image.setRGB(3, 3, 0xFFFFFFFF);
+        save(texture, image);
+        assertNotNull(settle(work));
+        Path json = dir.resolve("finishes/dragon/finish.json");
+        Files.writeString(json, """
+                {"v": 1, "name": "Red Dragon", "grade": 4, "gun": "tacz:ak47", "layout": "ak47_full_12"}
+                """);
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock += 5000));
+        StudioWork.Seen seen = settle(work);
+        assertNotNull(seen);
+        assertNull(seen.problem());
+        assertEquals("Red Dragon", work.look().name("en_us"));
+
+        // a mistake in it is said, and the painting is shown all the same; the file is left as the player wrote it
+        Files.writeString(json, "{\"v\": 1, \"grade\": 9}");
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock += 5000));
+        seen = settle(work);
+        assertNotNull(seen);
+        assertEquals("taczspray.studio.bad_finish", seen.problem().key());
+        assertNotNull(work.look());
+        assertEquals("{\"v\": 1, \"grade\": 9}", Files.readString(json));
+    }
+
+    @Test
+    void aPaintingGoesOnWhereItWasLeft(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "dragon");
+        Path texture = dir.resolve("studio/dragon/textures/entity/gun.png");
+        BufferedImage image = ImageIO.read(texture.toFile());
+        image.setRGB(200, 100, 0xFF00C000);
+        save(texture, image);
+        assertNotNull(settle(work));
+
+        StudioWork again = StudioWork.open(dir.resolve("studio"), dir.resolve("finishes"), layouts(), "dragon");
+        assertEquals(GUN, again.gun());
+        StudioWork.Seen seen = settle(again);
+        assertNotNull(seen);
+        assertEquals(StudioWork.Note.of("taczspray.studio.updated", 1), seen.status());
+        // paint where the gun's texture is bare is paint too
+        assertEquals(0xFF00C000, again.look().picture().argb()[100 * 256 + 200]);
+    }
+
+    @Test
+    void aTextureOfAnotherSizeIsSaidAndNothingIsWritten(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "dragon");
+        Path texture = dir.resolve("studio/dragon/textures/entity/gun.png");
+        save(texture, new BufferedImage(300, 300, BufferedImage.TYPE_INT_ARGB));
+        StudioWork.Seen seen = settle(work);
+        assertNotNull(seen);
+        assertFalse(seen.changed());
+        assertEquals(StudioWork.Note.of("taczspray.studio.bad_size", 300, 300, 256, 256), seen.problem());
+        assertFalse(work.hasFinish());
+    }
+
+    @Test
+    void whatCannotBeAPaintingIsRefused(@TempDir Path dir) throws Exception {
+        Layouts layouts = layouts();
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        int[] size = layouts.size(layouts.of(GUN));
+        int[] own = ownTexture(size);
+        assertEquals("taczspray.studio.bad_name", refusal(() -> StudioWork.start(studio, finishes, layouts,
+                "Bad Name", GUN, GEO, own, size[0], size[1])));
+        assertEquals("taczspray.studio.unsupported", refusal(() -> StudioWork.start(studio, finishes, layouts,
+                "dragon", "other:gun", GEO, own, size[0], size[1])));
+        // a resource pack's texture of another size is not the one the finishes are made for
+        assertEquals("taczspray.studio.other_texture", refusal(() -> StudioWork.start(studio, finishes, layouts,
+                "dragon", GUN, GEO, new int[64 * 64], 64, 64)));
+        assertEquals("taczspray.studio.failed", refusal(() -> StudioWork.start(studio, finishes, layouts,
+                "dragon", GUN, "{}", own, size[0], size[1])));
+        // a start that failed leaves the name free
+        assertFalse(Files.exists(studio.resolve("dragon")));
+        // a finish folder made some other way is never painted into
+        Files.createDirectories(finishes.resolve("stripes"));
+        assertEquals("taczspray.studio.taken", refusal(() -> StudioWork.start(studio, finishes, layouts,
+                "stripes", GUN, GEO, own, size[0], size[1])));
+
+        start(dir, "dragon");
+        assertEquals("taczspray.studio.exists", refusal(() -> start(dir, "dragon")));
+        assertEquals("taczspray.studio.no_such", refusal(() -> StudioWork.open(studio, finishes, layouts, "wolf")));
+        assertEquals("taczspray.studio.no_such", refusal(() -> StudioWork.open(studio, finishes, layouts, "../x")));
+        // another TaCZ release lays this gun's texture out differently
+        assertEquals("taczspray.studio.other_layout", refusal(() -> StudioWork.open(studio, finishes,
+                Layouts.load("1.1.8"), "dragon")));
+    }
+}

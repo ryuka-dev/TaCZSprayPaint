@@ -190,14 +190,21 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     @Override
     public boolean paints(ItemStack gun) {
-        return FinishTag.of(gun) != null;
+        return FinishTag.of(gun) != null || Studio.preview(gun) != null;
     }
 
     @Nullable
     @Override
     public ResourceLocation texture(ItemStack gun, ResourceLocation original, boolean lod) {
-        Finish finish = FinishTag.of(gun);
-        if (finish == null || !Minecraft.getInstance().isSameThread()) {
+        if (!Minecraft.getInstance().isSameThread()) {
+            return null;
+        }
+        // a painting open in the studio stands in for whatever finish its kind of gun carries
+        Finish finish = Studio.preview(gun);
+        if (finish == null) {
+            finish = FinishTag.of(gun);
+        }
+        if (finish == null) {
             return null;
         }
         if (stale) {
@@ -545,7 +552,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     }
 
     /** {pixels as ARGB row by row, {width, height}}, or empty when there is no such resource. */
-    private static Optional<int[][]> readImage(ResourceManager rm, ResourceLocation location) throws IOException {
+    static Optional<int[][]> readImage(ResourceManager rm, ResourceLocation location) throws IOException {
         Optional<Resource> r = rm.getResource(location);
         if (r.isEmpty()) {
             return Optional.empty();
@@ -579,6 +586,25 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** The server's own finishes changed: everything is composed again, once, before the next gun is drawn. */
     public void forgetSoon() {
         stale = true;
+    }
+
+    /**
+     * One finish changed (a painting open in the studio was saved): its textures are composed again, the others
+     * stay as they are.
+     */
+    public void forget(String look) {
+        String suffix = "_" + look;
+        made.entrySet().removeIf(e -> {
+            if (!e.getKey().look().equals(look)) {
+                return false;
+            }
+            if (e.getValue().id() != NONE) {
+                Minecraft.getInstance().getTextureManager().release(e.getValue().id());
+            }
+            return true;
+        });
+        data.keySet().removeIf(finish -> finish.endsWith(suffix));
+        reported.removeIf(finish -> finish.endsWith(suffix));
     }
 
     /** Drops every texture and all the data read, to be read and composed again: new resources, or new finishes. */

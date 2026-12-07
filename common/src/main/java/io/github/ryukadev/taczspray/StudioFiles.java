@@ -1,0 +1,250 @@
+package io.github.ryukadev.taczspray;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * What the painting studio reads and writes, apart from the game: a gun pack's model made into a file a model
+ * editor opens with the gun's texture already on it, the paint taken out of a texture that was painted on, and the
+ * {@code finish.json} to go with it.
+ *
+ * <p>The studio's work folder is laid out as Blockbench looks for a Bedrock model's texture: the model under
+ * {@code models/}, named by its identifier, the texture at {@code textures/entity/<that name>.png}. Opening the model
+ * then shows the gun textured, and saving the texture writes back to that file.
+ */
+public final class StudioFiles {
+    /** The model in a work folder. */
+    public static final String MODEL = "models/gun.geo.json";
+    /** The texture to paint on, which the editor finds by the model's identifier. */
+    public static final String TEXTURE = "textures/entity/gun.png";
+    /** Which gun and layout a work folder is for. */
+    public static final String ABOUT = "studio.json";
+    private static final String IDENTIFIER = "geometry.gun";
+    /**
+     * Bones that are not part of the gun as it is painted, their children with them: the hands, positioning points,
+     * the longer magazines, bullets, muzzle flash and shells. TaCZ shows them by animation or attachment, and no
+     * finish paints them. The same rule as {@code HIDDEN} in {@code tools/skingen.py}, which the finish data is made
+     * by; the two are to be changed together.
+     */
+    private static final Pattern NOT_THE_GUN = Pattern.compile("^(lefthand|righthand)$|_pos$|^positioning"
+            + "|mag_extended|extended_mag|extend_magazine|additional_magazine|^bullet|muzzle_flash|^shell|^drum"
+            + "|^extdmb", Pattern.CASE_INSENSITIVE);
+
+    private StudioFiles() {
+    }
+
+    /**
+     * A gun pack's JSON as TaCZ reads it: with {@code //} and block comments and commas before a closing bracket,
+     * neither of which strict JSON has.
+     *
+     * @throws IllegalArgumentException when it is not JSON even so
+     */
+    public static JsonElement loose(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        int n = text.length();
+        boolean inString = false;
+        for (int i = text.startsWith("\uFEFF") ? 1 : 0; i < n; i++) {
+            char c = text.charAt(i);
+            if (inString) {
+                out.append(c);
+                if (c == '\\' && i + 1 < n) {
+                    out.append(text.charAt(++i));
+                } else if (c == '"') {
+                    inString = false;
+                }
+            } else if (c == '"') {
+                inString = true;
+                out.append(c);
+            } else if (text.startsWith("//", i)) {
+                while (i < n && text.charAt(i) != '\n') {
+                    i++;
+                }
+                out.append('\n');
+            } else if (text.startsWith("/*", i)) {
+                int end = text.indexOf("*/", i + 2);
+                i = end < 0 ? n : end + 1;
+            } else if (c == ',') {
+                // a comma with nothing but space before the closing bracket is dropped
+                int j = i + 1;
+                while (j < n && Character.isWhitespace(text.charAt(j))) {
+                    j++;
+                }
+                if (j >= n || (text.charAt(j) != '}' && text.charAt(j) != ']')) {
+                    out.append(c);
+                }
+            } else {
+                out.append(c);
+            }
+        }
+        try {
+            return JsonParser.parseString(out.toString());
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("not JSON: " + e.getMessage());
+        }
+    }
+
+    /**
+     * A gun's display file: where its model and its texture are, as the file names them
+     * ({@code tacz:gun/ak47_geo}, {@code tacz:gun/uv/ak47}).
+     *
+     * @return {model, texture}
+     */
+    public static String[] display(String displayJson) {
+        JsonElement json = loose(displayJson);
+        if (!json.isJsonObject() || !json.getAsJsonObject().has("model") || !json.getAsJsonObject().has("texture")) {
+            throw new IllegalArgumentException("the gun's display names no model and texture");
+        }
+        JsonObject o = json.getAsJsonObject();
+        return new String[]{o.get("model").getAsString(), o.get("texture").getAsString()};
+    }
+
+    /**
+     * A gun pack's model file as one a model editor opens: strict JSON, only the gun's first geometry (the one TaCZ
+     * draws), named so that the editor finds {@link #TEXTURE}, and without the item display part that would make the
+     * editor take it for a block. The hands and whatever else is no part of the painted gun are left out, so that
+     * what is in the editor is what gets painted.
+     */
+    public static String model(String geoJson) {
+        JsonElement read = loose(geoJson);
+        JsonArray all = read.isJsonObject() ? read.getAsJsonObject().getAsJsonArray("minecraft:geometry") : null;
+        if (all == null || all.isEmpty() || !all.get(0).isJsonObject()) {
+            throw new IllegalArgumentException("the gun's model is not a Bedrock geometry file");
+        }
+        JsonObject geometry = all.get(0).getAsJsonObject().deepCopy();
+        if (!geometry.has("description") || !geometry.has("bones")) {
+            throw new IllegalArgumentException("the gun's model has no description or no bones");
+        }
+        geometry.getAsJsonObject("description").addProperty("identifier", IDENTIFIER);
+        geometry.remove("item_display_transforms");
+        geometry.add("bones", gunBones(geometry.getAsJsonArray("bones")));
+        JsonObject out = new JsonObject();
+        JsonElement version = read.getAsJsonObject().get("format_version");
+        out.addProperty("format_version", version != null ? version.getAsString() : "1.12.0");
+        JsonArray one = new JsonArray();
+        one.add(geometry);
+        out.add("minecraft:geometry", one);
+        return new Gson().toJson(out);
+    }
+
+    /** The bones without those that are {@link #NOT_THE_GUN} and everything under them. */
+    private static JsonArray gunBones(JsonArray bones) {
+        Set<String> left = new HashSet<>();
+        // a bone may come before its parent in the file: go round until nothing more is found
+        boolean found = true;
+        while (found) {
+            found = false;
+            for (JsonElement e : bones) {
+                JsonObject bone = e.getAsJsonObject();
+                String name = bone.has("name") ? bone.get("name").getAsString() : "";
+                boolean out = NOT_THE_GUN.matcher(name).find()
+                        || (bone.has("parent") && left.contains(bone.get("parent").getAsString()));
+                if (out && left.add(name)) {
+                    found = true;
+                }
+            }
+        }
+        JsonArray kept = new JsonArray();
+        for (JsonElement e : bones) {
+            JsonObject bone = e.getAsJsonObject();
+            if (!left.contains(bone.has("name") ? bone.get("name").getAsString() : "")) {
+                kept.add(bone);
+            }
+        }
+        return kept;
+    }
+
+    /**
+     * The paint on a texture that was painted over: every pixel that is no longer the gun's own, with its new colour;
+     * the rest bare. The painted texture is the gun's own size or 2 or 4 times it (an editor can make it finer).
+     * A pixel rubbed out to nothing counts as untouched: paint only covers, it cannot take the gun away.
+     *
+     * @param own     the gun's own texture, ARGB row by row
+     * @param painted the texture as saved from the editor
+     * @return the picture, as large as {@code painted}: ARGB, alpha 0 where bare
+     * @throws IllegalArgumentException when the painted texture's size is none of those
+     */
+    public static int[] paint(int[] own, int ownWidth, int ownHeight, int[] painted, int width, int height) {
+        int times = Picture.times(width, height, ownWidth, ownHeight);
+        int[] out = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int p = painted[y * width + x];
+                int o = own[(y / times) * ownWidth + x / times];
+                if (p >>> 24 != 0 && !same(o, p)) {
+                    out[y * width + x] = 0xFF000000 | p;
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Whether a saved pixel is still the gun's own. A solid pixel must be exactly it. A see-through one may come back
+     * a little off, since editors keep colours multiplied by their alpha: the thinner the pixel, the more room.
+     */
+    private static boolean same(int own, int saved) {
+        int a = own >>> 24;
+        if (a != saved >>> 24) {
+            return false;
+        }
+        if (a == 255) {
+            return own == saved;
+        }
+        int slack = a == 0 ? 255 : 255 / a + 1;
+        for (int shift = 0; shift < 24; shift += 8) {
+            if (Math.abs(((own >> shift) & 0xFF) - ((saved >> shift) & 0xFF)) > slack) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** How many pixels of a picture are painted. */
+    public static int painted(int[] picture) {
+        int n = 0;
+        for (int c : picture) {
+            if (c >>> 24 != 0) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** The {@code finish.json} the studio starts a painted finish with: the rarest grade, named after its folder. */
+    public static String finishJson(String folder, String gun, String layout) {
+        Map<String, Object> json = new LinkedHashMap<>();
+        json.put("v", 1);
+        json.put("name", folder);
+        json.put("grade", Finish.GRADES);
+        json.put("gun", gun);
+        json.put("layout", layout);
+        return new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(json) + "\n";
+    }
+
+    /** {@link #ABOUT}: the gun and layout a work folder was made for. */
+    public static String aboutJson(String gun, String layout) {
+        JsonObject json = new JsonObject();
+        json.addProperty("gun", gun);
+        json.addProperty("layout", layout);
+        return new Gson().toJson(json) + "\n";
+    }
+
+    /** {gun, layout} from {@link #ABOUT}. */
+    public static String[] about(String aboutJson) {
+        try {
+            JsonObject json = JsonParser.parseString(aboutJson).getAsJsonObject();
+            return new String[]{json.get("gun").getAsString(), json.get("layout").getAsString()};
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException(ABOUT + " does not read");
+        }
+    }
+}

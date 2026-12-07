@@ -1,0 +1,137 @@
+package io.github.ryukadev.taczspray;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class StudioFilesTest {
+    private static final String GEO = """
+            {
+              // a gun pack's model, as TaCZ takes it
+              "format_version": "1.12.0",
+              "minecraft:geometry": [
+                {
+                  "description": {"identifier": "geometry.unknown", "texture_width": 128, "texture_height": 128,},
+                  "bones": [
+                    {"name": "root", "pivot": [0, 0, 0], "cubes": [
+                      {"origin": [-1, 0, -4], "size": [2, 2, 8], /* per face */
+                       "uv": {"north": {"uv": [0, 0], "uv_size": [2, 2]},}},
+                    ]},
+                  ],
+                  "item_display_transforms": {"gui": {}}
+                },
+                {"description": {"identifier": "geometry.second"}, "bones": []}
+              ]
+            }
+            """;
+
+    @Test
+    void aGunPacksJsonReadsWithItsCommentsAndCommas() {
+        JsonObject o = StudioFiles.loose("\uFEFF{\"a\": \"x // not a comment, } \\\" still\", /* c */ \"b\": [1, 2, ], }")
+                .getAsJsonObject();
+        assertEquals("x // not a comment, } \" still", o.get("a").getAsString());
+        assertEquals(2, o.getAsJsonArray("b").size());
+        assertThrows(IllegalArgumentException.class, () -> StudioFiles.loose("{\"a\": }"));
+    }
+
+    @Test
+    void theModelIsMadeOneAnEditorOpensWithItsTexture() {
+        String out = StudioFiles.model(GEO);
+        // strict JSON now
+        JsonObject json = JsonParser.parseString(out).getAsJsonObject();
+        assertEquals("1.12.0", json.get("format_version").getAsString());
+        assertEquals(1, json.getAsJsonArray("minecraft:geometry").size());
+        JsonObject geometry = json.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject();
+        // the editor looks for textures/entity/<identifier without "geometry.">.png
+        assertEquals("geometry.gun", geometry.getAsJsonObject("description").get("identifier").getAsString());
+        assertTrue(StudioFiles.TEXTURE.endsWith("textures/entity/gun.png"));
+        assertTrue(StudioFiles.MODEL.startsWith("models/"));
+        assertFalse(geometry.has("item_display_transforms"));
+        assertEquals(128, geometry.getAsJsonObject("description").get("texture_width").getAsInt());
+        assertEquals(8, geometry.getAsJsonArray("bones").get(0).getAsJsonObject().getAsJsonArray("cubes").get(0)
+                .getAsJsonObject().getAsJsonArray("size").get(2).getAsInt());
+        assertThrows(IllegalArgumentException.class, () -> StudioFiles.model("{\"bones\": []}"));
+    }
+
+    @Test
+    void whatIsNoPartOfThePaintedGunIsLeftOutOfTheModel() {
+        String out = StudioFiles.model("""
+                {"format_version": "1.12.0", "minecraft:geometry": [{"description": {"identifier": "geometry.x"},
+                 "bones": [
+                  {"name": "finger", "parent": "righthand"},
+                  {"name": "root"},
+                  {"name": "gun_and_righthand", "parent": "root"},
+                  {"name": "righthand", "parent": "gun_and_righthand"},
+                  {"name": "LeftHand", "parent": "root"},
+                  {"name": "body", "parent": "gun_and_righthand"},
+                  {"name": "mag_and_bullet", "parent": "body"},
+                  {"name": "bullet_in_mag", "parent": "mag_and_bullet"},
+                  {"name": "mag_extended_1", "parent": "body"},
+                  {"name": "round", "parent": "mag_extended_1"},
+                  {"name": "muzzle_pos", "parent": "body"},
+                  {"name": "positioning"},
+                  {"name": "fixed", "parent": "positioning"},
+                  {"name": "mount", "parent": "body"}
+                 ]}]}
+                """);
+        java.util.List<String> names = new java.util.ArrayList<>();
+        JsonParser.parseString(out).getAsJsonObject().getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject()
+                .getAsJsonArray("bones").forEach(b -> names.add(b.getAsJsonObject().get("name").getAsString()));
+        // the hands go, the bones that carry the gun with a hand stay; what an attachment shows stays to be painted
+        assertEquals(java.util.List.of("root", "gun_and_righthand", "body", "mag_and_bullet", "mount"), names);
+    }
+
+    @Test
+    void theDisplayNamesTheModelAndTheTexture() {
+        assertArrayEquals(new String[]{"tacz:gun/ak47_geo", "tacz:gun/uv/ak47"}, StudioFiles.display("""
+                { "model": "tacz:gun/ak47_geo", // the model
+                  "texture": "tacz:gun/uv/ak47", }
+                """));
+        assertThrows(IllegalArgumentException.class, () -> StudioFiles.display("{\"model\": \"x\"}"));
+    }
+
+    @Test
+    void onlyWhatWasPaintedIsPaint() {
+        int[] own = {0xFF101010, 0xFF202020, 0x00FFFFFF, 0x80404040};
+        // the second pixel painted red; the bare one came back black, the thin one a shade off: both untouched
+        int[] saved = {0xFF101010, 0xFFC81E1E, 0x00000000, 0x80414040};
+        assertArrayEquals(new int[]{0, 0xFFC81E1E, 0, 0}, StudioFiles.paint(own, 2, 2, saved, 2, 2));
+        // painting where the gun's texture is bare, or over a thin pixel, is paint; rubbing a pixel out is not
+        int[] more = {0x00000000, 0xFF202020, 0xFF00FF00, 0x80C04040};
+        assertArrayEquals(new int[]{0, 0, 0xFF00FF00, 0xFFC04040}, StudioFiles.paint(own, 2, 2, more, 2, 2));
+        assertEquals(2, StudioFiles.painted(StudioFiles.paint(own, 2, 2, more, 2, 2)));
+    }
+
+    @Test
+    void aTextureMadeFinerInTheEditorIsComparedPixelForPixel() {
+        int[] own = new int[16 * 16];
+        java.util.Arrays.fill(own, 0xFF303030);
+        int[] saved = new int[32 * 32];
+        java.util.Arrays.fill(saved, 0xFF303030);
+        saved[5 * 32 + 7] = 0xFFFFFFFF;
+        int[] paint = StudioFiles.paint(own, 16, 16, saved, 32, 32);
+        assertEquals(1, StudioFiles.painted(paint));
+        assertEquals(0xFFFFFFFF, paint[5 * 32 + 7]);
+        assertThrows(IllegalArgumentException.class, () -> StudioFiles.paint(own, 16, 16, new int[24 * 24], 24, 24));
+    }
+
+    @Test
+    void theStartingFinishJsonReadsAsAPaintedFinish() {
+        JsonObject json = JsonParser.parseString(StudioFiles.finishJson("dragon", "tacz:ak47", "ak47_full_12"))
+                .getAsJsonObject();
+        int[] argb = new int[64 * 64];
+        argb[9] = 0xFF112233;
+        CustomFinish f = CustomFinish.parse("dragon", json, CustomFinish.SWATCH,
+                new int[CustomFinish.SWATCH * CustomFinish.SWATCH], Picture.of("ak47_full_12", 64, 64, argb));
+        assertEquals(5, f.grade());
+        assertEquals("dragon", f.look().name("en_us"));
+        assertArrayEquals(new String[]{"tacz:ak47", "ak47_full_12"},
+                StudioFiles.about(StudioFiles.aboutJson("tacz:ak47", "ak47_full_12")));
+    }
+}
