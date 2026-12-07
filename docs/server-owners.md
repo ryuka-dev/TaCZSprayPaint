@@ -417,7 +417,7 @@ circles:
 | `spin` | `0` | Seconds for one full turn, from 0.5 to 3600; negative turns the other way; 0 keeps it still. |
 | `bob` | none | `[how far, seconds]`: the item rises and sinks by up to that many model units (at most 4) either side of its place, once in that many seconds (0.5 to 3600). |
 | `sway` | none | `[degrees, seconds]`: the item leans by that many degrees (at most 45) and its ends go round a circle once in that many seconds (0.5 to 3600; negative goes round the other way). With `bob` at another pace it looks afloat. |
-| `bone` | `"root"` | The bone of the model the item moves with, as named in Blockbench's outliner. Hang it on the magazine's bone, for example, and it leaves with the magazine on a reload. It is not drawn while that bone is hidden. |
+| `bone` | `"root"` | The bone of the model the item moves with, as named in Blockbench's outliner. Hang it on the magazine's bone, for example, and it leaves with the magazine on a reload. It is not drawn while that bone is hidden. Where the bone, or one above it, is rotated in the model, `at` and the angles are counted before that rotation, as Blockbench shows the cubes under that bone: a cartridge is often modelled upright and then laid down, so an item hung on it lies along it by `turn`, not by `tilt`. |
 
 The item is drawn at its place whatever is around it; it is up to you to make the part in front of it glass, or to
 hide it. While the painting is open the game says so in chat when the bone or the item does not exist. On a server

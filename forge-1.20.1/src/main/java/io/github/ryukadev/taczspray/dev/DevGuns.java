@@ -33,6 +33,11 @@ final class DevGuns {
         ResourceLocation id = ResourceLocation.tryParse(gunId);
         GunItemBuilder builder = GunItemBuilder.create().setId(id);
         attachments.forEach(builder::putAttachment);
+        // -Dtaczspray.dev.ammo=<rounds>: a loaded gun, one round chambered, so that its cartridges are drawn
+        int rounds = Integer.getInteger("taczspray.dev.ammo", 0);
+        if (rounds > 0) {
+            builder.setAmmoCount(rounds).setAmmoInBarrel(true);
+        }
         TimelessAPI.getCommonGunIndex(id)
                 .map(index -> index.getGunData().getFireModeSet())
                 .filter(modes -> !modes.isEmpty())
