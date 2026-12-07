@@ -466,6 +466,50 @@ class PictureTest {
     }
 
     @Test
+    void aFinishSaysWhatItDoesWhenInspectedAndBringsThePictureItIsShownBy(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        String inside = ", \"inside\": {\"item\": \"minecraft:amethyst_shard\", \"at\": [0, 8.5, -6]}";
+        String roll = ", \"on_inspect\": [{\"t\": 1, \"roll\": 0}, {\"t\": 3, \"roll\": 720, \"ease\": \"out\"}]";
+        write(dir.resolve("shard"), AK + inside + roll + "}", paint(size[0], size[1]));
+        BufferedImage icon = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        icon.setRGB(3, 4, 0xFF336699);
+        ImageIO.write(icon, "png", dir.resolve("shard/icon.png").toFile());
+        // a pattern beside a painting is not what the painting is shown by: it is passed over, whatever it is
+        Files.writeString(dir.resolve("shard/pattern.png"), "not a picture");
+        CustomFinish finish = only(dir);
+        CustomLook look = finish.look();
+        assertEquals(3, look.onInspect().seconds());
+        assertEquals(540, look.onInspect().at(Timeline.Channel.ROLL, 2), 1e-9);
+        assertNotNull(look.icon());
+        assertEquals(32, look.icon().size());
+        assertEquals(0xFF336699, look.icon().frames().get(0)[4 * 32 + 3]);
+        assertEquals(0x2060C0, look.at(3, 3), "its swatch is still the paint's colour");
+
+        Picture p = Picture.of("ak47_full_12", 64, 64, filled(64 * 64));
+        int[] swatch = new int[CustomFinish.SWATCH * CustomFinish.SWATCH];
+        assertThrows(IllegalArgumentException.class, () -> CustomFinish.parse("x", json(AK + roll + "}"),
+                CustomFinish.SWATCH, swatch, p), "nothing inside the gun to turn");
+        assertThrows(IllegalArgumentException.class, () -> CustomFinish.parse("x",
+                json(AK + inside + ", \"on_inspect\": [{\"t\": 1, \"roll\": 0}, {\"t\": 3, \"roll\": 100}]}"),
+                CustomFinish.SWATCH, swatch, p), "it would jump back when the time line ends");
+
+        // a pattern has no item to move, and may light up all the same
+        String pattern = "{\"v\": 1, \"grade\": 2";
+        String glow = ", \"on_inspect\": [{\"t\": 0, \"glow\": 0}, {\"t\": 1, \"glow\": 1}, {\"t\": 2, \"glow\": 0}]";
+        CustomLook lit = CustomFinish.parse("x", json(pattern + glow + "}"), 16, new int[256]).look();
+        assertTrue(lit.onInspect().lights());
+        assertNull(lit.icon());
+        assertTrue(CustomFinish.parse("x", json(pattern + "}"), 16, new int[256]).look().onInspect().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> CustomFinish.parse("x", json(pattern + roll + "}"), 16,
+                new int[256]));
+
+        // one icon to a finish
+        ImageIO.write(new BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB), "gif",
+                dir.resolve("shard/icon.gif").toFile());
+        assertEquals(List.of(), read(dir, "1.2.0"));
+    }
+
+    @Test
     void aPictureTravelsInPartsAndIsPutTogetherInOrder() {
         byte[] packed = new byte[PictureParts.PART * 2 + 17];
         new Random(3).nextBytes(packed);

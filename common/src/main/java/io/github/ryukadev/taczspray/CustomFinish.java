@@ -103,6 +103,15 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
      */
     public static CustomFinish parse(String folder, JsonObject json, int size, int[] rgb, @Nullable Picture picture,
                                      @Nullable Picture far) {
+        return parse(folder, json, size, rgb, picture, far, null);
+    }
+
+    /**
+     * The same with the finish's {@link Icon}, when its folder has one. Any finish may say what it does while its
+     * gun is inspected, {@code "on_inspect"} ({@link Timeline}).
+     */
+    public static CustomFinish parse(String folder, JsonObject json, int size, int[] rgb, @Nullable Picture picture,
+                                     @Nullable Picture far, @Nullable Icon icon) {
         if (picture != null) {
             for (String key : new String[]{"cover", "projection", "pixel", "guns"}) {
                 if (json.has(key)) {
@@ -176,10 +185,11 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             material = new CustomLook.Material(m.has("smoothness") ? m.get("smoothness").getAsDouble() : 0.35,
                     m.has("metal") && m.get("metal").getAsBoolean());
         }
+        Timeline onInspect = json.has("on_inspect") ? Timeline.parse(json.get("on_inspect")) : Timeline.NONE;
         CustomLook look = new CustomLook(CustomLook.PREFIX + folder, Series.names(json.get("name")),
                 cover.equals("full"), projection.equals("side"),
                 json.has("pixel") ? json.get("pixel").getAsDouble() : CustomLook.DEFAULT_PIXEL, anim, material, size,
-                rgb, picture, far, inside, glass);
+                rgb, picture, far, inside, glass, onInspect, icon);
         if (picture != null) {
             guns = Set.of(json.get("gun").getAsString());
         }
@@ -284,7 +294,8 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
     /** How many bytes of pictures a finish is to send: its picture's and its far picture's, packed. */
     public static long packed(CustomLook look) {
         return (look.picture() == null ? 0 : look.picture().packed().length)
-                + (look.far() == null ? 0 : look.far().packed().length);
+                + (look.far() == null ? 0 : look.far().packed().length)
+                + (look.icon() == null ? 0 : look.icon().bytes());
     }
 
     /** {@code pattern.png}: {its side, its pixels as {@code 0xRRGGBB} row by row}. */
@@ -541,14 +552,19 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
                     FAR_WEAR, FAR);
         }
         int[][] tile;
-        if (Files.isRegularFile(pattern)) {
-            // beside a painted picture, the pattern is only what the reveal shows for it
-            tile = readPattern(pattern);
-        } else if (picture != null) {
+        if (picture != null) {
+            // what stands for it where its gun cannot be drawn; where finishes are drawn from it is shown by its
+            // icon, or by the gun itself
             tile = new int[][]{{SWATCH}, swatch(picture.argb(), picture.width())};
+            if (Files.exists(pattern)) {
+                ModLog.LOG.warn("Custom finish {}: pattern.png is not used, this being a finish painted for one "
+                        + "gun; the picture it is shown by is {} or {}", folder, Icon.PNG, Icon.GIF);
+            }
+        } else if (Files.isRegularFile(pattern)) {
+            tile = readPattern(pattern);
         } else {
             throw new IllegalArgumentException("no pattern.png (a pattern) and no paint.png (a painted finish)");
         }
-        return parse(folder.getFileName().toString(), json, tile[0][0], tile[1], picture, far);
+        return parse(folder.getFileName().toString(), json, tile[0][0], tile[1], picture, far, Icon.read(folder));
     }
 }

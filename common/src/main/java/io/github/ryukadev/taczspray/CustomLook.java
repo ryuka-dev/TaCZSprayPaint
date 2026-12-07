@@ -25,10 +25,13 @@ import java.util.regex.Pattern;
  * @param inside     with a picture, an item drawn inside the gun; or null
  * @param glass      for a pattern, how see-through its paint is, as a {@link Picture}'s pixels say it: 0 for
  *                   solid, up to {@link Picture#THINNEST}. A picture says it pixel by pixel instead
+ * @param onInspect  what it does while its gun is inspected; {@link Timeline#NONE} for nothing
+ * @param icon       the picture it is shown by where finishes are drawn from, in place of its pattern; or null
  */
 public record CustomLook(String look, Map<String, String> names, boolean full, boolean side, double pixel,
                          List<Anim> anim, @Nullable Material material, int size, int[] rgb,
-                         @Nullable Picture picture, @Nullable Picture far, @Nullable Inside inside, int glass) {
+                         @Nullable Picture picture, @Nullable Picture far, @Nullable Inside inside, int glass,
+                         Timeline onInspect, @Nullable Icon icon) {
     public static final String PREFIX = "custom_";
     /** A folder name: what follows the prefix. */
     public static final Pattern FOLDER = Pattern.compile("[a-z0-9_]{1,40}");
@@ -86,6 +89,21 @@ public record CustomLook(String look, Map<String, String> names, boolean full, b
         if (far != null && (picture == null || !far.layout().equals(picture.layout()))) {
             throw new IllegalArgumentException("a picture for the far model goes with one for the gun's own layout");
         }
+        if (onInspect == null) {
+            throw new IllegalArgumentException("what it does when inspected is missing");
+        }
+        if (onInspect.movesItem() && inside == null) {
+            throw new IllegalArgumentException("\"on_inspect\" moves the item inside the gun (spin, tilt, lift, "
+                    + "size), and this finish has no \"inside\"");
+        }
+    }
+
+    /** A finish that does nothing of its own when inspected and is shown by its pattern. */
+    public CustomLook(String look, Map<String, String> names, boolean full, boolean side, double pixel,
+                      List<Anim> anim, @Nullable Material material, int size, int[] rgb,
+                      @Nullable Picture picture, @Nullable Picture far, @Nullable Inside inside, int glass) {
+        this(look, names, full, side, pixel, anim, material, size, rgb, picture, far, inside, glass, Timeline.NONE,
+                null);
     }
 
     /** @throws IllegalArgumentException when this finish could not be a painted one, whatever its picture */
@@ -123,7 +141,7 @@ public record CustomLook(String look, Map<String, String> names, boolean full, b
     public CustomLook withPictures(@Nullable Picture other, @Nullable Picture otherFar) {
         // a look without its picture is only a carrier: the pattern's own rules (a flow effect) are not asked of it
         return new CustomLook(look, names, full, side, pixel, anim, material, size, rgb, other, otherFar, inside,
-                glass);
+                glass, onInspect, icon);
     }
 
     /**

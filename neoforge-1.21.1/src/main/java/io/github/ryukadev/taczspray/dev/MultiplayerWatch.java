@@ -65,6 +65,12 @@ public final class MultiplayerWatch {
             if (!painted.isEmpty()) {
                 CustomLook look = ClientCatalog.custom(painted);
                 Picture picture = look == null ? null : look.picture();
+                if (look != null) {
+                    TaczSpray.LOG.info("[mp] client: {} when inspected: {} frames over {} s; its icon: {}", painted,
+                            look.onInspect().frames().size(), look.onInspect().seconds(), look.icon() == null
+                                    ? "none" : look.icon().frames().size() + " frames of " + look.icon().size()
+                                    + " px, " + java.util.Arrays.hashCode(look.icon().frames().get(0)));
+                }
                 if (picture == null) {
                     TaczSpray.LOG.info("[mp] client: {} has {}", painted, look == null ? "not arrived" : "no picture");
                 } else {

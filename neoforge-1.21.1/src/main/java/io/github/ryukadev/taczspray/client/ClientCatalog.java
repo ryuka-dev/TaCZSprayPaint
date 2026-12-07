@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.Icon;
 import io.github.ryukadev.taczspray.LookInbox;
 import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.Series;
@@ -44,6 +45,10 @@ public final class ClientCatalog {
     private static final Map<String, ResourceLocation> patterns = new HashMap<>();
     /** The swatches of the mod's own painted finishes, made when first shown; they outlast a server. */
     private static final Map<String, ResourceLocation> shipped = new HashMap<>();
+    /** The frames of the icons of the owner's finishes, as textures. */
+    private static final Map<String, ResourceLocation[]> icons = new HashMap<>();
+    /** Those of the mod's own painted finishes, made when first shown; they outlast a server. */
+    private static final Map<String, ResourceLocation[]> shippedIcons = new HashMap<>();
     private ClientCatalog() {
     }
 
@@ -61,6 +66,7 @@ public final class ClientCatalog {
         if (pattern != null) {
             Minecraft.getInstance().getTextureManager().release(pattern);
         }
+        release(icons.remove(look));
         if (custom.remove(look) != null) {
             FinishTextures.instance().forget(look);
         }
@@ -102,6 +108,11 @@ public final class ClientCatalog {
     private static void take(CustomLook look) {
         custom.put(look.look(), look);
         patterns.put(look.look(), swatch(TaczSpray.id("custom_pattern/" + look.look()), look));
+        // the icon it had may have had more frames than the one it has now
+        release(icons.remove(look.look()));
+        if (look.icon() != null) {
+            icons.put(look.look(), frames("custom_icon/" + look.look(), look.icon()));
+        }
         // only what is drawn with this finish is drawn again: the others arrive over many frames
         FinishTextures.instance().forget(look.look());
     }
@@ -121,6 +132,32 @@ public final class ClientCatalog {
         return id;
     }
 
+    /** An icon's frames as textures, named {@code name/0} and on. */
+    private static ResourceLocation[] frames(String name, Icon icon) {
+        ResourceLocation[] ids = new ResourceLocation[icon.frames().size()];
+        for (int i = 0; i < ids.length; i++) {
+            int[] argb = icon.frames().get(i);
+            NativeImage image = new NativeImage(icon.size(), icon.size(), false);
+            for (int at = 0; at < argb.length; at++) {
+                int c = argb[at];
+                // NativeImage keeps ABGR
+                image.setPixelRGBA(at % icon.size(), at / icon.size(),
+                        (c & 0xFF00FF00) | ((c & 0xFF) << 16) | ((c >> 16) & 0xFF));
+            }
+            ids[i] = TaczSpray.id(name + "/" + i);
+            Minecraft.getInstance().getTextureManager().register(ids[i], new DynamicTexture(image));
+        }
+        return ids;
+    }
+
+    private static void release(@Nullable ResourceLocation[] textures) {
+        if (textures != null) {
+            for (ResourceLocation id : textures) {
+                Minecraft.getInstance().getTextureManager().release(id);
+            }
+        }
+    }
+
     /** Left the server (or the world): nothing it sent is kept for the next one. */
     @SubscribeEvent
     public static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
@@ -130,6 +167,8 @@ public final class ClientCatalog {
         custom.clear();
         patterns.values().forEach(id -> Minecraft.getInstance().getTextureManager().release(id));
         patterns.clear();
+        icons.values().forEach(ClientCatalog::release);
+        icons.clear();
         FinishTextures.instance().forgetSoon();
     }
 
@@ -171,6 +210,26 @@ public final class ClientCatalog {
                     .orElse(MissingTextureAtlasSprite.getLocation()));
         }
         return TaczSpray.id("finishes/" + finish + "/pattern.png");
+    }
+
+    /**
+     * What stands for a finish where finishes are drawn from: the icon its author gave it, the gun itself for one
+     * painted by hand without an icon, its pattern for any other.
+     */
+    public static Preview preview(String finish, String look) {
+        boolean owners = CustomLook.isCustom(look);
+        CustomLook known = owners ? custom.get(look) : Paintings.shipped().content(look).orElse(null);
+        ResourceLocation pattern = pattern(finish, look);
+        if (known == null) {
+            return new Preview(null, null, pattern, false);
+        }
+        Icon icon = known.icon();
+        ResourceLocation[] frames = icon == null ? null : owners ? icons.get(look)
+                : shippedIcons.computeIfAbsent(look, l -> frames("painted_icon/" + l, icon));
+        if (frames != null) {
+            return new Preview(icon, frames, pattern, false);
+        }
+        return new Preview(null, null, pattern, known.picture() != null);
     }
 
     private static String language() {

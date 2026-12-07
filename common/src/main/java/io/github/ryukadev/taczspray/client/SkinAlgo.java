@@ -901,8 +901,27 @@ public final class SkinAlgo {
         final double sweepAt;
         final double sweepWidth;
         final double sweepStrength;
+        /** What an inspection adds: the whole gun brighter by this much, 0 for none. */
+        final double glow;
+        /** And a band of light across the gun here; NaN for none. */
+        final double bandAt;
+
+        /** How wide the band of light of an inspection is to either side, in model units, and how strong. */
+        public static final double BAND_WIDTH = 3;
+        public static final double BAND_STRENGTH = 0.75;
 
         public Frame(List<Effect> anim, double time, double zmin, double zmax) {
+            this(anim, time, zmin, zmax, 0, Double.NaN);
+        }
+
+        /**
+         * @param glow how much brighter the gun is for being inspected, 0 to 1
+         * @param band where the light of an inspection lies along the gun, 0 at one end and 1 at the other; NaN
+         *             for none
+         */
+        public Frame(List<Effect> anim, double time, double zmin, double zmax, double glow, double band) {
+            this.glow = Math.max(0, Math.min(1, glow));
+            this.bandAt = Double.isNaN(band) ? Double.NaN : zmin + band * (zmax - zmin);
             int flow = 0;
             boolean pulse = false;
             double pw = 0;
@@ -976,6 +995,23 @@ public final class SkinAlgo {
                 double d = Math.abs(z - sweepAt) / sweepWidth;
                 if (d < 1) {
                     double f = sweepStrength * (1 - d);
+                    r = r + (255 - r) * f;
+                    g = g + (255 - g) * f;
+                    b = b + (255 - b) * f;
+                }
+            }
+            if (glow > 0) {
+                // as a pulse at its height: what is bright already the most
+                double lum = Math.min(1.0, (0.299 * r + 0.587 * g + 0.114 * b) / 255);
+                double hot = glow * lum * lum;
+                r = r + (255 - r) * hot;
+                g = g + (255 - g) * hot;
+                b = b + (255 - b) * hot;
+            }
+            if (!Double.isNaN(bandAt)) {
+                double d = Math.abs(z - bandAt) / BAND_WIDTH;
+                if (d < 1) {
+                    double f = BAND_STRENGTH * (1 - d);
                     r = r + (255 - r) * f;
                     g = g + (255 - g) * f;
                     b = b + (255 - b) * f;

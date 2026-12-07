@@ -112,6 +112,11 @@ was opened on. Until the player picks, the ten finishes are stored on the gun, s
 `sakura`, `celadon`, `ice`, `rust`, `lava`, `neon`, `hazard`, `candy`, `marble`, `brass`, `dots`, `sunset`, `waves`,
 `tartan`, `brushed`, `chrome`, `anodized`, `gold`, `titanium`. A custom finish's pattern name is `custom_<folder>`.
 
+The mod also has finishes painted by hand, each for one gun: `amethyst` (AK-47). They are of the unique grade, so a
+plain can gives one about once in four hundred sprays on that gun; a fifth weight of 0 in `[odds] grades` keeps them
+out of plain cans. In a series and with `/taczspray give` they work like any pattern, on their own gun only. They need
+TaCZ 1.1.7 or later.
+
 ## Series (`series/<id>.json`)
 
 A series is a set of patterns with its own odds, like a weapon case. The file name is the series id, using only
@@ -175,6 +180,7 @@ flat colours work well too.
 | `anim` | none | Moving effects, at most 8; see below. |
 | `material` | plain paint | The material under shader packs that support LabPBR: `smoothness` from 0 to 1, and `metal` for whether it is metal. No effect without such a shader pack. |
 | `plain_cans` | `true` | When `false`, plain spray cans never give this finish; it only comes from a series, a can for this finish, or a command. |
+| `on_inspect` | none | What the finish does while its gun is inspected; see [When the gun is inspected](#when-the-gun-is-inspected-on_inspect). |
 | `glass` | `0` | How see-through the paint is, from 0.05 (barely) to 0.85 (very clear); 0 is ordinary paint. Seen only in first person, and on TaCZ 1.2.0 on the reveal and case screens; see [who sees this](#glass-hidden-parts-and-an-item-inside). |
 
 The `type` of each `anim` entry can be:
@@ -190,6 +196,69 @@ A `period` must be over 0 and at most 3600.
 
 There can be at most 64 custom finishes, painted ones included. A `pattern.png` over 1 MB is not read. After `/reload`, players see new
 finishes without rejoining, and no resource pack is needed.
+
+### The picture a finish is shown by (`icon.png`, `icon.gif`)
+
+On the reveal's reel and among the ten of a case, every finish is shown by a small square picture. A pattern is shown
+by its pattern. A finish painted by hand is shown by the gun itself, drawn there with the finish on it: its picture
+is the gun's texture laid out flat, which tells nothing of how the gun looks.
+
+To choose the picture yourself, put `icon.png` or `icon.gif` in the finish's folder. This works for patterns and
+painted finishes alike.
+
+- A square picture, 16 to 64 pixels a side, drawn with hard pixels. Where it is transparent the cell's dark
+  background shows.
+- A GIF plays in a loop. It may have at most 32 frames, and its frames times its side times its side may be at most
+  65,536: 16 frames at 64 pixels, 32 frames at 45 pixels or fewer. A frame stays for at least 0.04 seconds; one
+  with no delay of its own stays for 0.1.
+- A folder holds one of the two. With both, or with a picture that breaks these rules, the finish is left out and
+  the log says why. A file over 1 MB is not read.
+- The server sends the icon to players with the finish. Icons count towards the 8 MB all pictures may take together.
+
+### When the gun is inspected (`on_inspect`)
+
+A finish can do something of its own while its gun is inspected: grow brighter, send a band of light along the gun,
+or move the item inside it. `on_inspect` in `finish.json` lists key frames on a clock that starts with the
+inspection:
+
+```json
+"on_inspect": [
+  {"t": 1.2, "roll": 0},
+  {"t": 1.8, "roll": 360, "ease": "in"},
+  {"t": 7.0, "roll": 3600, "ease": "out"}
+]
+```
+
+This turns the item inside the gun about its own length: from 1.2 seconds on it gathers speed through one turn, then
+slows down through nine more and stops at 7 seconds.
+
+A frame has `t`, the seconds since the inspection began, and the values it sets. A value is where its frame says at
+that frame's `t`, and gets there from the frame before that set it in the way the frame's `ease` says: `linear`
+(the default), `in` (slow at first), `out` (slow at the end) or `in_out`. Each value goes by the frames that name
+it, so two values need not share their frames.
+
+| Value | At rest | What it does |
+|---|---|---|
+| `roll` | 0 | Turns the item inside about the line it lies along, in degrees, from -36000 to 36000. An item laid along the barrel turns as a drill does, its two ends staying where they are. |
+| `spin` | 0 | Turns the item about the upright axis, in degrees, from -36000 to 36000, on top of its own `turn` and `spin`. |
+| `tilt` | 0 | Leans the item further in its own plane, in degrees, from -360 to 360. |
+| `lift` | 0 | Raises the item, in model units, from -4 to 4. |
+| `size` | 1 | The item's size, times its own, from 0.25 to 4. |
+| `glow` | 0 | The whole gun brighter, its bright places the most, from 0 to 1. |
+| `sweep` | none | Where a band of light lies along the gun: 0 at the muzzle, 1 at the other end, from -0.2 to 1.2, both of which are off the gun. The band is there only between the first frame that sets it and the last. |
+
+- There may be at most 32 frames; `t` goes from 0 to 30, each frame later than the one before.
+- A value's first and last frames have to set it to its rest, so that nothing jumps: for `roll` and `spin` a whole
+  number of turns (0, 360, 720 and so on) is rest. A value needs at least two frames.
+- `roll`, `spin`, `tilt`, `lift` and `size` move the item of `inside`, which only a painted finish has. `glow` and
+  `sweep` work on any custom finish.
+- A finish whose `on_inspect` breaks these rules is left out, and the log says why.
+- The clock starts when TaCZ starts the gun's inspection animation and runs to the last frame even when the
+  inspection is cut short. Inspecting again while it runs does not start it over; taking another gun in hand stops
+  it. A gun pack whose gun has no animation named `inspect` gives the clock nothing to start on.
+- How long a gun's inspection takes is in its gun pack: `animation_length` of `inspect` in the gun's file under
+  `animations/`. The AK-47's is 7.7 seconds.
+- Only the player holding the gun sees it, in first person: TaCZ plays an inspection for nobody else.
 
 ## Painting a finish by hand
 
@@ -411,13 +480,14 @@ Every save also writes the finish to `config/taczspray/finishes/<name>/`:
 
 `gun` and `layout` say which gun, and which arrangement of its texture, the picture was painted for; the mod fills
 them in, and they must not be changed. `name`, `grade`, `wear`, `anim`, `material` and `plain_cans` work as for any
-custom finish. `inside` is described [above](#glass-hidden-parts-and-an-item-inside). `cover`, `projection`,
+custom finish. `inside` is described [above](#glass-hidden-parts-and-an-item-inside), `on_inspect` under
+[When the gun is inspected](#when-the-gun-is-inspected-on_inspect). `cover`, `projection`,
 `pixel`, `guns`, `glass` and the `flow` effect belong to patterns: a painted finish with any of them is refused. While the painting is open the game says what is wrong with `finish.json` and goes on
 showing the painting without it; on a server the log says so and the finish is left out.
 
-A `pattern.png` in the same folder, if there is one, is the small swatch shown on the reveal screen. It has to be a
-pattern image like any other (square, 8 to 128 pixels), or the finish is left out. Without it the swatch is made
-from the paint's colours.
+On the reveal and in a case a painted finish is shown by the gun itself, or by `icon.png` or `icon.gif` when the
+folder has one; see [The picture a finish is shown by](#the-picture-a-finish-is-shown-by-iconpng-icongif). A
+`pattern.png` beside `paint.png` is not used, and the log says so.
 
 ### Using it
 

@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.client;
 
 import io.github.ryukadev.taczspray.Inside;
+import io.github.ryukadev.taczspray.Timeline;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.compat.Acceleration;
 import net.minecraft.resources.ResourceLocation;
@@ -29,8 +30,11 @@ public final class GunTextures {
      * @param texture what TaCZ draws it with, in place of the gun's own
      * @param glass   drawn over it afterwards, blended; null for a gun with no glass
      * @param inside  an item drawn inside it; or null
+     * @param onInspect what the finish does while the gun is inspected, of which the item's part is played as the
+     *                  item is drawn
      */
-    public record Drawn(ResourceLocation texture, @Nullable Glass glass, @Nullable Inside inside) {
+    public record Drawn(ResourceLocation texture, @Nullable Glass glass, @Nullable Inside inside,
+                        Timeline onInspect) {
         /** Whether there is more to it than the texture. */
         public boolean layered() {
             return glass != null || inside != null;
@@ -148,6 +152,12 @@ public final class GunTextures {
             disable(e);
             return original;
         }
+    }
+
+    /** The gun being drawn now; empty when none is. */
+    public static ItemStack gun() {
+        Frame frame = drawing.peek();
+        return frame == null ? ItemStack.EMPTY : frame.gun;
     }
 
     /** How the gun being drawn now was last told to be drawn; null when it keeps TaCZ's own texture. */

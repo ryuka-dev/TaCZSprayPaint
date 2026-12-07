@@ -274,10 +274,10 @@ public final class SelfTest {
             // the filming rig: a plain can lands on the rigged pattern, and its reel still scrolls through others
             case 685 -> onServer(mc, player -> {
                 var commands = player.server.getCommands();
-                commands.performPrefixedCommand(player.createCommandSourceStack(), "taczspray_dev rig gold");
+                commands.performPrefixedCommand(player.createCommandSourceStack(), "taczspray_dev rig " + RIGGED);
                 sprayOnce(player);
                 Finish got = FinishTag.of(player.getOffhandItem());
-                TaczSpray.LOG.info("[selftest] rigged to gold, a plain can gave {} (expect gold)",
+                TaczSpray.LOG.info("[selftest] rigged to {}, a plain can gave {} (expect the same)", RIGGED,
                         got == null ? null : got.look());
                 commands.performPrefixedCommand(player.createCommandSourceStack(), "taczspray_dev rig off");
             });
@@ -293,7 +293,9 @@ public final class SelfTest {
                 });
             }
             case 890 -> mc.setScreen(null);
-            case 895 -> {
+            case 895 -> pickWithPaintings(mc);
+            case 915 -> shot(mc, "pick-painted");
+            case 920 -> {
                 TaczSpray.LOG.info("[selftest] done");
                 mc.stop();
             }
@@ -306,6 +308,34 @@ public final class SelfTest {
      * In survival: a gun with no finishes takes no can; a spray takes one; then in creative a spray takes none. The
      * player's game mode is put back after.
      */
+    /**
+     * Opens a case's ten made up here, to see how finishes that are not shown by a pattern are: the mod's first
+     * painted finish fresh and worn (the gun itself), the owner's finish with an icon, the rest as they are rolled.
+     * Nothing of it reaches the server.
+     */
+    private static void pickWithPaintings(Minecraft mc) {
+        ShippedPaintings.Entry painted = Paintings.shipped().entries().stream().findFirst().orElse(null);
+        String gunId = painted == null ? "tacz:ak47" : painted.gun();
+        String gun = gunId.substring(gunId.indexOf(':') + 1);
+        java.util.List<Finish> ten = new java.util.ArrayList<>();
+        if (painted != null) {
+            ten.add(new Finish(gun + "_" + painted.look(), painted.look(), painted.grade(), 1, 0.02, 0, 0));
+            ten.add(new Finish(gun + "_" + painted.look(), painted.look(), painted.grade(), 4, 0.42, 0, 0));
+        }
+        ten.add(new Finish(gun + "_custom_selftest_stripes", "custom_selftest_stripes", 3, 1, 0.05, 0, 0));
+        java.util.Random random = new java.util.Random(7);
+        while (ten.size() < TenPull.SIZE) {
+            ten.add(FinishTables.current().roll(gunId, random::nextDouble).orElseThrow());
+        }
+        PickScreen.open(new io.github.ryukadev.taczspray.net.ChoiceMessage(gun(gunId), new TenPull(1, ten), false));
+        TaczSpray.LOG.info("[selftest] a ten with {} painted finishes of ours and one with an icon: {}",
+                painted == null ? 0 : 2, ClientCatalog.preview(ten.get(ten.size() > 2 ? 2 : 0).id(),
+                        "custom_selftest_stripes"));
+    }
+
+    /** The pattern the filming rig is tried with; {@code -Dtaczspray.selftest.rig=} for another. */
+    private static final String RIGGED = System.getProperty("taczspray.selftest.rig", "gold");
+
     /** The ten-pull the self-test made, to check which one ends up on the gun. */
     private static TenPull tenPull;
 

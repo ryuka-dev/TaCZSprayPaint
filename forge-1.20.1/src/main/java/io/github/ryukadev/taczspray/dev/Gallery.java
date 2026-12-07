@@ -58,7 +58,16 @@ import java.util.function.Consumer;
 public final class Gallery {
     public static final String PROPERTY = "taczspray.gallery";
     private static final int SETTLE = 60;
-    private static final int PER_GUN = 90;
+    private static final int HAND_AT = 85;
+    /**
+     * {@code -Dtaczspray.gallery.inspect=10,20,30}: after the shot of the gun in the hand it is inspected, and shot
+     * again so many ticks into the inspection.
+     */
+    private static final List<Integer> INSPECT_SHOTS = java.util.Arrays
+            .stream(System.getProperty("taczspray.gallery.inspect", "").split(",")).filter(s -> !s.isBlank())
+            .map(s -> Integer.parseInt(s.trim())).sorted().toList();
+    private static final int PER_GUN = 90
+            + (INSPECT_SHOTS.isEmpty() ? 0 : INSPECT_SHOTS.get(INSPECT_SHOTS.size() - 1) + 5);
     private static final ResourceLocation DISPLAY_CASE = ResourceLocation.tryBuild("tacz", "gun_display_case");
 
     private final List<Gun> guns = new ArrayList<>();
@@ -113,13 +122,23 @@ public final class Gallery {
                     onServer(mc, player -> clearFrames(player.serverLevel()));
                     mc.options.hideGui = false;
                 }
-                case 85 -> {
+                case HAND_AT -> {
                     shot(mc, name + "-hand");
                     if (PbrProbe.enabled()) {
                         PbrProbe.probe(mc.player.getMainHandItem());
                     }
                 }
                 default -> {
+                    if (at == HAND_AT + 1 && !INSPECT_SHOTS.isEmpty()) {
+                        com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator.fromLocalPlayer(mc.player)
+                                .inspect();
+                        TaczSpray.LOG.info("[gallery] inspecting {}", gun.id());
+                    } else if (INSPECT_SHOTS.contains(at - HAND_AT - 1)) {
+                        shot(mc, String.format("%s-inspect-%03d", name, at - HAND_AT - 1));
+                        TaczSpray.LOG.info("[gallery] {} ticks into the inspection of {}: its time line is at {}",
+                                at - HAND_AT - 1, gun.id(),
+                                io.github.ryukadev.taczspray.client.Inspection.seconds(mc.player.getMainHandItem()));
+                    }
                 }
             }
             return;

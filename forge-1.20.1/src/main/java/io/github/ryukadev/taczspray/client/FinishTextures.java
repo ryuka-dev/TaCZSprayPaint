@@ -11,6 +11,7 @@ import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.Inside;
 import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.Picture;
+import io.github.ryukadev.taczspray.Timeline;
 import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.compat.Shaders;
@@ -99,7 +100,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private record FinishData(@Nullable SkinTexels main, @Nullable SkinTexels lod, int[] tile, int tileSize,
                               double pixel, double lodPixel, List<SkinAlgo.Effect> anim, boolean side,
                               FinishTexture.Material material, @Nullable Painted painted, int glass,
-                              @Nullable Inside inside) {
+                              @Nullable Inside inside, Timeline onInspect) {
     }
 
     /**
@@ -157,10 +158,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         final int y0;
         final int x1;
         final int y1;
+        /** What the finish does to its paint while the gun is inspected. */
+        final Timeline onInspect;
         long paintedAt;
+        /** Whether the paint as last painted was lit by an inspection: then it is owed one more painting, unlit. */
+        boolean lit;
 
         Moving(SkinAlgo.Prepared prepared, int[] tile, int tileSize, List<SkinAlgo.Effect> anim, DynamicTexture texture,
-               @Nullable DynamicTexture glass, @Nullable byte[] see, int[] argb, int width) {
+               @Nullable DynamicTexture glass, @Nullable byte[] see, int[] argb, int width, Timeline onInspect) {
+            this.onInspect = onInspect;
             this.prepared = prepared;
             this.tile = tile;
             this.tileSize = tileSize;
@@ -188,13 +194,21 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             this.y1 = by;
         }
 
-        void repaint(long now) {
-            if (now - paintedAt < FRAME_MS || x1 < 0) {
+        /**
+         * @param inspected seconds since an inspection of the gun began; NaN when its time line is not playing
+         */
+        void repaint(long now, double inspected) {
+            double glow = onInspect.at(Timeline.Channel.GLOW, inspected);
+            double band = onInspect.at(Timeline.Channel.SWEEP, inspected);
+            boolean lights = glow > 0 || !Double.isNaN(band);
+            // a finish that only moves when inspected is still between inspections
+            if (now - paintedAt < FRAME_MS || x1 < 0 || (anim.isEmpty() && !lights && !lit)) {
                 return;
             }
             paintedAt = now;
+            lit = lights;
             SkinAlgo.paint(prepared, tile, tileSize,
-                    new SkinAlgo.Frame(anim, now / 1000.0, prepared.zmin, prepared.zmax), argb);
+                    new SkinAlgo.Frame(anim, now / 1000.0, prepared.zmin, prepared.zmax, glow, band), argb);
             NativeImage image = texture.getPixels();
             if (image == null) {
                 return;
@@ -261,9 +275,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return finish != null && layered.contains(finish.id());
     }
 
+    /** What a finish does while its gun is inspected; nothing for one not drawn yet, which is then not in a hand. */
+    Timeline onInspect(Finish finish) {
+        Optional<FinishData> known = data.get(finish.id());
+        return known == null || known.isEmpty() ? Timeline.NONE : known.get().onInspect();
+    }
+
     /** The finish a gun is drawn with: a painting open in the studio stands in for whatever its kind of gun carries. */
     @Nullable
-    private static Finish finishOf(ItemStack gun) {
+    static Finish finishOf(ItemStack gun) {
         Finish finish = Studio.preview(gun);
         return finish != null ? finish : FinishTag.of(gun);
     }
@@ -305,7 +325,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
         // a moving finish moves on the full-detail model only: at a distance the low-detail one stays still
         if (found.moving() != null && !lod) {
-            found.moving().repaint(now);
+            Moving moving = found.moving();
+            moving.repaint(now, moving.onInspect.lights() ? Inspection.seconds(gun) : Double.NaN);
         }
         return found.drawn();
     }
@@ -492,9 +513,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (glass != null || inside != null) {
             layered.add(key.finish());
         }
-        Moving moving = d.anim().isEmpty() ? null
-                : new Moving(prepared, d.tile(), d.tileSize(), d.anim(), texture, glassTexture, see, argb, width);
-        return new Made(id, moving, new GunTextures.Drawn(id, glass, inside));
+        // the low-detail model stays still, inspected or not
+        Timeline onInspect = key.lod() ? Timeline.NONE : d.onInspect();
+        Moving moving = d.anim().isEmpty() && !onInspect.lights() ? null : new Moving(prepared, d.tile(),
+                d.tileSize(), d.anim(), texture, glassTexture, see, argb, width, onInspect);
+        return new Made(id, moving, new GunTextures.Drawn(id, glass, inside, onInspect));
     }
 
     private static NativeImage image(int[] argb, int width, int height) {
@@ -571,7 +594,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return Optional.of(new FinishData(models[0], models[1], tile[0], tile[1][0], json.get("pixel").getAsDouble(),
                     json.get("lod_pixel").getAsDouble(), anim(json),
                     json.has("projection") && "side".equals(json.get("projection").getAsString()), material(json),
-                    null, CustomFinish.glass(json), null));
+                    null, CustomFinish.glass(json), null, Timeline.NONE));
         } catch (IOException | RuntimeException e) {
             report(finish, e.toString());
             return Optional.empty();
@@ -675,7 +698,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                     : new FinishTexture.Material(c.material().smoothness(), c.material().metal());
             return Optional.of(new FinishData(models[0], models[1], tile, c.size(), c.pixel(), c.pixel(), anim,
                     c.side(), material, picture == null ? null : new Painted(picture, c.far(), models[2]), c.glass(),
-                    picture == null ? null : c.inside()));
+                    picture == null ? null : c.inside(), c.onInspect()));
         } catch (IOException | RuntimeException e) {
             report(finish, e.toString());
             return Optional.empty();
