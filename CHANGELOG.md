@@ -8,6 +8,8 @@ English | [中文](CHANGELOG.zh_cn.md)
   opens in Blockbench. Paint on the gun and save, and the gun in the game shows it about a second later.
   `/taczpaint wear` previews wear. The result is a finish folder that works like any custom finish, for that one gun.
 - A custom finish folder may hold `paint.png` (a picture painted for one gun) in place of `pattern.png`.
+- The server's custom finishes are sent to a joining player a little at a time instead of all at once.
+- A greyscale `pattern.png` keeps its greys; they came out brighter than in the file.
 - Server and clients must both be updated: older versions of the mod cannot join.
 
 ## 1.1.0 (2026-12-06)
