@@ -40,11 +40,13 @@ final class DevGuns {
                 .filter(modes -> !modes.isEmpty())
                 .map(modes -> modes.get(0))
                 .ifPresent(builder::setFireMode);
-        ItemStack stack = builder.build();
+        // TaCZ makes the attachments' items from the registries, so it builds a gun with any only when given them
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        ItemStack stack = attachments.isEmpty() || server == null ? builder.build()
+                : builder.build(server.registryAccess());
         if (!stack.isEmpty()) {
             return stack;
         }
-        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         return server == null ? stack : builder.forceBuild(server.registryAccess());
     }
 }
