@@ -1,7 +1,7 @@
 # TaCZ Spray Paint configuration
 
-This document covers the mod's configuration files and commands: crafting switches, odds, series, custom finishes, and
-giving spray cans. Everything is set up through files, with no code. Clients do not need to install anything else.
+This document covers the mod's configuration files and commands: crafting switches, odds, series, custom finishes,
+painting a finish by hand, and giving spray cans. Everything is set up through files, with no code. Clients do not need to install anything else.
 
 ## Configuration folder
 
@@ -13,6 +13,8 @@ config/taczspray/
   settings.toml          settings: crafting switches, odds, what plain spray cans draw from
   series/<id>.json       series (like weapon cases)
   finishes/<id>/         custom finishes, one folder each: pattern.png and finish.json
+                         (or paint.png, for a finish painted by hand)
+  studio/<name>/         work folders of finishes being painted by hand (not loaded)
   examples/              this document and examples (not loaded)
 ```
 
@@ -185,8 +187,76 @@ The `type` of each `anim` entry can be:
 
 A `period` must be over 0 and at most 3600.
 
-There can be at most 64 custom finishes. A `pattern.png` over 1 MB is not read. After `/reload`, players see new
+There can be at most 64 custom finishes, painted ones included. A `pattern.png` over 1 MB is not read. After `/reload`, players see new
 finishes without rejoining, and no resource pack is needed.
+
+## Painting a finish by hand
+
+A finish can also be painted straight onto one gun, the way a skin is painted, instead of being a repeating pattern.
+It is painted in [Blockbench](https://www.blockbench.net/) while the game is running, and the gun in your hand
+changes every time you save. Any player can do this, in single player or on any server: the commands below run on
+the player's own computer and need no permission.
+
+### Painting
+
+1. In the game, hold the gun and run `/taczpaint new <name>`. The name uses only lower-case letters, digits and `_`,
+   at most 40 characters. The mod writes a work folder, `config/taczspray/studio/<name>/`, and the chat message has a
+   link that opens it.
+2. In Blockbench, open `models/gun.geo.json` from that folder (File > Open Model, or drag the file in). The gun shows
+   up with its texture on it.
+3. Switch to Paint mode and paint on the gun. Save with Ctrl+S. About a second later the gun in the game shows what
+   you painted, and so does every other gun of that kind you can see.
+4. `/taczpaint wear <0 to 1>` shows the painting at that much wear, for example `/taczpaint wear 0.6`.
+5. `/taczpaint stop` closes the painting, and guns look as they did. `/taczpaint open <name>` goes on with it later.
+
+Only what you paint becomes the finish; the rest of the gun keeps its own look. Unworn paint looks in the game as it
+does in Blockbench, and wear and dirt are added the same way as for any finish. To get the gun's own look back in
+one spot, pick its original colour there, or copy `original.png` from the work folder over
+`textures/entity/gun.png` to start over.
+
+For finer detail, make the texture 2 or 4 times as large: Texture > Resize Texture..., set **Mode** to **Scale**, and
+double or quadruple both sizes. The largest side allowed is 1024 pixels.
+
+The work folder holds the gun pack's own model and texture, so it stays on your computer. Leave `original.png` and
+`studio.json` as they are.
+
+### The finish folder
+
+Every save also writes the finish to `config/taczspray/finishes/<name>/`:
+
+- `paint.png`: your paint alone, transparent everywhere else. It is rewritten on every save.
+- `finish.json`: written once, then yours to edit. Changes show in the game while the painting is open.
+
+```json
+{
+  "v": 1,
+  "name": {"en_us": "Red Dragon", "zh_cn": "赤龙"},
+  "grade": 5,
+  "gun": "tacz:ak47",
+  "layout": "ak47_full_12",
+  "wear": [0.0, 0.4],
+  "anim": [{"type": "sweep", "period": 3.0, "width": 4, "strength": 0.5}],
+  "material": {"smoothness": 0.6, "metal": false},
+  "plain_cans": false
+}
+```
+
+`gun` and `layout` say which gun, and which arrangement of its texture, the picture was painted for; the mod fills
+them in, and they should be left alone. `name`, `grade`, `wear`, `anim`, `material` and `plain_cans` work as for any
+custom finish. `cover`, `projection`, `pixel` and `guns` do not apply to a painted finish, and neither does the `flow`
+effect. A `pattern.png` in the same folder, if there is one, is the small swatch shown on the reveal screen;
+without it the swatch is made from the paint's colours.
+
+### Using it
+
+- In single player the folder is already in place: run `/reload`, and the finish comes out of spray cans like any
+  other. `/taczspray give @s look custom_<name>` gives a can for it.
+- On a server, copy `config/taczspray/finishes/<name>/` (not the work folder) into the server's
+  `config/taczspray/finishes/` and run `/reload`. Players need nothing: the server sends them the picture.
+
+A painted finish belongs to one gun. TaCZ releases sometimes arrange a gun's texture differently; a finish painted
+on one release is left out on a release where that gun's arrangement differs, and the log says so. A `paint.png`
+over 4 MB is not read, and all painted finishes together may take up to 8 MB once packed for sending.
 
 ## Other notes
 

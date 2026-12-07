@@ -11,6 +11,8 @@ config/taczspray/
   settings.toml          设置：合成开关、概率、普通喷漆罐的抽取范围
   series/<编号>.json     系列（类似武器箱）
   finishes/<编号>/       自定义外观，每个外观一个文件夹：pattern.png 与 finish.json
+                         （手绘外观则是 paint.png）
+  studio/<名字>/         手绘外观的工作文件夹（不会被加载）
   examples/              本说明与示例（不会被加载）
 ```
 
@@ -164,7 +166,55 @@ Minecraft 1.21.1 上染料标签是 `c:dyes`，产物写作 `"result": {"id": "t
 
 `period` 必须大于 0，最大 3600。
 
-自定义外观最多 64 个；超过 1 MB 的 `pattern.png` 不会被读取。执行 `/reload` 后，玩家无需重新进入服务器即可看到新外观，也不需要资源包。
+自定义外观最多 64 个（含手绘外观）；超过 1 MB 的 `pattern.png` 不会被读取。执行 `/reload` 后，玩家无需重新进入服务器即可看到新外观，也不需要资源包。
+
+## 手绘外观
+
+除了平铺的图案，外观也可以像画皮肤一样直接画在某一把枪上。绘制在 [Blockbench](https://www.blockbench.net/) 里完成，游戏保持运行，每次保存后手里的枪都会随之更新。任何玩家都可以使用，单人游戏和任意服务器上都行：下面的指令在玩家自己的电脑上执行，不需要权限。
+
+### 绘制
+
+1. 在游戏里手持想画的枪，执行 `/taczpaint new <名字>`。名字只能使用小写字母、数字和 `_`，最多 40 个字符。mod 会写出工作文件夹 `config/taczspray/studio/<名字>/`，聊天栏的提示里有打开它的链接。
+2. 在 Blockbench 中打开该文件夹里的 `models/gun.geo.json`（文件 > 打开模型，或直接把文件拖进去），枪会带着贴图显示出来。
+3. 切换到绘画模式，直接在枪上画，按 Ctrl+S 保存。约一秒后，游戏里手持的枪以及视野内所有同型号的枪都会显示画上去的内容。
+4. `/taczpaint wear <0 到 1>` 按指定的磨损度预览，例如 `/taczpaint wear 0.6`。
+5. `/taczpaint stop` 关闭手绘，枪恢复原来的样子。之后可以用 `/taczpaint open <名字>` 接着画。
+
+只有画过的地方会成为外观，其余部分保持枪原本的样子。没有磨损时，游戏里的效果与 Blockbench 中一致；磨损和脏污与其他外观一样叠加。想让某处恢复成枪原来的样子，在那里吸取并涂回原来的颜色即可；想整体重来，把工作文件夹里的 `original.png` 复制并覆盖 `textures/entity/gun.png`。
+
+需要更精细的细节时，可以把贴图放大到 2 倍或 4 倍：纹理 > 调整纹理大小...，**模式**选**缩放**，宽高都乘以 2 或 4。最长边不能超过 1024 像素。
+
+工作文件夹里是枪包自带的模型和贴图，因此只留在自己的电脑上。其中的 `original.png` 和 `studio.json` 不要改动。
+
+### 外观文件夹
+
+每次保存时，外观也会写入 `config/taczspray/finishes/<名字>/`：
+
+- `paint.png`：只包含画上去的部分，其余位置透明。每次保存都会重写。
+- `finish.json`：只在第一次写出，之后可以自行修改。手绘打开期间，修改会直接反映在游戏里。
+
+```json
+{
+  "v": 1,
+  "name": {"en_us": "Red Dragon", "zh_cn": "赤龙"},
+  "grade": 5,
+  "gun": "tacz:ak47",
+  "layout": "ak47_full_12",
+  "wear": [0.0, 0.4],
+  "anim": [{"type": "sweep", "period": 3.0, "width": 4, "strength": 0.5}],
+  "material": {"smoothness": 0.6, "metal": false},
+  "plain_cans": false
+}
+```
+
+`gun` 和 `layout` 表示这张图是为哪把枪、按哪种贴图排布画的，由 mod 填写，不需要改动。`name`、`grade`、`wear`、`anim`、`material`、`plain_cans` 的用法与其他自定义外观相同。`cover`、`projection`、`pixel`、`guns` 对手绘外观无效，`flow` 效果也不可用。同一文件夹里如果有 `pattern.png`，它会作为揭晓界面上的小色块；没有的话，色块由画上去的颜色生成。
+
+### 使用
+
+- 单人游戏中文件夹已经在正确的位置：执行 `/reload` 后，这个外观就会和其他外观一样从喷漆罐中出现。`/taczspray give @s look custom_<名字>` 可以直接获得指定这个外观的喷漆罐。
+- 服务器上，把 `config/taczspray/finishes/<名字>/`（不是工作文件夹）复制到服务端的 `config/taczspray/finishes/` 中，然后执行 `/reload`。玩家不需要任何额外文件，服务端会把图发送给客户端。
+
+手绘外观只属于一把枪。不同版本的 TaCZ 有时会调整某把枪的贴图排布；在排布不同的版本上，为这把枪画的外观不会加载，日志里会说明原因。超过 4 MB 的 `paint.png` 不会被读取；所有手绘外观打包后合计最多 8 MB。
 
 ## 其他
 

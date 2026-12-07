@@ -31,6 +31,8 @@ The mod is configured through files in `config/taczspray/`. No code is needed, a
 installed: the server sends custom finishes to players when they join.
 
 - **Custom finishes**: a folder with a tiling `pattern.png` and a short `finish.json`.
+- **Finishes painted by hand**: run `/taczpaint new <name>` holding a gun, paint on it in Blockbench, and the gun in
+  the game changes each time you save.
 - **Series**: groups of finishes with their own odds, like weapon cases.
 - **Cans for one specific finish**, and the `/taczspray give` command for shops, crates and rewards.
 - **Settings**: crafting switches, grade and wear odds, and what plain spray cans draw from.

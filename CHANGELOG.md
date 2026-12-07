@@ -2,6 +2,14 @@
 
 English | [中文](CHANGELOG.zh_cn.md)
 
+## Unreleased
+
+- Finishes painted by hand: `/taczpaint new <name>` writes the held gun's model and texture to a work folder that
+  opens in Blockbench. Paint on the gun and save, and the gun in the game shows it about a second later.
+  `/taczpaint wear` previews wear. The result is a finish folder that works like any custom finish, for that one gun.
+- A custom finish folder may hold `paint.png` (a picture painted for one gun) in place of `pattern.png`.
+- Server and clients must both be updated: older versions of the mod cannot join.
+
 ## 1.1.0 (2026-12-06)
 
 - Minecraft 1.21.1 with NeoForge (21.1.172 or newer): works with Timeless and Classics Zero 1.2.0-hotfix. Under shader packs, painted
