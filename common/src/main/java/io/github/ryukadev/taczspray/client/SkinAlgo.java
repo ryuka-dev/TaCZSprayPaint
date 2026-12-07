@@ -377,10 +377,41 @@ public final class SkinAlgo {
         return picture[(at / width / step) * pictureWidth + (at % width) / step];
     }
 
+    /** @throws IllegalArgumentException when the picture's pixels are not whole pieces of the drawn-up texture's */
+    private static void fits(SkinTexels.Samples t, int[] picture, int pictureWidth) {
+        if (pictureWidth < 1 || t.width % pictureWidth != 0 || picture.length % pictureWidth != 0) {
+            throw new IllegalArgumentException("a picture " + pictureWidth + " wide does not fit a texture drawn up to "
+                    + t.width);
+        }
+    }
+
+    /**
+     * Whether a sample lies hidden under a face that the picture paints there. It is then drawn see-through, as under
+     * a pattern, so that only the face over it shows: two faces in one plane painted differently would flicker.
+     */
+    private static boolean underPaint(SkinTexels.Samples t, int[] picture, int pictureWidth, int k) {
+        return t.hidden[k] && t.from[k] != t.at[k]
+                && pictureAt(picture, pictureWidth, t.width, t.from[k]) >>> 24 != 0;
+    }
+
+    /**
+     * What the picture shows at each sample: the colour painted at the sample's own place, as the painter saw it on
+     * the model, or the colour over it where the sample is {@link #underPaint hidden under paint}. Bare is alpha 0.
+     */
+    private static int[] pictureColours(SkinTexels.Samples t, int[] picture, int pictureWidth) {
+        int[] colours = new int[t.count];
+        for (int k = 0; k < t.count; k++) {
+            colours[k] = pictureAt(picture, pictureWidth, t.width,
+                    underPaint(t, picture, pictureWidth, k) ? t.from[k] : t.at[k]);
+        }
+        return colours;
+    }
+
     /**
      * The same as {@link #prepare} for a painted picture in place of a pattern: every sample takes the picture's colour
-     * at its own place on the texture (at its owner's when it lies on another face), as it was painted, without the
-     * gun's shading; samples the picture leaves bare are left out, so the gun's own texture stays there. Wear and grime
+     * at its own place on the texture, as it was painted and as the painter saw it on the model, without the gun's
+     * shading; samples the picture leaves bare are left out, so the gun's own texture stays there. Only a sample
+     * hidden under a face the picture paints is see-through, as under a pattern. Wear and grime
      * are those of a pattern on the same gun. This part has no counterpart in {@code skinalgo.py}: the generator makes
      * patterns only.
      *
@@ -389,15 +420,13 @@ public final class SkinAlgo {
      */
     public static Prepared preparePicture(int[] base, SkinTexels.Samples t, double sampleSize, int[] picture,
                                           int pictureWidth, int skin, double wear, int wearNo) {
-        if (pictureWidth < 1 || t.width % pictureWidth != 0 || picture.length % pictureWidth != 0) {
-            throw new IllegalArgumentException("a picture " + pictureWidth + " wide does not fit a texture drawn up to "
-                    + t.width);
-        }
+        fits(t, picture, pictureWidth);
         int[][] wr = wearRanks(t, sampleSize, skin, wearNo);
         double threshold = 1 - chippedShare(wear);
+        int[] colours = pictureColours(t, picture, pictureWidth);
         int n = 0;
         for (int k = 0; k < t.count; k++) {
-            if (pictureAt(picture, pictureWidth, t.width, t.from[k]) >>> 24 != 0) {
+            if (colours[k] >>> 24 != 0) {
                 n++;
             }
         }
@@ -406,12 +435,12 @@ public final class SkinAlgo {
         double zmax = n > 0 ? -Double.MAX_VALUE : 0;
         int m = 0;
         for (int k = 0; k < t.count; k++) {
-            int colour = pictureAt(picture, pictureWidth, t.width, t.from[k]);
+            int colour = colours[k];
             if (colour >>> 24 == 0) {
                 continue;
             }
             p.at[m] = t.at[k];
-            p.hidden[m] = t.hidden[k];
+            p.hidden[m] = underPaint(t, picture, pictureWidth, k);
             p.base[m] = base[t.texel[k]];
             // with no wear at all a picture is whole (a pattern loses its one last-ranked sample even then)
             p.chipped[m] = wear > 0 && wr[0][k] / 255.0 >= threshold;
@@ -435,6 +464,7 @@ public final class SkinAlgo {
      * @return {places, colours}
      */
     public static int[][] loosePaint(int[] base, SkinTexels.Samples t, int[] picture, int pictureWidth) {
+        fits(t, picture, pictureWidth);
         int width = t.width;
         int step = width / pictureWidth;
         int n = t.scale;
@@ -477,12 +507,16 @@ public final class SkinAlgo {
 
     /** How far apart, in model units, a far sample and a near one may be for the near one's colour to be taken. */
     static final double FAR_REACH = 3.0;
+    /** The side of the cells the near samples are sorted into to be found by place: a few samples wide. */
+    private static final double FAR_CELL = 0.5;
+    /** How much further off a bare near sample counts than a painted one at the very same place. */
+    private static final double FAR_BARE = 1e-6;
 
     /**
      * A picture painted on the full-detail model, carried to the low-detail one, whose texture is another and laid
      * out differently: the two models' painted parts are fitted box to box, and each far sample takes the colour of
-     * the near sample closest to it, one on a face turned the same way when there is one about as close. A far sample
-     * with nothing near it stays bare.
+     * the near sample closest to it, one on a face turned the same way when there is one about as close; of faces
+     * lying on one another, which share their place, a painted one. A far sample with nothing near it stays bare.
      *
      * @param near    the full-detail model's samples, split as finely as {@code picture}'s texture is drawn up
      * @param far     the low-detail model's samples
@@ -491,17 +525,19 @@ public final class SkinAlgo {
      */
     public static int[] farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth, SkinTexels.Samples far,
                                    int farHeight) {
+        fits(near, picture, pictureWidth);
         int[] out = new int[far.width * farHeight];
         if (near.count == 0 || far.count == 0) {
             return out;
         }
+        int[] colours = pictureColours(near, picture, pictureWidth);
         double[] nearBox = box(near);
         double[] farBox = box(far);
         double[] scale = new double[3];
         for (int a = 0; a < 3; a++) {
             scale[a] = (nearBox[a + 3] - nearBox[a]) / Math.max(1e-6, farBox[a + 3] - farBox[a]);
         }
-        // the near samples by the unit cell they lie in
+        // the near samples by the cell they lie in
         Map<Long, int[]> cells = new HashMap<>();
         long[] keys = new long[near.count];
         for (int k = 0; k < near.count; k++) {
@@ -513,19 +549,20 @@ public final class SkinAlgo {
             int[] list = cells.get(keys[k]);
             list[++list[0]] = k;
         }
-        int reach = (int) Math.ceil(FAR_REACH);
+        int reach = (int) Math.ceil(FAR_REACH / FAR_CELL);
         for (int k = 0; k < far.count; k++) {
             double x = (far.pos(k, 0) - farBox[0]) * scale[0] + nearBox[0];
             double y = (far.pos(k, 1) - farBox[1]) * scale[1] + nearBox[1];
             double z = (far.pos(k, 2) - farBox[2]) * scale[2] + nearBox[2];
-            int cx = (int) Math.floor(x);
-            int cy = (int) Math.floor(y);
-            int cz = (int) Math.floor(z);
+            int cx = (int) Math.floor(x / FAR_CELL);
+            int cy = (int) Math.floor(y / FAR_CELL);
+            int cz = (int) Math.floor(z / FAR_CELL);
             int best = -1;
             double bestD = FAR_REACH * FAR_REACH;
             // the cells next to it first; further ones only when nothing that close was found (whatever lies outside
-            // r cells is more than r away)
-            for (int r = 1; r <= reach && (best < 0 || bestD > (r - 1) * (r - 1)); r++) {
+            // r cells is more than r cells away)
+            for (int r = 1; r <= reach && (best < 0
+                    || bestD > (r - 1) * FAR_CELL * (r - 1) * FAR_CELL); r++) {
                 for (int i = cx - r; i <= cx + r; i++) {
                     for (int j = cy - r; j <= cy + r; j++) {
                         for (int l = cz - r; l <= cz + r; l++) {
@@ -542,7 +579,8 @@ public final class SkinAlgo {
                                 double dy = near.pos(m, 1) - y;
                                 double dz = near.pos(m, 2) - z;
                                 // a face turned another way counts as half a unit further off
-                                double d = dx * dx + dy * dy + dz * dz + (near.axis[m] == far.axis[k] ? 0 : 0.25);
+                                double d = dx * dx + dy * dy + dz * dz + (near.axis[m] == far.axis[k] ? 0 : 0.25)
+                                        + (colours[m] >>> 24 == 0 ? FAR_BARE : 0);
                                 if (d < bestD) {
                                     bestD = d;
                                     best = m;
@@ -553,7 +591,7 @@ public final class SkinAlgo {
                 }
             }
             if (best >= 0) {
-                out[far.at[k]] = pictureAt(picture, pictureWidth, near.width, near.from[best]);
+                out[far.at[k]] = colours[best];
             }
         }
         return out;
@@ -573,7 +611,7 @@ public final class SkinAlgo {
     }
 
     private static long cell(double x, double y, double z) {
-        return cellKey((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+        return cellKey((int) Math.floor(x / FAR_CELL), (int) Math.floor(y / FAR_CELL), (int) Math.floor(z / FAR_CELL));
     }
 
     private static long cellKey(int i, int j, int l) {

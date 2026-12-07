@@ -8,8 +8,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.BitSet;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -79,8 +80,87 @@ class PictureComposeTest {
         int n = texels.scale;
         int[] picture = new int[width * texels.height];
         int[] out = compose(picture, width, n, 0.5);
-        assertEquals(java.util.Arrays.hashCode(SkinAlgo.drawUp(base, width, texels.height, n)),
-                java.util.Arrays.hashCode(out));
+        assertArrayEquals(SkinAlgo.drawUp(base, width, texels.height, n), out);
+    }
+
+    /** A picture as fine as the drawn-up texture with another colour at every place. */
+    private int[] everyPlaceItsOwnColour(int n) {
+        int[] picture = new int[width * n * texels.height * n];
+        for (int i = 0; i < picture.length; i++) {
+            picture[i] = 0xFF000000 | (i * 0x9E3779B1) >>> 8;
+        }
+        return picture;
+    }
+
+    @Test
+    void everySampleShowsWhatWasPaintedAtItsOwnPlace() {
+        // faces that lie on one another share a pattern; a picture is shown as the painter saw it, face by face
+        int n = texels.scale;
+        SkinTexels.Samples samples = texels.expand(n);
+        int[] picture = everyPlaceItsOwnColour(n);
+        int[] out = compose(picture, width * n, n, 0);
+        int onAnother = 0;
+        for (int k = 0; k < samples.count; k++) {
+            if (samples.hidden[k]) {
+                continue;
+            }
+            assertEquals(picture[samples.at[k]] & 0xFFFFFF, out[samples.at[k]] & 0xFFFFFF, "sample " + k);
+            onAnother += samples.from[k] != samples.at[k] ? 1 : 0;
+        }
+        assertTrue(onAnother > 0, "the made-up gun has faces lying on one another");
+    }
+
+    @Test
+    void paintOnTheFaceOverASampleDoesNotColourIt() {
+        int n = texels.scale;
+        SkinTexels.Samples samples = texels.expand(n);
+        // paint only where a sample on another face would look for its owner
+        java.util.BitSet painted = new java.util.BitSet();
+        for (int k = 0; k < samples.count; k++) {
+            if (samples.from[k] != samples.at[k] && !samples.hidden[k]) {
+                painted.set(samples.from[k]);
+            }
+        }
+        int[] picture = new int[width * n * texels.height * n];
+        painted.stream().forEach(at -> picture[at] = RED);
+        int[] out = compose(picture, width * n, n, 0);
+        int[] plain = SkinAlgo.drawUp(base, width, texels.height, n);
+        int left = 0;
+        for (int k = 0; k < samples.count; k++) {
+            if (samples.from[k] != samples.at[k] && !samples.hidden[k] && !painted.get(samples.at[k])) {
+                assertEquals(plain[samples.at[k]], out[samples.at[k]], "sample " + k);
+                left++;
+            }
+        }
+        assertTrue(left > 0);
+    }
+
+    @Test
+    void aSampleHiddenUnderAFaceIsSeeThroughOnlyWherePaintIsOverIt() {
+        int n = texels.scale;
+        SkinTexels.Samples samples = texels.expand(n);
+        java.util.BitSet own = new java.util.BitSet();
+        java.util.BitSet over = new java.util.BitSet();
+        for (int k = 0; k < samples.count; k++) {
+            if (samples.hidden[k]) {
+                own.set(samples.at[k]);
+                over.set(samples.from[k]);
+            }
+        }
+        assertTrue(!own.isEmpty() && !own.intersects(over), "the made-up gun has texels under others");
+        // painted itself, with nothing painted over it: shown, as the editor shows it
+        int[] picture = new int[width * n * texels.height * n];
+        own.stream().forEach(at -> picture[at] = RED);
+        int[] out = compose(picture, width * n, n, 0);
+        own.stream().forEach(at -> assertEquals(RED & 0xFFFFFF, out[at] & 0xFFFFFF));
+        // paint over it: only that shows, whatever it was painted itself
+        over.stream().forEach(at -> picture[at] = 0xFF1E1EC8);
+        int[] under = compose(picture, width * n, n, 0);
+        own.stream().forEach(at -> assertEquals(0, under[at]));
+        // and bare itself under paint it is see-through as well
+        own.stream().forEach(at -> picture[at] = 0);
+        int[] bare = compose(picture, width * n, n, 0);
+        own.stream().forEach(at -> assertEquals(0, bare[at]));
     }
 
     @Test
@@ -106,7 +186,7 @@ class PictureComposeTest {
         }
         assertTrue(off > samples.count / 4, off + " of " + samples.count + " worn off");
         assertTrue(on > samples.count / 8, on + " of " + samples.count + " still painted");
-        assertNotEquals(java.util.Arrays.hashCode(fresh), java.util.Arrays.hashCode(worn));
+        assertFalse(java.util.Arrays.equals(fresh, worn));
     }
 
     @Test
@@ -160,7 +240,7 @@ class PictureComposeTest {
         SkinTexels.Samples samples = texels.expand(n);
         int step = n / times;
         for (int k = 0; k < samples.count; k++) {
-            if (samples.hidden[k] || samples.shared[k]) {
+            if (samples.hidden[k]) {
                 continue;
             }
             int at = samples.at[k];
@@ -177,19 +257,70 @@ class PictureComposeTest {
                 new int[(samples.width - 1) * 4], samples.width - 1, 7, 0, 1));
     }
 
+    /** The colours the picture shows at each place in space, where faces lying on one another share theirs. */
+    private java.util.Map<String, java.util.Set<Integer>> coloursByPlace(SkinTexels.Samples samples, int[] picture,
+                                                                         int pictureWidth, boolean bareToo) {
+        java.util.Map<String, java.util.Set<Integer>> out = new java.util.HashMap<>();
+        for (int k = 0; k < samples.count; k++) {
+            int colour = SkinAlgo.pictureAt(picture, pictureWidth, samples.width, samples.at[k]);
+            if (colour >>> 24 != 0 || bareToo) {
+                out.computeIfAbsent(place(samples, k), p -> new java.util.HashSet<>()).add(colour);
+            }
+        }
+        return out;
+    }
+
+    private static String place(SkinTexels.Samples samples, int k) {
+        return Math.round(samples.pos(k, 0) * 4096) + " " + Math.round(samples.pos(k, 1) * 4096) + " "
+                + Math.round(samples.pos(k, 2) * 4096);
+    }
+
     @Test
     void theFarModelTakesTheNearestNearColour() {
-        // the same model as near and far: every far sample finds itself
+        // the same model as near and far: every far sample finds the samples at its own place
         int n = texels.scale;
         SkinTexels.Samples samples = texels.expand(n);
-        int[] picture = new int[width * texels.height];
-        for (int i = 0; i < picture.length; i++) {
-            picture[i] = 0xFF000000 | (i % width) * 255 / width << 16 | (i / width) * 255 / texels.height << 8;
-        }
-        int[] far = SkinAlgo.farPicture(samples, picture, width, samples, texels.height * n);
+        int[] picture = everyPlaceItsOwnColour(n);
+        int[] far = SkinAlgo.farPicture(samples, picture, width * n, samples, texels.height * n);
+        java.util.Map<String, java.util.Set<Integer>> there = coloursByPlace(samples, picture, width * n, true);
         for (int k = 0; k < samples.count; k++) {
-            assertEquals(SkinAlgo.pictureAt(picture, width, samples.width, samples.from[k]), far[samples.at[k]],
-                    "sample " + k);
+            if (samples.hidden[k]) {
+                continue;
+            }
+            assertTrue(there.get(place(samples, k)).contains(far[samples.at[k]]), "sample " + k);
         }
+    }
+
+    @Test
+    void ofFacesLyingOnOneAnotherTheFarModelTakesAPaintedOne() {
+        int n = texels.scale;
+        SkinTexels.Samples samples = texels.expand(n);
+        // paint every other place: of faces that share a place some are painted and some are not
+        int[] picture = everyPlaceItsOwnColour(n);
+        for (int i = 0; i < picture.length; i += 2) {
+            picture[i] = 0;
+        }
+        int[] far = SkinAlgo.farPicture(samples, picture, width * n, samples, texels.height * n);
+        java.util.Map<String, java.util.Set<Integer>> paintedThere = coloursByPlace(samples, picture, width * n, false);
+        int mixed = 0;
+        for (int k = 0; k < samples.count; k++) {
+            java.util.Set<Integer> colours = paintedThere.get(place(samples, k));
+            if (samples.hidden[k] || colours == null) {
+                continue;
+            }
+            assertTrue(colours.contains(far[samples.at[k]]), "sample " + k);
+            mixed += SkinAlgo.pictureAt(picture, width * n, samples.width, samples.at[k]) >>> 24 == 0 ? 1 : 0;
+        }
+        assertTrue(mixed > 0, "some samples are bare themselves at a place another face paints");
+    }
+
+    @Test
+    void aPictureThatDoesNotDivideTheTextureIsRefusedForTheFarModelToo() {
+        SkinTexels.Samples samples = texels.expand(texels.scale);
+        int[] picture = new int[(samples.width - 1) * 4];
+        assertThrows(IllegalArgumentException.class,
+                () -> SkinAlgo.farPicture(samples, picture, samples.width - 1, samples, 4));
+        assertThrows(IllegalArgumentException.class,
+                () -> SkinAlgo.loosePaint(base, samples, picture, samples.width - 1));
     }
 }

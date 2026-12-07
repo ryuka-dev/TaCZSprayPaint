@@ -146,7 +146,7 @@ public final class SkinTexels {
     /**
      * Each painted texel split into n×n samples (skinalgo.expand): in texel order, rows first within a texel. A sample's
      * place comes from its face's geometry; one that lies on another face borrows the owner's sample there, place and
-     * axis both, so faces lying on one another are painted alike.
+     * axis both, so a pattern paints faces lying on one another alike.
      */
     public Samples expand() {
         return expand(scale);
@@ -207,8 +207,9 @@ public final class SkinTexels {
         public final int scale;
         final int[] at;
         /**
-         * Where on the drawn-up texture a sample's colour is read from when the finish is a painted picture: its own
-         * place, or its owner's sample when it lies on another face, so that the two are painted alike.
+         * Its owner's sample on the drawn-up texture when it lies on another face, else its own place. A painted
+         * picture is shown as it was painted, each place in its own colour; this only says where to look for the
+         * face a hidden sample lies under.
          */
         final int[] from;
         final int[] texel;
