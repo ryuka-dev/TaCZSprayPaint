@@ -14,7 +14,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
@@ -27,13 +31,25 @@ import java.util.stream.Stream;
  * studio/&lt;name&gt;/textures/entity/gun.png     the texture the player paints on
  * studio/&lt;name&gt;/textures/entity/wear.png    marked where the paint comes off a worn gun: a dim copy of the
  *                                          gun to start with, and what differs from that is a mark
+ * studio/&lt;name&gt;/textures/entity/glass.png   marked where the gun is glass, and where it is not drawn: a dim
+ *                                          copy again, in another colour
  * studio/&lt;name&gt;/original.png                the same texture, never touched again: what is not paint
+ * studio/&lt;name&gt;/models/far.geo.json          the model drawn at a distance, when the gun has one, with
+ * studio/&lt;name&gt;/textures/entity/far.png     its texture to paint on,
+ * studio/&lt;name&gt;/textures/entity/far_wear.png its marks of where the paint comes off, and
+ * studio/&lt;name&gt;/far_original.png            its texture untouched
  * studio/&lt;name&gt;/studio.json                 which gun and texture layout this is for
  * finishes/&lt;name&gt;/paint.png                 the paint alone, written whenever the texture is saved, and taken
  *                                          away when nothing is painted any more
  * finishes/&lt;name&gt;/wear.png                  the marks, while there are any
+ * finishes/&lt;name&gt;/glass.png                 the glass marks, while there are any
+ * finishes/&lt;name&gt;/far.png, far_wear.png     the same for the far model, while it is painted
  * finishes/&lt;name&gt;/finish.json               written once, then the player's to edit
  * </pre>
+ *
+ * A painting is a finish once it has paint on it or marks the gun as glass anywhere. What is painted on the far
+ * model alone is not one: without it the painting is carried over to that model, and with nothing to carry over
+ * there is nothing to add to.
  *
  * The work folder holds the gun pack's model and texture and stays on the player's computer. The finish folder holds
  * only what the player painted, and is what a server needs.
@@ -43,6 +59,7 @@ import java.util.stream.Stream;
  */
 public final class StudioWork {
     private static final String ORIGINAL = "original.png";
+    private static final String FAR_ORIGINAL = "far_original.png";
     private static final String PAINT = "paint.png";
     private static final String FINISH = "finish.json";
     /** A texture saved from an editor larger than this is not read. */
@@ -81,30 +98,64 @@ public final class StudioWork {
     public record Seen(boolean changed, @Nullable Note status, @Nullable Note problem) {
     }
 
+    /**
+     * A gun's model and the texture it is drawn with, as the gun pack has them.
+     *
+     * @param argb the texture, ARGB row by row
+     */
+    public record Model(String geoJson, int[] argb, int width, int height) {
+    }
+
+    /** The far model's files in a work folder, and its texture as it was. */
+    private record Far(Path texture, Path wear, int[] own, int width, int height) {
+    }
+
+    /** What is painted on the far model's texture: its picture, the paint it is made of, and the marks used. */
+    private record FarRead(Picture picture, int[] paint, @Nullable Marks marks, int painted) {
+    }
+
+    /** The finish folder could not be written; it may be that a server is reading it this moment. */
+    private static final class Unwritten extends IOException {
+        Unwritten(IOException cause) {
+            super(String.valueOf(cause.getMessage()), cause);
+        }
+    }
+
+    /** What a painter marked on a dim copy of a texture: the marks alone, ARGB row by row. */
+    private record Marks(int[] made, int width, int height) {
+        BufferedImage image() {
+            return StudioWork.image(made, width, height);
+        }
+    }
+
+    private static final int FINISH_AT = 1;
+
     private final String name;
     private final String gun;
     private final String layout;
     private final Path work;
     private final Path texture;
     private final Path wear;
+    private final Path glass;
     private final Path finishDir;
     private final int[] own;
     private final int ownWidth;
     private final int ownHeight;
     @Nullable
+    private final Far far;
+    /** The bones the editor shows, which an item inside the gun can be hung on. */
+    private final Set<String> bones;
+    /** The files a save may change; {@link #FINISH_AT} is finish.json's place among them. */
+    private final Path[] watched;
+    private Predicate<String> items = id -> true;
+    @Nullable
     private CustomLook look;
     @Nullable
-    private Stamp seenTexture;
+    private Stamp[] seen;
     @Nullable
-    private Stamp seenFinish;
-    @Nullable
-    private Stamp doneTexture;
-    @Nullable
-    private Stamp doneFinish;
-    @Nullable
-    private Stamp seenWear;
-    @Nullable
-    private Stamp doneWear;
+    private Stamp[] done;
+    /** The file being read, to name when it does not read. */
+    private Path reading;
     private int failures;
 
     /** A file's time and size, which between them change whenever it is written; {@link #GONE} when it is not there. */
@@ -131,17 +182,40 @@ public final class StudioWork {
     }
 
     private StudioWork(String name, String gun, String layout, Path work, Path finishDir, int[] own, int ownWidth,
-                       int ownHeight) {
+                       int ownHeight, @Nullable Far far) {
         this.name = name;
         this.gun = gun;
         this.layout = layout;
         this.work = work;
         this.texture = work.resolve(StudioFiles.TEXTURE);
         this.wear = work.resolve(StudioFiles.WEAR);
+        this.glass = work.resolve(StudioFiles.GLASS);
         this.finishDir = finishDir;
         this.own = own;
         this.ownWidth = ownWidth;
         this.ownHeight = ownHeight;
+        this.far = far;
+        this.reading = texture;
+        Path json = finishDir.resolve(FINISH);
+        this.watched = far == null ? new Path[]{texture, json, wear, glass}
+                : new Path[]{texture, json, wear, glass, far.texture(), far.wear()};
+        Set<String> names;
+        try {
+            names = StudioFiles.bones(Files.readString(work.resolve(StudioFiles.MODEL)));
+        } catch (IOException e) {
+            names = Set.of();
+        }
+        this.bones = names;
+    }
+
+    /**
+     * Has the painting ask the game whether an item a finish puts inside the gun exists, to say so when it does not.
+     *
+     * @param known whether an id names an item
+     */
+    public StudioWork knowing(Predicate<String> known) {
+        this.items = known;
+        return this;
     }
 
     /** The paintings there are work folders for, by name. */
@@ -168,6 +242,21 @@ public final class StudioWork {
      */
     public static StudioWork start(Path studio, Path finishes, Layouts layouts, String name, String gun,
                                    String geoJson, int[] argb, int width, int height) throws Refused {
+        return start(studio, finishes, layouts, name, gun, new Model(geoJson, argb, width, height), null);
+    }
+
+    /**
+     * The same, with the model the gun is drawn by at a distance to paint as well.
+     *
+     * @param model the gun's own model and texture
+     * @param far   the model drawn at a distance, or null when the gun has none
+     */
+    public static StudioWork start(Path studio, Path finishes, Layouts layouts, String name, String gun, Model model,
+                                   @Nullable Model far) throws Refused {
+        String geoJson = model.geoJson();
+        int[] argb = model.argb();
+        int width = model.width();
+        int height = model.height();
         if (!CustomLook.FOLDER.matcher(name).matches()) {
             throw new Refused(Note.of("taczspray.studio.bad_name"));
         }
@@ -193,16 +282,17 @@ public final class StudioWork {
             if (size[0] != width || size[1] != height) {
                 throw new Refused(Note.of("taczspray.studio.other_texture", width, height, size[0], size[1]));
             }
-            String model = StudioFiles.model(geoJson);
-            BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-            image.setRGB(0, 0, width, height, argb, 0, width);
-            write(work.resolve(StudioFiles.MODEL), model.getBytes(StandardCharsets.UTF_8));
+            String editors = StudioFiles.model(geoJson);
+            BufferedImage image = image(argb, width, height);
+            write(work.resolve(StudioFiles.MODEL), editors.getBytes(StandardCharsets.UTF_8));
             // written by us rather than copied: no colour profile for an editor to convert by, and both copies alike
             writeImage(work.resolve(StudioFiles.TEXTURE), image);
             writeImage(work.resolve(ORIGINAL), image);
-            writeGround(work.resolve(StudioFiles.WEAR), argb, width, height);
+            writeImage(work.resolve(StudioFiles.WEAR), image(StudioFiles.wearGround(argb), width, height));
+            writeImage(work.resolve(StudioFiles.GLASS), image(StudioFiles.glassGround(argb), width, height));
+            Far farFiles = writeFar(work, layouts, layout, far);
             write(work.resolve(StudioFiles.ABOUT), StudioFiles.aboutJson(gun, layout).getBytes(StandardCharsets.UTF_8));
-            return new StudioWork(name, gun, layout, work, finishDir, argb.clone(), width, height);
+            return new StudioWork(name, gun, layout, work, finishDir, argb.clone(), width, height, farFiles);
         } catch (IOException | RuntimeException e) {
             // a gun pack's model can be anything: whatever goes wrong reading it is told, not thrown at the game
             discard(work);
@@ -218,9 +308,44 @@ public final class StudioWork {
         }
     }
 
+    /**
+     * Writes the far model's files into a work folder, when the gun has such a model and its texture is the one the
+     * mod's finishes are made for; a file of the painter's that is there already is left as it is.
+     *
+     * @return the files, or null when there are none to have
+     */
+    @Nullable
+    private static Far writeFar(Path work, Layouts layouts, String layout, @Nullable Model far) throws IOException {
+        int[] size = layouts.farSize(layout);
+        if (far == null || size == null) {
+            return null;
+        }
+        if (size[0] != far.width() || size[1] != far.height()) {
+            ModLog.LOG.warn("The far model's texture is {}x{} here, not the {}x{} one finishes are made for: it is "
+                    + "left out of the painting", far.width(), far.height(), size[0], size[1]);
+            return null;
+        }
+        write(work.resolve(StudioFiles.FAR_MODEL),
+                StudioFiles.farModel(far.geoJson()).getBytes(StandardCharsets.UTF_8));
+        Path texture = work.resolve(StudioFiles.FAR_TEXTURE);
+        Path marks = work.resolve(StudioFiles.FAR_WEAR);
+        BufferedImage image = image(far.argb(), far.width(), far.height());
+        if (!Files.exists(texture)) {
+            writeImage(texture, image);
+        }
+        if (!Files.exists(marks)) {
+            writeImage(marks, image(StudioFiles.wearGround(far.argb()), far.width(), far.height()));
+        }
+        // last: that it is there says the others are
+        writeImage(work.resolve(FAR_ORIGINAL), image);
+        return new Far(texture, marks, far.argb().clone(), far.width(), far.height());
+    }
+
     /** Takes back what a start that failed half way wrote, so that the name is free again. Only our own files. */
     static void discard(Path work) {
-        for (String file : new String[]{StudioFiles.MODEL, StudioFiles.TEXTURE, ORIGINAL, StudioFiles.ABOUT}) {
+        for (String file : new String[]{StudioFiles.MODEL, StudioFiles.TEXTURE, StudioFiles.WEAR, StudioFiles.GLASS,
+                StudioFiles.FAR_MODEL, StudioFiles.FAR_TEXTURE, StudioFiles.FAR_WEAR, FAR_ORIGINAL, ORIGINAL,
+                StudioFiles.ABOUT}) {
             try {
                 Path p = work.resolve(file);
                 Files.deleteIfExists(p);
@@ -241,6 +366,17 @@ public final class StudioWork {
      *                 the finish folder of that name holds another finish
      */
     public static StudioWork open(Path studio, Path finishes, Layouts layouts, String name) throws Refused {
+        return open(studio, finishes, layouts, name, null);
+    }
+
+    /**
+     * The same; a painting started before there was a far model to paint gets one now.
+     *
+     * @param farOf the model a gun is drawn by at a distance, by TaCZ's id of the gun, null for a gun that has
+     *              none; or null to leave the painting as it is
+     */
+    public static StudioWork open(Path studio, Path finishes, Layouts layouts, String name,
+                                  @Nullable Function<String, Model> farOf) throws Refused {
         if (!CustomLook.FOLDER.matcher(name).matches()
                 || !Files.isRegularFile(studio.resolve(name).resolve(StudioFiles.ABOUT))) {
             throw new Refused(Note.of("taczspray.studio.no_such", name));
@@ -265,11 +401,57 @@ public final class StudioWork {
             int[] own = Images.argb(original);
             // a painting from before there were marks, or one whose marks were thrown away, gets them afresh
             if (!Files.exists(work.resolve(StudioFiles.WEAR))) {
-                writeGround(work.resolve(StudioFiles.WEAR), own, size[0], size[1]);
+                writeImage(work.resolve(StudioFiles.WEAR), image(StudioFiles.wearGround(own), size[0], size[1]));
             }
-            return new StudioWork(name, about[0], about[1], work, finishDir, own, size[0], size[1]);
+            if (!Files.exists(work.resolve(StudioFiles.GLASS))) {
+                writeImage(work.resolve(StudioFiles.GLASS), image(StudioFiles.glassGround(own), size[0], size[1]));
+            }
+            return new StudioWork(name, about[0], about[1], work, finishDir, own, size[0], size[1],
+                    openFar(work, layouts, about[0], about[1], farOf));
         } catch (IOException | RuntimeException e) {
             throw new Refused(Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
+        }
+    }
+
+    /**
+     * The far model's files of a painting opened again; written now when the painting has none yet and the gun has
+     * such a model. Nothing about them keeps a painting from being opened: they are left out and it is logged.
+     */
+    @Nullable
+    private static Far openFar(Path work, Layouts layouts, String gun, String layout,
+                               @Nullable Function<String, Model> farOf) {
+        try {
+            int[] size = layouts.farSize(layout);
+            if (size == null) {
+                return null;
+            }
+            Path original = work.resolve(FAR_ORIGINAL);
+            if (!Files.exists(original)) {
+                if (Files.exists(work.resolve(StudioFiles.FAR_TEXTURE))
+                        || Files.exists(work.resolve(StudioFiles.FAR_WEAR))) {
+                    // what was painted on them cannot be told from the gun's texture without it
+                    ModLog.LOG.warn("Painting {}: {} is gone, so its far model is left out. Delete {} and {} as "
+                            + "well to have all three written afresh", work.getFileName(), FAR_ORIGINAL,
+                            StudioFiles.FAR_TEXTURE, StudioFiles.FAR_WEAR);
+                    return null;
+                }
+                return writeFar(work, layouts, layout, farOf == null ? null : farOf.apply(gun));
+            }
+            BufferedImage image = readImage(original, (w, h) -> {
+                if (w != size[0] || h != size[1]) {
+                    throw new IllegalArgumentException(FAR_ORIGINAL + " is " + w + "x" + h + ", not the far model's "
+                            + "texture");
+                }
+            });
+            int[] own = Images.argb(image);
+            Path marks = work.resolve(StudioFiles.FAR_WEAR);
+            if (!Files.exists(marks)) {
+                writeImage(marks, image(StudioFiles.wearGround(own), size[0], size[1]));
+            }
+            return new Far(work.resolve(StudioFiles.FAR_TEXTURE), marks, own, size[0], size[1]);
+        } catch (IOException | RuntimeException e) {
+            ModLog.LOG.warn("Painting {}: its far model is left out: {}", work.getFileName(), String.valueOf(e));
+            return null;
         }
     }
 
@@ -309,142 +491,151 @@ public final class StudioWork {
         return finishDir;
     }
 
-    /** Whether there is a finish to take away: something was painted and written. */
-    public boolean hasFinish() {
-        return Files.isRegularFile(finishDir.resolve(PAINT));
+    /** The far model's file to open in the editor; null when the gun has no such model. */
+    @Nullable
+    public Path farModel() {
+        return far == null ? null : work.resolve(StudioFiles.FAR_MODEL);
     }
 
-    /** The finish as last read from the files; null while nothing is painted. */
+    /** Whether there is a finish to take away: something was painted or marked as glass, and written. */
+    public boolean hasFinish() {
+        return Files.isRegularFile(finishDir.resolve(PAINT))
+                || Files.isRegularFile(finishDir.resolve(CustomFinish.GLASS));
+    }
+
+    /** The finish as last read from the files; null while nothing is painted and nothing marked as glass. */
     @Nullable
     public CustomLook look() {
         return look;
     }
 
     /**
-     * Looks at the painting's files. When the texture, the wear marks or {@code finish.json} changed and have stayed
-     * the same since the time before (the editor is done writing), reads them, writes the paint for a server and has
-     * the finish ready.
+     * Looks at the painting's files. When a texture, its marks or {@code finish.json} changed and have stayed the
+     * same since the time before (the editor is done writing), reads them, writes the finish for a server and has it
+     * ready.
      *
      * @return what came of it, or null when there was nothing to do
      */
     @Nullable
     public Seen poll() {
-        Path json = finishDir.resolve(FINISH);
-        Stamp textureNow = Stamp.of(texture);
-        Stamp finishNow = Stamp.of(json);
-        Stamp wearNow = Stamp.of(wear);
-        if (textureNow.equals(doneTexture) && finishNow.equals(doneFinish) && wearNow.equals(doneWear)) {
+        Stamp[] now = new Stamp[watched.length];
+        for (int i = 0; i < now.length; i++) {
+            now[i] = Stamp.of(watched[i]);
+        }
+        if (Arrays.equals(now, done)) {
             return null;
         }
-        if (!textureNow.equals(seenTexture) || !finishNow.equals(seenFinish) || !wearNow.equals(seenWear)) {
-            seenTexture = textureNow;
-            seenFinish = finishNow;
-            seenWear = wearNow;
+        if (!Arrays.equals(now, seen)) {
+            seen = now;
             return null;
         }
-        Seen seen;
+        Seen found;
         try {
-            seen = read();
+            found = read();
             failures = 0;
+        } catch (Told e) {
+            failures = 0;
+            found = new Seen(false, null, e.note);
+        } catch (Unwritten e) {
+            // whoever holds a file of the finish may let go of it: tried again, and only said when it stays so
+            if (++failures < PATIENCE) {
+                return null;
+            }
+            failures = 0;
+            found = new Seen(false, null, Note.of("taczspray.studio.failed", String.valueOf(e.getCause())));
         } catch (IOException e) {
             // an editor may still hold the file: look again, and only say so when it stays unreadable
             if (++failures < PATIENCE) {
                 return null;
             }
             failures = 0;
-            seen = new Seen(false, null,
-                    Note.of("taczspray.studio.unreadable", texture.toString(), String.valueOf(e.getMessage())));
+            found = new Seen(false, null,
+                    Note.of("taczspray.studio.unreadable", reading.toString(), String.valueOf(e.getMessage())));
         } catch (RuntimeException e) {
             // nothing a saved file holds may stop the game: it is told, and the next save is read afresh
             failures = 0;
-            seen = new Seen(false, null, Note.of("taczspray.studio.failed", String.valueOf(e)));
+            found = new Seen(false, null, Note.of("taczspray.studio.failed", String.valueOf(e)));
         }
-        doneTexture = textureNow;
-        doneWear = wearNow;
         // reading writes finish.json when there is none: that is not a change to read again. Any other change since
         // the look above shows as one the next time
-        doneFinish = finishNow.equals(Stamp.GONE) ? Stamp.of(json) : finishNow;
-        seenFinish = doneFinish;
-        return seen.changed() || seen.status() != null || seen.problem() != null ? seen : null;
+        if (now[FINISH_AT].equals(Stamp.GONE)) {
+            now[FINISH_AT] = Stamp.of(watched[FINISH_AT]);
+        }
+        done = now;
+        seen = now;
+        return found.changed() || found.status() != null || found.problem() != null ? found : null;
     }
 
     /**
-     * Reads the painted texture, takes the paint out of it and writes it; the finish is {@link #look()} after.
+     * Reads the painted textures and their marks, takes the paint out of them and writes it; the finish is
+     * {@link #look()} after.
      *
-     * @throws IOException when the texture does not read (it may still be being written)
+     * @throws IOException when a file does not read (it may still be being written)
+     * @throws Told        when what was saved cannot be a painting
      */
     private Seen read() throws IOException {
-        BufferedImage image;
-        try {
-            // refused by what its header says, before a texture of any size is decoded
-            image = readImage(texture, (w, h) -> {
-                try {
-                    Picture.times(w, h, ownWidth, ownHeight);
-                } catch (IllegalArgumentException e) {
-                    throw new Told(Note.of("taczspray.studio.bad_size", w, h, ownWidth, ownHeight));
-                }
-                if (w > Picture.MAX_SIDE || h > Picture.MAX_SIDE) {
-                    throw new Told(Note.of("taczspray.studio.too_large", w, h, Picture.MAX_SIDE));
-                }
-            });
-        } catch (Told e) {
-            return new Seen(false, null, e.note);
-        }
+        reading = texture;
+        // refused by what its header says, before a texture of any size is decoded
+        BufferedImage image = readImage(texture, (w, h) -> fits(w, h, ownWidth, ownHeight));
         int w = image.getWidth();
         int h = image.getHeight();
         int[] saved = Images.argb(image);
         int[] paint = StudioFiles.paint(own, ownWidth, ownHeight, saved, w, h);
         if (StudioFiles.enlargedUnscaled(own, ownWidth, ownHeight, saved, w, h)) {
-            return new Seen(false, null, Note.of("taczspray.studio.not_scaled"));
+            throw new Told(Note.of("taczspray.studio.not_scaled"));
         }
-        boolean had = look != null;
         int painted = StudioFiles.painted(paint);
-        if (painted == 0) {
-            // no paint, no finish: what an earlier save wrote is not left for a server to load
+        // where the paint comes off, and where the gun is glass: what the painter marked on the dim copies of it
+        Marks wearMarks = painted == 0 ? null : marks(wear, StudioFiles.wearGround(own), own, ownWidth, ownHeight);
+        byte[] readiness = wearMarks == null ? null : Picture.readiness(wearMarks.made(), wearMarks.width(), w, h);
+        Marks glassMarks = marks(glass, StudioFiles.glassGround(own), own, ownWidth, ownHeight);
+        if (painted == 0 && glassMarks != null) {
+            // nothing painted: the finish is as fine as its marks, which is how a server reads the folder
+            w = glassMarks.width();
+            h = glassMarks.height();
+            paint = new int[w * h];
+        }
+        byte[] see = glassMarks == null ? null : Picture.see(glassMarks.made(), glassMarks.width(), w, h);
+        boolean had = look != null;
+        if (painted == 0 && see == null) {
+            // no paint and no glass, no finish: what an earlier save wrote is not left for a server to load
             look = null;
             try {
                 had |= Files.deleteIfExists(finishDir.resolve(PAINT));
-                Files.deleteIfExists(finishDir.resolve(CustomFinish.WEAR));
+                had |= Files.deleteIfExists(finishDir.resolve(CustomFinish.GLASS));
+                for (String file : new String[]{CustomFinish.WEAR, CustomFinish.FAR, CustomFinish.FAR_WEAR}) {
+                    Files.deleteIfExists(finishDir.resolve(file));
+                }
             } catch (IOException e) {
                 return new Seen(had, null, Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
             }
             return new Seen(had, had ? Note.of("taczspray.studio.bare") : null, null);
         }
-        // where the paint comes off: what the painter marked on the dim copy of the gun, when anything
-        BufferedImage marks = null;
-        byte[] readiness = null;
-        if (Files.isRegularFile(wear)) {
-            BufferedImage marked;
-            try {
-                marked = readImage(wear, (mw, mh) -> {
-                    Picture.times(mw, mh, ownWidth, ownHeight);
-                    Picture.checkSize(mw, mh);
-                });
-            } catch (IllegalArgumentException e) {
-                return new Seen(false, null, Note.of("taczspray.studio.failed", "wear.png: " + e.getMessage()));
-            } catch (IOException e) {
-                throw new IOException("wear.png: " + e.getMessage());
-            }
-            int mw = marked.getWidth();
-            int mh = marked.getHeight();
-            int[] ground = StudioFiles.wearGround(own);
-            int[] savedMarks = Images.argb(marked);
-            if (StudioFiles.enlargedUnscaled(ground, ownWidth, ownHeight, savedMarks, mw, mh)) {
-                return new Seen(false, null, Note.of("taczspray.studio.not_scaled"));
-            }
-            int[] made = StudioFiles.paint(ground, ownWidth, ownHeight, savedMarks, mw, mh);
-            readiness = Picture.readiness(made, mw, w, h);
-            if (readiness != null) {
-                // only the marks go to the finish folder: nothing of the gun's own texture
-                marks = new BufferedImage(mw, mh, BufferedImage.TYPE_INT_ARGB);
-                marks.setRGB(0, 0, mw, mh, made, 0, mw);
+        int glassy = 0;
+        int hidden = 0;
+        if (see != null) {
+            for (byte b : see) {
+                hidden += (b & 0xFF) == Picture.GONE ? 1 : 0;
+                glassy += b != Picture.SOLID && (b & 0xFF) != Picture.GONE ? 1 : 0;
             }
         }
-        byte[] packed = Picture.pack(paint, readiness);
+        byte[] packed = Picture.pack(paint, readiness, see);
         if (packed.length > Picture.MAX_PACKED) {
-            return new Seen(false, null, Note.of("taczspray.studio.too_detailed"));
+            throw new Told(Note.of("taczspray.studio.too_detailed"));
         }
         Picture picture = new Picture(layout, w, h, packed);
+        // the far model's texture, when the gun has such a model and anything is painted on it. What is wrong with
+        // it is said, and the gun's own painting is shown without it
+        FarRead farRead = null;
+        Note farProblem = null;
+        try {
+            farRead = readFar();
+        } catch (Told e) {
+            farProblem = e.note;
+        }
+        Picture farPicture = farRead == null ? null : farRead.picture();
+        Marks farMarks = farRead == null ? null : farRead.marks();
+        int farPainted = farRead == null ? 0 : farRead.painted();
         int[] swatch = CustomFinish.swatch(paint, w);
         Note problem = null;
         CustomLook read = null;
@@ -458,7 +649,8 @@ public final class StudioWork {
             }
             try {
                 JsonObject o = JsonParser.parseString(Files.readString(json)).getAsJsonObject();
-                read = CustomFinish.parse(name, o, CustomFinish.SWATCH, swatch, picture).look();
+                read = CustomFinish.parse(name, o, CustomFinish.SWATCH, swatch, picture, farPicture).look();
+                problem = insideProblem(read.inside());
             } catch (CharacterCodingException e) {
                 problem = Note.of("taczspray.studio.bad_finish", "it is not UTF-8 text");
             } catch (RuntimeException e) {
@@ -467,24 +659,145 @@ public final class StudioWork {
             if (read == null) {
                 // the painting is still shown, by the finish.json a painting starts with
                 read = CustomFinish.parse(name, JsonParser.parseString(StudioFiles.finishJson(name, gun, layout))
-                        .getAsJsonObject(), CustomFinish.SWATCH, swatch, picture).look();
+                        .getAsJsonObject(), CustomFinish.SWATCH, swatch, picture, farPicture).look();
             }
-            BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-            out.setRGB(0, 0, w, h, paint, 0, w);
             // the marks first: a server reloading between the two reads the new marks with the old paint, never paint
             // that comes off where its painter did not say
-            if (readiness != null) {
-                replace(finishDir.resolve(CustomFinish.WEAR), marks);
-            } else {
-                Files.deleteIfExists(finishDir.resolve(CustomFinish.WEAR));
-            }
-            replace(finishDir.resolve(PAINT), out);
+            put(finishDir.resolve(CustomFinish.WEAR), readiness == null ? null : wearMarks.image());
+            put(finishDir.resolve(CustomFinish.GLASS), see == null ? null : glassMarks.image());
+            put(finishDir.resolve(CustomFinish.FAR_WEAR), farMarks == null ? null : farMarks.image());
+            put(finishDir.resolve(PAINT), painted == 0 ? null : image(paint, w, h));
+            put(finishDir.resolve(CustomFinish.FAR),
+                    farPicture == null ? null : image(farRead.paint(), farPicture.width(), farPicture.height()));
         } catch (IOException e) {
-            // the finish folder, not the texture: nothing to wait for, and the painting shown stays the one written
-            return new Seen(false, null, Note.of("taczspray.studio.failed", String.valueOf(e)));
+            // the finish folder, not the texture: the painting shown stays the one written
+            throw new Unwritten(e);
         }
         look = read;
-        return new Seen(true, Note.of("taczspray.studio.updated", painted), problem);
+        Note status = glassy + hidden + farPainted == 0 ? Note.of("taczspray.studio.updated", painted)
+                : Note.of("taczspray.studio.updated_all", painted, glassy, hidden, farPainted);
+        return new Seen(true, status, problem != null ? problem : farProblem);
+    }
+
+    /**
+     * What is painted on the far model's texture, with the marks of where it comes off.
+     *
+     * @return null when the gun has no such model, or nothing is painted on it
+     * @throws Told when what was saved cannot be a painting; the note names the file
+     */
+    @Nullable
+    private FarRead readFar() throws IOException {
+        if (far == null || !Files.isRegularFile(far.texture())) {
+            return null;
+        }
+        reading = far.texture();
+        String file = far.texture().getFileName().toString();
+        BufferedImage image;
+        try {
+            image = readImage(far.texture(), (w, h) -> fits(w, h, far.width(), far.height()));
+        } catch (Told e) {
+            throw new Told(Note.of("taczspray.studio.in_file", file, e.note));
+        }
+        int w = image.getWidth();
+        int h = image.getHeight();
+        int[] saved = Images.argb(image);
+        int[] paint = StudioFiles.paint(far.own(), far.width(), far.height(), saved, w, h);
+        if (StudioFiles.enlargedUnscaled(far.own(), far.width(), far.height(), saved, w, h)) {
+            throw new Told(Note.of("taczspray.studio.in_file", file, Note.of("taczspray.studio.not_scaled")));
+        }
+        int painted = StudioFiles.painted(paint);
+        if (painted == 0) {
+            return null;
+        }
+        Marks marks = marks(far.wear(), StudioFiles.wearGround(far.own()), far.own(), far.width(), far.height());
+        byte[] readiness = marks == null ? null : Picture.readiness(marks.made(), marks.width(), w, h);
+        byte[] packed = Picture.pack(paint, readiness);
+        if (packed.length > Picture.MAX_PACKED) {
+            throw new Told(Note.of("taczspray.studio.in_file", file, Note.of("taczspray.studio.too_detailed")));
+        }
+        return new FarRead(new Picture(layout, w, h, packed), paint, readiness == null ? null : marks, painted);
+    }
+
+    /** @throws Told when a saved texture is not the gun's texture's size, or 2 or 4 times it, or is too large */
+    private static void fits(int w, int h, int ownWidth, int ownHeight) {
+        try {
+            Picture.times(w, h, ownWidth, ownHeight);
+        } catch (IllegalArgumentException e) {
+            throw new Told(Note.of("taczspray.studio.bad_size", w, h, ownWidth, ownHeight));
+        }
+        if (w > Picture.MAX_SIDE || h > Picture.MAX_SIDE) {
+            throw new Told(Note.of("taczspray.studio.too_large", w, h, Picture.MAX_SIDE));
+        }
+    }
+
+    /**
+     * What the painter marked on a dim copy of a texture: whatever is no longer that copy, as greys. Only the marks
+     * leave the work folder, nothing of the gun's own texture.
+     *
+     * @param ground the copy as it was written, {@code width} by {@code height}
+     * @param theGun the texture the copy was made from
+     * @return the marks, or null when the file is not there
+     * @throws Told when the file is not that texture's shape
+     */
+    @Nullable
+    private Marks marks(Path file, int[] ground, int[] theGun, int width, int height) throws IOException {
+        if (!Files.isRegularFile(file)) {
+            return null;
+        }
+        reading = file;
+        BufferedImage marked;
+        try {
+            marked = readImage(file, (mw, mh) -> {
+                Picture.times(mw, mh, width, height);
+                Picture.checkSize(mw, mh);
+            });
+        } catch (IllegalArgumentException e) {
+            throw new Told(Note.of("taczspray.studio.failed", file.getFileName() + ": " + e.getMessage()));
+        }
+        int mw = marked.getWidth();
+        int mh = marked.getHeight();
+        int[] savedMarks = Images.argb(marked);
+        if (StudioFiles.enlargedUnscaled(ground, width, height, savedMarks, mw, mh)) {
+            throw new Told(Note.of("taczspray.studio.in_file", file.getFileName().toString(),
+                    Note.of("taczspray.studio.not_scaled")));
+        }
+        // the gun's texture, or another dim copy of it, saved under this name is no mark anywhere
+        return new Marks(StudioFiles.marks(ground, width, height, savedMarks, mw, mh, theGun,
+                StudioFiles.wearGround(theGun), StudioFiles.glassGround(theGun)), mw, mh);
+    }
+
+    /**
+     * What is wrong with the item a finish puts inside the gun that only shows here: a bone the editor does not have,
+     * or an item the game does not. The finish is shown all the same, without the item.
+     */
+    @Nullable
+    private Note insideProblem(@Nullable Inside inside) {
+        if (inside == null) {
+            return null;
+        }
+        if (!bones.isEmpty() && !bones.contains(inside.bone())) {
+            return Note.of("taczspray.studio.bad_inside", "\"bone\" " + inside.bone() + " is none of the bones "
+                    + "in the editor (" + String.join(", ", bones) + ")");
+        }
+        if (!items.test(inside.item())) {
+            return Note.of("taczspray.studio.bad_inside", "there is no item " + inside.item() + " in this game");
+        }
+        return null;
+    }
+
+    private static BufferedImage image(int[] argb, int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(0, 0, width, height, argb, 0, width);
+        return image;
+    }
+
+    /** Writes a file of the finish, or takes it away when there is nothing for it to hold. */
+    private static void put(Path file, @Nullable BufferedImage image) throws IOException {
+        if (image == null) {
+            Files.deleteIfExists(file);
+        } else {
+            replace(file, image);
+        }
     }
 
     /** @throws IOException when the file is not there, too large or no image; whatever {@code size} throws passes */
@@ -525,12 +838,6 @@ public final class StudioWork {
         } catch (AtomicMoveNotSupportedException e) {
             Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
         }
-    }
-
-    private static void writeGround(Path file, int[] own, int width, int height) throws IOException {
-        BufferedImage ground = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        ground.setRGB(0, 0, width, height, StudioFiles.wearGround(own), 0, width);
-        writeImage(file, ground);
     }
 
     private static void writeImage(Path file, BufferedImage image) throws IOException {

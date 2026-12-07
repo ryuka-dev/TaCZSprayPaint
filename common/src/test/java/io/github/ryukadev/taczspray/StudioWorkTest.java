@@ -441,15 +441,215 @@ class StudioWorkTest {
         assertNotNull(bad.problem());
         assertNotNull(work.look().picture().pixels().readiness());
 
-        // back as it began, the marks leave the finish folder too
+        // the gun's own texture saved in their place marks nothing, and none of it reaches the finish folder
         save(wear, ImageIO.read(dir.resolve("studio/dragon/original.png").toFile()));
         assertNotNull(settle(work));
-        assertNotNull(work.look().picture().pixels().readiness(), "the gun's own texture is not the ground");
+        assertNull(work.look().picture().pixels().readiness(), "the gun's own texture is no mark");
+        assertFalse(Files.exists(dir.resolve("finishes/dragon/wear.png")));
+        // back as it began, the marks leave the finish folder too
+        for (int x = 10; x < 15; x++) {
+            marks.setRGB(x, 5, 0xFFFFFFFF);
+        }
+        save(wear, marks);
+        assertNotNull(settle(work));
+        assertNotNull(work.look().picture().pixels().readiness());
         marks.setRGB(10, 5, 5, 1, under, 0, 5);
         save(wear, marks);
         assertNotNull(settle(work));
         assertNull(work.look().picture().pixels().readiness());
         assertFalse(Files.exists(dir.resolve("finishes/dragon/wear.png")));
         assertTrue(work.hasFinish());
+    }
+
+    @Test
+    void whereTheGunIsGlassOrNotDrawnIsMarkedAndIsAFinishWithoutAnyPaint(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "ice");
+        Path glass = dir.resolve("studio/ice/" + StudioFiles.GLASS);
+        BufferedImage marks = ImageIO.read(glass.toFile());
+        int ground = marks.getRGB(12, 5);
+        assertTrue(((ground >> 16) & 0xFF) > (ground & 0xFF) && ((ground >> 16) & 0xFF) > ((ground >> 8) & 0xFF),
+                "redder than anything else: never a grey, and not to be taken for the wear marks");
+        int[] under = marks.getRGB(10, 5, 10, 1, null, 0, 10);
+        for (int x = 10; x < 15; x++) {
+            marks.setRGB(x, 5, 0xFF808080);
+            marks.setRGB(x + 5, 5, 0xFFFFFFFF);
+        }
+        save(glass, marks);
+        StudioWork.Seen seen = settle(work);
+        assertNotNull(seen);
+        assertTrue(seen.changed());
+        assertNull(seen.problem());
+        assertEquals(StudioWork.Note.of("taczspray.studio.updated_all", 0, 5, 5, 0), seen.status());
+        assertTrue(work.hasFinish());
+        assertFalse(Files.exists(dir.resolve("finishes/ice/paint.png")), "nothing was painted");
+        byte[] see = work.look().picture().pixels().see();
+        assertEquals(128, see[5 * 256 + 12] & 0xFF);
+        assertEquals(Picture.GONE, see[5 * 256 + 17] & 0xFF);
+        assertEquals(Picture.SOLID, see[5 * 256 + 30]);
+        // a server reads the same from what was written, which is the marks alone
+        CustomLook served = CustomFinish.readAll(dir.resolve("finishes"), layouts()).get(0).look();
+        assertArrayEquals(see, served.picture().pixels().see());
+        BufferedImage handed = ImageIO.read(dir.resolve("finishes/ice/glass.png").toFile());
+        assertEquals(0xFF808080, handed.getRGB(12, 5));
+        assertEquals(0, handed.getRGB(40, 5) >>> 24);
+
+        // marked twice as finely with nothing painted, the finish is as fine as its marks: so a server reads it too
+        BufferedImage fine = new BufferedImage(512, 512, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 512; y++) {
+            for (int x = 0; x < 512; x++) {
+                fine.setRGB(x, y, marks.getRGB(x / 2, y / 2));
+            }
+        }
+        fine.setRGB(81, 11, 0xFFFFFFFF);
+        save(glass, fine);
+        assertNotNull(settle(work));
+        assertEquals(512, work.look().picture().width());
+        assertEquals(Picture.GONE, work.look().picture().pixels().see()[11 * 512 + 81] & 0xFF);
+        assertArrayEquals(work.look().picture().pixels().see(), CustomFinish.readAll(dir.resolve("finishes"),
+                layouts()).get(0).look().picture().pixels().see());
+        // the gun's own texture saved over the marks is no mark, and none of it is handed to a server
+        save(glass, ImageIO.read(dir.resolve("studio/ice/original.png").toFile()));
+        assertEquals("taczspray.studio.bare", settle(work).status().key());
+        assertFalse(Files.exists(dir.resolve("finishes/ice/glass.png")));
+        save(glass, marks);
+        assertNotNull(settle(work));
+        assertEquals(256, work.look().picture().width());
+
+        // paint goes with it, and the glass stays where it was marked
+        Path texture = dir.resolve("studio/ice/" + StudioFiles.TEXTURE);
+        BufferedImage image = ImageIO.read(texture.toFile());
+        image.setRGB(12, 5, 0xFF2040E0);
+        image.setRGB(40, 5, 0xFF2040E0);
+        save(texture, image);
+        assertEquals(StudioWork.Note.of("taczspray.studio.updated_all", 2, 5, 5, 0), settle(work).status());
+        assertTrue(Files.exists(dir.resolve("finishes/ice/paint.png")));
+        assertEquals(128, work.look().picture().pixels().see()[5 * 256 + 12] & 0xFF);
+
+        // the paint taken off again, the finish is the glass alone; the marks too, and there is none
+        save(texture, ImageIO.read(dir.resolve("studio/ice/original.png").toFile()));
+        assertNotNull(settle(work));
+        assertFalse(Files.exists(dir.resolve("finishes/ice/paint.png")));
+        assertTrue(work.hasFinish());
+        marks.setRGB(10, 5, 10, 1, under, 0, 10);
+        save(glass, marks);
+        StudioWork.Seen bare = settle(work);
+        assertEquals("taczspray.studio.bare", bare.status().key());
+        assertNull(work.look());
+        assertFalse(work.hasFinish());
+        assertFalse(Files.exists(dir.resolve("finishes/ice/glass.png")));
+    }
+
+    @Test
+    void theModelDrawnAtADistanceIsPaintedOnItsOwnTexture(@TempDir Path dir) throws Exception {
+        Layouts layouts = layouts();
+        String layout = layouts.of(GUN);
+        int[] size = layouts.size(layout);
+        int[] farSize = layouts.farSize(layout);
+        int[] farOwn = new int[farSize[0] * farSize[1]];
+        java.util.Arrays.fill(farOwn, 0xFF505860);
+        StudioWork.Model near = new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]);
+        StudioWork.Model far = new StudioWork.Model(GEO, farOwn, farSize[0], farSize[1]);
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        StudioWork work = StudioWork.start(studio, finishes, layouts, "dragon", GUN, near, far);
+        assertEquals(studio.resolve("dragon/models/far.geo.json"), work.farModel());
+        assertEquals("geometry.far", JsonParser.parseString(Files.readString(work.farModel())).getAsJsonObject()
+                .getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonObject("description")
+                .get("identifier").getAsString(), "so that the editor finds textures/entity/far.png");
+        Path farTexture = studio.resolve("dragon/" + StudioFiles.FAR_TEXTURE);
+        assertTrue(Files.exists(studio.resolve("dragon/" + StudioFiles.FAR_WEAR)));
+
+        // painted on the far model alone, it is no finish: there is nothing to carry the rest over from
+        BufferedImage farImage = ImageIO.read(farTexture.toFile());
+        farImage.setRGB(3, 4, 0xFF20C0B0);
+        farImage.setRGB(4, 4, 0xFF20C0B0);
+        save(farTexture, farImage);
+        assertNull(settle(work));
+        assertFalse(work.hasFinish());
+
+        Path texture = studio.resolve("dragon/" + StudioFiles.TEXTURE);
+        BufferedImage image = ImageIO.read(texture.toFile());
+        image.setRGB(12, 5, 0xFFE02020);
+        save(texture, image);
+        StudioWork.Seen seen = settle(work);
+        assertEquals(StudioWork.Note.of("taczspray.studio.updated_all", 1, 0, 0, 2), seen.status());
+        assertEquals(0xFF20C0B0, work.look().far().argb()[4 * farSize[0] + 3]);
+        assertEquals(0, work.look().far().argb()[0], "what was not painted is none of the gun's own texture");
+        CustomLook served = CustomFinish.readAll(finishes, layouts).get(0).look();
+        assertArrayEquals(work.look().far().argb(), served.far().argb());
+
+        // where the paint comes off the far model is marked beside it
+        Path farWear = studio.resolve("dragon/" + StudioFiles.FAR_WEAR);
+        BufferedImage marks = ImageIO.read(farWear.toFile());
+        marks.setRGB(3, 4, 0xFFFFFFFF);
+        save(farWear, marks);
+        assertNotNull(settle(work));
+        assertEquals(255, work.look().far().pixels().readiness()[4 * farSize[0] + 3] & 0xFF);
+        assertTrue(Files.exists(finishes.resolve("dragon/far_wear.png")));
+
+        // a far texture that cannot be a painting is said by its name, and the gun's own painting is shown without it
+        save(farTexture, new BufferedImage(100, 60, BufferedImage.TYPE_INT_ARGB));
+        StudioWork.Seen without = settle(work);
+        assertTrue(without.changed());
+        assertEquals("taczspray.studio.in_file", without.problem().key());
+        assertEquals("far.png", without.problem().args().get(0));
+        assertEquals("taczspray.studio.bad_size", ((StudioWork.Note) without.problem().args().get(1)).key());
+        assertNotNull(work.look().picture());
+        assertNull(work.look().far());
+        assertFalse(Files.exists(finishes.resolve("dragon/far.png")));
+
+        // the far paint taken off, its files leave the finish
+        save(farTexture, ImageIO.read(studio.resolve("dragon/far_original.png").toFile()));
+        assertEquals("taczspray.studio.updated", settle(work).status().key());
+        assertNull(work.look().far());
+        assertFalse(Files.exists(finishes.resolve("dragon/far.png")));
+        assertFalse(Files.exists(finishes.resolve("dragon/far_wear.png")));
+
+        // a painting from before there was a far model to paint gets one when it is opened again
+        for (String file : new String[]{"far_original.png", StudioFiles.FAR_MODEL, StudioFiles.FAR_TEXTURE,
+                StudioFiles.FAR_WEAR}) {
+            Files.delete(studio.resolve("dragon").resolve(file));
+        }
+        assertNull(StudioWork.open(studio, finishes, layouts, "dragon").farModel());
+        StudioWork again = StudioWork.open(studio, finishes, layouts, "dragon", gun -> GUN.equals(gun) ? far : null);
+        assertNotNull(again.farModel());
+        assertTrue(Files.exists(farTexture));
+        // and one for a gun that has no such model opens without
+        Files.delete(studio.resolve("dragon/far_original.png"));
+        assertNull(StudioWork.open(studio, finishes, layouts, "dragon", gun -> null).farModel());
+    }
+
+    @Test
+    void anItemInsideThatCannotBeDrawnIsSaidAndThePaintingShown(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "shard");
+        Path texture = dir.resolve("studio/shard/" + StudioFiles.TEXTURE);
+        BufferedImage image = ImageIO.read(texture.toFile());
+        image.setRGB(12, 5, 0xFFE02020);
+        save(texture, image);
+        assertNull(settle(work).problem());
+        Path json = dir.resolve("finishes/shard/finish.json");
+        String finish = """
+                {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "%s",
+                 "inside": {"item": "minecraft:amethyst_shard", "at": [0, 8, -6], "bone": "%s"}}
+                """;
+        String layout = layouts().of(GUN);
+        Files.writeString(json, finish.formatted(layout, "handgaurd"));
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        StudioWork.Seen seen = settle(work);
+        assertEquals("taczspray.studio.bad_inside", seen.problem().key());
+        assertTrue(seen.problem().args().get(0).toString().contains("root"), "the bones there are, to pick from");
+        assertNotNull(work.look().inside(), "it is the finish all the same");
+
+        Files.writeString(json, finish.formatted(layout, "root"));
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        assertNull(settle(work).problem());
+        // the game is asked whether there is such an item
+        work.knowing(id -> false);
+        Files.writeString(json, finish.formatted(layout, "root") + "\n");
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        assertTrue(settle(work).problem().args().get(0).toString().contains("minecraft:amethyst_shard"));
     }
 }

@@ -6,10 +6,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import javax.annotation.Nullable;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 /**
@@ -31,9 +33,23 @@ public final class StudioFiles {
      * of the gun to start with, and the painter's to open in the editor.
      */
     public static final String WEAR = "textures/entity/wear.png";
+    /**
+     * A third, to mark where the gun is glass (a grey, the lighter the clearer) and where it is not drawn at all
+     * (white): a {@link #glassGround dim copy} of the gun again, in another colour so that the two are not mixed up.
+     */
+    public static final String GLASS = "textures/entity/glass.png";
+    /**
+     * The model TaCZ draws at a distance, which is another model with a texture of its own, and that texture to
+     * paint on; a gun that has no such model has neither.
+     */
+    public static final String FAR_MODEL = "models/far.geo.json";
+    public static final String FAR_TEXTURE = "textures/entity/far.png";
+    /** Where the paint comes off the far model, marked as on {@link #WEAR}. */
+    public static final String FAR_WEAR = "textures/entity/far_wear.png";
     /** Which gun and layout a work folder is for. */
     public static final String ABOUT = "studio.json";
     private static final String IDENTIFIER = "geometry.gun";
+    private static final String FAR_IDENTIFIER = "geometry.far";
     /**
      * Bones that are not part of the gun as it is painted, their children with them: the hands, positioning points,
      * the longer magazines, bullets, muzzle flash and shells. TaCZ shows them by animation or attachment, and no
@@ -131,12 +147,56 @@ public final class StudioFiles {
     }
 
     /**
+     * Where a gun's display file says the model drawn at a distance and its texture are, as {@link #display} gives
+     * the gun's own.
+     *
+     * @return {model, texture}, or null when the gun has no such model
+     */
+    @Nullable
+    public static String[] displayFar(String displayJson) {
+        JsonElement json = loose(displayJson);
+        JsonElement lod = json.isJsonObject() ? json.getAsJsonObject().get("lod") : null;
+        if (lod == null || !lod.isJsonObject() || !lod.getAsJsonObject().has("model")
+                || !lod.getAsJsonObject().has("texture")) {
+            return null;
+        }
+        JsonObject o = lod.getAsJsonObject();
+        return new String[]{o.get("model").getAsString(), o.get("texture").getAsString()};
+    }
+
+    /**
      * A gun pack's model file as one a model editor opens: strict JSON, only the gun's first geometry (the one TaCZ
      * draws), named so that the editor finds {@link #TEXTURE}, and without the item display part that would make the
      * editor take it for a block. The hands and whatever else is no part of the painted gun are left out, so that
      * what is in the editor is what gets painted.
      */
     public static String model(String geoJson) {
+        return model(geoJson, IDENTIFIER);
+    }
+
+    /** The same for the model TaCZ draws at a distance, named so that the editor finds {@link #FAR_TEXTURE}. */
+    public static String farModel(String geoJson) {
+        return model(geoJson, FAR_IDENTIFIER);
+    }
+
+    /** The names of a model's bones, as {@link #model} wrote it. */
+    public static Set<String> bones(String modelJson) {
+        Set<String> names = new TreeSet<>();
+        try {
+            JsonObject geometry = JsonParser.parseString(modelJson).getAsJsonObject()
+                    .getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject();
+            for (JsonElement e : geometry.getAsJsonArray("bones")) {
+                if (e.getAsJsonObject().has("name")) {
+                    names.add(e.getAsJsonObject().get("name").getAsString());
+                }
+            }
+        } catch (RuntimeException e) {
+            // a model file changed by hand into something else: no bones known
+        }
+        return names;
+    }
+
+    private static String model(String geoJson, String identifier) {
         JsonElement read = loose(geoJson);
         JsonArray all = read.isJsonObject() ? read.getAsJsonObject().getAsJsonArray("minecraft:geometry") : null;
         if (all == null || all.isEmpty() || !all.get(0).isJsonObject()) {
@@ -146,7 +206,7 @@ public final class StudioFiles {
         if (!geometry.has("description") || !geometry.has("bones")) {
             throw new IllegalArgumentException("the gun's model has no description or no bones");
         }
-        geometry.getAsJsonObject("description").addProperty("identifier", IDENTIFIER);
+        geometry.getAsJsonObject("description").addProperty("identifier", identifier);
         geometry.remove("item_display_transforms");
         geometry.add("bones", gunBones(geometry.getAsJsonArray("bones")));
         JsonObject out = new JsonObject();
@@ -208,6 +268,73 @@ public final class StudioFiles {
             }
         }
         return out;
+    }
+
+    /** A dim copy's colours must be this far apart for what is left of it under a mark to be told from the mark. */
+    private static final int LEAST_SPAN = 16;
+
+    /**
+     * What a painter marked on a dim copy of a texture, as greys: for every pixel that is no longer the copy, how
+     * bright the mark on it is. Where a soft brush left some of the copy showing through, the copy is taken back
+     * out, so that a mark is worth the same on a light part of the gun as on a dark one. Only the marks are in the
+     * result and nothing of the gun's texture, also when one of the gun's textures was saved over the file whole.
+     *
+     * @param ground  the copy as it was written, ARGB row by row
+     * @param saved   the copy as saved from the editor: its size, or 2 or 4 times it
+     * @param theGuns textures as large as the ground that are the gun's and no marks, such as its own and the other
+     *                dim copies of it: a pixel that is still one of theirs is not marked
+     * @return as large as {@code saved}: a solid grey where marked, 0 where not
+     * @throws IllegalArgumentException when the saved texture's size is none of those
+     */
+    public static int[] marks(int[] ground, int groundWidth, int groundHeight, int[] saved, int width, int height,
+                              int[]... theGuns) {
+        int times = Picture.times(width, height, groundWidth, groundHeight);
+        int[] out = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int s = saved[y * width + x];
+                int at = (y / times) * groundWidth + x / times;
+                if (s >>> 24 == 0 || same(ground[at], s)) {
+                    continue;
+                }
+                boolean guns = false;
+                for (int[] texture : theGuns) {
+                    guns |= same(texture[at], s);
+                }
+                int grey = guns ? 0 : mark(ground[at], s);
+                if (grey > 0) {
+                    out[y * width + x] = 0xFF000000 | grey * 0x010101;
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * How bright the mark on a pixel is, 0 to 255. A mark is a grey, and no dim copy is: what is left of the copy
+     * under the mark shows in how far apart the pixel's colours still are, and is taken off.
+     */
+    private static int mark(int ground, int saved) {
+        int alpha = saved >>> 24;
+        double grey = brightness(saved);
+        if (alpha == 255 && ground >>> 24 == 255) {
+            int high = 16;
+            int low = 16;
+            for (int shift = 0; shift < 24; shift += 8) {
+                high = ((ground >> shift) & 0xFF) > ((ground >> high) & 0xFF) ? shift : high;
+                low = ((ground >> shift) & 0xFF) < ((ground >> low) & 0xFF) ? shift : low;
+            }
+            int span = ((ground >> high) & 0xFF) - ((ground >> low) & 0xFF);
+            if (span >= LEAST_SPAN) {
+                double left = (((saved >> high) & 0xFF) - ((saved >> low) & 0xFF)) / (double) span;
+                grey -= Math.max(0, Math.min(1, left)) * brightness(ground);
+            }
+        }
+        return (int) Math.max(0, Math.min(255, Math.round(grey * alpha / 255)));
+    }
+
+    private static double brightness(int c) {
+        return (299 * ((c >> 16) & 0xFF) + 587 * ((c >> 8) & 0xFF) + 114 * (c & 0xFF)) / 1000.0;
     }
 
     /**
@@ -272,6 +399,23 @@ public final class StudioFiles {
             int g = ((c >> 8) & 0xFF) * 3 / 10;
             int b = (c & 0xFF) * 3 / 10 + 48;
             ground[i] = (c & 0xFF000000) | r << 16 | g << 8 | b;
+        }
+        return ground;
+    }
+
+    /**
+     * What the texture for glass marks starts as: the gun's own texture, dark and red. Red is the strongest of its
+     * three colours in every pixel, so that none is a grey and a mark in white or any grey always differs from what
+     * was there.
+     */
+    public static int[] glassGround(int[] own) {
+        int[] ground = new int[own.length];
+        for (int i = 0; i < own.length; i++) {
+            int c = own[i];
+            int r = ((c >> 16) & 0xFF) * 3 / 10;
+            int g = ((c >> 8) & 0xFF) * 3 / 10;
+            int b = (c & 0xFF) * 3 / 10;
+            ground[i] = (c & 0xFF000000) | (Math.max(r, Math.max(g, b)) + 48) << 16 | g << 8 | b;
         }
         return ground;
     }

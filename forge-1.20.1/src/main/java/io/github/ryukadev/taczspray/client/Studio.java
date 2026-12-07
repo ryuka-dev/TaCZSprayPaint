@@ -17,11 +17,13 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
@@ -102,20 +104,16 @@ public final class Studio {
             throw new Problem(Component.translatable("taczspray.studio.unsupported"));
         }
         ResourceManager resources = Minecraft.getInstance().getResourceManager();
-        String model;
-        int[][] texture;
+        StudioWork.Model model;
         try {
-            ResourceLocation[] files = filesOf(gun, resources);
-            model = text(resources, files[0]);
-            texture = FinishTextures.readImage(resources, files[1])
-                    .orElseThrow(() -> new IOException("no " + files[1]));
+            String display = text(resources, located(gun, "display/guns/", "_display.json"));
+            model = model(resources, StudioFiles.display(display));
         } catch (IOException | IllegalArgumentException e) {
             TaczSpray.LOG.warn("The studio could not find the files of {}: {}", gun, e.getMessage());
             throw new Problem(Component.translatable("taczspray.studio.no_files"));
         }
         try {
-            open(StudioWork.start(studioFolder(), finishesFolder(), layouts, name, gun, model, texture[0],
-                    texture[1][0], texture[1][1]));
+            open(StudioWork.start(studioFolder(), finishesFolder(), layouts, name, gun, model, farOf(gun)));
         } catch (StudioWork.Refused e) {
             throw new Problem(told(e.note()));
         }
@@ -126,7 +124,7 @@ public final class Studio {
     /** Opens a painting started before, to go on with it. */
     public static Component open(String name) throws Problem {
         try {
-            open(StudioWork.open(studioFolder(), finishesFolder(), layouts(), name));
+            open(StudioWork.open(studioFolder(), finishesFolder(), layouts(), name, Studio::farOf));
         } catch (StudioWork.Refused e) {
             throw new Problem(told(e.note()));
         }
@@ -136,7 +134,7 @@ public final class Studio {
 
     private static void open(StudioWork opened) {
         close();
-        work = opened;
+        work = opened.knowing(Studio::isItem);
         wear = 0;
     }
 
@@ -183,13 +181,38 @@ public final class Studio {
     }
 
     /**
-     * Where the gun's model and texture are among the game's resources: {model, texture}. They are the ones the gun's
-     * display in TaCZ's own gun pack names ({@code <gun>_display}), which is what this mod's layout of the gun's
-     * texture was made from.
+     * A model and its texture among the game's resources, as a gun's display in TaCZ's own gun pack names them
+     * ({@code <gun>_display}), which is what this mod's layout of the gun's texture was made from.
+     *
+     * @param named {model, texture}, like {@code tacz:gun/ak47_geo} and {@code tacz:gun/uv/ak47}
      */
-    private static ResourceLocation[] filesOf(String gun, ResourceManager resources) throws IOException {
-        String[] named = StudioFiles.display(text(resources, located(gun, "display/guns/", "_display.json")));
-        return new ResourceLocation[]{located(named[0], "geo_models/", ".json"), located(named[1], "textures/", ".png")};
+    private static StudioWork.Model model(ResourceManager resources, String[] named) throws IOException {
+        ResourceLocation texture = located(named[1], "textures/", ".png");
+        int[][] image = FinishTextures.readImage(resources, texture).orElseThrow(() -> new IOException("no " + texture));
+        return new StudioWork.Model(text(resources, located(named[0], "geo_models/", ".json")), image[0],
+                image[1][0], image[1][1]);
+    }
+
+    /**
+     * The model a gun is drawn by at a distance and its texture; null when the gun has none, or its files are not to
+     * be found: the painting then goes without, and is carried over to that model as it is painted on the gun.
+     */
+    @Nullable
+    private static StudioWork.Model farOf(String gun) {
+        ResourceManager resources = Minecraft.getInstance().getResourceManager();
+        try {
+            String[] named = StudioFiles.displayFar(text(resources, located(gun, "display/guns/", "_display.json")));
+            return named == null ? null : model(resources, named);
+        } catch (IOException | IllegalArgumentException e) {
+            TaczSpray.LOG.warn("The studio could not find the far model of {}: {}", gun, e.getMessage());
+            return null;
+        }
+    }
+
+    /** Whether an id names an item of this game: asked for the item a finish puts inside a gun. */
+    private static boolean isItem(String id) {
+        ResourceLocation name = ResourceLocation.tryParse(id);
+        return name != null && ForgeRegistries.ITEMS.containsKey(name) && ForgeRegistries.ITEMS.getValue(name) != Items.AIR;
     }
 
     /** {@code tacz:gun/uv/ak47} to {@code tacz:textures/gun/uv/ak47.png}, as TaCZ's own loader does. */
@@ -214,7 +237,9 @@ public final class Studio {
     }
 
     private static Component told(StudioWork.Note note) {
-        return Component.translatable(note.key(), note.args().toArray());
+        // what a note says may be another note
+        return Component.translatable(note.key(), note.args().stream()
+                .map(arg -> arg instanceof StudioWork.Note inner ? told(inner) : arg).toArray());
     }
 
     private static MutableComponent folderLink(Path folder) {

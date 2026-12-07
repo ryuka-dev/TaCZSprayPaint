@@ -114,6 +114,34 @@ class StudioFilesTest {
     }
 
     @Test
+    void marksAreGreysWithNothingOfTheGunInThem() {
+        int[] own = {0xFF808080, 0xFFC0A060, 0xFF203040, 0xFF000000};
+        for (int[] ground : new int[][]{StudioFiles.glassGround(own), StudioFiles.wearGround(own)}) {
+            int[] saved = ground.clone();
+            saved[0] = 0xFFFFFFFF;
+            // white brushed on at half strength: half of the dim copy still shows under it
+            int under = ground[1];
+            saved[1] = 0xFF000000 | ((((under >> 16) & 0xFF) + 255) / 2) << 16 | ((((under >> 8) & 0xFF) + 255) / 2) << 8
+                    | ((under & 0xFF) + 255) / 2;
+            // black takes a mark away
+            saved[2] = 0xFF000000;
+            int[] marks = StudioFiles.marks(ground, 2, 2, saved, 2, 2, own);
+            assertEquals(0xFFFFFFFF, marks[0]);
+            int half = marks[1] & 0xFF;
+            assertEquals(0xFF000000 | half * 0x010101, marks[1], "a grey");
+            assertTrue(Math.abs(half - 128) <= 3, "half a white mark whatever is under it, not " + half);
+            assertEquals(0, marks[2]);
+            assertEquals(0, marks[3]);
+        }
+        // the gun's texture, or another dim copy of it, saved over the marks whole is no mark anywhere
+        int[] glass = StudioFiles.glassGround(own);
+        int[] wear = StudioFiles.wearGround(own);
+        assertArrayEquals(new int[4], StudioFiles.marks(glass, 2, 2, own, 2, 2, own, wear, glass));
+        assertArrayEquals(new int[4], StudioFiles.marks(glass, 2, 2, wear, 2, 2, own, wear, glass));
+        assertThrows(IllegalArgumentException.class, () -> StudioFiles.marks(glass, 2, 2, new int[9], 3, 3));
+    }
+
+    @Test
     void aTextureMadeFinerInTheEditorIsComparedPixelForPixel() {
         int[] own = new int[16 * 16];
         java.util.Arrays.fill(own, 0xFF303030);
