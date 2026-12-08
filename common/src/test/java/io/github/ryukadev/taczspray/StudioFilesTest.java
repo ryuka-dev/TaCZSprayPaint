@@ -96,6 +96,55 @@ class StudioFilesTest {
                 "round", "mount"), names);
     }
 
+    private static java.util.List<String> kept(String bones) {
+        java.util.List<String> names = new java.util.ArrayList<>();
+        JsonParser.parseString(StudioFiles.model("{\"format_version\": \"1.12.0\", \"minecraft:geometry\": "
+                        + "[{\"description\": {\"identifier\": \"geometry.x\"}, \"bones\": [" + bones + "]}]}"))
+                .getAsJsonObject().getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject()
+                .getAsJsonArray("bones").forEach(b -> names.add(b.getAsJsonObject().get("name").getAsString()));
+        return names;
+    }
+
+    @Test
+    void aPartHungBesideACartridgeIsInTheModel() {
+        String cube = "\"cubes\": [{\"origin\": [0, 0, 0], \"size\": [1, 1, 1], \"uv\": [0, 0]}]";
+        // a bolt a gun pack moves together with the cartridge it pushes: the folder stays, the cartridge goes
+        assertEquals(java.util.List.of("root", "bullet_and_bolt", "bolt", "striker"), kept("""
+                {"name": "striker", "parent": "bolt", %s},
+                {"name": "root"},
+                {"name": "bullet_and_bolt", "parent": "root"},
+                {"name": "bolt", "parent": "bullet_and_bolt", %s},
+                {"name": "bullet", "parent": "bullet_and_bolt", %s},
+                {"name": "tip", "parent": "bullet", %s}
+                """.formatted(cube, cube, cube, cube)).stream().sorted(java.util.Comparator.comparing(
+                        java.util.List.of("root", "bullet_and_bolt", "bolt", "striker")::indexOf)).toList());
+        // a folder that holds a cartridge and a hand has nothing of the gun, and none that would be left empty stays
+        assertEquals(java.util.List.of("root"), kept("""
+                {"name": "root"},
+                {"name": "bullet_and_hand", "parent": "root"},
+                {"name": "shell_x", "parent": "bullet_and_hand", %s},
+                {"name": "bullet_and_bolt", "parent": "root"},
+                {"name": "bullet9", "parent": "bullet_and_bolt", %s},
+                {"name": "shell_and_cover", "parent": "root"},
+                {"name": "bullet_and_latch", "parent": "shell_and_cover"}
+                """.formatted(cube, cube)));
+        // one with cubes of its own is a cartridge drawn there, whatever it is called
+        assertEquals(java.util.List.of("root"), kept("""
+                {"name": "root"},
+                {"name": "bullet_and_bolt", "parent": "root", %s},
+                {"name": "bolt", "parent": "bullet_and_bolt", %s}
+                """.formatted(cube, cube)));
+        // and the rule is for a folder named for two things: nothing else that is left out comes back
+        assertEquals(java.util.List.of("root", "body"), kept("""
+                {"name": "root"},
+                {"name": "body", "parent": "root"},
+                {"name": "bullet_in_barrel", "parent": "body"},
+                {"name": "bolt", "parent": "bullet_in_barrel", %s},
+                {"name": "additional_magazine", "parent": "body"},
+                {"name": "mag_and_body_pos", "parent": "body"}
+                """.formatted(cube)));
+    }
+
     @Test
     void theDisplayNamesTheModelAndTheTexture() {
         assertArrayEquals(new String[]{"tacz:gun/ak47_geo", "tacz:gun/uv/ak47"}, StudioFiles.display("""

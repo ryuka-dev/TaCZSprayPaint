@@ -54,8 +54,9 @@ public final class StudioFiles {
      * Bones that are not part of the gun as it is painted, their children with them: the hands, positioning points,
      * bullets, muzzle flash and shells. TaCZ shows them by animation, and no finish paints them. The gun's longer
      * magazines stay, as its stocks do: they are the gun's own parts, and a finish painted by hand paints them. The
-     * same rule as {@code NEVER} in {@code tools/skingen.py}, which the finish data is made by; the two are to be
-     * changed together.
+     * names are those of {@code NEVER} in {@code tools/skingen.py}, which the finish data is made by. The model
+     * written for an editor differs from that data in one thing, {@link #carries}: what is under such a bone is in
+     * the editor, and paint on it shows without wearing, the data knowing nothing of it.
      */
     private static final Pattern NOT_THE_GUN = Pattern.compile("^(lefthand|righthand)$|_pos$|^positioning"
             + "|additional_magazine|^bullet|muzzle_flash|^shell", Pattern.CASE_INSENSITIVE);
@@ -218,9 +219,46 @@ public final class StudioFiles {
         return new Gson().toJson(out);
     }
 
-    /** The bones without those that are {@link #NOT_THE_GUN} and everything under them. */
+    /** Whether a bone of this name is left out of the model written for an editor, as no part of the painted gun. */
+    static boolean leftOut(String bone) {
+        return NOT_THE_GUN.matcher(bone).find();
+    }
+
+    /**
+     * Whether a bone only holds others, some of which are the gun's: one named for two things at once
+     * ({@code bullet_and_bolt}), with no cubes of its own. It is kept as a folder, and what is under it is judged by
+     * its own name, so that a bolt a gun pack hung beside a cartridge can be painted.
+     */
+    private static boolean carries(JsonObject bone, String name) {
+        if (bone.has("cubes") && bone.get("cubes").isJsonArray() && !bone.getAsJsonArray("cubes").isEmpty()) {
+            return false;
+        }
+        String[] pieces = name.split("_and_");
+        if (pieces.length < 2) {
+            return false;
+        }
+        for (String piece : pieces) {
+            if (!leftOut(piece) && !piece.toLowerCase(java.util.Locale.ROOT).endsWith("hand")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The bones without those that are {@link #NOT_THE_GUN} and everything under them; a bone that only
+     * {@link #carries} others stays when something under it does.
+     */
     private static JsonArray gunBones(JsonArray bones) {
         Set<String> left = new HashSet<>();
+        Set<String> carriers = new HashSet<>();
+        for (JsonElement e : bones) {
+            JsonObject bone = e.getAsJsonObject();
+            String name = bone.has("name") ? bone.get("name").getAsString() : "";
+            if (leftOut(name) && carries(bone, name)) {
+                carriers.add(name);
+            }
+        }
         // a bone may come before its parent in the file: go round until nothing more is found
         boolean found = true;
         while (found) {
@@ -228,9 +266,30 @@ public final class StudioFiles {
             for (JsonElement e : bones) {
                 JsonObject bone = e.getAsJsonObject();
                 String name = bone.has("name") ? bone.get("name").getAsString() : "";
-                boolean out = NOT_THE_GUN.matcher(name).find()
+                boolean out = (leftOut(name) && !carriers.contains(name))
                         || (bone.has("parent") && left.contains(bone.get("parent").getAsString()));
                 if (out && left.add(name)) {
+                    found = true;
+                }
+            }
+        }
+        // a carrier with nothing of the gun under it is an empty folder nobody needs: out, going round as above
+        found = true;
+        while (found) {
+            found = false;
+            for (String carrier : carriers) {
+                if (left.contains(carrier)) {
+                    continue;
+                }
+                boolean holds = false;
+                for (JsonElement e : bones) {
+                    JsonObject bone = e.getAsJsonObject();
+                    String name = bone.has("name") ? bone.get("name").getAsString() : "";
+                    holds |= !left.contains(name) && bone.has("parent")
+                            && bone.get("parent").getAsString().equals(carrier);
+                }
+                if (!holds) {
+                    left.add(carrier);
                     found = true;
                 }
             }
