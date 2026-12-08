@@ -638,7 +638,8 @@ class StudioWorkTest {
         Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
         StudioWork.Seen seen = settle(work);
         assertEquals("taczspray.studio.bad_inside", seen.problem().key());
-        assertTrue(seen.problem().args().get(0).toString().contains("root"), "the bones there are, to pick from");
+        assertTrue(seen.problem().args().get(0).toString().contains("this gun has no part called handgaurd. Copy "
+                + "the folder's name from Blockbench's Outliner"), seen.problem().args().toString());
         assertEquals(1, work.look().inside().size(), "it is the finish all the same");
 
         Files.writeString(json, finish.formatted(layout, "root"));
@@ -651,8 +652,8 @@ class StudioWorkTest {
         clock += 5000;
         Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
         seen = settle(work);
-        assertEquals("taczspray.studio.bad_inside", seen.problem().key());
-        assertTrue(seen.problem().args().get(0).toString().contains("bodey"));
+        assertNull(seen.problem(), "the item is drawn all the same, with its part");
+        assertTrue(seen.remarks().get(0).args().get(1).toString().contains("no part called bodey"));
         Files.writeString(json, finish.formatted(layout, "root"));
         clock += 5000;
         Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
@@ -705,6 +706,261 @@ class StudioWorkTest {
         Files.writeString(json, finish + "  ");
         clock += 5000;
         Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
-        assertEquals("taczspray.studio.bad_finish", settle(work).problem().key());
+        // by the picture's own name, and nothing of the "lit" that has nothing to show for it
+        seen = settle(work);
+        assertEquals(1, seen.problems().size(), seen.problems().toString());
+        assertEquals("taczspray.studio.in_file", seen.problem().key());
+        assertEquals("lit.png", seen.problem().args().get(0));
+    }
+
+    /** A gun with a body, a handguard on it and a cartridge in the chamber, as a gun pack's model has them. */
+    private static final String PARTS = """
+            {"format_version": "1.12.0", "minecraft:geometry": [{
+              "description": {"identifier": "geometry.unknown", "texture_width": 256, "texture_height": 256},
+              "bones": [{"name": "root", "pivot": [0, 0, 0]},
+                        {"name": "body", "parent": "root", "pivot": [0, 0, 0]},
+                        {"name": "handguard", "parent": "body", "pivot": [0, 0, 0]},
+                        {"name": "bullet_in_barrel", "parent": "body", "pivot": [0, 0, 0]},
+                        {"name": "shell_part", "parent": "bullet_in_barrel", "pivot": [0, 0, 0]}]}]}
+            """;
+
+    /** A painting of the gun with parts, one pixel painted and read. */
+    private StudioWork painted(Path dir, String name) throws Exception {
+        Layouts layouts = layouts();
+        int[] size = layouts.size(layouts.of(GUN));
+        StudioWork work = StudioWork.start(dir.resolve("studio"), dir.resolve("finishes"), layouts, name, GUN, PARTS,
+                ownTexture(size), size[0], size[1]);
+        Path texture = dir.resolve("studio/" + name + "/" + StudioFiles.TEXTURE);
+        BufferedImage image = ImageIO.read(texture.toFile());
+        image.setRGB(12, 5, 0xFFE02020);
+        save(texture, image);
+        StudioWork.Seen first = settle(work);
+        assertNull(first.problem());
+        assertEquals(List.of(), first.told(), "nothing is said of the finish.json a painting starts with");
+        return work;
+    }
+
+    /** Saves finish.json with these fields after the ones every painted finish has. */
+    private StudioWork.Seen finish(Path dir, String name, StudioWork work, String fields) throws Exception {
+        Path json = dir.resolve("finishes/" + name + "/finish.json");
+        Files.writeString(json, "{\"v\": 1, \"grade\": 5, \"gun\": \"tacz:ak47\", \"layout\": \""
+                + layouts().of(GUN) + "\"" + (fields.isEmpty() ? "" : ", " + fields) + "}");
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        return settle(work);
+    }
+
+    private static List<String> texts(List<StudioWork.Note> notes) {
+        return notes.stream().map(n -> String.valueOf(n.args().get(n.args().size() - 1))).toList();
+    }
+
+    @Test
+    void anItemOnACartridgeIsShownAndSaidToShowOnlyAtTimes(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "round");
+        StudioWork.Seen seen = finish(dir, "round", work,
+                "\"inside\": {\"item\": \"minecraft:emerald\", \"at\": [0, 0, 0], \"bone\": \"shell_part\"}");
+        assertEquals(List.of(), seen.problems(), "a cartridge is a part of the gun, whatever the editor shows");
+        assertEquals(1, seen.remarks().size(), seen.remarks().toString());
+        assertEquals("taczspray.studio.in_file", seen.remarks().get(0).key());
+        assertTrue(texts(seen.remarks()).get(0).contains("shell_part is a part TaCZ draws only some of the time"));
+        assertEquals(1, work.look().inside().size());
+        assertEquals(List.of("grade 5, wear 0 to 1. 1 item inside: minecraft:emerald on shell_part. No lit.png, "
+                + "no on_inspect, no wear marks"), texts(seen.told()));
+        assertEquals("taczspray.studio.read", seen.told().get(0).key());
+    }
+
+    @Test
+    void aPartSpeltWronglyIsSaidWithTheOneMeant(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "slip");
+        StudioWork.Seen seen = finish(dir, "slip", work,
+                "\"inside\": {\"item\": \"minecraft:emerald\", \"at\": [0, 0, 0], \"bone\": \"bullet_in_barel\"}");
+        assertEquals(List.of("\"bone\": this gun has no part called bullet_in_barel. Did you mean "
+                + "bullet_in_barrel?"), texts(seen.problems()));
+        assertEquals("taczspray.studio.bad_inside", seen.problem().key());
+    }
+
+    @Test
+    void everythingWrongWithTheItemsIsSaidAtOnce(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "many").knowing(id -> !id.equals("minecraft:emrald"));
+        StudioWork.Seen seen = finish(dir, "many", work, """
+                "inside": [{"item": "minecraft:emerald", "at": [0, 0, 0], "bone": "handgaurd"},
+                           {"item": "minecraft:emrald", "at": [0, 0, 0], "bone": "stock"}]""");
+        assertEquals(List.of("item 1: \"bone\": this gun has no part called handgaurd. Did you mean handguard?",
+                "item 2: \"bone\": this gun has no part called stock. Copy the folder's name from Blockbench's "
+                        + "Outliner. Cartridge folders are only in the gun pack's own model",
+                "item 2: there is no item minecraft:emrald in this game"), texts(seen.problems()));
+        assertEquals(2, work.look().inside().size(), "it is the finish all the same");
+    }
+
+    @Test
+    void aPartToBeSeatedInThatTheItemIsNotInsideIsRemarkedOn(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "seat");
+        String item = "\"inside\": {\"item\": \"minecraft:emerald\", \"at\": [0, 0, 0], \"bone\": \"shell_part\", "
+                + "\"seated\": {\"bone\": \"%s\", \"twist\": 90}}";
+        StudioWork.Seen seen = finish(dir, "seat", work, item.formatted("handguard"));
+        assertEquals(List.of(), seen.problems());
+        assertTrue(texts(seen.remarks()).contains("\"seated\": \"bone\" handguard is not a part that shell_part is "
+                + "inside, so \"seated\" does nothing. Going outward from shell_part: bullet_in_barrel, body. Write the "
+                + "one that is the gun's body"), seen.remarks().toString());
+        // put right: only the cartridge is remarked on, and what was read says where it is seated
+        seen = finish(dir, "seat", work, item.formatted("body"));
+        assertEquals(1, seen.remarks().size(), seen.remarks().toString());
+        assertTrue(texts(seen.told()).get(0).contains("minecraft:emerald on shell_part (seated in body)"));
+        // a part the gun has not: the item is drawn with its part all the same, so it is a remark
+        seen = finish(dir, "seat", work, item.formatted("bodey"));
+        assertEquals(List.of(), seen.problems());
+        assertTrue(texts(seen.remarks()).contains("\"seated\": \"bone\": this gun has no part called bodey. Did "
+                + "you mean body? The item is drawn as if \"seated\" were not there"), seen.remarks().toString());
+    }
+
+    @Test
+    void aFieldNothingReadsIsRemarkedOnAndTheFinishShown(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "typo");
+        StudioWork.Seen seen = finish(dir, "typo", work, "\"on_inspct\": [], \"_note\": \"mine\"");
+        assertEquals(List.of(), seen.problems());
+        assertEquals(List.of("\"on_inspct\" is not a field this version of the mod reads. Did you mean "
+                + "on_inspect?"), texts(seen.remarks()));
+        assertEquals("finish.json", seen.remarks().get(0).args().get(0));
+        assertNotNull(work.look());
+    }
+
+    @Test
+    void whatWasReadIsSaidWhenItIsNewsAndAgainAfterAMistake(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "echo");
+        String item = "\"inside\": {\"item\": \"minecraft:emerald\", \"at\": [0, 0, 0], \"bone\": \"handguard\"}";
+        assertEquals(1, finish(dir, "echo", work, item).told().size());
+        // saved again as it was: nothing new to say
+        assertEquals(List.of(), finish(dir, "echo", work, item).told());
+        // the paint alone says nothing new of the files, whatever it changes
+        Path texture = dir.resolve("studio/echo/" + StudioFiles.TEXTURE);
+        BufferedImage image = ImageIO.read(texture.toFile());
+        image.setRGB(13, 5, 0xFFE02020);
+        save(texture, image);
+        StudioWork.Seen paint = settle(work);
+        assertEquals(List.of(), paint.told());
+        assertEquals(List.of(), paint.remarks());
+        // a mistake, then the file as it was: said again, so that putting it right is answered
+        Path json = dir.resolve("finishes/echo/finish.json");
+        Files.writeString(json, "{\"v\": 1,, }");
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        StudioWork.Seen broken = settle(work);
+        assertEquals("taczspray.studio.bad_finish", broken.problem().key());
+        assertTrue(texts(broken.problems()).get(0).startsWith("finish.json is not valid JSON"));
+        assertEquals(List.of(), broken.told(), "nothing is said of the finish.json standing in");
+        assertEquals(List.of(), broken.remarks());
+        assertEquals(1, finish(dir, "echo", work, item).told().size());
+        // another value is news
+        assertTrue(texts(finish(dir, "echo", work, item + ", \"wear\": [0, 0.6]").told()).get(0)
+                .startsWith("grade 5, wear 0 to 0.6. 1 item inside: minecraft:emerald on handguard"));
+    }
+
+    @Test
+    void theLitPictureAndTheIconAreReadWhenTheyAreSaved(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "glow");
+        assertEquals(List.of(), finish(dir, "glow", work, "\"lit\": 0").told(), "as the file it started with");
+        Path texture = dir.resolve("studio/glow/" + StudioFiles.TEXTURE);
+        BufferedImage image = ImageIO.read(texture.toFile());
+        // a copy of the paint with one pixel another colour, put in the finish's folder: nothing else is saved
+        BufferedImage lit = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        lit.setRGB(12, 5, 0xFFF6DAB4);
+        Path file = dir.resolve("finishes/glow/lit.png");
+        ImageIO.write(lit, "png", file.toFile());
+        clock += 5000;
+        Files.setLastModifiedTime(file, FileTime.fromMillis(clock));
+        StudioWork.Seen seen = settle(work);
+        assertNotNull(seen, "the picture is watched like the files in the work folder");
+        assertTrue(texts(seen.told()).get(0).contains("lit.png changes 1 pixel, but nothing shows it: there is no "
+                + "\"lit\" and no frame with \"lit\""), seen.told().toString());
+        assertTrue(texts(finish(dir, "glow", work, "\"lit\": 1").told()).get(0)
+                .contains("lit.png changes 1 pixel, \"lit\" is 1"));
+        // an icon a server would leave the finish out for is said here
+        Path icon = dir.resolve("finishes/glow/icon.png");
+        Files.writeString(icon, "not a picture");
+        clock += 5000;
+        Files.setLastModifiedTime(icon, FileTime.fromMillis(clock));
+        seen = settle(work);
+        assertNotNull(seen);
+        assertEquals("icon", seen.problem().args().get(0));
+        assertNotNull(work.look(), "the painting is shown all the same");
+    }
+
+    @Test
+    void aFieldSpeltWronglyIsSaidWithTheRefusalItCauses(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "grde");
+        Path json = dir.resolve("finishes/grde/finish.json");
+        Files.writeString(json, "{\"v\": 1, \"grde\": 5, \"gun\": \"tacz:ak47\", \"layout\": \""
+                + layouts().of(GUN) + "\"}");
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        StudioWork.Seen seen = settle(work);
+        assertEquals("taczspray.studio.bad_finish", seen.problem().key());
+        assertEquals(List.of("\"grde\" is not a field this version of the mod reads. Did you mean grade?"),
+                texts(seen.remarks()));
+        assertEquals(List.of(), seen.told());
+    }
+
+    @Test
+    void aLitPictureThatDoesNotReadHidesNoOtherMistake(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "both");
+        ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB), "png",
+                dir.resolve("finishes/both/lit.png").toFile());
+        Path json = dir.resolve("finishes/both/finish.json");
+        Files.writeString(json, "{\"v\": 1,, }");
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        StudioWork.Seen seen = settle(work);
+        assertEquals(List.of("taczspray.studio.bad_finish", "taczspray.studio.in_file"),
+                seen.problems().stream().map(StudioWork.Note::key).toList());
+        // the "lit" that has nothing to show for it is the one mistake the picture's own line stands for
+        assertEquals(List.of("taczspray.studio.in_file"), finish(dir, "both", work, "\"lit\": 1").problems().stream()
+                .map(StudioWork.Note::key).toList());
+    }
+
+    @Test
+    void aMistakeAPaintOnlySavePutsRightIsStillAnswered(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "late");
+        // a field nothing reads, saved together with a texture that does not read
+        Path texture = dir.resolve("studio/late/" + StudioFiles.TEXTURE);
+        BufferedImage image = ImageIO.read(texture.toFile());
+        Path json = dir.resolve("finishes/late/finish.json");
+        Files.writeString(json, "{\"v\": 1, \"grade\": 5, \"gun\": \"tacz:ak47\", \"layout\": \""
+                + layouts().of(GUN) + "\", \"on_inspct\": []}");
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock + 5000));
+        save(texture, new BufferedImage(image.getWidth() + 8, image.getHeight(), BufferedImage.TYPE_INT_ARGB));
+        StudioWork.Seen broken = settle(work);
+        assertNotNull(broken.problem());
+        assertEquals(List.of(), broken.told());
+        // the texture alone is put right: what finish.json was read as is still owed
+        save(texture, image);
+        StudioWork.Seen seen = settle(work);
+        assertNull(seen.problem());
+        assertEquals(1, seen.told().size());
+        assertEquals(1, seen.remarks().size(), seen.remarks().toString());
+    }
+
+    @Test
+    void aPaintingOpenedAgainAsksTheGunPackWhichPartsThereAre(@TempDir Path dir) throws Exception {
+        String item = "\"inside\": {\"item\": \"minecraft:emerald\", \"at\": [0, 0, 0], \"bone\": \"%s\"}";
+        painted(dir, "again");
+        StudioWork work = StudioWork.open(dir.resolve("studio"), dir.resolve("finishes"), layouts(), "again");
+        settle(work);
+        // without the gun pack's model only the editor's is known, which has no cartridges: one is known by its
+        // name, and never said to be no part of the gun
+        StudioWork.Seen seen = finish(dir, "again", work, item.formatted("shell_part"));
+        assertEquals(List.of(), seen.problems());
+        assertEquals(1, seen.remarks().size());
+        assertEquals(List.of(), finish(dir, "again", work, item.formatted("bullet_anything")).problems());
+        assertEquals(List.of("\"bone\": this gun has no part called handgaurd. Did you mean handguard?"),
+                texts(finish(dir, "again", work, item.formatted("handgaurd")).problems()));
+        // with it, as the game opens a painting
+        work.modelled(PARTS);
+        seen = finish(dir, "again", work, item.formatted("shell_part"));
+        assertEquals(1, seen.remarks().size());
+        assertEquals(List.of("\"bone\": this gun has no part called shel_part. Did you mean shell_part?"),
+                texts(finish(dir, "again", work, item.formatted("shel_part")).problems()));
+        // a model that is not to be found leaves what is known as it was
+        work.modelled(null);
+        assertEquals(List.of(), finish(dir, "again", work, item.formatted("shell_part")).problems());
     }
 }

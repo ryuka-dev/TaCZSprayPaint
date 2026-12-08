@@ -118,9 +118,27 @@ public record CustomLook(String look, Map<String, String> names, boolean full, b
      */
     public void checkLit() {
         if (reactions.usesLit() && (picture == null || picture.pixels().lit() == null)) {
-            throw new IllegalArgumentException("\"lit\" shows the picture " + CustomFinish.LIT + " in place of the "
-                    + "paint, and this finish has none");
+            throw new NoLit();
         }
+    }
+
+    /** A finish is lit, or a time line lights it, and it has no lit picture to show. */
+    public static final class NoLit extends IllegalArgumentException {
+        NoLit() {
+            super("\"lit\" needs the picture " + CustomFinish.LIT + ", and this finish has none, or none with a "
+                    + "pixel on the paint. Copy " + CustomFinish.PAINT + " to " + CustomFinish.LIT + " in the finish's "
+                    + "folder, erase what does not light up and repaint what does");
+        }
+    }
+
+    /**
+     * The finish someone who named {@code look} probably meant: their own of that folder, which is called
+     * {@value #PREFIX} and then the folder's name. Null when there is no such finish either.
+     */
+    @Nullable
+    public static String meant(String look, java.util.Collection<String> looks) {
+        String own = PREFIX + look;
+        return !looks.contains(look) && looks.contains(own) ? own : null;
     }
 
     /** @throws IllegalArgumentException when this finish could not be a painted one, whatever its picture */

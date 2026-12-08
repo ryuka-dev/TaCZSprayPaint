@@ -19,10 +19,17 @@ public record Anim(String type, double speed, double period, double amount, doub
             case "pulse" -> period > 0 && period <= LONGEST && amount >= 0 && amount <= 2;
             case "hue" -> period > 0 && period <= LONGEST && Math.abs(degrees) <= 180;
             case "sweep" -> period > 0 && period <= LONGEST && width > 0 && width <= 64 && strength >= 0 && strength <= 1;
-            default -> throw new IllegalArgumentException("effect " + type + ": flow, pulse, hue or sweep");
+            default -> throw new IllegalArgumentException("effect \"type\" is flow, pulse, hue or sweep, not "
+                    + type);
         };
         if (!ok) {
-            throw new IllegalArgumentException("effect " + type + " out of range (see the server owners' guide)");
+            throw new IllegalArgumentException("effect " + type + " needs " + switch (type) {
+                case "flow" -> "\"speed\", -64 to 64";
+                case "pulse" -> "\"period\", seconds above 0 and at most 3600. \"amount\" is 0 to 2";
+                case "hue" -> "\"period\", seconds above 0 and at most 3600. \"degrees\" is -180 to 180";
+                default -> "\"period\", seconds above 0 and at most 3600. \"width\" is above 0 and at most 64, "
+                        + "\"strength\" 0 to 1";
+            });
         }
     }
 

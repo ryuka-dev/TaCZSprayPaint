@@ -16,8 +16,12 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
  * A walk through the painting studio in a real game, for {@code -Dtaczspray.studiocheck=true}: holds a gun, starts a
@@ -31,6 +35,13 @@ public final class StudioCheck {
     private static final int SETTLE = 60;
 
     private final String gun = System.getProperty("taczspray.studiocheck.gun", "tacz:ak47");
+    /**
+     * {@code -Dtaczspray.studiocheck.files=<folder>}: files put into the finish's folder one after another once the
+     * painting is open again, each with a screenshot of what the game says to it. {@code 1-name.json} goes in as
+     * finish.json, {@code 2-name.lit.png} as lit.png, by the order of their names.
+     */
+    private final List<Path> files = files();
+    private static final int EACH = 60;
     private int ticks = -1;
     private int waited;
 
@@ -58,7 +69,12 @@ public final class StudioCheck {
         if (ticks - SETTLE == 19 && FinishTables.gunId(mc.player.getMainHandItem()) == null && ++waited < 600) {
             return;
         }
-        switch (++ticks - SETTLE) {
+        int at = ++ticks - SETTLE;
+        if (at > 260 && at <= 260 + files.size() * EACH) {
+            put(mc, files.get((at - 261) / EACH), (at - 261) % EACH);
+            return;
+        }
+        switch (at <= 260 ? at : at - files.size() * EACH) {
             case 0 -> onServer(mc, player -> player.setItemInHand(InteractionHand.MAIN_HAND, DevGuns.make(gun)));
             case 20 -> say(() -> Studio.start(NAME, mc.player.getMainHandItem()));
             // a name that is taken, and a hand without a gun, are said and change nothing
@@ -87,6 +103,37 @@ public final class StudioCheck {
             }
             default -> {
             }
+        }
+    }
+
+    private static List<Path> files() {
+        String folder = System.getProperty("taczspray.studiocheck.files");
+        if (folder == null) {
+            return List.of();
+        }
+        try (Stream<Path> all = Files.list(Path.of(folder))) {
+            return all.filter(Files::isRegularFile).sorted().toList();
+        } catch (IOException e) {
+            TaczSpray.LOG.error("[studio] could not list {}", folder, e);
+            return List.of();
+        }
+    }
+
+    private static void put(Minecraft mc, Path file, int tick) {
+        String name = file.getFileName().toString();
+        if (tick == 0) {
+            mc.gui.getChat().clearMessages(false);
+            String as = name.endsWith(".lit.png") ? "lit.png" : name.endsWith(".icon.png") ? "icon.png"
+                    : "finish.json";
+            try {
+                Files.copy(file, FinishTables.folder().resolve("finishes").resolve(NAME).resolve(as),
+                        StandardCopyOption.REPLACE_EXISTING);
+                TaczSpray.LOG.info("[studio] put {} as {}", name, as);
+            } catch (IOException e) {
+                TaczSpray.LOG.error("[studio] could not put {}", name, e);
+            }
+        } else if (tick == EACH - 8) {
+            shot(mc, "7-" + name.substring(0, name.indexOf('.')));
         }
     }
 

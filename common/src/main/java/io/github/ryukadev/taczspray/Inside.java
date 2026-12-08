@@ -50,8 +50,8 @@ public record Inside(String item, double x, double y, double z, double size, dou
 
         public Seated {
             if (!BONE.matcher(bone).matches()) {
-                throw new IllegalArgumentException("\"inside\": \"seated\": \"bone\" is the name of a bone the "
-                        + "item's own hangs on, the gun's body");
+                throw new IllegalArgumentException("\"inside\": \"seated\": \"bone\" is the name of the gun's "
+                        + "body, a part the item's own part is inside");
             }
             if (!(Math.abs(twist) <= MAX_TWIST)) {
                 throw new IllegalArgumentException("\"inside\": \"seated\": \"twist\" is degrees about the "
@@ -62,8 +62,8 @@ public record Inside(String item, double x, double y, double z, double size, dou
         /** {@code {"bone": ..., "twist": ...}}: the bone is needed, the twist is 0 when left out. */
         static Seated parse(JsonElement json) {
             if (!json.isJsonObject() || !json.getAsJsonObject().has("bone")) {
-                throw new IllegalArgumentException("\"inside\": \"seated\" is {\"bone\": a bone the item's own "
-                        + "hangs on, \"twist\": degrees}");
+                throw new IllegalArgumentException("\"inside\": \"seated\" is {\"bone\": a part the item's own "
+                        + "part is inside, \"twist\": degrees}");
             }
             JsonObject o = json.getAsJsonObject();
             for (String key : o.keySet()) {
@@ -207,14 +207,15 @@ public record Inside(String item, double x, double y, double z, double size, dou
                     + " to " + (int) MAX_SPIN + " (negative to turn the other way), or 0 to keep still");
         }
         if (!BONE.matcher(bone).matches()) {
-            throw new IllegalArgumentException("\"inside\": \"bone\" is the name of a bone of the gun's model");
+            throw new IllegalArgumentException("\"inside\": \"bone\" is the name of a part of the gun, as its "
+                    + "folder is called in Blockbench's Outliner");
         }
         if (drift == null) {
             throw new IllegalArgumentException("\"inside\": how it leans and floats is missing");
         }
         if (seated != null && seated.bone().equals(bone)) {
-            throw new IllegalArgumentException("\"inside\": \"seated\": \"bone\" is a bone above the item's own, "
-                    + "not " + bone + " itself");
+            throw new IllegalArgumentException("\"inside\": \"seated\": \"bone\" is a part the item's own part "
+                    + "is inside, not " + bone + " itself");
         }
     }
 

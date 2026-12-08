@@ -124,13 +124,18 @@ public final class Studio {
     /** Opens a painting started before, to go on with it. */
     public static Component open(String name) throws Problem {
         try {
-            open(StudioWork.open(studioFolder(), finishesFolder(), layouts(), name, Studio::farOf));
+            StudioWork opened = StudioWork.open(studioFolder(), finishesFolder(), layouts(), name, Studio::farOf);
+            // the work folder has only the model written for the editor: which parts the gun has is asked afresh
+            open(opened.modelled(geoOf(opened.gun())));
         } catch (StudioWork.Refused e) {
             throw new Problem(told(e.note()));
         }
         return Component.translatable("taczspray.studio.opened", name, work.model().toString())
                 .append(" ").append(folderLink(work.model().getParent()));
     }
+
+    /** How many lines of one kind a save puts in the chat at most. */
+    private static final int LINES_AT_ONCE = 5;
 
     private static void open(StudioWork opened) {
         close();
@@ -205,6 +210,18 @@ public final class Studio {
             return named == null ? null : model(resources, named);
         } catch (IOException | IllegalArgumentException e) {
             TaczSpray.LOG.warn("The studio could not find the far model of {}: {}", gun, e.getMessage());
+            return null;
+        }
+    }
+
+    /** A gun's own model file as its gun pack has it; null when it is not to be found. */
+    @Nullable
+    private static String geoOf(String gun) {
+        ResourceManager resources = Minecraft.getInstance().getResourceManager();
+        try {
+            String[] named = StudioFiles.display(text(resources, located(gun, "display/guns/", "_display.json")));
+            return text(resources, located(named[0], "geo_models/", ".json"));
+        } catch (IOException | IllegalArgumentException e) {
             return null;
         }
     }
@@ -303,8 +320,18 @@ public final class Studio {
         if (seen.status() != null) {
             mc.gui.setOverlayMessage(told(seen.status()), false);
         }
-        if (seen.problem() != null) {
-            mc.gui.getChat().addMessage(told(seen.problem()).copy().withStyle(ChatFormatting.RED));
+        say(mc, seen.problems(), ChatFormatting.RED);
+        say(mc, seen.remarks(), ChatFormatting.YELLOW);
+        say(mc, seen.told(), ChatFormatting.GRAY);
+    }
+
+    /**
+     * Puts notes in the chat, each on a line of its own; past {@link #LINES_AT_ONCE} the rest come up once those
+     * before them are put right.
+     */
+    private static void say(Minecraft mc, List<StudioWork.Note> notes, ChatFormatting colour) {
+        for (int i = 0; i < Math.min(notes.size(), LINES_AT_ONCE); i++) {
+            mc.gui.getChat().addMessage(told(notes.get(i)).copy().withStyle(colour));
         }
     }
 

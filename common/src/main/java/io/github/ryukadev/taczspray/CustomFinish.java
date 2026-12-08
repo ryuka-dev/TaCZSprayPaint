@@ -550,7 +550,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         try {
             return Optional.of(readFolder(folder, layouts));
         } catch (Exception e) {
-            ModLog.LOG.error("Custom finish {} left out: {}", folder, e.getMessage() != null ? e.getMessage() : e);
+            ModLog.LOG.error("Custom finish {} left out: {}", folder, FinishReport.reason(e, "finish.json"));
             return Optional.empty();
         }
     }
@@ -563,7 +563,12 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
     static CustomFinish readFolder(Path folder, @Nullable Layouts layouts) throws Exception {
         JsonObject json;
         try (Reader in = Files.newBufferedReader(folder.resolve("finish.json"), StandardCharsets.UTF_8)) {
-            json = JsonParser.parseReader(in).getAsJsonObject();
+            json = FinishReport.top(JsonParser.parseReader(in), "finish.json");
+        }
+        // said before anything is refused: a field spelt wrongly is often why the rest does not read
+        List<String> unread = FinishReport.unknownFields(json);
+        if (!unread.isEmpty()) {
+            ModLog.LOG.warn("Custom finish {}: finish.json: {}", folder, String.join("; ", unread));
         }
         Path paint = folder.resolve(PAINT);
         Path pattern = folder.resolve("pattern.png");

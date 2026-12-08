@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -91,11 +92,29 @@ public final class StudioWork {
     /**
      * What a look at the files found.
      *
-     * @param changed whether {@link StudioWork#look()} is another finish now, so that guns are to be drawn again
-     * @param status  what happened, in passing; or null
-     * @param problem what went wrong, to be read; or null
+     * @param changed  whether {@link StudioWork#look()} is another finish now, so that guns are to be drawn again
+     * @param status   what happened, in passing; or null
+     * @param problems what went wrong, to be read: each on a line of its own
+     * @param remarks  what is not wrong but will not do what its writer meant, said when it changes
+     * @param told     what was read from the finish's files, said when it changes
      */
-    public record Seen(boolean changed, @Nullable Note status, @Nullable Note problem) {
+    public record Seen(boolean changed, @Nullable Note status, List<Note> problems, List<Note> remarks,
+                       List<Note> told) {
+        public Seen {
+            problems = List.copyOf(problems);
+            remarks = List.copyOf(remarks);
+            told = List.copyOf(told);
+        }
+
+        public Seen(boolean changed, @Nullable Note status, @Nullable Note problem) {
+            this(changed, status, problem == null ? List.of() : List.of(problem), List.of(), List.of());
+        }
+
+        /** The first of what went wrong; null when nothing did. */
+        @Nullable
+        public Note problem() {
+            return problems.isEmpty() ? null : problems.get(0);
+        }
     }
 
     /**
@@ -143,11 +162,20 @@ public final class StudioWork {
     private final int ownHeight;
     @Nullable
     private final Far far;
-    /** The bones the editor shows, which an item inside the gun can be hung on. */
+    /** The bones of the model written for the editor: what is gone by while the gun's own model is not known. */
     private final Set<String> bones;
+    /** The parts the gun has, by the gun pack's own model. */
+    private Skeleton skeleton = Skeleton.NONE;
     /** The files a save may change; {@link #FINISH_AT} is finish.json's place among them. */
     private final Path[] watched;
     private Predicate<String> items = id -> true;
+    /** What was last said of the finish's files, so that it is said again only when it is something else. */
+    @Nullable
+    private String said;
+    /** Something went wrong since: what the files come to is said again once they read, changed or not. */
+    private boolean owed;
+    /** Whether the save being read changed more than the paint: the paint alone says nothing new of the files. */
+    private boolean beyondPaint;
     @Nullable
     private CustomLook look;
     @Nullable
@@ -197,8 +225,12 @@ public final class StudioWork {
         this.far = far;
         this.reading = texture;
         Path json = finishDir.resolve(FINISH);
-        this.watched = far == null ? new Path[]{texture, json, wear, glass}
-                : new Path[]{texture, json, wear, glass, far.texture(), far.wear()};
+        // the finish folder's own: how the paint looks lit and the picture it is shown by are put there by hand
+        Path lit = finishDir.resolve(CustomFinish.LIT);
+        Path png = finishDir.resolve(Icon.PNG);
+        Path gif = finishDir.resolve(Icon.GIF);
+        this.watched = far == null ? new Path[]{texture, json, wear, glass, lit, png, gif}
+                : new Path[]{texture, json, wear, glass, lit, png, gif, far.texture(), far.wear()};
         Set<String> names;
         try {
             names = StudioFiles.bones(Files.readString(work.resolve(StudioFiles.MODEL)));
@@ -215,6 +247,20 @@ public final class StudioWork {
      */
     public StudioWork knowing(Predicate<String> known) {
         this.items = known;
+        return this;
+    }
+
+    /**
+     * Tells the painting which parts its gun has, from the gun pack's own model: a painting opened again has only
+     * the model written for the editor otherwise, which leaves the cartridges and the like out.
+     *
+     * @param geoJson the gun pack's model file; null when it was not found
+     */
+    public StudioWork modelled(@Nullable String geoJson) {
+        Skeleton read = Skeleton.of(geoJson);
+        if (!read.isEmpty()) {
+            this.skeleton = read;
+        }
         return this;
     }
 
@@ -292,7 +338,8 @@ public final class StudioWork {
             writeImage(work.resolve(StudioFiles.GLASS), image(StudioFiles.glassGround(argb), width, height));
             Far farFiles = writeFar(work, layouts, layout, far);
             write(work.resolve(StudioFiles.ABOUT), StudioFiles.aboutJson(gun, layout).getBytes(StandardCharsets.UTF_8));
-            return new StudioWork(name, gun, layout, work, finishDir, argb.clone(), width, height, farFiles);
+            return new StudioWork(name, gun, layout, work, finishDir, argb.clone(), width, height, farFiles)
+                    .modelled(geoJson);
         } catch (IOException | RuntimeException e) {
             // a gun pack's model can be anything: whatever goes wrong reading it is told, not thrown at the game
             discard(work);
@@ -529,6 +576,11 @@ public final class StudioWork {
             seen = now;
             return null;
         }
+        // kept until the files have read: a save that only puts the paint right still answers what came before it
+        for (int i = 0; i < now.length; i++) {
+            beyondPaint |= i != 0 && (far == null || !watched[i].equals(far.texture()))
+                    && (done == null || !now[i].equals(done[i]));
+        }
         Seen found;
         try {
             found = read();
@@ -556,6 +608,8 @@ public final class StudioWork {
             failures = 0;
             found = new Seen(false, null, Note.of("taczspray.studio.failed", String.valueOf(e)));
         }
+        // what was read is news again once whatever went wrong is put right
+        owed |= !found.problems().isEmpty();
         // reading writes finish.json when there is none: that is not a change to read again. Any other change since
         // the look above shows as one the next time
         if (now[FINISH_AT].equals(Stamp.GONE)) {
@@ -563,7 +617,8 @@ public final class StudioWork {
         }
         done = now;
         seen = now;
-        return found.changed() || found.status() != null || found.problem() != null ? found : null;
+        return found.changed() || found.status() != null || !found.problems().isEmpty()
+                || !found.remarks().isEmpty() || !found.told().isEmpty() ? found : null;
     }
 
     /**
@@ -625,7 +680,15 @@ public final class StudioWork {
         try {
             lit = CustomFinish.readLit(finishDir.resolve(CustomFinish.LIT), w, h);
         } catch (IOException | RuntimeException e) {
-            litProblem = Note.of("taczspray.studio.bad_finish", String.valueOf(e.getMessage()));
+            litProblem = Note.of("taczspray.studio.in_file", CustomFinish.LIT,
+                    FinishReport.reason(e, CustomFinish.LIT));
+        }
+        // nor is the picture the finish is shown by: one a server would leave the whole finish out for is said here
+        Note iconProblem = null;
+        try {
+            Icon.read(finishDir);
+        } catch (IOException | RuntimeException e) {
+            iconProblem = Note.of("taczspray.studio.in_file", "icon", FinishReport.reason(e, "the icon"));
         }
         byte[] packed = Picture.pack(paint, readiness, see, lit);
         if (packed.length > Picture.MAX_PACKED) {
@@ -645,26 +708,36 @@ public final class StudioWork {
         Marks farMarks = farRead == null ? null : farRead.marks();
         int farPainted = farRead == null ? 0 : farRead.painted();
         int[] swatch = CustomFinish.swatch(paint, w);
-        Note problem = null;
+        List<Note> problems = new ArrayList<>();
+        List<Note> remarks = new ArrayList<>();
+        CustomFinish parsed = null;
         CustomLook read = null;
+        boolean started = false;
         try {
             Path json = finishDir.resolve(FINISH);
             if (!Files.exists(json)) {
+                started = true;
                 Files.createDirectories(finishDir);
                 // only ever where there is none: the file is the player's from then on
                 Files.write(json, StudioFiles.finishJson(name, gun, layout).getBytes(StandardCharsets.UTF_8),
                         StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
             }
             try {
-                JsonObject o = JsonParser.parseString(Files.readString(json)).getAsJsonObject();
-                read = CustomFinish.parse(name, o, CustomFinish.SWATCH, swatch, picture, farPicture).look();
-                for (Inside inside : read.inside()) {
-                    problem = problem != null ? problem : insideProblem(inside);
+                JsonObject o = FinishReport.top(JsonParser.parseString(Files.readString(json)), FINISH);
+                for (String unread : FinishReport.unknownFields(o)) {
+                    remarks.add(Note.of("taczspray.studio.in_file", FINISH, unread));
                 }
-            } catch (CharacterCodingException e) {
-                problem = Note.of("taczspray.studio.bad_finish", "it is not UTF-8 text");
-            } catch (RuntimeException e) {
-                problem = Note.of("taczspray.studio.bad_finish", String.valueOf(e.getMessage()));
+                parsed = CustomFinish.parse(name, o, CustomFinish.SWATCH, swatch, picture, farPicture);
+                read = parsed.look();
+                for (int i = 0; i < read.inside().size(); i++) {
+                    insideNotes(read.inside().get(i), read.inside().size() == 1 ? "" : "item " + (i + 1) + ": ",
+                            problems, remarks);
+                }
+            } catch (CharacterCodingException | RuntimeException e) {
+                // a lit picture that does not read is why "lit" has nothing to show: that is said, not this
+                if (litProblem == null || !(e instanceof CustomLook.NoLit)) {
+                    problems.add(Note.of("taczspray.studio.bad_finish", FinishReport.reason(e, FINISH)));
+                }
             }
             if (read == null) {
                 // the painting is still shown, by the finish.json a painting starts with
@@ -686,7 +759,41 @@ public final class StudioWork {
         look = read;
         Note status = glassy + hidden + farPainted == 0 ? Note.of("taczspray.studio.updated", painted)
                 : Note.of("taczspray.studio.updated_all", painted, glassy, hidden, farPainted);
-        return new Seen(true, status, problem != null ? problem : litProblem != null ? litProblem : farProblem);
+        for (Note other : new Note[]{litProblem, iconProblem, farProblem}) {
+            if (other != null) {
+                problems.add(other);
+            }
+        }
+        // what the files came to, and what in them does nothing: said when a save of anything but the paint makes it
+        // something else, and again after anything went wrong, so that putting a mistake right is answered. Never of
+        // the finish.json a painting starts with, whether just written or standing in for one that does not read
+        // a field nothing reads is said while the file is refused too: it is often why
+        List<Note> told = new ArrayList<>();
+        if (parsed != null) {
+            String files;
+            try {
+                files = FinishReport.read(parsed, paint, lit, readiness);
+            } catch (RuntimeException e) {
+                // saying what was read never stands in the way of showing it
+                files = "";
+            }
+            String now = files + remarks;
+            if (started) {
+                said = now;
+            } else if (said == null || (beyondPaint && (owed || !now.equals(said)))) {
+                if (!files.isEmpty()) {
+                    told.add(Note.of("taczspray.studio.read", files));
+                }
+                said = now;
+            } else {
+                // the paint alone changes the counts and nothing else: taken note of, not said
+                remarks.clear();
+                said = now;
+            }
+            owed = false;
+            beyondPaint = false;
+        }
+        return new Seen(true, status, problems, remarks, told);
     }
 
     /**
@@ -777,26 +884,52 @@ public final class StudioWork {
     }
 
     /**
-     * What is wrong with the item a finish puts inside the gun that only shows here: a bone the editor does not have,
-     * or an item the game does not. The finish is shown all the same, without the item.
+     * What only shows here about an item a finish puts inside the gun: a part the gun does not have, an item the game
+     * does not (the finish is shown all the same, without the item), and what will not do what was meant, a part to
+     * be seated in that the item's own is not inside, a part TaCZ shows only at times.
+     *
+     * @param which which of several items, as a note begins: {@code "item 2: "}, or nothing for the only one
      */
-    @Nullable
-    private Note insideProblem(@Nullable Inside inside) {
-        if (inside == null) {
-            return null;
+    private void insideNotes(Inside inside, String which, List<Note> problems, List<Note> remarks) {
+        String bone = inside.bone();
+        boolean known = skeleton.isEmpty()
+                // the editor's model leaves cartridges and the like out: nothing is known of such a name from it
+                ? bones.isEmpty() || bones.contains(bone) || StudioFiles.leftOut(bone)
+                : skeleton.has(bone);
+        if (!known) {
+            String meant = skeleton.isEmpty() ? Words.meant(bone, bones) : skeleton.meant(bone);
+            problems.add(Note.of("taczspray.studio.bad_inside", which + "\"bone\": this gun has no part called "
+                    + bone + (meant != null ? ". Did you mean " + meant + "?"
+                    : ". Copy the folder's name from Blockbench's Outliner. Cartridge folders are only in the gun "
+                    + "pack's own model")));
+        } else if (skeleton.shownAtTimes(bone)) {
+            remarks.add(Note.of("taczspray.studio.in_file", FINISH, which + "\"bone\": " + bone + " is a part TaCZ "
+                    + "draws only some of the time (a cartridge only while the gun is loaded). The item is drawn only "
+                    + "then"));
         }
-        if (!bones.isEmpty() && !bones.contains(inside.bone())) {
-            return Note.of("taczspray.studio.bad_inside", "\"bone\" " + inside.bone() + " is none of the bones "
-                    + "in the editor (" + String.join(", ", bones) + ")");
-        }
-        if (inside.seated() != null && !bones.isEmpty() && !bones.contains(inside.seated().bone())) {
-            return Note.of("taczspray.studio.bad_inside", "\"seated\": \"bone\" " + inside.seated().bone()
-                    + " is none of the bones in the editor (" + String.join(", ", bones) + ")");
+        Inside.Seated seated = inside.seated();
+        if (seated != null && known) {
+            boolean there = skeleton.isEmpty()
+                    ? bones.isEmpty() || bones.contains(seated.bone()) || StudioFiles.leftOut(seated.bone())
+                    : skeleton.has(seated.bone());
+            if (!there) {
+                // the item is drawn all the same, with its part: a remark, not an item that is not shown
+                String meant = skeleton.isEmpty() ? Words.meant(seated.bone(), bones) : skeleton.meant(seated.bone());
+                remarks.add(Note.of("taczspray.studio.in_file", FINISH, which + "\"seated\": \"bone\": this gun has "
+                        + "no part called " + seated.bone() + (meant != null ? ". Did you mean " + meant + "?" : ".")
+                        + " The item is drawn as if \"seated\" were not there"));
+            } else if (!skeleton.isEmpty() && !skeleton.around(bone).contains(seated.bone())) {
+                List<String> outward = skeleton.partsAround(bone);
+                remarks.add(Note.of("taczspray.studio.in_file", FINISH, which + "\"seated\": \"bone\" "
+                        + seated.bone() + " is not a part that " + bone + " is inside, so \"seated\" does nothing"
+                        + (outward.isEmpty() ? "" : ". Going outward from " + bone + ": "
+                        + String.join(", ", outward) + ". Write the one that is the gun's body")));
+            }
         }
         if (!items.test(inside.item())) {
-            return Note.of("taczspray.studio.bad_inside", "there is no item " + inside.item() + " in this game");
+            problems.add(Note.of("taczspray.studio.bad_inside", which + "there is no item " + inside.item()
+                    + " in this game"));
         }
-        return null;
     }
 
     private static BufferedImage image(int[] argb, int width, int height) {

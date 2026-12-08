@@ -6,7 +6,9 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.item.CanLabel;
@@ -48,6 +50,8 @@ public final class TaczSprayCommand {
             id -> Component.translatable("taczspray.command.no_series", id));
     private static final DynamicCommandExceptionType NO_LOOK = new DynamicCommandExceptionType(
             look -> Component.translatable("taczspray.command.no_look", look));
+    private static final Dynamic2CommandExceptionType NO_LOOK_TRY = new Dynamic2CommandExceptionType(
+            (look, meant) -> Component.translatable("taczspray.command.no_look_try", look, meant));
 
     private TaczSprayCommand() {
     }
@@ -102,7 +106,9 @@ public final class TaczSprayCommand {
     private static CanLabel look(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
         String look = StringArgumentType.getString(c, "look");
         if (!FinishTables.current().looks().contains(look)) {
-            throw NO_LOOK.create(look);
+            // an owner's finish goes by custom_ and its folder's name: said, never given in its place
+            String meant = CustomLook.meant(look, FinishTables.current().looks());
+            throw meant != null ? NO_LOOK_TRY.create(look, meant) : NO_LOOK.create(look);
         }
         return CanLabel.ofLook(look);
     }
