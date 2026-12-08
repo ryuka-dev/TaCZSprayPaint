@@ -16,7 +16,11 @@
       ],
       "size": 3.4,
       "turn": 90,
-      "bone": "86x5"
+      "bone": "86x5",
+      "seated": {
+        "bone": "AWP_body",
+        "twist": 90
+      }
     },
     {
       "item": "minecraft:emerald",

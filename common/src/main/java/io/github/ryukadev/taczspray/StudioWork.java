@@ -789,6 +789,10 @@ public final class StudioWork {
             return Note.of("taczspray.studio.bad_inside", "\"bone\" " + inside.bone() + " is none of the bones "
                     + "in the editor (" + String.join(", ", bones) + ")");
         }
+        if (inside.seated() != null && !bones.isEmpty() && !bones.contains(inside.seated().bone())) {
+            return Note.of("taczspray.studio.bad_inside", "\"seated\": \"bone\" " + inside.seated().bone()
+                    + " is none of the bones in the editor (" + String.join(", ", bones) + ")");
+        }
         if (!items.test(inside.item())) {
             return Note.of("taczspray.studio.bad_inside", "there is no item " + inside.item() + " in this game");
         }

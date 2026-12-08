@@ -10,6 +10,7 @@ import com.tacz.guns.client.model.bedrock.BedrockPart;
 import com.tacz.guns.client.model.bedrock.ModelRendererWrapper;
 import io.github.ryukadev.taczspray.Inside;
 import io.github.ryukadev.taczspray.Reactions;
+import io.github.ryukadev.taczspray.Seating;
 import io.github.ryukadev.taczspray.Timeline;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.mixin.BedrockModelAccess;
@@ -27,6 +28,7 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraftforge.registries.ForgeRegistries;
+import org.joml.Quaternionf;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -204,6 +206,12 @@ public final class GunExtras {
         pose.translate(((float) inside.fileX() - x) / 16f,
                 (TOP - (float) (inside.y() + inside.drift().lifted(now)
                         + reactions.at(Timeline.Channel.LIFT, playing)) - y) / 16f, ((float) inside.z() - z) / 16f);
+        // in a round's place it sits as its finish says, however an animation left the round's bone turned
+        Seating.Turn seat = seat(inside, chain);
+        if (seat.degrees() != 0) {
+            pose.mulPose(new Quaternionf().fromAxisAngleDeg((float) seat.axisX(), (float) seat.axisY(),
+                    (float) seat.axisZ(), (float) seat.degrees()));
+        }
         // afloat, it leans about its middle: its ends go round
         float[] sway = inside.drift().swayed(now);
         pose.mulPose(Axis.XP.rotationDegrees(sway[0]));
@@ -224,6 +232,42 @@ public final class GunExtras {
         renderer.render(stack, ItemDisplayContext.NONE, false, pose, buffers, light, OverlayTexture.NO_OVERLAY,
                 baked);
         buffers.endBatch();
+    }
+
+    /**
+     * How far an item in a round's place is turned about the barrel just now ({@link Seating}), from how the bones
+     * it hangs on stand at this moment.
+     *
+     * @param chain the item's bone, then each bone that one hangs on, up to the one everything hangs on
+     */
+    private static Seating.Turn seat(Inside inside, List<BedrockPart> chain) {
+        Inside.Seated seated = inside.seated();
+        if (seated == null) {
+            return Seating.Turn.NONE;
+        }
+        int body = -1;
+        for (int i = 1; i < chain.size() && body < 0; i++) {
+            if (seated.bone().equals(chain.get(i).name)) {
+                body = i;
+            }
+        }
+        if (body < 0) {
+            report(inside.bone() + " seated in " + seated.bone(), "\"seated\": " + seated.bone() + " is no bone that "
+                    + inside.bone() + " hangs on in this gun's model; the item goes with its bone as if not seated");
+            return Seating.Turn.NONE;
+        }
+        int bones = chain.size();
+        double[][] bind = new double[bones][];
+        double[][] added = new double[bones][];
+        double[][] aside = new double[bones][];
+        for (int i = 0; i < bones; i++) {
+            BedrockPart part = chain.get(bones - 1 - i);
+            bind[i] = Seating.bind(part.xRot, part.yRot, part.zRot);
+            Quaternionf turned = part.additionalQuaternion;
+            added[i] = new double[]{turned.x, turned.y, turned.z, turned.w};
+            aside[i] = new double[]{part.offsetX * 16, part.offsetY * 16, part.offsetZ * 16};
+        }
+        return Seating.of(seated.twist(), bind, added, aside, bones - body);
     }
 
     /** The item of that id as a stack; empty when the game has none, or it is air. */

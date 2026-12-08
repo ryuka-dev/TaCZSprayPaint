@@ -18,7 +18,11 @@
       "turn": 0,
       "roll": 90,
       "tilt": -90,
-      "bone": "shell_part"
+      "bone": "shell_part",
+      "seated": {
+        "bone": "AWP_body",
+        "twist": 90
+      }
     },
     {
       "item": "minecraft:emerald",

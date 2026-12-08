@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -51,6 +52,24 @@ class InsideTest {
         Inside in = Inside.parse(json("{\"item\": \"minecraft:amethyst_shard\", \"at\": [0, 8.5, -8], \"size\": 2.5,"
                 + " \"spin\": 6, \"bone\": \"handguard\"}"));
         assertEquals(new Inside("minecraft:amethyst_shard", 0, 8.5, -8, 2.5, 0, 6, "handguard"), in);
+    }
+
+    @Test
+    void anItemInARoundsPlaceSaysHowItSitsThere() {
+        Inside in = Inside.parse(json("{\"item\": \"minecraft:emerald\", \"at\": [0, 9.8, -0.7], \"bone\": \"round\","
+                + " \"seated\": {\"bone\": \"body\", \"twist\": 90}}"));
+        assertEquals(new Inside.Seated("body", 90), in.seated());
+        assertEquals(0, Inside.parse(json("{\"item\": \"minecraft:emerald\", \"at\": [0, 0, 0], \"bone\": \"round\","
+                + " \"seated\": {\"bone\": \"body\"}}")).seated().twist());
+        assertNull(Inside.parse(json("{\"item\": \"minecraft:emerald\", \"at\": [0, 0, 0]}")).seated());
+        for (String bad : new String[]{"\"seated\": \"body\"", "\"seated\": {\"twist\": 90}",
+                "\"seated\": {\"bone\": \"body\", \"twist\": 181}", "\"seated\": {\"bone\": \"no such bone!\"}",
+                "\"seated\": {\"bone\": \"body\", \"turn\": 90}", "\"seated\": {\"bone\": \"round\"}",
+                "\"seated\": {\"bone\": \"body\", \"twist\": \"a quarter\"}"}) {
+            assertThrows(RuntimeException.class, () -> Inside.parse(json("{\"item\": \"minecraft:emerald\", "
+                    + "\"at\": [0, 0, 0], \"bone\": \"round\", " + bad + "}")), bad);
+        }
+        assertThrows(IllegalArgumentException.class, () -> new Inside.Seated("body", Double.NaN));
     }
 
     @Test

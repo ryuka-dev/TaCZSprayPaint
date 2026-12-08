@@ -645,6 +645,18 @@ class StudioWorkTest {
         clock += 5000;
         Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
         assertNull(settle(work).problem());
+        // seated in a bone the gun has not
+        Files.writeString(json, finish.formatted(layout, "root").replace("\"bone\": \"root\"",
+                "\"bone\": \"root\", \"seated\": {\"bone\": \"bodey\", \"twist\": 90}"));
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        seen = settle(work);
+        assertEquals("taczspray.studio.bad_inside", seen.problem().key());
+        assertTrue(seen.problem().args().get(0).toString().contains("bodey"));
+        Files.writeString(json, finish.formatted(layout, "root"));
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        assertNull(settle(work).problem());
         // the game is asked whether there is such an item
         work.knowing(id -> false);
         Files.writeString(json, finish.formatted(layout, "root") + "\n");

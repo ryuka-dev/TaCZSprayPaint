@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -29,9 +30,52 @@ import java.util.regex.Pattern;
  * @param bone the bone of the gun's model it moves with, so that it follows the gun's animations; it is not drawn
  *             while that bone, or one it hangs on, is hidden
  * @param drift how it leans in its place, and how it floats there
+ * @param seated how it sits while its bone is where the model has it, for an item in the place of something round;
+ *               null for an item that only ever goes with its bone
  */
 public record Inside(String item, double x, double y, double z, double size, double turn, double spin,
-                     String bone, Drift drift) {
+                     String bone, Drift drift, @Nullable Seated seated) {
+    /**
+     * For an item that stands in for something round, a cartridge: how it sits while that is in its place. Gun
+     * packs leave a cartridge's bone turned about its own length by whatever an animation happened to end on, which
+     * shows on nothing round and lays a flat item down where it stood ({@link Seating}).
+     *
+     * @param bone  a bone the item's own hangs on, the gun's body: what the bones below it are turned by is the
+     *              round's doing, what it and the bones above it are turned by is the gun's
+     * @param twist how far the item is turned about the barrel while it is in its place, in degrees from how it
+     *              would lie with its bone at rest
+     */
+    public record Seated(String bone, double twist) {
+        public static final double MAX_TWIST = 180;
+
+        public Seated {
+            if (!BONE.matcher(bone).matches()) {
+                throw new IllegalArgumentException("\"inside\": \"seated\": \"bone\" is the name of a bone the "
+                        + "item's own hangs on, the gun's body");
+            }
+            if (!(Math.abs(twist) <= MAX_TWIST)) {
+                throw new IllegalArgumentException("\"inside\": \"seated\": \"twist\" is degrees about the "
+                        + "barrel, within " + (int) MAX_TWIST + " either way");
+            }
+        }
+
+        /** {@code {"bone": ..., "twist": ...}}: the bone is needed, the twist is 0 when left out. */
+        static Seated parse(JsonElement json) {
+            if (!json.isJsonObject() || !json.getAsJsonObject().has("bone")) {
+                throw new IllegalArgumentException("\"inside\": \"seated\" is {\"bone\": a bone the item's own "
+                        + "hangs on, \"twist\": degrees}");
+            }
+            JsonObject o = json.getAsJsonObject();
+            for (String key : o.keySet()) {
+                if (!key.equals("bone") && !key.equals("twist")) {
+                    throw new IllegalArgumentException("\"inside\": \"seated\" has \"bone\" and \"twist\", not \""
+                            + key + "\"");
+                }
+            }
+            return new Seated(o.get("bone").getAsString(), o.has("twist") ? o.get("twist").getAsDouble() : 0);
+        }
+    }
+
     /**
      * How an item leans in its place and floats there: so that a shard can lie along the barrel, rise and sink a
      * little, and sway as something afloat does.
@@ -168,6 +212,16 @@ public record Inside(String item, double x, double y, double z, double size, dou
         if (drift == null) {
             throw new IllegalArgumentException("\"inside\": how it leans and floats is missing");
         }
+        if (seated != null && seated.bone().equals(bone)) {
+            throw new IllegalArgumentException("\"inside\": \"seated\": \"bone\" is a bone above the item's own, "
+                    + "not " + bone + " itself");
+        }
+    }
+
+    /** An item that only ever goes with its bone. */
+    public Inside(String item, double x, double y, double z, double size, double turn, double spin, String bone,
+                  Drift drift) {
+        this(item, x, y, z, size, turn, spin, bone, drift, null);
     }
 
     /** An item that stands in its place and does not float. */
@@ -176,8 +230,8 @@ public record Inside(String item, double x, double y, double z, double size, dou
     }
 
     /**
-     * {"item", "at": [x, y, z], "size", "turn", "tilt", "roll", "spin", "bob", "sway", "bone"}; only {@code item} and
-     * {@code at} are needed.
+     * {"item", "at": [x, y, z], "size", "turn", "tilt", "roll", "spin", "bob", "sway", "bone", "seated"}; only
+     * {@code item} and {@code at} are needed.
      */
     public static Inside parse(JsonObject o) {
         if (!o.has("item") || !o.has("at")) {
@@ -190,7 +244,8 @@ public record Inside(String item, double x, double y, double z, double size, dou
         return new Inside(o.get("item").getAsString(), at.get(0).getAsDouble(), at.get(1).getAsDouble(),
                 at.get(2).getAsDouble(), o.has("size") ? o.get("size").getAsDouble() : DEFAULT_SIZE,
                 o.has("turn") ? o.get("turn").getAsDouble() : 0, o.has("spin") ? o.get("spin").getAsDouble() : 0,
-                o.has("bone") ? o.get("bone").getAsString() : ROOT, Drift.parse(o));
+                o.has("bone") ? o.get("bone").getAsString() : ROOT, Drift.parse(o),
+                o.has("seated") ? Seated.parse(o.get("seated")) : null);
     }
 
     /**

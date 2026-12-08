@@ -424,6 +424,7 @@ circles:
 | `bob` | none | `[how far, seconds]`: the item rises and sinks by up to that many model units (at most 4) either side of its place, once in that many seconds (0.5 to 3600). |
 | `sway` | none | `[degrees, seconds]`: the item leans by that many degrees (at most 45) and its ends go round a circle once in that many seconds (0.5 to 3600; negative goes round the other way). With `bob` at another pace it looks afloat. |
 | `bone` | `"root"` | The bone of the model the item moves with, as named in Blockbench's outliner. Hang it on the magazine's bone, for example, and it leaves with the magazine on a reload. It is not drawn while that bone is hidden. Where the bone, or one above it, is rotated in the model, `at` and the angles are counted before that rotation, as Blockbench shows the cubes under that bone: a cartridge is often modelled upright and then laid down, so an item hung on it lies along it by `turn`, not by `tilt`. |
+| `seated` | none | For an item in the place of something round, such as a cartridge: how it sits while that is in its place, `{"bone": ..., "twist": ...}`. See [below](#an-item-in-a-cartridges-place-seated). |
 
 The item is drawn at its place whatever is around it; it is up to you to make the part in front of it glass, or to
 hide it. While the painting is open the game says so in chat when the bone or the item does not exist. On a server
@@ -433,6 +434,38 @@ logged on the player's side and the item is left out.
 
 An item need not be behind glass. It can stand in for something the gun already has: hide the gun's cartridges
 with `glass.png`, hang an item on a cartridge's bone, and the magazine is loaded with it.
+
+#### An item in a cartridge's place (`seated`)
+
+A cartridge is round, so a gun pack's animations are free to leave its bone turned about its own length by any
+angle. The AWP's inspection puts the chambered round back a quarter turn round from where it rests, and it stays so
+until the animation ends. Nothing of that shows on a cartridge. A flat item in its place lies down where it stood,
+and sticks out of the receiver. `seated` says how the item sits while the round is in its place:
+
+```json
+"inside": {"item": "minecraft:emerald", "at": [-0.1, 9.8, -0.68], "size": 3.4, "turn": 90, "bone": "86x5",
+           "seated": {"bone": "AWP_body", "twist": 90}}
+```
+
+- Write the item itself (`turn`, `roll`, `tilt`) as it should look once the round is out of the gun, in a hand or
+  in the air. That is how it is drawn while the round's bones point away from where they rest.
+- `twist` is how far the item is turned about the barrel while the round is in its place, in degrees from -180 to
+  180 (0 when left out), counted from how the item would lie with the gun at rest. While the round is in its place,
+  whatever turn about the barrel an animation has left on its bones is not followed. So the item sits the same at
+  rest, after an inspection has put it back, and when an animation is cut short.
+- `bone` is the gun's body: a bone the item's own hangs on, above every bone that only the round moves with. It is
+  needed. On TaCZ's AWP the round's cubes are on `86x5`, which hangs on `shell_part`, that on `bullet_in_barrel`,
+  that on `AWP_body`. What the bones below it are turned by is the round's doing; what it and the bones above it are
+  turned by is the whole gun moving, and does not count.
+- The round is in its place while it points within 20 degrees of where it rests and has been carried less than
+  0.75 model units aside of the barrel's line; being pushed along the barrel does not count, and neither does the
+  rocking of a shot. Beyond 40 degrees, or 2 units aside, it is out. In between the item eases from one to the
+  other. No clock is involved, so the seconds of an animation need not be known.
+- The barrel is taken to run along the model's z, as TaCZ's guns are built.
+- A `seated` that names a bone the item's own does not hang on is reported as a missing bone is, and the item is
+  drawn as if it were not seated. One with anything but `bone` and `twist` in it, or a twist out of range, keeps
+  the finish from loading, and the log says why.
+- It does not help where an animation leaves the round pointing somewhere else than where it rests.
 
 ### Parts that light up (`lit.png`)
 

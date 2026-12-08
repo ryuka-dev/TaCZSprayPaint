@@ -25,7 +25,8 @@ English | [中文](CHANGELOG.zh_cn.md)
 - A painted finish can have parts that light up: a second picture, `lit.png`, holds how they look lit, `"lit"` in
   `finish.json` says how far they are lit, and `on_inspect` can switch them. It is a change of picture, not a light.
 - `"inside"` can list up to four items, and an item can stand in for something the gun has, such as its cartridges.
-  `"roll"` lays a flat item flat.
+  `"roll"` lays a flat item flat. `"seated"` says how an item in a cartridge's place sits while the round is in the
+  gun, so that it sits the same however the gun pack's animations leave the cartridge's bone turned.
 - On the reveal and in a case, a finish painted by hand is shown by the gun itself in place of its flat texture, and
   any custom finish can bring a picture of its own, `icon.png` or an animated `icon.gif`. The mod's own five each
   have one.

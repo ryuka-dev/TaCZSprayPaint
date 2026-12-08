@@ -105,6 +105,12 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
             buf.writeDouble(in.drift().bobSeconds());
             buf.writeDouble(in.drift().sway());
             buf.writeDouble(in.drift().swaySeconds());
+            Inside.Seated seated = in.seated();
+            buf.writeBoolean(seated != null);
+            if (seated != null) {
+                buf.writeUtf(seated.bone(), Inside.MAX_BONE);
+                buf.writeDouble(seated.twist());
+            }
         }
         write(buf, head);
         write(buf, far);
@@ -260,7 +266,8 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
             inside.add(new Inside(buf.readUtf(Inside.MAX_ITEM), buf.readDouble(), buf.readDouble(),
                     buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
                     buf.readUtf(Inside.MAX_BONE), new Inside.Drift(buf.readDouble(), buf.readDouble(),
-                    buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble())));
+                    buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble()),
+                    buf.readBoolean() ? new Inside.Seated(buf.readUtf(Inside.MAX_BONE), buf.readDouble()) : null));
         }
         Picture.Head head = readHead(buf);
         Picture.Head far = readHead(buf);
