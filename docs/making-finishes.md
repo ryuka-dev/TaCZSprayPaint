@@ -387,7 +387,7 @@ With different lengths for `bob` and `sway`, the item looks like it is floating:
 ]
 ```
 
-While the painting is open, a `bone` the gun does not have or an item id that does not exist gets the red chat message `The item inside the gun isn't shown: ...`. For a misspelt `bone` the message offers the name you probably meant. The mistakes with the items are listed together, and with several items each reason starts with the item it is about, as in `item 2:`. When an item is read without a problem, the grey line names it and its part.
+While the painting is open, a `bone` the gun does not have or an item id that does not exist gets the red chat message `Item inside the gun not shown: ...`. For a misspelt `bone` the message offers the name you probably meant. The mistakes with the items are listed together, and with several items each reason starts with the item it is about, as in `item 2:`. When an item is read without a problem, the grey line names it and its part.
 
 #### An item in place of a cartridge
 
@@ -645,15 +645,15 @@ When all is well the log has a line like `3 custom finishes loaded: [custom_my_a
 | `"cover" is for a pattern (pattern.png) ...` | A painted finish has a field that belongs to pattern finishes | Take the entry out |
 | `"lit" needs the picture lit.png, and this finish has none, or none with a pixel on the paint` | The finish has `"lit"`, or its inspection animation uses `lit`, and there is no `lit.png`, or nothing in it is on a painted pixel | Make `lit.png` as in [Step 7](#step-7-parts-that-light-up), or take `lit` out |
 | `is not on [tacz:awp]: no finish of ours is on those guns` | That id in `guns` is not a gun finishes can be made for. If every id is wrong, a second line follows: `left out: it is on no gun` | Check it against [Gun ids](#gun-ids). The AWP is `tacz:ai_awp`, for example |
-| `No finish called "..."` | The pattern name is wrong, or the finish was not loaded | The pattern name is `custom_` plus the folder's name. When you gave the folder's name alone, the message adds `Did you mean custom_...?`. Otherwise check the log |
+| `No finish called "..."` | The pattern name is wrong, or the finish was not loaded | The pattern name is `custom_` plus the folder's name. When you gave the folder's name alone, the message adds `(tip: the custom finish is named custom_...)`. Otherwise check the log |
 | `This gun has no ... finish` | The finish loaded but does not go on the gun in your hand | A painted finish only goes on the gun it was painted on. For a pattern finish, check `guns` |
 | While painting: `The texture was made larger without being scaled...` | Resize Texture was not set to Scale | Undo and do it again. See [Finer detail](#finer-detail) |
-| While painting: `This gun's texture is ... here` | A resource pack has replaced this gun's texture | Turn that resource pack off to paint |
+| While painting: `This gun's texture is currently ...` | A resource pack has replaced this gun's texture | Turn that resource pack off to paint |
 | While painting: `finish.json has a mistake, so the painting is shown without it: ...` | `finish.json` has a mistake, given after the colon | Fix it and save. The message goes away |
 
 A few things that are not errors:
 
-- You painted and nothing changes, or the line reads `Nothing painted`. A colour identical to the gun's own colour at that place does not count as paint. Use another colour.
+- You painted and nothing changes, or the line reads `Nothing has been painted yet`. A colour identical to the gun's own colour at that place does not count as paint. Use another colour.
 - A plain spray can never gives your finish. A grade 5 finish is meant to be that rare. Get it with `/taczspray give @s look custom_<name>`, or lower its `grade`.
 - Glass and items do not show in an item frame or in someone else's hand. See [What other players see](#what-other-players-see).
 - A field does nothing. The mod skips fields it does not know and names each one. In the chat it is a yellow line, which comes once, together with the grey line or with the red line of a file that was refused. Press T to scroll back. In the log, search for the folder's name followed by `: finish.json:`. A field whose name starts with `_` is skipped without a word.
