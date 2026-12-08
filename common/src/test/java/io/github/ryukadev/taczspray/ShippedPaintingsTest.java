@@ -74,6 +74,13 @@ class ShippedPaintingsTest {
     }
 
     @Test
+    void thereAreNoneBeforeTheTaczTheyAreFor() throws Exception {
+        // some are painted on a layout 1.1.6 has as well: they are for 1.1.7 and later all the same
+        assertTrue(ShippedPaintings.read(SHIPPED, Layouts.load("1.1.6")).entries().isEmpty());
+        assertFalse(ShippedPaintings.read(SHIPPED, Layouts.load(ShippedPaintings.SINCE)).entries().isEmpty());
+    }
+
+    @Test
     void everyFolderIsNamedForItsLayoutAndOneLookIsOneGun() throws Exception {
         for (String look : names(SHIPPED)) {
             Set<String> guns = new TreeSet<>();

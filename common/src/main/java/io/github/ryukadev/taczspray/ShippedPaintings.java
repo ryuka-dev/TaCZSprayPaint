@@ -50,6 +50,9 @@ public final class ShippedPaintings {
         this.layouts = layouts;
     }
 
+    /** The earliest TaCZ the mod's own painted finishes are for. */
+    public static final String SINCE = "1.1.7";
+
     /**
      * Those under {@code root} that were painted for the installed TaCZ's layouts. One whose folder does not read is
      * logged and left out; one painted only for other layouts is left out and said once.
@@ -59,6 +62,12 @@ public final class ShippedPaintings {
      */
     public static ShippedPaintings read(@Nullable Path root, @Nullable Layouts layouts) {
         if (root == null || layouts == null || !Files.isDirectory(root)) {
+            return NONE;
+        }
+        // some of them are painted on a layout an earlier TaCZ has as well: they are for SINCE and later all the same
+        if (ReleaseFamily.compare(layouts.tacz(), SINCE) < 0) {
+            ModLog.LOG.info("The mod's own painted finishes need TaCZ {} or later; this is {}, so there are none",
+                    SINCE, layouts.tacz());
             return NONE;
         }
         Map<String, Entry> entries = new TreeMap<>();

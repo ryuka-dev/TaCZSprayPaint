@@ -35,8 +35,11 @@ public final class Paintings {
             Path root = ModList.get().getModFileById(TaczSpray.MOD_ID).getFile()
                     .findResource("assets", TaczSpray.MOD_ID, "painted");
             ShippedPaintings read = ShippedPaintings.read(root, Layouts.load(TaczRelease.version()));
-            TaczSpray.LOG.info("{} painted finishes of the mod's own on TaCZ {}", read.entries().size(),
-                    TaczRelease.version());
+            // before the TaCZ they are for, the reading has said so itself
+            if (ReleaseFamily.compare(TaczRelease.version(), ShippedPaintings.SINCE) >= 0) {
+                TaczSpray.LOG.info("{} painted finishes of the mod's own on TaCZ {}", read.entries().size(),
+                        TaczRelease.version());
+            }
             return read;
         } catch (IOException | RuntimeException e) {
             TaczSpray.LOG.error("The mod's own painted finishes are left out: {}", e.toString());
