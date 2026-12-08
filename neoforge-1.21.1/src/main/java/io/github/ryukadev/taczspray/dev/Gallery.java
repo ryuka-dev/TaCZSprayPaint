@@ -87,6 +87,7 @@ public final class Gallery {
     }
 
     public static void start() {
+        CleanHud.start();
         NeoForge.EVENT_BUS.addListener(new Gallery()::tick);
     }
 
@@ -120,7 +121,10 @@ public final class Gallery {
                 case 55 -> shot(mc, name + "-frame-high");
                 case 56 -> {
                     onServer(mc, player -> clearFrames(player.serverLevel()));
+                    // the hand and the inspection are shot the way /hidehud films them: F1 would take the gun away
+                    // with the hotbar and TaCZ's ammo counter
                     mc.options.hideGui = false;
+                    CleanHud.hide(true);
                 }
                 case HAND_AT -> {
                     shot(mc, name + "-hand");

@@ -13,13 +13,23 @@ import net.minecraftforge.common.MinecraftForge;
  */
 public final class CleanHud {
     private static boolean hidden;
+    private static boolean started;
 
     private CleanHud() {
     }
 
     public static void start() {
+        if (started) {
+            return;
+        }
+        started = true;
         MinecraftForge.EVENT_BUS.addListener(CleanHud::commands);
         MinecraftForge.EVENT_BUS.addListener(CleanHud::overlay);
+    }
+
+    /** Hides or shows the overlays without the command, for the dev checks that photograph the held gun. */
+    static void hide(boolean hide) {
+        hidden = hide;
     }
 
     private static void commands(RegisterClientCommandsEvent event) {
