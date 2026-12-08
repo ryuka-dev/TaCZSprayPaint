@@ -27,7 +27,7 @@ There are two kinds of finish. Pick one first:
 | Word | What it means |
 |---|---|
 | Texture | The flat picture that is wrapped round a gun's model. When you paint on the gun in Blockbench, you paint on this picture |
-| Part | A piece of the gun's model: one folder in Blockbench's Outliner. `finish.json` and the reasons the game gives call a part a **bone** |
+| Part | A piece of the gun's model: one folder in Blockbench's Outliner. `finish.json` gives a part's name in the field `"bone"`, and some lines of the log call a part a bone |
 | Cube | One of the small blocks a part is built from. Blockbench also calls it an element |
 | Model unit | The unit that lengths on the model are given in. 16 of them make one block. The AK is about 43 long and the Desert Eagle about 13 |
 | The reveal | The screen that opens when a spray can is used on a gun. A reel of finishes rolls past and stops on the one you got |
@@ -44,7 +44,7 @@ Every finish has a folder with a `finish.json` in it, which holds its name, its 
 2. Text goes in double quotes, as in `"tacz:ak47"`. Numbers, `true` and `false` do not.
 3. Every `{` needs its `}` and every `[` its `]`. Square brackets hold a list, with commas between its entries. An entry of a list can be a group in `{ }` of its own, as in `"anim": [{"type": "pulse", "period": 2.5, "amount": 0.4}]`.
 
-A mistake does not crash the game. That one finish is left out and the game says why. See [When something does not work](#part-3-when-something-does-not-work). One kind of mistake usually gets no message: a field the mod does not know is skipped. That covers a misspelt field name and a field written inside the wrong pair of brackets, so check both when a field seems to do nothing. Save the file as UTF-8, which is what Notepad does by default.
+A mistake does not crash the game. That one finish is left out and the game says why. See [When something does not work](#part-3-when-something-does-not-work). A field the mod does not know is skipped, and the game says which one: in yellow in the chat while a painting is open, and in the log after a start or `/reload`. That covers a misspelt field name and a field written inside the wrong pair of brackets. A field whose name starts with `_` is a note of your own and is skipped without a word. Save the file as UTF-8, which is what Notepad does by default.
 
 ## Part 1: a pattern finish
 
@@ -217,7 +217,7 @@ Each time you save, the mod also writes the finish into `config/taczspray/finish
 - `gun` and `layout` are filled in by the mod and say which gun the picture was painted for. **Do not change them.**
 - You can add `wear`, `anim`, `material` and `plain_cans`, which work as they do for a pattern finish. `cover`, `projection`, `pixel`, `guns`, `glass` and the `flow` effect belong to pattern finishes only, and a painted finish that has one of them is refused.
 
-While the painting is open, a change to `finish.json` takes effect in the game as soon as you save the file. If the file has a mistake, the chat says what it is. When there is none, nothing says so, because the line above the hotbar only counts pixels. You see the name and the grade on the can in the next paragraph.
+While the painting is open, a change to `finish.json` takes effect in the game as soon as you save the file. If the file has a mistake, the chat says what it is in red. When the file reads, the chat says in grey what it was read as, in a line that starts `Read finish.json:`. The line comes when what was read differs from the last time, and once more after a mistake is put right. You see the name and the grade on the can in the next paragraph.
 
 **Getting the finish.** Close the painting with `/taczpaint stop`, run `/reload`, then run `/taczspray give @s look custom_my_ak` and spray the can on an AK. `@s` means yourself. A finish's pattern name is `custom_` followed by its folder's name.
 
@@ -266,7 +266,7 @@ By default a painting does **not** wear off. With no marks, the picture stays wh
    | Dark grey | `#404040` | Hard-wearing. Only a little is gone even at the most worn |
    | Nothing, or black | `#000000` | Never comes off |
 
-4. Ctrl+S, then run `/taczpaint wear 0.6` in the game to look. This is the only check, since the line above the hotbar does not count wear marks. Click `gun.png` in the Textures panel to go back to painting.
+4. Ctrl+S, then run `/taczpaint wear 0.6` in the game to look. The grey line in the chat has a part like `Wear marks on 157 pixels`, the number of painted pixels that carry a mark. Click `gun.png` in the Textures panel to go back to painting.
 
 ![Marking on wear.png](media/guide/blockbench-wear.png)
 
@@ -387,7 +387,7 @@ With different lengths for `bob` and `sway`, the item looks like it is floating:
 ]
 ```
 
-While the painting is open, a `bone` that is not in the model or an item id that does not exist gets the chat message `The item inside the gun isn't shown: ...`. For a wrong `bone` the message lists the names you can use. When an item is read without a problem, nothing says so. Look at the gun.
+While the painting is open, a `bone` the gun does not have or an item id that does not exist gets the red chat message `The item inside the gun isn't shown: ...`. For a misspelt `bone` the message offers the name you probably meant. The mistakes with the items are listed together, and with several items each reason starts with the item it is about, as in `item 2:`. When an item is read without a problem, the grey line names it and its part.
 
 #### An item in place of a cartridge
 
@@ -416,7 +416,7 @@ A few points about cartridges:
 
 - TaCZ draws a cartridge's part only while the gun has rounds in it, and an item on that part goes by the same rule. Load the gun before you look.
 - The empty cases a gun throws out when it fires are a separate model of TaCZ's. Nothing here changes them.
-- While the painting is open, an item on a cartridge's part makes the chat say `The item inside the gun isn't shown: ...`. That check goes by the model without cartridges and **is wrong for cartridge parts**. The item is drawn in the game as usual. Go by what you see in the game. The chat shows one problem at a time, so while this message is up it hides every other mistake in the file. To check the rest, take `"bone"` out of the cartridge items for a moment, save, read the chat, and put it back. A misspelt name on a cartridge item gets this same message, so compare the spelling with the Outliner yourself.
+- While the painting is open, an item on a cartridge's part gets a yellow line in the chat saying that TaCZ shows that part only at times. It is a reminder, not a mistake. The item is drawn whenever the cartridge is, so load the gun to see it. A misspelt cartridge part gets the red message like any other part.
 - A cartridge is often modelled standing up, tip on top, and its folder is then laid down along the barrel as a whole. You can tell by the Size of its largest cube: the middle number is the largest. The item's `at` and angles count from before the folder was laid down. The Position in the Transform panel is from before as well, so the sum above still holds, although the result does not match where the cartridge appears in the 3D view. The item is laid down together with the folder. So write a long item the way it would stand in the upright cartridge, with `"tilt": 45` (tip on top), and in the game it lies along the barrel with its tip toward the muzzle. `turn` then turns it about its own length: at 0 its flat face looks out of the side of the gun, and at 90 it faces up. This arrow lies in the chamber of the MK14:
 
   ```json
@@ -437,7 +437,7 @@ A few points about cartridges:
 - `twist` is how far the item is turned about the barrel while it is in the chamber, -180 to 180, or 0 if left out. Which way a positive number turns depends on the gun. Try 90, and if the item comes out upside down, use -90. For an item that looks the same from both sides, either will do.
 - How the angles add up: the item's own `turn`, `tilt` and `roll` always apply. Out of the chamber, taken out and held in the hand, they are all there is. In the chamber the item has the same angles and is then turned `twist` degrees about the barrel, and the turn the animation gave the cartridge is left out. On a cartridge modelled lying down, a blaze rod written with `"tilt": -45` lies along the barrel with its flat face to the side. Give it `seated` with `"twist": 90` and the flat face looks up while the rod is in the chamber, and to the side again in the hand. On a cartridge modelled standing up, write `"tilt": 45` as described above, and the rest is the same.
 - The mod works out by itself whether the item is in the chamber, from where the cartridge's part is and which way it points at that moment. You do not need to know the animation's timing.
-- If `seated` names a part that is in the model but is not one the item's part sits inside, the chat says nothing and the item is drawn as if `seated` were not there. The reason goes into `logs/latest.log` once the gun has been drawn. Search for `seated`. A name that is not in the model at all gets the same chat message as a wrong `bone`, unless the false message about cartridge parts is already up. So check `seated` in the game: load the gun, inspect it, and watch whether the item keeps its seat in the chamber. The log line reads `Custom finish: "seated": <name> is no bone that <the item's bone> hangs on in this gun's model; the item goes with its bone as if not seated`. When the receiver hides the chamber, keep a copy of `glass.png`, mark the parts over the chamber light grey (`#c0c0c0`) for the check, with any shader pack off, and put the copy back afterwards. If the item sits the same with and without `seated` all through an inspection and a reload, this gun's animations do not turn the round, and `seated` only adds its `twist`.
+- If `seated` names a part that the item's part does not sit inside, the chat says so in yellow and lists the parts going outward from the item's part. The item is then drawn as if `seated` were not there. A name the gun does not have at all is said in yellow too, with the name you probably meant. To see `seated` at work, load the gun, inspect it, and watch whether the item keeps its seat in the chamber. When the receiver hides the chamber, keep a copy of `glass.png`, mark the parts over the chamber light grey (`#c0c0c0`) for the check, with any shader pack off, and put the copy back afterwards. If the item sits the same with and without `seated` all through an inspection and a reload, this gun's animations do not turn the round, and `seated` only adds its `twist`.
 
 ### Step 7: parts that light up
 
@@ -446,12 +446,12 @@ A painted finish can have parts with two looks, lit and unlit. A lamp is the usu
 1. Finish painting the unlit look and save. If you mean to make the texture finer ([Finer detail](#finer-detail)), do that first.
 2. Copy `paint.png` in the finish folder, keep the copy in the same folder and name it `lit.png`.
 3. Drag `lit.png` onto Blockbench, choose **Import Texture**, and click it in the Textures panel. The gun shows only its painted parts, and the rest is black.
-4. Repaint the lamp in the colour it has when lit. Ctrl+S.
+4. Repaint the lamp in the colour it has when lit. If you may change the painting later, erase everything but the lamp to transparent as well (see the third note below). Ctrl+S.
 5. If the lamp is normally on, add `"lit": 1` to `finish.json` in the finish folder and save it. If it is normally off, leave `"lit"` out and switch the lamp on in [Step 8](#step-8-an-animation-for-the-inspection).
 
-`"lit"` is how much of the lit look shows normally. 0 is the unlit look, 1 is `lit.png`, and a number in between mixes the two. Left out it is 0, and then the lamp only lights up when [the inspection animation](#step-8-an-animation-for-the-inspection) sets `lit`. To look at a lamp that is normally off, write `"lit": 1` for a moment and take it out again. That is also how to check that `lit.png` was read, because the line above the hotbar does not mention it. With `"lit"` written and no `lit.png` in the folder, the chat says so in red.
+`"lit"` is how much of the lit look shows normally. 0 is the unlit look, 1 is `lit.png`, and a number in between mixes the two. Left out it is 0, and then the lamp only lights up when [the inspection animation](#step-8-an-animation-for-the-inspection) sets `lit`. To look at a lamp that is normally off, write `"lit": 1` for a moment and take it out again. The grey line in the chat says how many pixels `lit.png` changes and whether anything shows them. With `"lit"` written and no `lit.png` in the folder, the chat says so in red.
 
-- **Saving `lit.png` by itself does not update the game.** Save something else as well (`gun.png` or `finish.json`) and the game reads it.
+- The game reads `lit.png` when you save it, as it reads the files in the work folder. A pixel of `lit.png` in the same colour as the paint changes nothing, so the grey line counts only the pixels that differ.
 - `lit.png` has to be the same size as `paint.png`. If you enlarge the painting's texture later (see [Finer detail](#finer-detail)), make `lit.png` again.
 - If you change the painting later, the rest of `lit.png` still holds the old look. So make `lit.png` last, and after changing the painting copy it again and repaint the lamp. You can also erase everything but the lamp to transparent in an image editor, and then later changes do not matter: a transparent pixel means "no different when lit".
 - `lit.png` does nothing where there is no paint.
@@ -461,7 +461,7 @@ A painted finish can have parts with two looks, lit and unlit. A lamp is the usu
 
 ### Step 8: an animation for the inspection
 
-When the gun is inspected (the H key in TaCZ by default), the finish can play an animation of its own: the item inside spins, a lamp goes on and off, the paint brightens, a band of light sweeps along it. It is written in `on_inspect` in `finish.json` as a list of **keyframes**. Each frame gives a time `t`, in seconds from the start of the inspection, and the number some value should have reached by then. The values move smoothly from one frame to the next. `on_inspect` goes at the top level of the file, next to `inside`. Written inside an item it is skipped without a message.
+When the gun is inspected (the H key in TaCZ by default), the finish can play an animation of its own: the item inside spins, a lamp goes on and off, the paint brightens, a band of light sweeps along it. It is written in `on_inspect` in `finish.json` as a list of **keyframes**. Each frame gives a time `t`, in seconds from the start of the inspection, and the number some value should have reached by then. The values move smoothly from one frame to the next. `on_inspect` goes at the top level of the file, next to `inside`. Written inside an item it is skipped, and the game says where it belongs.
 
 This spins the item inside the gun twice between second 1 and second 3 of the inspection. In a finish with several items, all of them move together. One item cannot be moved by itself. To have one item turn by itself, give it a `spin` in `inside`. It then turns all the time, inspection or not.
 
@@ -542,7 +542,7 @@ The rules:
 
 How long an inspection lasts is set by the gun pack and differs from gun to gun. It is the "Inspection" column under [Gun ids](#gun-ids). The AK's is 7.7 seconds, so its animation fits best between 0 and 7.7. The inspection of an empty gun or a gun with an extended magazine can be a different length. If the inspection is cut short, by a shot for example, the animation still runs to its last frame. Switching to another gun stops it. Inspecting again while it is playing does not restart it.
 
-Only the player holding the gun sees the animation, in first person. TaCZ does not play inspections for other players, whatever their settings. To check the animation, load the gun and press H while the painting is open. A frame that breaks one of the rules above gets red text in the chat. No red text does not prove that the animation was read, because a misspelt `on_inspect` is skipped like any other unknown field. To make sure the field is read at all, break a rule on purpose for a moment: swap the `t` of two frames, save, see the red text, and put it right again.
+Only the player holding the gun sees the animation, in first person. TaCZ does not play inspections for other players, whatever their settings. To check the animation, load the gun and press H while the painting is open. A frame that breaks one of the rules above gets red text in the chat. When the animation is read, the grey line in the chat has a part like `on_inspect: 12 frames from 1 s to 6.25 s, moving sweep, lit`. If it has `no on_inspect` (or `No on_inspect`), the field was not read, and a yellow line names the field that was misspelt.
 
 ### What other players see
 
@@ -604,7 +604,7 @@ On the reel of the reveal and in the ten cells of a case, each finish is shown b
 - A cell in a case is 40 across and a cell on the reel is 60, so a picture 20 across scales evenly in both. A strip along the bottom of the cell (4 of the 40, 5 of the 60) is covered by the grade's colour. The finish you get is then shown once more, larger.
 - A GIF loops. It can have 32 frames at most, and frames times side times side can be 65,536 at most: 16 frames at 64 pixels, the full 32 at 45 pixels and under. Each frame stays at least 0.04 seconds, and a frame with no time set stays 0.1 seconds.
 - Use one of the two. With both in the folder, a picture that breaks these rules, or a file over 1 MB, the whole finish is not loaded.
-- Saving the picture changes nothing in the game by itself. Run `/reload`, then spray a can to see it in the reveal.
+- Saving the picture changes nothing in the game by itself. Run `/reload`, then spray a can to see it in the reveal. While a painting is open, a picture that breaks these rules gets a red line in the chat that starts `icon:`.
 
 ### Putting it on a server
 
@@ -626,23 +626,26 @@ First, where the game tells you:
 
 | When | Where to look |
 |---|---|
-| While a painting is open (`/taczpaint`) | The line above the hotbar says what the last save was read as. Red text in the chat is a problem, and what follows its colon is the reason. Only one problem is shown at a time, so fixing it can bring up the next |
+| While a painting is open (`/taczpaint`) | The line above the hotbar counts what the last save painted. In the chat, red text is a problem, and what follows its first colon is the reason. Yellow text is something in the file that does nothing as it is written. The grey line that starts `Read finish.json:` is what the file was read as. Problems with the items, `lit.png` and the icon are listed together, at most five lines of each colour. A mistake in a field of `finish.json` stops the reading there, so putting it right can bring up the next |
 | After `/reload` or a start | `logs/latest.log` in the game folder, or the server's log on a server. Search for the finish's folder name or for `Custom finish` |
 
-When all is well the log has a line like `3 custom finishes loaded: [custom_my_ak, custom_my_copper, ...]`, listing the finishes that loaded. A finish that was refused has a line `Custom finish <folder> left out: <reason>`. The common reasons:
+When all is well the log has a line like `3 custom finishes loaded: [custom_my_ak, custom_my_copper, ...]`, listing the finishes that loaded, and after it one line for each saying what it was read as, like `Custom finish custom_my_ak: grade 5, wear 0 to 1. ...`. A finish that was refused has a line `Custom finish <folder> left out: <reason>`. The common reasons:
 
 | What the log or the chat says | What it means | What to do |
 |---|---|---|
-| After `left out:` there is only a file path ending in `finish.json` | The folder has no `finish.json` | Add one |
-| `MalformedJsonException: Unterminated object at line 4 column 4 path $.name` | `finish.json` is not valid JSON: a comma is missing. `line` is the line number, usually the line **after** the mistake. The name after `path` is the entry just before it (here the comma after `name` is missing) | Check it against the [three rules](#three-rules-for-finishjson) |
-| `MalformedJsonException: Expected name at line 4 column 2 path $.grade` | There is a comma after the last entry (here on the `grade` line) | Take the comma out |
+| `there is no finish.json in the folder` | The folder has no `finish.json` | Add one |
+| `finish.json is not valid JSON: a comma, quote or bracket is missing, extra or typed full-width. Unterminated object at line 4 column 4 path $.name` | A comma is missing. `line` is the line number, usually the line **after** the mistake. The name after `path` is the entry just before it (here the comma after `name` is missing) | Check it against the [three rules](#three-rules-for-finishjson) |
+| The same, ending `Expected name at line 4 column 2 path $.grade` | There is a comma after the last entry (here on the `grade` line) | Take the comma out |
+| `a value in finish.json is the wrong kind, such as text where a number goes or one value where a list in [ ] goes` | A number is in quotes, or a field that takes a list has a single value, or the other way round. The words in brackets at the end are the parser's and often quote the value | Find that value and compare its field with [the table of fields](#every-field-of-a-painted-finishs-finishjson) |
+| `finish.json is not saved as UTF-8` | The file was saved in another encoding | Save it again as UTF-8 |
+| `"..." is not a field this version of the mod reads` (a warning, and the finish still loads) | The field's name is misspelt, or it is in the wrong pair of brackets. When a known field is close the line adds `Did you mean ...?` | Correct the name, or move the field where the line says |
 | `"v" must be 1`, `no "grade" (1 to 5)` | A required entry is missing | Add `"v": 1` and a `"grade"` |
 | `no pattern.png (a pattern) and no paint.png (a painted finish)` | The folder has no picture | A pattern finish needs a `pattern.png`. A painted finish has a `paint.png`, which the mod writes |
 | `the folder's name: lower-case letters, digits and _ only, at most 40` | The folder's name breaks the rule | Rename it |
 | `"cover" is for a pattern (pattern.png) ...` | A painted finish has a field that belongs to pattern finishes | Take the entry out |
-| `"lit" shows the picture lit.png in place of the paint, and this finish has none` | The finish has `"lit"`, or its inspection animation uses `lit`, and there is no `lit.png` | Add a `lit.png` or take `lit` out |
+| `"lit" needs the picture lit.png, and this finish has none, or none with a pixel on the paint` | The finish has `"lit"`, or its inspection animation uses `lit`, and there is no `lit.png`, or nothing in it is on a painted pixel | Make `lit.png` as in [Step 7](#step-7-parts-that-light-up), or take `lit` out |
 | `is not on [tacz:awp]: no finish of ours is on those guns` | That id in `guns` is not a gun finishes can be made for. If every id is wrong, a second line follows: `left out: it is on no gun` | Check it against [Gun ids](#gun-ids). The AWP is `tacz:ai_awp`, for example |
-| `No finish called "..."` | The pattern name is wrong, or the finish was not loaded | The pattern name is `custom_` plus the folder's name. Then check the log |
+| `No finish called "..."` | The pattern name is wrong, or the finish was not loaded | The pattern name is `custom_` plus the folder's name. When you gave the folder's name alone, the message adds `Did you mean custom_...?`. Otherwise check the log |
 | `This gun has no ... finish` | The finish loaded but does not go on the gun in your hand | A painted finish only goes on the gun it was painted on. For a pattern finish, check `guns` |
 | While painting: `The texture was made larger without being scaled...` | Resize Texture was not set to Scale | Undo and do it again. See [Finer detail](#finer-detail) |
 | While painting: `This gun's texture is ... here` | A resource pack has replaced this gun's texture | Turn that resource pack off to paint |
@@ -653,7 +656,7 @@ A few things that are not errors:
 - You painted and nothing changes, or the line reads `Nothing painted`. A colour identical to the gun's own colour at that place does not count as paint. Use another colour.
 - A plain spray can never gives your finish. A grade 5 finish is meant to be that rare. Get it with `/taczspray give @s look custom_<name>`, or lower its `grade`.
 - Glass and items do not show in an item frame or in someone else's hand. See [What other players see](#what-other-players-see).
-- A field does nothing and no message appears. The mod skips fields it does not know, so check the field's spelling and that it is at the top level of the file.
+- A field does nothing. The mod skips fields it does not know and names each one. In the chat it is a yellow line, which comes once, together with the grey line or with the red line of a file that was refused. Press T to scroll back. In the log, search for the folder's name followed by `: finish.json:`. A field whose name starts with `_` is skipped without a word.
 
 ## Part 4: reference
 

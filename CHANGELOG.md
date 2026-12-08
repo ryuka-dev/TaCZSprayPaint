@@ -37,6 +37,19 @@ English | [中文](CHANGELOG.zh_cn.md)
 - Making a finish has a guide of its own, step by step and with pictures: `docs/making-finishes.md`. The
   configuration guide keeps settings, series and commands. The mod writes both into `config/taczspray/examples/`.
 - The server's custom finishes are sent to a joining player a little at a time instead of all at once.
+- While a painting is open, the chat says what `finish.json` was read as each time that changes, names the problems
+  with the items, `lit.png` and the icon together, and points out a field it does not know, with the name that was
+  probably meant. `lit.png` and the icon are read when they are saved.
+- A part named in `"bone"` is checked against the gun pack's own model, so an item on a cartridge's part is no longer
+  reported as a mistake.
+- `/taczpaint new` writes a bolt that the gun pack hangs beside a cartridge, such as the M700's, into the model, so
+  it can be painted. Paint there shows and does not wear.
+- The log says in plainer words why a finish or a series was left out, lists fields it does not know, says what each
+  custom finish was read as and which settings are in effect. A field whose name starts with `_` is a note and is
+  passed over.
+- `/taczspray give ... look` with a finish folder's name alone suggests the name with `custom_` in front.
+- An installation updated from 1.0.0 or 1.1.0 gets the new guides in `config/taczspray/examples/` when the old one
+  there was not changed. Nothing else in the folder is touched.
 - A greyscale `pattern.png` keeps its greys; they came out brighter than in the file.
 - Server and clients must both be updated: older versions of the mod cannot join.
 

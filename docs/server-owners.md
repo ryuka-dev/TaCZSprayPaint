@@ -25,12 +25,12 @@ Run `/reload` or restart after a change. A file with an error is skipped, and th
 
 ## Examples
 
-On the first start the mod writes this document, the guide to making finishes and some examples into `config/taczspray/examples/`. Nothing in that folder is loaded. To use an example, copy it to the matching place outside `examples/`:
+On the first start the mod writes this document, the guide to making finishes with its pictures, and some examples into `config/taczspray/examples/`. Nothing in that folder is loaded. To use an example, copy it to the matching place outside `examples/`:
 
 - `examples/series/metal.json` to `config/taczspray/series/metal.json`
 - the whole folder `examples/finishes/example_copper/` to `config/taczspray/finishes/example_copper/`
 
-Once `examples/` is deleted, it is not written again. The folder is only written when `config/taczspray/` does not exist yet, so an installation updated from an earlier version of the mod does not get the newer files. Both guides are also at <https://github.com/ryuka-dev/TaCZSprayPaint/tree/main/docs>.
+Once `examples/` is deleted, it is not written again. The folder is written when `config/taczspray/` does not exist yet. On an installation updated from an earlier version, the mod replaces the old copy of this document with the new one if you have not changed it, and puts the guide to making finishes beside it. Nothing else in the folder is touched. Both guides are also at <https://github.com/ryuka-dev/TaCZSprayPaint/tree/main/docs>.
 
 ## Grades, wear and odds
 
@@ -77,7 +77,7 @@ The file is created on the first start, with a comment on each setting.
 | `[odds] wear_bands` | `[]` | Weights for the five wear levels, Factory New to Battle-Scarred. Empty uses the default, `[3, 24, 33, 24, 16]`. For example, `[3, 24, 33, 0, 0]` never gives the two most worn. A custom finish with a `wear` range only comes out within that range, by these weights. If the whole range falls in levels weighted 0, the range takes precedence. |
 | `[plain_can] series` | `""` | The series plain spray cans and plain cases draw from. "Plain" means crafted, or given without a series or a finish. Empty draws from every finish, except custom finishes with `"plain_cans": false`. With a series set, only the patterns that series lists count, the series' own `grades` (if it has any) are used in place of `[odds] grades`, and `plain_cans` no longer has any effect. If the series does not exist, plain cans cannot be used and show the reason. |
 
-An invalid value, such as a negative weight or a number of weights other than five, is not used, and the log gives the reason in a line that starts with `settings.toml`. A file with nothing wrong in it logs nothing. The file is left as written. It is not rewritten automatically.
+An invalid value, such as a negative weight or a number of weights other than five, is not used, and the log gives the reason in a line that starts with `settings.toml`. On every start and `/reload` the log also has a line `settings.toml in effect: ...` with the odds in use and what plain cans draw from. The game keeps the file in its own shape: an entry it does not know is removed, and one that is missing is put back.
 
 ### Changing recipes
 

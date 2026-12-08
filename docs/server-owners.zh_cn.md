@@ -25,12 +25,12 @@ config/taczspray/
 
 ## 示例
 
-首次启动时，mod 会把本说明、《外观制作说明》和几个示例写入 `config/taczspray/examples/`。这个文件夹里的内容不会被加载。要启用某个示例，把它复制到 `examples/` 外的对应位置：
+首次启动时，mod 会把本说明、《外观制作说明》和它的配图、几个示例写入 `config/taczspray/examples/`。这个文件夹里的内容不会被加载。要启用某个示例，把它复制到 `examples/` 外的对应位置：
 
 - `examples/series/metal.json` 复制到 `config/taczspray/series/metal.json`
 - `examples/finishes/example_copper/` 整个文件夹复制到 `config/taczspray/finishes/example_copper/`
 
-删除 `examples/` 后不会再次生成。这个文件夹只在 `config/taczspray/` 还不存在时写入，所以从旧版本升级上来的游戏里没有新增的文件；两份说明也可以在 <https://github.com/ryuka-dev/TaCZSprayPaint/tree/main/docs> 看到。
+删除 `examples/` 后不会再次生成。这个文件夹在 `config/taczspray/` 还不存在时写入。从旧版本升级上来的游戏里，旧的那份说明如果没被改过，会被换成新的，《外观制作说明》也会放到它旁边；文件夹里别的东西都不动。两份说明也可以在 <https://github.com/ryuka-dev/TaCZSprayPaint/tree/main/docs> 看到。
 
 ## 等级、磨损和概率
 
@@ -77,7 +77,7 @@ config/taczspray/
 | `[odds] wear_bands` | `[]` | 五档成色的权重，从崭新出厂到战痕累累。留空时使用默认值 `[3, 24, 33, 24, 16]`。例如 `[3, 24, 33, 0, 0]` 表示不出现最旧的两档。设置了 `wear` 范围的自定义外观，只在该范围内按这些权重取值；范围全部落在权重为 0 的档内时，以范围为准 |
 | `[plain_can] series` | `""` | 普通喷漆罐和普通喷漆箱从哪个系列中抽取。“普通”指合成得到的，以及发放时没有指定系列或外观的。留空时从全部外观中抽取，设置了 `"plain_cans": false` 的自定义外观除外。填写了系列时，只看这个系列列出的图案，系列自己写了 `grades` 就用它代替 `[odds] grades`，`plain_cans` 不再起作用。填写的系列不存在时，普通喷漆罐无法使用，并会提示原因 |
 
-无效的值（例如负数权重、权重不是五个）不会生效，日志中会写明原因，那一行以 `settings.toml` 开头；文件没有问题时日志里什么都不写。文件内容保持原样，不会被自动改写。
+无效的值（例如负数权重、权重不是五个）不会生效，日志中会写明原因，那一行以 `settings.toml` 开头。每次启动和 `/reload` 时，日志里还有一行 `settings.toml in effect: ...`，写着正在用的概率和普通喷漆罐从哪里抽。游戏会让这个文件保持它自己的格式：不认识的项会被删掉，缺的项会补回来。
 
 ### 修改配方
 
