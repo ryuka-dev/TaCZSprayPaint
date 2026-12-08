@@ -2,7 +2,7 @@
 
 English | [中文](CHANGELOG.zh_cn.md)
 
-## Unreleased
+## 1.2.0 (2026-12-09)
 
 - The mod comes with five finishes painted by hand, of the unique grade, on TaCZ 1.1.7 and later: Amethyst for the
   AK-47, Diamond for the M4A1, Emerald for the AWP, Gilded Blackstone for the Desert Eagle and Redstone for the
