@@ -208,6 +208,8 @@ painted finishes alike.
 
 - A square picture, 16 to 64 pixels a side, drawn with hard pixels. Where it is transparent the cell's dark
   background shows.
+- A cell is 40 pixels of the interface a side in a case and 60 on the reel, so a picture of 20 or 40 pixels a side
+  keeps its pixels even in both. The grade's colour covers the lowest tenth of a cell.
 - A GIF plays in a loop. It may have at most 32 frames, and its frames times its side times its side may be at most
   65,536: 16 frames at 64 pixels, 32 frames at 45 pixels or fewer. A frame stays for at least 0.04 seconds; one
   with no delay of its own stays for 0.1.

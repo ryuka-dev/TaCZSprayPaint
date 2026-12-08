@@ -27,7 +27,8 @@ English | [中文](CHANGELOG.zh_cn.md)
 - `"inside"` can list up to four items, and an item can stand in for something the gun has, such as its cartridges.
   `"roll"` lays a flat item flat.
 - On the reveal and in a case, a finish painted by hand is shown by the gun itself in place of its flat texture, and
-  any custom finish can bring a picture of its own, `icon.png` or an animated `icon.gif`.
+  any custom finish can bring a picture of its own, `icon.png` or an animated `icon.gif`. The mod's own five each
+  have one.
 - That simpler model can be painted on a texture of its own: `/taczpaint new` also writes `models/far.geo.json`.
   While it is left unpainted, the painting on the gun is carried over to it.
 - A painted finish paints the gun's longer magazines too: `/taczpaint new` writes them into the model, and the paint
