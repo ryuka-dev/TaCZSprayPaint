@@ -27,12 +27,14 @@ import java.util.function.DoubleSupplier;
  * on that pattern (when the gun has it), the reel still drawn from the can's own pool so it scrolls as usual;
  * {@code /taczspray_dev rig off} ends it. With {@code -Dtaczspray.devkit.painted=tacz:ak47=amethyst,tacz:m4a1=diamond}
  * the player also gets those guns already painted, each with a finish of its pattern rolled as a can for it would
- * roll it, in the first slots of the hotbar; what was in those slots moves to a free one. Not part of the mod's
+ * roll it, in the first slots of the hotbar; what was in those slots moves to a free one; with
+ * {@code -Dtaczspray.devkit.painted.new=true} each is as little worn as its finish can be. Not part of the mod's
  * behaviour.
  */
 public final class DevKit {
     public static final String PROPERTY = "taczspray.devkit";
     private static final String PAINTED = "taczspray.devkit.painted";
+    private static final String PAINTED_NEW = "taczspray.devkit.painted.new";
     private static final String[] GUNS = {"tacz:ak47", "tacz:m4a1", "tacz:ai_awp", "tacz:deagle", "tacz:glock_17"};
 
     /** The pattern every single spray lands on while filming, or null. Server side, dev kit only. */
@@ -119,7 +121,9 @@ public final class DevKit {
         if (!DevGuns.exists(gunId) || !table.paints(gunId, pool)) {
             return Optional.empty();
         }
-        return table.roll(gunId, pool, player.getRandom()::nextDouble).map(finish -> {
+        // every draw at its lowest: the least wear the finish's range has
+        DoubleSupplier random = Boolean.getBoolean(PAINTED_NEW) ? () -> 0 : player.getRandom()::nextDouble;
+        return table.roll(gunId, pool, random).map(finish -> {
             ItemStack gun = DevGuns.make(gunId);
             FinishTag.write(finish, gun);
             return gun;
