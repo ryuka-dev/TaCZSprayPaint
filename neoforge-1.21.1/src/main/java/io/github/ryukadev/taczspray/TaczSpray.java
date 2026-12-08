@@ -30,7 +30,7 @@ public final class TaczSpray {
 
     public TaczSpray(IEventBus modBus, ModContainer container) {
         // before NeoForge writes settings.toml there: the folder not being there yet is how a first start shows
-        OwnerFolder.writeExamplesIfNew(FinishTables.folder());
+        OwnerFolder.writeExamples(FinishTables.folder());
         container.registerConfig(ModConfig.Type.COMMON, Settings.SPEC, Settings.FILE);
         ItemData.register(modBus);
         ModItems.register(modBus);

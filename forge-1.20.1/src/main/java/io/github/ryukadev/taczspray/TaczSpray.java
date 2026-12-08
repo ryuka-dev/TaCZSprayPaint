@@ -35,7 +35,7 @@ public final class TaczSpray {
     public TaczSpray() {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         // before Forge writes settings.toml there: the folder not being there yet is how a first start shows
-        OwnerFolder.writeExamplesIfNew(FinishTables.folder());
+        OwnerFolder.writeExamples(FinishTables.folder());
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, Settings.SPEC, Settings.FILE);
         ModItems.register(modBus);
         modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(Network::register));

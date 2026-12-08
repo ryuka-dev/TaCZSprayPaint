@@ -88,9 +88,9 @@ tasks.named('processResources', ProcessResources).configure {
     filesMatching(['META-INF/neoforge.mods.toml', 'pack.mcmeta']) {
         expand replaceProperties + [project: project]
     }
-    // the server owners' guide goes into config/taczspray/examples/ on the first start, with the examples
+    // the guides and the pictures they show go into config/taczspray/examples/ on the first start, with the examples
     from(rootProject.file('docs')) {
-        include 'server-owners*.md', 'making-finishes*.md'
+        include 'server-owners*.md', 'making-finishes*.md', 'media/guide/*.png'
         into 'taczspray-examples'
     }
 }
