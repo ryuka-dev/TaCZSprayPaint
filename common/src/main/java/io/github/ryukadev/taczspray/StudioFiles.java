@@ -1,0 +1,521 @@
+package io.github.ryukadev.taczspray;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import javax.annotation.Nullable;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+
+/**
+ * What the painting studio reads and writes, apart from the game: a gun pack's model made into a file a model
+ * editor opens with the gun's texture already on it, the paint taken out of a texture that was painted on, and the
+ * {@code finish.json} to go with it.
+ *
+ * <p>The studio's work folder is laid out as Blockbench looks for a Bedrock model's texture: the model under
+ * {@code models/}, named by its identifier, the texture at {@code textures/entity/<that name>.png}. Opening the model
+ * then shows the gun textured, and saving the texture writes back to that file.
+ */
+public final class StudioFiles {
+    /** The model in a work folder. */
+    public static final String MODEL = "models/gun.geo.json";
+    /** The texture to paint on, which the editor finds by the model's identifier. */
+    public static final String TEXTURE = "textures/entity/gun.png";
+    /**
+     * Beside the texture, a second one to mark where the paint comes off a worn gun: a {@link #wearGround dim copy}
+     * of the gun to start with, and the painter's to open in the editor.
+     */
+    public static final String WEAR = "textures/entity/wear.png";
+    /**
+     * A third, to mark where the gun is glass (a grey, the lighter the clearer) and where it is not drawn at all
+     * (white): a {@link #glassGround dim copy} of the gun again, in another colour so that the two are not mixed up.
+     */
+    public static final String GLASS = "textures/entity/glass.png";
+    /**
+     * The model TaCZ draws at a distance, which is another model with a texture of its own, and that texture to
+     * paint on; a gun that has no such model has neither.
+     */
+    public static final String FAR_MODEL = "models/far.geo.json";
+    public static final String FAR_TEXTURE = "textures/entity/far.png";
+    /** Where the paint comes off the far model, marked as on {@link #WEAR}. */
+    public static final String FAR_WEAR = "textures/entity/far_wear.png";
+    /** Which gun and layout a work folder is for. */
+    public static final String ABOUT = "studio.json";
+    private static final String IDENTIFIER = "geometry.gun";
+    private static final String FAR_IDENTIFIER = "geometry.far";
+    /**
+     * Bones that are not part of the gun as it is painted, their children with them: the hands, positioning points,
+     * bullets, muzzle flash and shells. TaCZ shows them by animation, and no finish paints them. The gun's longer
+     * magazines stay, as its stocks do: they are the gun's own parts, and a finish painted by hand paints them. The
+     * names are those of {@code NEVER} in {@code tools/skingen.py}, which the finish data is made by. The model
+     * written for an editor differs from that data in one thing, {@link #carries}: what is under such a bone is in
+     * the editor, and paint on it shows without wearing, the data knowing nothing of it.
+     */
+    private static final Pattern NOT_THE_GUN = Pattern.compile("^(lefthand|righthand)$|_pos$|^positioning"
+            + "|additional_magazine|^bullet|muzzle_flash|^shell", Pattern.CASE_INSENSITIVE);
+
+    private StudioFiles() {
+    }
+
+    /**
+     * A gun pack's JSON as TaCZ reads it: with {@code //} and block comments and commas before a closing bracket,
+     * neither of which strict JSON has.
+     *
+     * @throws IllegalArgumentException when it is not JSON even so
+     */
+    public static JsonElement loose(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        int n = text.length();
+        boolean inString = false;
+        for (int i = text.startsWith("\uFEFF") ? 1 : 0; i < n; i++) {
+            char c = text.charAt(i);
+            if (inString) {
+                out.append(c);
+                if (c == '\\' && i + 1 < n) {
+                    out.append(text.charAt(++i));
+                } else if (c == '"') {
+                    inString = false;
+                }
+            } else if (c == '"') {
+                inString = true;
+                out.append(c);
+            } else if (text.startsWith("//", i)) {
+                while (i < n && text.charAt(i) != '\n') {
+                    i++;
+                }
+                out.append('\n');
+            } else if (text.startsWith("/*", i)) {
+                int end = text.indexOf("*/", i + 2);
+                i = end < 0 ? n : end + 1;
+                // what it stood between stays apart
+                out.append(' ');
+            } else if (c == ',') {
+                // a comma with nothing but space and comments before the closing bracket is dropped
+                int j = afterBlank(text, i + 1);
+                if (j >= n || (text.charAt(j) != '}' && text.charAt(j) != ']')) {
+                    out.append(c);
+                }
+            } else {
+                out.append(c);
+            }
+        }
+        try {
+            return JsonParser.parseString(out.toString());
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("not JSON: " + e.getMessage());
+        }
+    }
+
+    /** Where the next thing that is neither space nor a comment starts, from {@code i} on. */
+    private static int afterBlank(String text, int i) {
+        int n = text.length();
+        while (i < n) {
+            if (Character.isWhitespace(text.charAt(i))) {
+                i++;
+            } else if (text.startsWith("//", i)) {
+                int end = text.indexOf('\n', i);
+                i = end < 0 ? n : end + 1;
+            } else if (text.startsWith("/*", i)) {
+                int end = text.indexOf("*/", i + 2);
+                i = end < 0 ? n : end + 2;
+            } else {
+                break;
+            }
+        }
+        return i;
+    }
+
+    /**
+     * A gun's display file: where its model and its texture are, as the file names them
+     * ({@code tacz:gun/ak47_geo}, {@code tacz:gun/uv/ak47}).
+     *
+     * @return {model, texture}
+     */
+    public static String[] display(String displayJson) {
+        JsonElement json = loose(displayJson);
+        if (!json.isJsonObject() || !json.getAsJsonObject().has("model") || !json.getAsJsonObject().has("texture")) {
+            throw new IllegalArgumentException("the gun's display names no model and texture");
+        }
+        JsonObject o = json.getAsJsonObject();
+        return new String[]{o.get("model").getAsString(), o.get("texture").getAsString()};
+    }
+
+    /**
+     * Where a gun's display file says the model drawn at a distance and its texture are, as {@link #display} gives
+     * the gun's own.
+     *
+     * @return {model, texture}, or null when the gun has no such model
+     */
+    @Nullable
+    public static String[] displayFar(String displayJson) {
+        JsonElement json = loose(displayJson);
+        JsonElement lod = json.isJsonObject() ? json.getAsJsonObject().get("lod") : null;
+        if (lod == null || !lod.isJsonObject() || !lod.getAsJsonObject().has("model")
+                || !lod.getAsJsonObject().has("texture")) {
+            return null;
+        }
+        JsonObject o = lod.getAsJsonObject();
+        return new String[]{o.get("model").getAsString(), o.get("texture").getAsString()};
+    }
+
+    /**
+     * A gun pack's model file as one a model editor opens: strict JSON, only the gun's first geometry (the one TaCZ
+     * draws), named so that the editor finds {@link #TEXTURE}, and without the item display part that would make the
+     * editor take it for a block. The hands and whatever else is no part of the painted gun are left out, so that
+     * what is in the editor is what gets painted.
+     */
+    public static String model(String geoJson) {
+        return model(geoJson, IDENTIFIER);
+    }
+
+    /** The same for the model TaCZ draws at a distance, named so that the editor finds {@link #FAR_TEXTURE}. */
+    public static String farModel(String geoJson) {
+        return model(geoJson, FAR_IDENTIFIER);
+    }
+
+    /** The names of a model's bones, as {@link #model} wrote it. */
+    public static Set<String> bones(String modelJson) {
+        Set<String> names = new TreeSet<>();
+        try {
+            JsonObject geometry = JsonParser.parseString(modelJson).getAsJsonObject()
+                    .getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject();
+            for (JsonElement e : geometry.getAsJsonArray("bones")) {
+                if (e.getAsJsonObject().has("name")) {
+                    names.add(e.getAsJsonObject().get("name").getAsString());
+                }
+            }
+        } catch (RuntimeException e) {
+            // a model file changed by hand into something else: no bones known
+        }
+        return names;
+    }
+
+    private static String model(String geoJson, String identifier) {
+        JsonElement read = loose(geoJson);
+        JsonArray all = read.isJsonObject() ? read.getAsJsonObject().getAsJsonArray("minecraft:geometry") : null;
+        if (all == null || all.isEmpty() || !all.get(0).isJsonObject()) {
+            throw new IllegalArgumentException("the gun's model is not a Bedrock geometry file");
+        }
+        JsonObject geometry = all.get(0).getAsJsonObject().deepCopy();
+        if (!geometry.has("description") || !geometry.has("bones")) {
+            throw new IllegalArgumentException("the gun's model has no description or no bones");
+        }
+        geometry.getAsJsonObject("description").addProperty("identifier", identifier);
+        geometry.remove("item_display_transforms");
+        geometry.add("bones", gunBones(geometry.getAsJsonArray("bones")));
+        JsonObject out = new JsonObject();
+        JsonElement version = read.getAsJsonObject().get("format_version");
+        out.addProperty("format_version", version != null ? version.getAsString() : "1.12.0");
+        JsonArray one = new JsonArray();
+        one.add(geometry);
+        out.add("minecraft:geometry", one);
+        return new Gson().toJson(out);
+    }
+
+    /** Whether a bone of this name is left out of the model written for an editor, as no part of the painted gun. */
+    static boolean leftOut(String bone) {
+        return NOT_THE_GUN.matcher(bone).find();
+    }
+
+    /**
+     * Whether a bone only holds others, some of which are the gun's: one named for two things at once
+     * ({@code bullet_and_bolt}), with no cubes of its own. It is kept as a folder, and what is under it is judged by
+     * its own name, so that a bolt a gun pack hung beside a cartridge can be painted.
+     */
+    private static boolean carries(JsonObject bone, String name) {
+        if (bone.has("cubes") && bone.get("cubes").isJsonArray() && !bone.getAsJsonArray("cubes").isEmpty()) {
+            return false;
+        }
+        String[] pieces = name.split("_and_");
+        if (pieces.length < 2) {
+            return false;
+        }
+        for (String piece : pieces) {
+            if (!leftOut(piece) && !piece.toLowerCase(java.util.Locale.ROOT).endsWith("hand")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The bones without those that are {@link #NOT_THE_GUN} and everything under them; a bone that only
+     * {@link #carries} others stays when something under it does.
+     */
+    private static JsonArray gunBones(JsonArray bones) {
+        Set<String> left = new HashSet<>();
+        Set<String> carriers = new HashSet<>();
+        for (JsonElement e : bones) {
+            JsonObject bone = e.getAsJsonObject();
+            String name = bone.has("name") ? bone.get("name").getAsString() : "";
+            if (leftOut(name) && carries(bone, name)) {
+                carriers.add(name);
+            }
+        }
+        // a bone may come before its parent in the file: go round until nothing more is found
+        boolean found = true;
+        while (found) {
+            found = false;
+            for (JsonElement e : bones) {
+                JsonObject bone = e.getAsJsonObject();
+                String name = bone.has("name") ? bone.get("name").getAsString() : "";
+                boolean out = (leftOut(name) && !carriers.contains(name))
+                        || (bone.has("parent") && left.contains(bone.get("parent").getAsString()));
+                if (out && left.add(name)) {
+                    found = true;
+                }
+            }
+        }
+        // a carrier with nothing of the gun under it is an empty folder nobody needs: out, going round as above
+        found = true;
+        while (found) {
+            found = false;
+            for (String carrier : carriers) {
+                if (left.contains(carrier)) {
+                    continue;
+                }
+                boolean holds = false;
+                for (JsonElement e : bones) {
+                    JsonObject bone = e.getAsJsonObject();
+                    String name = bone.has("name") ? bone.get("name").getAsString() : "";
+                    holds |= !left.contains(name) && bone.has("parent")
+                            && bone.get("parent").getAsString().equals(carrier);
+                }
+                if (!holds) {
+                    left.add(carrier);
+                    found = true;
+                }
+            }
+        }
+        JsonArray kept = new JsonArray();
+        for (JsonElement e : bones) {
+            JsonObject bone = e.getAsJsonObject();
+            if (!left.contains(bone.has("name") ? bone.get("name").getAsString() : "")) {
+                kept.add(bone);
+            }
+        }
+        return kept;
+    }
+
+    /**
+     * The paint on a texture that was painted over: every pixel that is no longer the gun's own, with its new colour;
+     * the rest bare. The painted texture is the gun's own size or 2 or 4 times it (an editor can make it finer).
+     * A pixel rubbed out to nothing counts as untouched: paint only covers, it cannot take the gun away.
+     *
+     * @param own     the gun's own texture, ARGB row by row
+     * @param painted the texture as saved from the editor
+     * @return the picture, as large as {@code painted}: ARGB, alpha 0 where bare
+     * @throws IllegalArgumentException when the painted texture's size is none of those
+     */
+    public static int[] paint(int[] own, int ownWidth, int ownHeight, int[] painted, int width, int height) {
+        int times = Picture.times(width, height, ownWidth, ownHeight);
+        int[] out = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int p = painted[y * width + x];
+                int o = own[(y / times) * ownWidth + x / times];
+                if (p >>> 24 != 0 && !same(o, p)) {
+                    out[y * width + x] = 0xFF000000 | p;
+                }
+            }
+        }
+        return out;
+    }
+
+    /** A dim copy's colours must be this far apart for what is left of it under a mark to be told from the mark. */
+    private static final int LEAST_SPAN = 16;
+
+    /**
+     * What a painter marked on a dim copy of a texture, as greys: for every pixel that is no longer the copy, how
+     * bright the mark on it is. Where a soft brush left some of the copy showing through, the copy is taken back
+     * out, so that a mark is worth the same on a light part of the gun as on a dark one. Only the marks are in the
+     * result and nothing of the gun's texture, also when one of the gun's textures was saved over the file whole.
+     *
+     * @param ground  the copy as it was written, ARGB row by row
+     * @param saved   the copy as saved from the editor: its size, or 2 or 4 times it
+     * @param theGuns textures as large as the ground that are the gun's and no marks, such as its own and the other
+     *                dim copies of it: a pixel that is still one of theirs is not marked
+     * @return as large as {@code saved}: a solid grey where marked, 0 where not
+     * @throws IllegalArgumentException when the saved texture's size is none of those
+     */
+    public static int[] marks(int[] ground, int groundWidth, int groundHeight, int[] saved, int width, int height,
+                              int[]... theGuns) {
+        int times = Picture.times(width, height, groundWidth, groundHeight);
+        int[] out = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int s = saved[y * width + x];
+                int at = (y / times) * groundWidth + x / times;
+                if (s >>> 24 == 0 || same(ground[at], s)) {
+                    continue;
+                }
+                boolean guns = false;
+                for (int[] texture : theGuns) {
+                    guns |= same(texture[at], s);
+                }
+                int grey = guns ? 0 : mark(ground[at], s);
+                if (grey > 0) {
+                    out[y * width + x] = 0xFF000000 | grey * 0x010101;
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * How bright the mark on a pixel is, 0 to 255. A mark is a grey, and no dim copy is: what is left of the copy
+     * under the mark shows in how far apart the pixel's colours still are, and is taken off.
+     */
+    private static int mark(int ground, int saved) {
+        int alpha = saved >>> 24;
+        double grey = brightness(saved);
+        if (alpha == 255 && ground >>> 24 == 255) {
+            int high = 16;
+            int low = 16;
+            for (int shift = 0; shift < 24; shift += 8) {
+                high = ((ground >> shift) & 0xFF) > ((ground >> high) & 0xFF) ? shift : high;
+                low = ((ground >> shift) & 0xFF) < ((ground >> low) & 0xFF) ? shift : low;
+            }
+            int span = ((ground >> high) & 0xFF) - ((ground >> low) & 0xFF);
+            if (span >= LEAST_SPAN) {
+                double left = (((saved >> high) & 0xFF) - ((saved >> low) & 0xFF)) / (double) span;
+                grey -= Math.max(0, Math.min(1, left)) * brightness(ground);
+            }
+        }
+        return (int) Math.max(0, Math.min(255, Math.round(grey * alpha / 255)));
+    }
+
+    private static double brightness(int c) {
+        return (299 * ((c >> 16) & 0xFF) + 587 * ((c >> 8) & 0xFF) + 114 * (c & 0xFF)) / 1000.0;
+    }
+
+    /**
+     * Whether a larger texture was enlarged without being scaled: the gun's own texture sits in its corner as it
+     * was, with empty space added, where scaling would have spread it over the whole. (Blockbench's resize does this
+     * unless its mode is set to scale, and moves the model's faces along; read as paint it would be nonsense.)
+     */
+    public static boolean enlargedUnscaled(int[] own, int ownWidth, int ownHeight, int[] painted, int width,
+                                          int height) {
+        if (width <= ownWidth || height <= ownHeight) {
+            return false;
+        }
+        int times = width / ownWidth;
+        int solid = 0;
+        int inCorner = 0;
+        int scaled = 0;
+        for (int y = 0; y < ownHeight; y++) {
+            for (int x = 0; x < ownWidth; x++) {
+                int o = own[y * ownWidth + x];
+                if (o >>> 24 == 255) {
+                    solid++;
+                    inCorner += painted[y * width + x] == o ? 1 : 0;
+                    scaled += painted[(y * times) * width + x * times] == o ? 1 : 0;
+                }
+            }
+        }
+        // nearly all of it where it was, and not where scaling puts it (a texture of one flat colour would be both)
+        return solid > 0 && inCorner * 10L >= solid * 9L && scaled * 2L < solid;
+    }
+
+    /**
+     * Whether a saved pixel is still the gun's own. A solid pixel must be exactly it. A see-through one may come back
+     * a little off, since editors keep colours multiplied by their alpha: the thinner the pixel, the more room.
+     */
+    private static boolean same(int own, int saved) {
+        int a = own >>> 24;
+        if (a != saved >>> 24) {
+            return false;
+        }
+        if (a == 255) {
+            return own == saved;
+        }
+        int slack = a == 0 ? 255 : 255 / a + 1;
+        for (int shift = 0; shift < 24; shift += 8) {
+            if (Math.abs(((own >> shift) & 0xFF) - ((saved >> shift) & 0xFF)) > slack) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * What the texture for wear marks starts as: the gun's own texture, dark and blue, so that the painter sees the
+     * gun to mark it. No pixel of it is a grey, so that a mark in white or any grey never happens to be the colour
+     * that was there already and goes unseen.
+     */
+    public static int[] wearGround(int[] own) {
+        int[] ground = new int[own.length];
+        for (int i = 0; i < own.length; i++) {
+            int c = own[i];
+            int r = ((c >> 16) & 0xFF) * 3 / 10;
+            int g = ((c >> 8) & 0xFF) * 3 / 10;
+            int b = (c & 0xFF) * 3 / 10 + 48;
+            ground[i] = (c & 0xFF000000) | r << 16 | g << 8 | b;
+        }
+        return ground;
+    }
+
+    /**
+     * What the texture for glass marks starts as: the gun's own texture, dark and red. Red is the strongest of its
+     * three colours in every pixel, so that none is a grey and a mark in white or any grey always differs from what
+     * was there.
+     */
+    public static int[] glassGround(int[] own) {
+        int[] ground = new int[own.length];
+        for (int i = 0; i < own.length; i++) {
+            int c = own[i];
+            int r = ((c >> 16) & 0xFF) * 3 / 10;
+            int g = ((c >> 8) & 0xFF) * 3 / 10;
+            int b = (c & 0xFF) * 3 / 10;
+            ground[i] = (c & 0xFF000000) | (Math.max(r, Math.max(g, b)) + 48) << 16 | g << 8 | b;
+        }
+        return ground;
+    }
+
+    /** How many pixels of a picture are painted. */
+    public static int painted(int[] picture) {
+        int n = 0;
+        for (int c : picture) {
+            if (c >>> 24 != 0) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** The {@code finish.json} the studio starts a painted finish with: the rarest grade, named after its folder. */
+    public static String finishJson(String folder, String gun, String layout) {
+        Map<String, Object> json = new LinkedHashMap<>();
+        json.put("v", 1);
+        json.put("name", folder);
+        json.put("grade", Finish.GRADES);
+        json.put("gun", gun);
+        json.put("layout", layout);
+        return new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(json) + "\n";
+    }
+
+    /** {@link #ABOUT}: the gun and layout a work folder was made for. */
+    public static String aboutJson(String gun, String layout) {
+        JsonObject json = new JsonObject();
+        json.addProperty("gun", gun);
+        json.addProperty("layout", layout);
+        return new Gson().toJson(json) + "\n";
+    }
+
+    /** {gun, layout} from {@link #ABOUT}. */
+    public static String[] about(String aboutJson) {
+        try {
+            JsonObject json = JsonParser.parseString(aboutJson).getAsJsonObject();
+            return new String[]{json.get("gun").getAsString(), json.get("layout").getAsString()};
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException(ABOUT + " does not read");
+        }
+    }
+}

@@ -4,6 +4,8 @@ import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishOffer;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.Paintings;
+import io.github.ryukadev.taczspray.ShippedPaintings;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.TenPull;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
@@ -125,6 +127,11 @@ public final class SelfTest {
                 TaczSpray.LOG.info("[selftest] client: series {} is called \"{}\"; a can of it says {}", SERIES,
                         ClientCatalog.seriesName(SERIES), can.getTooltipLines(mc.player, TooltipFlag.NORMAL).stream()
                                 .map(Component::getString).toList());
+                Paintings.shipped().entries().forEach(painted -> TaczSpray.LOG.info("[selftest] client: painted "
+                                + "finish {} is called \"{}\"; its swatch is {}", painted.look(),
+                        ClientCatalog.lookName(painted.look()).getString(), ClientCatalog.pattern(
+                                painted.gun().substring(painted.gun().indexOf(':') + 1) + "_" + painted.look(),
+                                painted.look())));
                 TaczSpray.LOG.info("[selftest] reveal open for the one-finish can: {}", mc.screen != null);
                 shot(mc, "reveal-one");
             }
@@ -267,10 +274,10 @@ public final class SelfTest {
             // the filming rig: a plain can lands on the rigged pattern, and its reel still scrolls through others
             case 685 -> onServer(mc, player -> {
                 var commands = player.server.getCommands();
-                commands.performPrefixedCommand(player.createCommandSourceStack(), "taczspray_dev rig gold");
+                commands.performPrefixedCommand(player.createCommandSourceStack(), "taczspray_dev rig " + RIGGED);
                 sprayOnce(player);
                 Finish got = FinishTag.of(player.getOffhandItem());
-                TaczSpray.LOG.info("[selftest] rigged to gold, a plain can gave {} (expect gold)",
+                TaczSpray.LOG.info("[selftest] rigged to {}, a plain can gave {} (expect the same)", RIGGED,
                         got == null ? null : got.look());
                 commands.performPrefixedCommand(player.createCommandSourceStack(), "taczspray_dev rig off");
             });
@@ -286,7 +293,9 @@ public final class SelfTest {
                 });
             }
             case 890 -> mc.setScreen(null);
-            case 895 -> {
+            case 895 -> pickWithPaintings(mc);
+            case 915 -> shot(mc, "pick-painted");
+            case 920 -> {
                 TaczSpray.LOG.info("[selftest] done");
                 mc.stop();
             }
@@ -299,6 +308,38 @@ public final class SelfTest {
      * In survival: a gun with no finishes takes no can; a spray takes one; then in creative a spray takes none. The
      * player's game mode is put back after.
      */
+    /**
+     * Opens a case's ten made up here, to see how finishes that are not shown by a pattern are: the painted finish
+     * the rig is set to, or else the mod's first, fresh and worn (the gun itself), the owner's finish with an icon,
+     * the rest as they are rolled.
+     * Nothing of it reaches the server.
+     */
+    private static void pickWithPaintings(Minecraft mc) {
+        ShippedPaintings.Entry painted = riggedPainting();
+        if (painted == null) {
+            painted = Paintings.shipped().entries().stream().findFirst().orElse(null);
+        }
+        String gunId = painted == null ? "tacz:ak47" : painted.gun();
+        String gun = gunId.substring(gunId.indexOf(':') + 1);
+        java.util.List<Finish> ten = new java.util.ArrayList<>();
+        if (painted != null) {
+            ten.add(new Finish(gun + "_" + painted.look(), painted.look(), painted.grade(), 1, 0.02, 0, 0));
+            ten.add(new Finish(gun + "_" + painted.look(), painted.look(), painted.grade(), 4, 0.42, 0, 0));
+        }
+        ten.add(new Finish(gun + "_custom_selftest_stripes", "custom_selftest_stripes", 3, 1, 0.05, 0, 0));
+        java.util.Random random = new java.util.Random(7);
+        while (ten.size() < TenPull.SIZE) {
+            ten.add(FinishTables.current().roll(gunId, random::nextDouble).orElseThrow());
+        }
+        PickScreen.open(new io.github.ryukadev.taczspray.net.ChoiceMessage(gun(gunId), new TenPull(1, ten), false));
+        TaczSpray.LOG.info("[selftest] a ten with {} painted finishes of ours and one with an icon: {}",
+                painted == null ? 0 : 2, ClientCatalog.preview(ten.get(ten.size() > 2 ? 2 : 0).id(),
+                        "custom_selftest_stripes"));
+    }
+
+    /** The pattern the filming rig is tried with; {@code -Dtaczspray.selftest.rig=} for another. */
+    private static final String RIGGED = System.getProperty("taczspray.selftest.rig", "gold");
+
     /** The ten-pull the self-test made, to check which one ends up on the gun. */
     private static TenPull tenPull;
 
@@ -336,8 +377,14 @@ public final class SelfTest {
         ItemStack can = new ItemStack(ModItems.SPRAY_CAN.get());
         player.getInventory().setItem(0, can);
         player.getInventory().selected = 0;
-        player.setItemInHand(InteractionHand.OFF_HAND, gun("tacz:ak47"));
+        ShippedPaintings.Entry painted = riggedPainting();
+        player.setItemInHand(InteractionHand.OFF_HAND, gun(painted == null ? "tacz:ak47" : painted.gun()));
         can.getItem().finishUsingItem(can, player.level(), player);
+    }
+
+    /** The painted finish of the mod's the rig is set to, when it is one: the rig sprays the gun it is for. */
+    private static ShippedPaintings.Entry riggedPainting() {
+        return Paintings.shipped().entries().stream().filter(e -> e.look().equals(RIGGED)).findFirst().orElse(null);
     }
 
     private static void spray(ServerPlayer player) {
@@ -375,6 +422,13 @@ public final class SelfTest {
                 "tacz:ak47"));
         TaczSpray.LOG.info("[selftest] finish the gun lacks: {}", sprayWith(player, CanLabel.ofLook("gold"),
                 "tacz:m4a1"));
+        // the mod's own painted finishes: a can for one on its gun, and on a gun it was not painted for
+        for (ShippedPaintings.Entry painted : Paintings.shipped().entries()) {
+            String other = painted.gun().equals("tacz:m4a1") ? "tacz:ak47" : "tacz:m4a1";
+            TaczSpray.LOG.info("[selftest] painted finish of ours, {} on {}: {}; on {}: {}", painted.look(),
+                    painted.gun(), sprayWith(player, CanLabel.ofLook(painted.look()), painted.gun()), other,
+                    sprayWith(player, CanLabel.ofLook(painted.look()), other));
+        }
         ItemStack damaged = new ItemStack(ModItems.SPRAY_CAN.get());
         damaged.getOrCreateTag().putString(CanLabel.TAG, "not a label");
         TaczSpray.LOG.info("[selftest] damaged label: {}", sprayWith(player, damaged, "tacz:ak47"));

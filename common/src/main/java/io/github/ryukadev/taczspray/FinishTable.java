@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -177,6 +178,27 @@ public final class FinishTable {
                 }
                 out.add(new Entry(id, gun, c.look().look(), c.grade(), c.wearMin(), c.wearMax()));
             }
+        }
+        return new FinishTable(gradeWeights, bands, out);
+    }
+
+    /**
+     * This table with the finishes painted by hand that come with the mod added, each on its one gun, as
+     * {@code <gun's path>_<look>}. One for a gun the table lacks, or named as a pattern already in the table is, is
+     * left out and returned in {@code skipped}.
+     */
+    public FinishTable withShipped(Collection<ShippedPaintings.Entry> shipped, Set<String> skipped) {
+        Set<String> guns = guns();
+        Set<String> looks = looks();
+        List<Entry> out = new ArrayList<>(entries);
+        for (ShippedPaintings.Entry s : shipped) {
+            String id = s.gun().substring(s.gun().indexOf(':') + 1) + "_" + s.look();
+            if (!guns.contains(s.gun()) || looks.contains(s.look()) || CustomLook.isCustom(s.look())
+                    || !Finish.NAME.matcher(id).matches()) {
+                skipped.add(s.look());
+                continue;
+            }
+            out.add(new Entry(id, s.gun(), s.look(), s.grade(), s.wearMin(), s.wearMax()));
         }
         return new FinishTable(gradeWeights, bands, out);
     }

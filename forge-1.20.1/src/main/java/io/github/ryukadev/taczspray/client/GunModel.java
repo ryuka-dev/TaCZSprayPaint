@@ -31,6 +31,7 @@ import java.util.Map;
  */
 final class GunModel {
     private static final Map<String, Bounds> BOUNDS = new HashMap<>();
+    private static boolean measuring;
 
     private GunModel() {
     }
@@ -57,11 +58,23 @@ final class GunModel {
      * @param yaw   degrees about the vertical axis; 0 shows the gun's side
      */
     static void draw(GuiGraphics g, ItemStack gun, float x, float y, float w, float h, float yaw) {
+        draw(g, gun, x, y, w, h, yaw, 0);
+    }
+
+    /**
+     * The same, the gun leaned in the screen's plane: its muzzle end raised by {@code lean} degrees, as much of it
+     * as fits the box that way.
+     *
+     * @return whether it was drawn: not a gun whose size could not be told
+     */
+    static boolean draw(GuiGraphics g, ItemStack gun, float x, float y, float w, float h, float yaw, float lean) {
         Bounds b = bounds(gun);
         if (b == null) {
-            return;
+            return false;
         }
-        float size = Math.min(w / b.width(), h / b.height());
+        float c = Math.abs((float) Math.cos(Math.toRadians(lean)));
+        float s = Math.abs((float) Math.sin(Math.toRadians(lean)));
+        float size = Math.min(w / (b.width() * c + b.height() * s), h / (b.width() * s + b.height() * c));
         Minecraft mc = Minecraft.getInstance();
         // what the screen drew so far goes out first; TaCZ's model (a scope's, on 1.1.8) may leave the matrices
         // changed, so they are put back after it
@@ -75,6 +88,8 @@ final class GunModel {
             pose.translate(x, y, 150);
             // screens count y downwards, models upwards
             pose.scale(size, -size, size);
+            // drawn from its side the muzzle is on the left
+            pose.mulPose(Axis.ZP.rotationDegrees(-lean));
             pose.mulPose(Axis.XP.rotationDegrees(12));
             pose.mulPose(Axis.YP.rotationDegrees(yaw));
             pose.translate(-(b.minX() + b.maxX()) / 2, -(b.minY() + b.maxY()) / 2, -(b.minZ() + b.maxZ()) / 2);
@@ -89,6 +104,7 @@ final class GunModel {
             RenderSystem.applyModelViewMatrix();
             RenderSystem.restoreProjectionMatrix();
         }
+        return true;
     }
 
     /**
@@ -97,6 +113,11 @@ final class GunModel {
      */
     static void prepare(ItemStack gun) {
         bounds(gun);
+    }
+
+    /** Whether a gun is being drawn only to be measured: nothing of it is to reach the screen. */
+    static boolean measuring() {
+        return measuring;
     }
 
     private static Bounds bounds(ItemStack gun) {
@@ -110,6 +131,7 @@ final class GunModel {
         }
         Corners corners = new Corners();
         Minecraft mc = Minecraft.getInstance();
+        measuring = true;
         // TaCZ 1.2 draws into the buffers it is handed, 1.1.8 into the game's shared ones: catch both
         RenderBuffersAccess buffers = (RenderBuffersAccess) mc.renderBuffers();
         MultiBufferSource.BufferSource shared = buffers.taczspray$bufferSource();
@@ -121,6 +143,7 @@ final class GunModel {
             mc.getItemRenderer().renderStatic(gun, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT,
                     OverlayTexture.NO_OVERLAY, new PoseStack(), type -> corners, mc.level, 0);
         } finally {
+            measuring = false;
             buffers.taczspray$setBufferSource(shared);
             view.popPose();
             RenderSystem.applyModelViewMatrix();

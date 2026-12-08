@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.dev;
 
+import com.tacz.guns.api.item.attachment.AttachmentType;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTable;
 import io.github.ryukadev.taczspray.FinishTables;
@@ -34,6 +35,7 @@ import net.neoforged.neoforge.common.NeoForge;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,13 +50,24 @@ import java.util.function.Consumer;
  * are {@code taczspray-gallery-<n>-<gun>-<shot>.png}; then it quits. {@code -Dtaczspray.gallery.guns=<id>,<id>} shoots only
  * those guns; {@code -Dtaczspray.gallery.plain=true} leaves them unpainted, to tell the mod's doing from TaCZ's own;
  * {@code -Dtaczspray.gallery.looks=<a>,<b>} hangs pattern a and pattern b instead (guns without both are skipped);
- * {@code -Dtaczspray.gallery.pbr=true} also logs the specular textures Iris gives each gun ({@link PbrProbe}).
+ * {@code -Dtaczspray.gallery.pbr=true} also logs the specular textures Iris gives each gun ({@link PbrProbe});
+ * {@code -Dtaczspray.gallery.attach=EXTENDED_MAG=tacz:extended_mag_1,STOCK=tacz:oem_stock_heavy} puts attachments on
+ * the guns, for the parts of a gun that only show with one.
  * Not part of the mod's behaviour.
  */
 public final class Gallery {
     public static final String PROPERTY = "taczspray.gallery";
     private static final int SETTLE = 60;
-    private static final int PER_GUN = 90;
+    private static final int HAND_AT = 85;
+    /**
+     * {@code -Dtaczspray.gallery.inspect=10,20,30}: after the shot of the gun in the hand it is inspected, and shot
+     * again so many ticks into the inspection.
+     */
+    private static final List<Integer> INSPECT_SHOTS = java.util.Arrays
+            .stream(System.getProperty("taczspray.gallery.inspect", "").split(",")).filter(s -> !s.isBlank())
+            .map(s -> Integer.parseInt(s.trim())).sorted().toList();
+    private static final int PER_GUN = 90
+            + (INSPECT_SHOTS.isEmpty() ? 0 : INSPECT_SHOTS.get(INSPECT_SHOTS.size() - 1) + 5);
     private static final ResourceLocation DISPLAY_CASE = ResourceLocation.tryBuild("tacz", "gun_display_case");
 
     private final List<Gun> guns = new ArrayList<>();
@@ -74,6 +87,7 @@ public final class Gallery {
     }
 
     public static void start() {
+        CleanHud.start();
         NeoForge.EVENT_BUS.addListener(new Gallery()::tick);
     }
 
@@ -107,15 +121,29 @@ public final class Gallery {
                 case 55 -> shot(mc, name + "-frame-high");
                 case 56 -> {
                     onServer(mc, player -> clearFrames(player.serverLevel()));
+                    // the hand and the inspection are shot the way /hidehud films them: F1 would take the gun away
+                    // with the hotbar and TaCZ's ammo counter
                     mc.options.hideGui = false;
+                    CleanHud.hide(true);
                 }
-                case 85 -> {
+                case HAND_AT -> {
                     shot(mc, name + "-hand");
                     if (PbrProbe.enabled()) {
                         PbrProbe.probe(mc.player.getMainHandItem());
                     }
                 }
                 default -> {
+                    if (at == HAND_AT + 1 && !INSPECT_SHOTS.isEmpty()) {
+                        com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator.fromLocalPlayer(mc.player)
+                                .inspect();
+                        TaczSpray.LOG.info("[gallery] inspecting {}", gun.id());
+                    } else if (INSPECT_SHOTS.contains(at - HAND_AT - 1)) {
+                        shot(mc, String.format("%s-inspect-%03d", name, at - HAND_AT - 1));
+                        TaczSpray.LOG.info("[gallery] {} ticks into the inspection of {}: its time line is at {}",
+                                at - HAND_AT - 1, gun.id(), io.github.ryukadev.taczspray.client.Moments
+                                        .playing(mc.player.getMainHandItem())
+                                        .seconds(io.github.ryukadev.taczspray.Moment.INSPECT));
+                    }
                 }
             }
             return;
@@ -239,11 +267,28 @@ public final class Gallery {
     }
 
     private static ItemStack painted(String gunId, FinishTable.Entry entry) {
-        ItemStack stack = DevGuns.make(gunId);
+        ItemStack stack = DevGuns.make(gunId, attachments());
         if (!Boolean.getBoolean("taczspray.gallery.plain")) {
             FinishTag.write(new Finish(entry.id(), entry.look(), entry.grade(), 1, entry.wearMin(), 500, 500), stack);
         }
         return stack;
+    }
+
+    /** @throws IllegalArgumentException when the property names no such kind of attachment or a bad id */
+    private static Map<AttachmentType, ResourceLocation> attachments() {
+        Map<AttachmentType, ResourceLocation> out = new EnumMap<>(AttachmentType.class);
+        for (String one : System.getProperty("taczspray.gallery.attach", "").split(",")) {
+            if (one.isBlank()) {
+                continue;
+            }
+            String[] parts = one.trim().split("=", 2);
+            ResourceLocation id = parts.length == 2 ? ResourceLocation.tryParse(parts[1]) : null;
+            if (id == null) {
+                throw new IllegalArgumentException("taczspray.gallery.attach wants KIND=namespace:id, not " + one);
+            }
+            out.put(AttachmentType.valueOf(parts[0]), id);
+        }
+        return out;
     }
 
     private static void onServer(Minecraft mc, Consumer<ServerPlayer> work) {

@@ -1,0 +1,66 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Amethyst",
+    "zh_cn": "紫水晶"
+  },
+  "grade": 5,
+  "gun": "tacz:ak47",
+  "layout": "ak47_full_117",
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 5.0,
+      "width": 2.0,
+      "strength": 0.35
+    },
+    {
+      "type": "pulse",
+      "period": 3.6,
+      "amount": 0.3
+    }
+  ],
+  "material": {
+    "smoothness": 0.85,
+    "metal": false
+  },
+  "inside": {
+    "item": "minecraft:amethyst_shard",
+    "at": [
+      0,
+      8.7,
+      -6.6
+    ],
+    "size": 3.2,
+    "tilt": -45,
+    "bob": [
+      0.18,
+      4.3
+    ],
+    "sway": [
+      6,
+      6.7
+    ],
+    "bone": "wood4"
+  },
+  "on_inspect": [
+    {
+      "t": 1.2,
+      "roll": 0
+    },
+    {
+      "t": 1.8,
+      "roll": 360,
+      "ease": "in"
+    },
+    {
+      "t": 7.0,
+      "roll": 3600,
+      "ease": "out"
+    }
+  ]
+}

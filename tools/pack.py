@@ -11,6 +11,9 @@ Writes (and owns) these in common/src/main/resources:
   by every pattern on it. TaCZ releases with byte-identical results share one directory; otherwise each release
   gets its own and finish.json maps release family to directory. A release whose default pack lacks the gun has no
   entry: the gun cannot be held there.
+- assets/taczspray/finishes/<gun>_full[_<release>]/mags.bin, where the gun has longer magazines with texture of their
+  own: their texels, which only a finish painted by hand for that gun paints. Patterns leave the longer magazines
+  alone, so main.bin and lod.bin do not hold them.
 - assets/taczspray/finishes/<finish>/finish.json, pattern.png
 - assets/taczspray/lang/en_us.json, zh_cn.json: the pattern names (taczspray.pattern.<pattern>); other keys are kept
 - assets/taczspray/finishes/guns.json: the guns that have finishes, so that a client knows when to start spraying
@@ -26,6 +29,7 @@ import json
 import os
 import pickle
 import shutil
+import struct
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -45,6 +49,9 @@ CELL = 0.25
 CUSTOM = "custom_"
 # bump when skingen.paint_region changes what it computes: every cached region is recomputed
 REGION_VERSION = 10
+# the same for the longer magazines' texels (skingen.mag_region), which are cached apart from the regions
+MAGS_VERSION = 1
+FILES = ("main.bin", "lod.bin", "mags.bin")
 ENGLISH = {"sakura": "Sakura", "celadon": "Celadon", "ice": "Ice Crackle", "rust": "Rust", "lava": "Lava", "neon": "Neon",
            "hazard": "Hazard", "candy": "Candy", "marble": "Marble", "brass": "Brass", "dots": "Polka Dots",
            "sunset": "Sunset", "waves": "Waves", "tartan": "Tartan", "brushed": "Brushed Steel", "chrome": "Chrome",
@@ -100,16 +107,51 @@ def _cache_path(gun, cover, shell):
     return CACHE / f"{gun}_{cover}_{h.hexdigest()[:16]}.pkl"
 
 
+def _mags(gun, main):
+    """The longer magazines' texels for the gun's whole region, as bytes drawn up like main, or None without any."""
+    import regions
+    import render
+    import skingen
+    h = hashlib.sha1(json.dumps([MAGS_VERSION, REGION_VERSION, gun, skingen.HIDDEN.pattern, skingen.NEVER.pattern,
+                                 skingen.UNPAINTED.pattern, skingen.MAG_STANDARD, skingen.MAG_LEVELS],
+                                sort_keys=True).encode())
+    for f in _model_files(gun):
+        h.update(f.read_bytes() if f.exists() else b"-")
+    h.update(main)
+    path = CACHE / f"{gun}_mags_{h.hexdigest()[:16]}.pkl"
+    if path.exists():
+        return pickle.loads(path.read_bytes())
+    geo, tex = render.load(gun)
+    texels = skingen.mag_region(tex, geo, regions.root_of(geo), moving=skingen.animated_bones(gun))
+    result = None
+    if texels:
+        # as fine as the whole region, which the client joins these to: the header's n and texel size are main's
+        _, _, _, n, _, texel_size, _, _ = struct.unpack_from(">HHHBBfHI", main, 4)
+        packed = skingen.pack(texels, tex.size, texel_size, tex.size[0] / geo["description"]["texture_width"])
+        packed["n"] = n
+        result = skingen.texels_bytes(packed)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(pickle.dumps(result))
+    print(f"  {gun} longer magazines: {len(texels)} texels", flush=True)
+    return result
+
+
 def _region(job):
     gun, cover, shell_json = job
     sys.path.insert(0, str(TOOLS))
+    main, lod = _main_and_lod(job)
+    return job, (main, lod, _mags(gun, main) if cover == "full" else None)
+
+
+def _main_and_lod(job):
+    gun, cover, shell_json = job
     import regions
     import render
     import skingen
     shell = json.loads(shell_json)
     path = _cache_path(gun, cover, shell)
     if path.exists():
-        return job, pickle.loads(path.read_bytes())
+        return pickle.loads(path.read_bytes())
     geo, tex = render.load(gun)
     reg = shell if cover == "shell" else {"include": regions.root_of(geo)}
     moving = skingen.animated_bones(gun)
@@ -128,7 +170,7 @@ def _region(job):
     CACHE.mkdir(parents=True, exist_ok=True)
     path.write_bytes(pickle.dumps(result))
     print(f"  {gun} {cover}: {rep['painted']} texels" + ("" if lod else ", no lod"), flush=True)
-    return job, result
+    return result
 
 
 def regions_for(release):
@@ -154,12 +196,12 @@ def regions_for(release):
     shutil.rmtree(out, ignore_errors=True)
     workers = max(1, min(len(jobs), (os.cpu_count() or 2) - 1))
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        for (gun, cover, _), (main, lod) in pool.map(_region, sorted(jobs)):
+        for (gun, cover, _), blobs in pool.map(_region, sorted(jobs)):
             d = out / f"{gun}_{cover}"
             d.mkdir(parents=True, exist_ok=True)
-            (d / "main.bin").write_bytes(main)
-            if lod:
-                (d / "lod.bin").write_bytes(lod)
+            for f, b in zip(FILES, blobs):
+                if b:
+                    (d / f).write_bytes(b)
     print(f"{release}: {len(jobs)} regions -> {out.relative_to(ROOT)}"
           + (f"; not in this release: {', '.join(sorted(absent))}" if absent else ""))
 
@@ -192,19 +234,26 @@ def merge():
             d = STAGE / rel / region
             if not d.is_dir():
                 continue   # the release does not have this gun
-            blobs[family] = tuple((d / f).read_bytes() if (d / f).exists() else None for f in ("main.bin", "lod.bin"))
+            blobs[family] = tuple((d / f).read_bytes() if (d / f).exists() else None for f in FILES)
+        # a directory's name is what a finish painted by hand says it was painted for ("layout"), so which releases
+        # share one goes by the region's own two files, as it did before the longer magazines had texels
         distinct = {}
         for family, blob in blobs.items():
-            distinct.setdefault(blob, []).append(family)
+            distinct.setdefault(blob[:2], []).append(family)
         mapping[region] = {}
-        for blob, families in distinct.items():
+        for _, families in distinct.items():
+            blob = blobs[families[0]]
+            differ = [f for f in families if blobs[f] != blob]
+            if differ:
+                raise SystemExit(f"{region}: TaCZ {families[0]} and {differ} share the region's texels but not the "
+                                 "longer magazines'; one directory cannot hold both")
             name = region if len(distinct) == 1 else f"{region}_{families[0].replace('.', '')}"
             if name in used:
                 raise SystemExit(f"region directory {name} would hold two releases' texels: rename the family keys")
             used.add(name)
             d = ASSETS / "finishes" / name
             d.mkdir(parents=True, exist_ok=True)
-            for f, b in zip(("main.bin", "lod.bin"), blob):
+            for f, b in zip(FILES, blob):
                 if b is not None:
                     (d / f).write_bytes(b)
                     total += len(b)
@@ -270,11 +319,17 @@ def write(mapping):
         regions[short] = {c: texels_of(mapping, f"{short}_{c}") for c in ("shell", "full")}
     (ASSETS / "finishes" / "regions.json").write_text(json.dumps(regions, indent=1, sort_keys=True) + "\n",
                                                       encoding="utf-8")
+    painted = {d.name for d in (ASSETS / "painted").iterdir() if d.is_dir()} if (ASSETS / "painted").is_dir() else set()
+    clash = painted & set(patterns)
+    if clash:
+        raise SystemExit(f"patterns {sorted(clash)} are named as finishes in assets/taczspray/painted are")
     for lang, names in (("zh_cn", {p: patterns[p]["name"] for p in patterns}),
                         ("en_us", {p: ENGLISH.get(p, patterns[p]["name"]) for p in patterns})):
         path = ASSETS / "lang" / f"{lang}.json"
         cur = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-        cur = {k: v for k, v in cur.items() if not k.startswith("taczspray.pattern.")}
+        # the names of the finishes painted by hand (assets/taczspray/painted/<look>/, not made here) are kept
+        cur = {k: v for k, v in cur.items()
+               if not k.startswith("taczspray.pattern.") or k.removeprefix("taczspray.pattern.") in painted}
         cur.update({f"taczspray.pattern.{p}": n for p, n in names.items()})
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(dict(sorted(cur.items())), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

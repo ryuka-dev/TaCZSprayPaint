@@ -14,7 +14,13 @@
       "taczspray.message.no_paint",
       "taczspray.message.pending",
       "taczspray.message.series_no_gun",
-      "taczspray.pick.link.hover"
+      "taczspray.pick.link.hover",
+      "taczspray.studio.no_files",
+      "taczspray.studio.no_gun",
+      "taczspray.studio.other_texture",
+      "taczspray.studio.started",
+      "taczspray.studio.too_detailed",
+      "taczspray.studio.unsupported"
     ],
     "seen": {
       "ca_es": "Arma de foc",

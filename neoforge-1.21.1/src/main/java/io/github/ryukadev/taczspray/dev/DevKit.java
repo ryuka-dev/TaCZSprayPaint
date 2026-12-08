@@ -4,6 +4,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTable;
 import io.github.ryukadev.taczspray.FinishTables;
+import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.item.ModItems;
 import io.github.ryukadev.taczspray.item.PaintingItem;
@@ -24,10 +25,16 @@ import java.util.function.DoubleSupplier;
  * stack of spray cans, one of paint remover and a few guns to try them on, one of them a gun with no finishes (to see
  * the refusal). For filming a reveal, {@code /taczspray_dev rig <pattern>} makes every single spray from then on land
  * on that pattern (when the gun has it), the reel still drawn from the can's own pool so it scrolls as usual;
- * {@code /taczspray_dev rig off} ends it. Not part of the mod's behaviour.
+ * {@code /taczspray_dev rig off} ends it. With {@code -Dtaczspray.devkit.painted=tacz:ak47=amethyst,tacz:m4a1=diamond}
+ * the player also gets those guns already painted, each with a finish of its pattern rolled as a can for it would
+ * roll it, in the first slots of the hotbar; what was in those slots moves to a free one; with
+ * {@code -Dtaczspray.devkit.painted.new=true} each is as little worn as its finish can be. Not part of the mod's
+ * behaviour.
  */
 public final class DevKit {
     public static final String PROPERTY = "taczspray.devkit";
+    private static final String PAINTED = "taczspray.devkit.painted";
+    private static final String PAINTED_NEW = "taczspray.devkit.painted.new";
     private static final String[] GUNS = {"tacz:ak47", "tacz:m4a1", "tacz:ai_awp", "tacz:deagle", "tacz:glock_17"};
 
     /** The pattern every single spray lands on while filming, or null. Server side, dev kit only. */
@@ -89,5 +96,37 @@ public final class DevKit {
         }
         TaczSpray.LOG.info("[devkit] gave {} the spray cans, the removers and {} guns", player.getName().getString(),
                 GUNS.length);
+        int slot = 0;
+        for (String pair : System.getProperty(PAINTED, "").split(",")) {
+            String[] gunAndLook = pair.trim().split("=", 2);
+            Optional<ItemStack> gun = gunAndLook.length == 2 ? painted(gunAndLook[0], gunAndLook[1], player)
+                    : Optional.empty();
+            if (gun.isEmpty()) {
+                if (!pair.isBlank()) {
+                    TaczSpray.LOG.warn("[devkit] no painted gun for {}", pair.trim());
+                }
+                continue;
+            }
+            ItemStack before = player.getInventory().getItem(slot);
+            player.getInventory().setItem(slot++, gun.get());
+            player.getInventory().placeItemBackInInventory(before);
+            TaczSpray.LOG.info("[devkit] gave {} a painted gun: {}", player.getName().getString(), pair.trim());
+        }
+    }
+
+    /** This gun wearing a finish of this pattern, when the game has the gun and the pattern paints it. */
+    private static Optional<ItemStack> painted(String gunId, String look, ServerPlayer player) {
+        FinishTable table = FinishTables.current();
+        FinishTable.Pool pool = FinishTable.Pool.of(look);
+        if (!DevGuns.exists(gunId) || !table.paints(gunId, pool)) {
+            return Optional.empty();
+        }
+        // every draw at its lowest: the least wear the finish's range has
+        DoubleSupplier random = Boolean.getBoolean(PAINTED_NEW) ? () -> 0 : player.getRandom()::nextDouble;
+        return table.roll(gunId, pool, random).map(finish -> {
+            ItemStack gun = DevGuns.make(gunId);
+            FinishTag.write(finish, gun);
+            return gun;
+        });
     }
 }

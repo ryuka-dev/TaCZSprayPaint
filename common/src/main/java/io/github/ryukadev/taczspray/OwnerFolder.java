@@ -1,50 +1,174 @@
 package io.github.ryukadev.taczspray;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 
 /**
- * The first time the mod runs ({@code config/taczspray/} not there yet), writes the server owners' guide and an example
- * series and two example finishes into {@code config/taczspray/examples/}, where nothing loads them: an owner copies
- * one a level up to use it. Never writes over anything; a folder deleted is not written again.
+ * The first time the mod runs ({@code config/taczspray/} not there yet), writes the two guides with their pictures
+ * and an example series and two example finishes into {@code config/taczspray/examples/}, where nothing loads them:
+ * an owner copies one a level up to use it.
+ *
+ * <p>Where an earlier release of the mod wrote its one guide and nobody has changed it since, that guide is
+ * replaced by this release's and the guide to making finishes is put beside it. Nothing else is ever written over,
+ * and a file or folder deleted is not written again.
  */
 final class OwnerFolder {
     private static final String FROM = "/taczspray-examples/";
+    private static final String MAKING = "making-finishes";
     private static final List<String> FILES = List.of(
             "server-owners.md",
             "server-owners.zh_cn.md",
+            MAKING + ".md",
+            MAKING + ".zh_cn.md",
             "series/metal.json",
             "finishes/example_stripes/finish.json",
             "finishes/example_stripes/pattern.png",
             "finishes/example_copper/finish.json",
             "finishes/example_copper/pattern.png");
+    /** The pictures the guide to making finishes shows, {@code docs/media/guide/} in the mod's own files. */
+    static final String PICTURES = "media/guide/";
+    static final List<String> PICTURE_FILES = List.of(
+            "blockbench-cartridge.png", "blockbench-fill.png", "blockbench-load-images.png", "blockbench-paint.png",
+            "blockbench-parts.png", "blockbench-position.png", "blockbench-resize.png", "blockbench-wear.png",
+            "first-paint.png", "glass-item.png", "others-see.png", "tilt.png", "wear-marks.png");
+    /**
+     * The guide as releases before the guide was split wrote it, by the SHA-256 of its text with line ends as line
+     * feeds: 1.0.0's and 1.1.0's. A file that is still one of these is the mod's, unchanged, and out of date.
+     */
+    static final Map<String, Set<String>> EARLIER = Map.of(
+            "server-owners.md", Set.of(
+                    "0c253744656c65345336cf21300618726068a2a6c1cefc64c440ddfcece36abc",
+                    "305f220daf948d16efc8876ea3c8fbdcb82696874e4bec22f9e7019e51e3d091"),
+            "server-owners.zh_cn.md", Set.of(
+                    "2cb82087eb344c509c1d71d051b14ea05290f57c946b7eb55b95b04dcecb6dc4",
+                    "19dbe0ddfa6eda26f96ccde48f2956a54497634909461bdcfc97556c77ce438e"));
+    /** A guide larger than this was not written by the mod: it is not read to find out. */
+    private static final long LARGEST_GUIDE = 1 << 20;
 
     private OwnerFolder() {
     }
 
-    /** Writes the guide and examples into {@code folder/examples} when {@code folder} does not exist yet. */
-    public static void writeExamplesIfNew(Path folder) {
-        if (Files.exists(folder)) {
-            return;
-        }
+    /** Writes or brings up to date {@code folder/examples}, from the mod's own files. */
+    public static void writeExamples(Path folder) {
+        writeExamples(folder, file -> OwnerFolder.class.getResourceAsStream(FROM + file));
+    }
+
+    /**
+     * @param source a file of the examples by its path there, opened; null when the mod has no such file
+     */
+    static void writeExamples(Path folder, Function<String, InputStream> source) {
+        writeExamples(folder, source, EARLIER);
+    }
+
+    /**
+     * @param earlier for each guide an earlier release wrote, the {@link #textHash hashes} it is known by
+     */
+    static void writeExamples(Path folder, Function<String, InputStream> source, Map<String, Set<String>> earlier) {
         Path to = folder.resolve("examples");
         try {
-            for (String file : FILES) {
-                Path out = to.resolve(file);
-                Files.createDirectories(out.getParent());
-                try (InputStream in = OwnerFolder.class.getResourceAsStream(FROM + file)) {
-                    if (in == null) {
-                        throw new IOException("missing from the jar: " + file);
-                    }
-                    Files.copy(in, out);
+            if (!Files.exists(folder)) {
+                for (String file : FILES) {
+                    put(source, file, to.resolve(file));
+                }
+                for (String picture : PICTURE_FILES) {
+                    put(source, PICTURES + picture, to.resolve(PICTURES + picture));
+                }
+                ModLog.LOG.info("Wrote the guides and examples to {}", to);
+                return;
+            }
+            if (!Files.isDirectory(to)) {
+                return;
+            }
+            List<String> stale = new ArrayList<>();
+            for (Map.Entry<String, Set<String>> known : earlier.entrySet()) {
+                Path guide = to.resolve(known.getKey());
+                if (Files.isRegularFile(guide) && Files.size(guide) <= LARGEST_GUIDE
+                        && known.getValue().contains(textHash(Files.readAllBytes(guide)))) {
+                    stale.add(known.getKey());
                 }
             }
-            ModLog.LOG.info("Wrote the server owners' guide and examples to {}", to);
-        } catch (IOException e) {
+            if (stale.isEmpty()) {
+                return;
+            }
+            // what is new first and the earlier guides last: they are what says there is anything to do, so a start
+            // that fails half way is taken up again by the next
+            for (String picture : PICTURE_FILES) {
+                if (!Files.exists(to.resolve(PICTURES + picture))) {
+                    put(source, PICTURES + picture, to.resolve(PICTURES + picture));
+                }
+            }
+            for (String guide : stale) {
+                String making = MAKING + guide.substring("server-owners".length());
+                if (!Files.exists(to.resolve(making))) {
+                    put(source, making, to.resolve(making));
+                }
+            }
+            for (String guide : stale) {
+                replace(source, guide, to.resolve(guide));
+            }
+            ModLog.LOG.info("Brought the guides in {} up to date", to);
+        } catch (Exception e) {
+            // the examples are a convenience: whatever goes wrong with them never stops the mod
             ModLog.LOG.warn("Could not write the examples to {}: {}", to, e.toString());
+        }
+    }
+
+    /** A file's SHA-256 as text is compared: its line ends as line feeds, whatever wrote it. */
+    static String textHash(byte[] content) {
+        ByteArrayOutputStream folded = new ByteArrayOutputStream(content.length);
+        for (int i = 0; i < content.length; i++) {
+            if (content[i] != '\r' || i + 1 == content.length || content[i + 1] != '\n') {
+                folded.write(content[i]);
+            }
+        }
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(folded.toByteArray()));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void put(Function<String, InputStream> source, String file, Path out) throws IOException {
+        Files.createDirectories(out.getParent());
+        try (InputStream in = source.apply(file)) {
+            if (in == null) {
+                throw new IOException("missing from the jar: " + file);
+            }
+            Files.copy(in, out);
+        }
+    }
+
+    /** Written beside the file and moved over it, so that a guide is never left half written. */
+    private static void replace(Function<String, InputStream> source, String file, Path out) throws IOException {
+        // a file of its own name beside it, made as any file is: a temporary file would keep to its owner alone
+        Path part = out.resolveSibling(out.getFileName() + ".part");
+        try {
+            try (InputStream in = source.apply(file)) {
+                if (in == null) {
+                    throw new IOException("missing from the jar: " + file);
+                }
+                Files.copy(in, part, StandardCopyOption.REPLACE_EXISTING);
+            }
+            try {
+                Files.move(part, out, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(part, out, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(part);
         }
     }
 }

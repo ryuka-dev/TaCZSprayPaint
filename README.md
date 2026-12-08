@@ -23,7 +23,8 @@ item. After spraying, a screen shows the painted gun and its wear; any key skips
 
 ![One finish with four different amounts of wear](docs/media/wear_titanium.gif)
 
-Finishes only change colours. Models, animations, sounds and stats are unchanged.
+Finishes change how a gun is drawn: its colours, and for a hand-painted finish also which parts are see-through or
+hidden. The gun pack's model files, animations, sounds and stats are unchanged.
 
 ## Configuration
 
@@ -31,12 +32,17 @@ The mod is configured through files in `config/taczspray/`. No code is needed, a
 installed: the server sends custom finishes to players when they join.
 
 - **Custom finishes**: a folder with a tiling `pattern.png` and a short `finish.json`.
+- **Finishes painted by hand**: run `/taczpaint new <name>` holding a gun, paint on it in Blockbench, and the gun in
+  the game changes each time you save. A painted finish can also make parts of the gun glass, hide them, or put an
+  item inside the gun; the player holding the gun sees these in first person, and other players see the gun solid.
 - **Series**: groups of finishes with their own odds, like weapon cases.
 - **Cans for one specific finish**, and the `/taczspray give` command for shops, crates and rewards.
 - **Settings**: crafting switches, grade and wear odds, and what plain spray cans draw from.
 
-Details are in the [configuration guide](docs/server-owners.md) ([中文](docs/server-owners.zh_cn.md)). On the first
-start the mod also writes the guide and some examples into `config/taczspray/examples/`.
+Making a finish of your own is covered step by step in [Making your own finishes](docs/making-finishes.md)
+([中文](docs/making-finishes.zh_cn.md)). Settings, series and commands are in the
+[configuration guide](docs/server-owners.md) ([中文](docs/server-owners.zh_cn.md)). On the first start the mod also
+writes both guides and some examples into `config/taczspray/examples/`.
 
 ## Languages
 

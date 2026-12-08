@@ -16,7 +16,6 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
@@ -46,7 +45,7 @@ public final class PickScreen extends Screen {
     private static final int SUB = 0xD0D0D0;
 
     private final ChoiceMessage choice;
-    private final List<ResourceLocation> patterns = new ArrayList<>();
+    private final List<Preview> previews = new ArrayList<>();
     private final List<ItemStack> guns = new ArrayList<>();
     private final long start = Util.getMillis();
     private boolean turnedAll;
@@ -64,7 +63,7 @@ public final class PickScreen extends Screen {
         this.choice = choice;
         turnedAll = !choice.fresh();
         for (Finish f : choice.pull().finishes()) {
-            patterns.add(ClientCatalog.pattern(f.id(), f.look()));
+            previews.add(ClientCatalog.preview(f.id(), f.look()));
             ItemStack gun = choice.gun().copy();
             FinishTag.write(f, gun);
             guns.add(gun);
@@ -257,7 +256,7 @@ public final class PickScreen extends Screen {
         int frame = picked ? 0xFFFFFF : hovered ? colour : 0x000000;
         int edge = picked || hovered ? 2 : 1;
         g.fill(x - edge, y - edge, x + TILE + edge, y + TILE + edge, 0xFF000000 | frame);
-        g.blit(patterns.get(i), x, y, TILE, TILE, 0, 0, 1, 1, 1, 1);
+        previews.get(i).draw(g, guns.get(i), x, y, TILE);
         g.fill(x, y + TILE - 4, x + TILE, y + TILE, 0xFF000000 | colour);
     }
 

@@ -6,6 +6,10 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "taczspray.refmap.json",
   "client": [
+    "AnimationControllerMixin",
+    "BedrockGunModelLegacyMixin",
+    "BedrockGunModelMixin",
+    "BedrockModelAccess",
     "BedrockModelMixin",
     "ExternalGunItemVboRendererMixin",
     "GunDisplayInstanceMixin",

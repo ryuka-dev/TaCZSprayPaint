@@ -8,7 +8,10 @@ import org.spongepowered.asm.service.MixinService;
 import java.util.List;
 import java.util.Set;
 
-/** Leaves out the mixins whose TaCZ class does not exist in the installed TaCZ version. */
+/**
+ * Leaves out the mixins whose TaCZ class does not exist in the installed TaCZ version, and of the two that hook a
+ * gun model's drawing, the one for the method this TaCZ does not draw by.
+ */
 public final class TaczSprayMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void onLoad(String mixinPackage) {
@@ -24,7 +27,27 @@ public final class TaczSprayMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.endsWith(".ExternalGunItemVboRendererMixin")) {
             return classExists(targetClassName);
         }
+        if (mixinClassName.endsWith(".BedrockGunModelMixin")) {
+            return drawsWithBuffers(targetClassName);
+        }
+        if (mixinClassName.endsWith(".BedrockGunModelLegacyMixin")) {
+            return !drawsWithBuffers(targetClassName);
+        }
         return true;
+    }
+
+    /** TaCZ 1.2.0 and later draw a gun's model by a method that is handed the buffers to draw into. */
+    private static final String RENDER_WITH_BUFFERS = "(Lcom/mojang/blaze3d/vertex/PoseStack;"
+            + "Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;"
+            + "Lnet/minecraft/client/renderer/RenderType;IIFFFFLnet/minecraft/client/renderer/MultiBufferSource;)V";
+
+    private static boolean drawsWithBuffers(String gunModel) {
+        try {
+            ClassNode node = MixinService.getService().getBytecodeProvider().getClassNode(gunModel.replace('.', '/'));
+            return node.methods.stream().anyMatch(m -> m.name.equals("render") && m.desc.equals(RENDER_WITH_BUFFERS));
+        } catch (ClassNotFoundException | java.io.IOException e) {
+            return false;
+        }
     }
 
     private static boolean classExists(String name) {

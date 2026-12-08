@@ -14,9 +14,9 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -62,7 +62,9 @@ public final class RevealScreen extends Screen {
     private static final int WEAR_W = 160;
 
     private final RevealMessage reveal;
-    private final List<ResourceLocation> patterns = new ArrayList<>();
+    private final List<Preview> previews = new ArrayList<>();
+    /** The gun as each cell's finish would have it, for the cells shown by the gun itself; empty for the others. */
+    private final List<ItemStack> shown = new ArrayList<>();
     private final List<String> names = new ArrayList<>();
     private final float power;
     private final long reelMs;
@@ -88,7 +90,10 @@ public final class RevealScreen extends Screen {
         revealAt = landedAt + 150;
         textAt = revealAt + 300;
         for (RevealMessage.Cell c : reveal.reel()) {
-            patterns.add(ClientCatalog.pattern(c.id(), c.look()));
+            Preview preview = ClientCatalog.preview(c.id(), c.look());
+            previews.add(preview);
+            shown.add(preview.drawsGun() ? Preview.carrying(reveal.gun(), c.id(), c.look(), c.grade())
+                    : ItemStack.EMPTY);
             names.add(ClientCatalog.lookName(c.look()).getString());
         }
     }
@@ -256,8 +261,7 @@ public final class RevealScreen extends Screen {
         RevealMessage.Cell c = reveal.reel().get(i);
         int colour = gradeColour(c.grade());
         g.fill(x - 1, y - 1, x + size + 1, y + size + 1, opaque(0x000000));
-        // the whole tile, whatever its size, nearest-neighbour as the game draws its textures
-        g.blit(patterns.get(i), x, y, size, size, 0, 0, 1, 1, 1, 1);
+        previews.get(i).draw(g, shown.get(i), x, y, size);
         int bar = size >= 50 ? 5 : 3;
         g.fill(x, y + size - bar, x + size, y + size, opaque(colour));
         if (named) {

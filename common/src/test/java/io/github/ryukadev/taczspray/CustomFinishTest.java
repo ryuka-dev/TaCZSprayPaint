@@ -212,6 +212,37 @@ class CustomFinishTest {
     }
 
     @Test
+    void anOwnersFinishIsMeantByItsFoldersName() {
+        Set<String> looks = Set.of("rust", "custom_my_ak", "custom_rust");
+        assertEquals("custom_my_ak", CustomLook.meant("my_ak", looks));
+        assertNull(CustomLook.meant("rust", looks), "a finish there is by that name is the one meant");
+        assertNull(CustomLook.meant("custom_my_ak", looks));
+        assertNull(CustomLook.meant("nothing", looks));
+    }
+
+    @Test
+    void whatTheSettingsCameToIsSaidInWordsALogCanShow() {
+        assertEquals("grades default, wear_bands default", FinishOffer.oddsSaid(null, null));
+        assertEquals("grades [70.0, 20.0, 6.0, 3.0, 1.0], wear_bands default",
+                FinishOffer.oddsSaid(new double[]{70, 20, 6, 3, 1}, null));
+        Series metal = Series.parse("metal", json("{\"v\": 1, \"looks\": [\"rust\", \"custom_kept\"]}"));
+        java.util.Map<String, Series> series = java.util.Map.of("metal", metal);
+        assertEquals("every finish", FinishOffer.plainSaid(null, series));
+        assertEquals("series metal", FinishOffer.plainSaid("metal", series));
+        assertEquals("series metl, which is not there: they spray nothing until it is",
+                FinishOffer.plainSaid("metl", series));
+
+        CustomFinish kept = finish("kept", "{\"v\": 1, \"grade\": 2, \"plain_cans\": false}");
+        CustomFinish open = finish("open", "{\"v\": 1, \"grade\": 2}");
+        assertNull(FinishOffer.overruled(null, series, List.of(kept, open)));
+        assertNull(FinishOffer.overruled("metl", series, List.of(kept, open)));
+        assertNull(FinishOffer.overruled("metal", series, List.of(open)));
+        assertEquals("settings.toml: plain cans draw from the series metal. It lists [custom_kept], which have "
+                        + "\"plain_cans\": false, so plain cans give them anyway",
+                FinishOffer.overruled("metal", series, List.of(kept, open)));
+    }
+
+    @Test
     void theExamplesThatShipRead() throws Exception {
         Path dir = Path.of("src/main/resources/taczspray-examples/finishes");
         List<CustomFinish> read = CustomFinish.readAll(dir);

@@ -1,0 +1,62 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Emerald",
+    "zh_cn": "绿宝石"
+  },
+  "gun": "tacz:ai_awp",
+  "layout": "ai_awp_full_116",
+  "inside": [
+    {
+      "item": "minecraft:emerald",
+      "at": [
+        -0.1,
+        7.75,
+        -1.83
+      ],
+      "size": 3.4,
+      "turn": 0,
+      "roll": 90,
+      "tilt": -90,
+      "bone": "shell_part",
+      "seated": {
+        "bone": "AWP_body",
+        "twist": 90
+      }
+    },
+    {
+      "item": "minecraft:emerald",
+      "at": [
+        0,
+        6.6,
+        2.4
+      ],
+      "size": 4.0,
+      "turn": 0,
+      "tilt": -90,
+      "bone": "bullet3"
+    }
+  ],
+  "grade": 5,
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 6.0,
+      "width": 2.0,
+      "strength": 0.35
+    },
+    {
+      "type": "pulse",
+      "period": 4.2,
+      "amount": 0.3
+    }
+  ],
+  "material": {
+    "smoothness": 0.85,
+    "metal": false
+  }
+}

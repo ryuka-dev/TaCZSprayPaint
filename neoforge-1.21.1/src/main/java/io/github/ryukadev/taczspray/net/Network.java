@@ -15,7 +15,8 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class Network {
     // 2: the server owner's own finishes (CustomLookMessage, CatalogMessage's list of them)
     // 3: the gun in RevealMessage, wear bands in CatalogMessage, ten-pulls (ChoiceMessage, ChooseMessage)
-    private static final String PROTOCOL = "3";
+    // 4: finishes painted by hand (a picture's head in CustomLookMessage, its pixels in PicturePartMessages)
+    private static final String PROTOCOL = "4";
 
     private Network() {
     }
@@ -27,7 +28,9 @@ public final class Network {
         r.playToClient(CatalogMessage.TYPE, CatalogMessage.CODEC,
                 (m, context) -> io.github.ryukadev.taczspray.client.ClientCatalog.accept(m));
         r.playToClient(CustomLookMessage.TYPE, CustomLookMessage.CODEC,
-                (m, context) -> io.github.ryukadev.taczspray.client.ClientCatalog.accept(m.look()));
+                (m, context) -> io.github.ryukadev.taczspray.client.ClientCatalog.accept(m));
+        r.playToClient(PicturePartMessage.TYPE, PicturePartMessage.CODEC,
+                (m, context) -> io.github.ryukadev.taczspray.client.ClientCatalog.accept(m));
         r.playToClient(ChoiceMessage.TYPE, ChoiceMessage.CODEC,
                 (m, context) -> io.github.ryukadev.taczspray.client.PickScreen.open(m));
         r.playToServer(ChooseMessage.TYPE, ChooseMessage.CODEC, (m, context) -> {

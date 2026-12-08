@@ -3,9 +3,14 @@ package io.github.ryukadev.taczspray.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.Icon;
+import io.github.ryukadev.taczspray.LookInbox;
+import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.net.CatalogMessage;
+import io.github.ryukadev.taczspray.net.CustomLookMessage;
+import io.github.ryukadev.taczspray.net.PicturePartMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
@@ -19,49 +24,101 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * What the server told this client: its series' names, and the server owner's own finishes (how each looks, and its
  * pattern as a texture for the reveal). Replaced by every {@link CatalogMessage} and the finishes that follow it; empty
  * until the first. Client thread only for the finishes (they make textures).
+ *
+ * <p>A finish painted by hand arrives in several messages; it is kept aside until its picture is whole and reads as
+ * the size the server said, and only then is it one of the finishes. What of all this is taken and what refused is
+ * {@link LookInbox}'s to say.
  */
 @EventBusSubscriber(modid = TaczSpray.MOD_ID, value = Dist.CLIENT)
 public final class ClientCatalog {
     private static volatile Map<String, Map<String, String>> series = Map.of();
-    private static Set<String> listed = Set.of();
+    private static final LookInbox inbox = new LookInbox();
     private static volatile double[] bands = Finish.defaultBandUppers();
     private static final Map<String, CustomLook> custom = new HashMap<>();
     private static final Map<String, ResourceLocation> patterns = new HashMap<>();
-
+    /** The swatches of the mod's own painted finishes, made when first shown; they outlast a server. */
+    private static final Map<String, ResourceLocation> shipped = new HashMap<>();
+    /** The frames of the icons of the owner's finishes, as textures. */
+    private static final Map<String, ResourceLocation[]> icons = new HashMap<>();
+    /** Those of the mod's own painted finishes, made when first shown; they outlast a server. */
+    private static final Map<String, ResourceLocation[]> shippedIcons = new HashMap<>();
     private ClientCatalog() {
     }
 
     public static void accept(CatalogMessage message) {
         series = message.series();
-        listed = message.custom();
         bands = message.bands();
-        boolean dropped = custom.keySet().removeIf(look -> !listed.contains(look));
-        patterns.entrySet().removeIf(e -> {
-            if (listed.contains(e.getKey())) {
-                return false;
-            }
-            Minecraft.getInstance().getTextureManager().release(e.getValue());
-            return true;
-        });
-        if (dropped) {
-            FinishTextures.instance().forgetSoon();
+        inbox.list(message.custom());
+        // one still listed stays as it was until the server sends it again
+        List.copyOf(custom.keySet()).stream().filter(look -> !inbox.lists(look)).forEach(ClientCatalog::drop);
+    }
+
+    /** A finish the server no longer has, or sent in a way that was refused: it is not shown as it was. */
+    private static void drop(String look) {
+        ResourceLocation pattern = patterns.remove(look);
+        if (pattern != null) {
+            Minecraft.getInstance().getTextureManager().release(pattern);
+        }
+        release(icons.remove(look));
+        if (custom.remove(look) != null) {
+            FinishTextures.instance().forget(look);
         }
     }
 
-    /** One of the owner's finishes, as the server sent it; one the last catalog did not list is ignored. */
-    public static void accept(CustomLook look) {
-        if (!listed.contains(look.look())) {
-            TaczSpray.LOG.warn("The server sent custom finish {} without listing it; ignored", look.look());
-            return;
+    /**
+     * One of the owner's finishes, as the server sent it: a pattern is taken as it is, a painted one waits for its
+     * picture. One the last catalog did not list is ignored.
+     */
+    public static void accept(CustomLookMessage message) {
+        String look = message.look().look();
+        try {
+            CustomLook whole = inbox.look(message.look(), message.head(), message.far());
+            // finishes of the list before that have to make room for what the server sends now
+            inbox.outdated().forEach(ClientCatalog::drop);
+            if (whole != null) {
+                take(whole);
+            }
+        } catch (IllegalArgumentException e) {
+            TaczSpray.LOG.warn("Custom finish {} from the server is ignored: {}", look, e.getMessage());
+            drop(look);
         }
+    }
+
+    /** The next part of a painted finish's picture; with the last, the finish is whole and taken in. */
+    public static void accept(PicturePartMessage message) {
+        try {
+            CustomLook whole = inbox.part(message.look(), message.index(), message.part());
+            if (whole != null) {
+                take(whole);
+            }
+        } catch (IllegalArgumentException e) {
+            TaczSpray.LOG.warn("The picture of custom finish {} did not arrive whole; ignored: {}", message.look(),
+                    e.getMessage());
+            drop(message.look());
+        }
+    }
+
+    private static void take(CustomLook look) {
         custom.put(look.look(), look);
+        patterns.put(look.look(), swatch(TaczSpray.id("custom_pattern/" + look.look()), look));
+        // the icon it had may have had more frames than the one it has now
+        release(icons.remove(look.look()));
+        if (look.icon() != null) {
+            icons.put(look.look(), frames("custom_icon/" + look.look(), look.icon()));
+        }
+        // only what is drawn with this finish is drawn again: the others arrive over many frames
+        FinishTextures.instance().forget(look.look());
+    }
+
+    /** A look's pattern (a painted one's swatch) as a texture of that name. */
+    private static ResourceLocation swatch(ResourceLocation id, CustomLook look) {
         NativeImage image = new NativeImage(look.size(), look.size(), false);
         for (int y = 0; y < look.size(); y++) {
             for (int x = 0; x < look.size(); x++) {
@@ -70,22 +127,48 @@ public final class ClientCatalog {
                 image.setPixelRGBA(x, y, 0xFF000000 | ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF));
             }
         }
-        ResourceLocation id = TaczSpray.id("custom_pattern/" + look.look());
         // registering again under the same name closes the texture before it
         Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(image));
-        patterns.put(look.look(), id);
-        FinishTextures.instance().forgetSoon();
+        return id;
+    }
+
+    /** An icon's frames as textures, named {@code name/0} and on. */
+    private static ResourceLocation[] frames(String name, Icon icon) {
+        ResourceLocation[] ids = new ResourceLocation[icon.frames().size()];
+        for (int i = 0; i < ids.length; i++) {
+            int[] argb = icon.frames().get(i);
+            NativeImage image = new NativeImage(icon.size(), icon.size(), false);
+            for (int at = 0; at < argb.length; at++) {
+                int c = argb[at];
+                // NativeImage keeps ABGR
+                image.setPixelRGBA(at % icon.size(), at / icon.size(),
+                        (c & 0xFF00FF00) | ((c & 0xFF) << 16) | ((c >> 16) & 0xFF));
+            }
+            ids[i] = TaczSpray.id(name + "/" + i);
+            Minecraft.getInstance().getTextureManager().register(ids[i], new DynamicTexture(image));
+        }
+        return ids;
+    }
+
+    private static void release(@Nullable ResourceLocation[] textures) {
+        if (textures != null) {
+            for (ResourceLocation id : textures) {
+                Minecraft.getInstance().getTextureManager().release(id);
+            }
+        }
     }
 
     /** Left the server (or the world): nothing it sent is kept for the next one. */
     @SubscribeEvent
     public static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
         series = Map.of();
-        listed = Set.of();
+        inbox.clear();
         bands = Finish.defaultBandUppers();
         custom.clear();
         patterns.values().forEach(id -> Minecraft.getInstance().getTextureManager().release(id));
         patterns.clear();
+        icons.values().forEach(ClientCatalog::release);
+        icons.clear();
         FinishTextures.instance().forgetSoon();
     }
 
@@ -120,7 +203,33 @@ public final class ClientCatalog {
             ResourceLocation id = patterns.get(look);
             return id != null ? id : MissingTextureAtlasSprite.getLocation();
         }
+        if (Paintings.shipped().has(look)) {
+            // one of the mod's own painted finishes: a swatch of the painting, as a server owner's has
+            return shipped.computeIfAbsent(look, l -> Paintings.shipped().content(l)
+                    .map(c -> swatch(TaczSpray.id("painted_pattern/" + l), c))
+                    .orElse(MissingTextureAtlasSprite.getLocation()));
+        }
         return TaczSpray.id("finishes/" + finish + "/pattern.png");
+    }
+
+    /**
+     * What stands for a finish where finishes are drawn from: the icon its author gave it, the gun itself for one
+     * painted by hand without an icon, its pattern for any other.
+     */
+    public static Preview preview(String finish, String look) {
+        boolean owners = CustomLook.isCustom(look);
+        CustomLook known = owners ? custom.get(look) : Paintings.shipped().content(look).orElse(null);
+        ResourceLocation pattern = pattern(finish, look);
+        if (known == null) {
+            return new Preview(null, null, pattern, false);
+        }
+        Icon icon = known.icon();
+        ResourceLocation[] frames = icon == null ? null : owners ? icons.get(look)
+                : shippedIcons.computeIfAbsent(look, l -> frames("painted_icon/" + l, icon));
+        if (frames != null) {
+            return new Preview(icon, frames, pattern, false);
+        }
+        return new Preview(null, null, pattern, known.picture() != null);
     }
 
     private static String language() {

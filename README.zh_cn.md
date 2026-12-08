@@ -20,18 +20,19 @@
 
 ![同一外观的四种磨损](docs/media/wear_titanium.gif)
 
-外观只改变颜色，不改变模型、动画、声音和枪械属性。
+外观只改变枪显示出来的样子：颜色，以及手绘外观里哪些部位透明或隐藏。枪包的模型文件、动画、声音和枪械属性都不变。
 
 ## 配置
 
 本 mod 通过 `config/taczspray/` 中的文件进行配置，不需要编写代码。客户端也不需要额外安装任何内容：玩家进入服务器时，服务端会把自定义外观发送给客户端。
 
 - **自定义外观**：一个文件夹，内含可平铺的 `pattern.png` 和简短的 `finish.json`。
+- **手绘外观**：手持一把枪执行 `/taczpaint new <名字>`，在 Blockbench 里直接往枪上画，每次保存后游戏里的枪都会随之更新。手绘外观还可以把枪的某些部位做成玻璃、隐藏掉，或者在枪里放一个物品；这些效果只有持枪的人在第一人称下能看到，别的玩家看到的枪仍是实心的。
 - **系列**：一组外观及其概率，类似武器箱。
 - **指定外观的喷漆罐**，以及用于商店、开箱、奖励的 `/taczspray give` 指令。
 - **设置**：合成开关、等级与磨损的概率、普通喷漆罐的抽取范围。
 
-详见[配置说明](docs/server-owners.zh_cn.md)（[English](docs/server-owners.md)）。首次启动时，mod 也会把配置说明和几个示例写入 `config/taczspray/examples/`。
+怎样做自己的外观，见[外观制作说明](docs/making-finishes.zh_cn.md)（[English](docs/making-finishes.md)），里面是一步一步的做法。设置、系列和指令见[配置说明](docs/server-owners.zh_cn.md)（[English](docs/server-owners.md)）。首次启动时，mod 也会把这两份说明和几个示例写入 `config/taczspray/examples/`。
 
 ## 语言
 

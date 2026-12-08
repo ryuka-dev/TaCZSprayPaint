@@ -6,6 +6,7 @@ import io.github.ryukadev.taczspray.dev.Gallery;
 import io.github.ryukadev.taczspray.dev.MultiplayerCheck;
 import io.github.ryukadev.taczspray.dev.MultiplayerWatch;
 import io.github.ryukadev.taczspray.dev.SelfTest;
+import io.github.ryukadev.taczspray.dev.StudioCheck;
 import io.github.ryukadev.taczspray.item.ModItems;
 import io.github.ryukadev.taczspray.net.Network;
 import net.minecraft.resources.ResourceLocation;
@@ -34,7 +35,7 @@ public final class TaczSpray {
     public TaczSpray() {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         // before Forge writes settings.toml there: the folder not being there yet is how a first start shows
-        OwnerFolder.writeExamplesIfNew(FinishTables.folder());
+        OwnerFolder.writeExamples(FinishTables.folder());
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, Settings.SPEC, Settings.FILE);
         ModItems.register(modBus);
         modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(Network::register));
@@ -49,6 +50,8 @@ public final class TaczSpray {
             SelfTest.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && Gallery.enabled()) {
             Gallery.start();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && StudioCheck.enabled()) {
+            StudioCheck.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && MultiplayerWatch.enabled()) {
             MultiplayerWatch.start();
         }

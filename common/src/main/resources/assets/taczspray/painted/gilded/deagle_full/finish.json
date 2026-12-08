@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Gilded Blackstone",
+    "zh_cn": "镶金黑石"
+  },
+  "gun": "tacz:deagle",
+  "layout": "deagle_full",
+  "inside": {
+    "item": "minecraft:gold_nugget",
+    "at": [
+      0,
+      4.71,
+      6.22
+    ],
+    "size": 2.4,
+    "turn": 90,
+    "bone": "bullet_in_mag"
+  },
+  "grade": 5,
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 6.5,
+      "width": 1.5,
+      "strength": 0.3
+    },
+    {
+      "type": "pulse",
+      "period": 4.5,
+      "amount": 0.2
+    }
+  ],
+  "material": {
+    "smoothness": 0.45,
+    "metal": false
+  }
+}

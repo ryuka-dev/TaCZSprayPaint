@@ -1,37 +1,68 @@
 # TaCZ Spray Paint configuration
 
-This document covers the mod's configuration files and commands: crafting switches, odds, series, custom finishes, and
-giving spray cans. Everything is set up through files, with no code. Clients do not need to install anything else.
+This document covers the mod's configuration files and commands: crafting switches, odds, series, and giving spray cans. Everything is set up through files, with no code. Clients do not need to install anything else.
+
+To make finishes of your own, see [Making your own finishes](making-finishes.md).
 
 ## Configuration folder
 
-The files are in `config/taczspray/`: under the server's folder on a dedicated server, under the game folder in single
-player.
+The files are in `config/taczspray/`: under the server's folder on a dedicated server, under the game folder in single player.
 
 ```
 config/taczspray/
   settings.toml          settings: crafting switches, odds, what plain spray cans draw from
   series/<id>.json       series (like weapon cases)
-  finishes/<id>/         custom finishes, one folder each: pattern.png and finish.json
-  examples/              this document and examples (not loaded)
+  finishes/<id>/         custom finishes, one folder each (see Making your own finishes)
+  studio/<name>/         work folders of finishes being painted by hand (not loaded)
+  examples/              the two guides and examples (not loaded)
 ```
 
-When a player joins, the server sends them the series names and the names and patterns of custom finishes.
+When a player joins, the server sends them the series names and the names and pictures of custom finishes.
 
 ## Applying changes
 
-Run `/reload` or restart after a change. A file with an error is skipped, and the log gives the file and the reason;
-the other files load as normal.
+Run `/reload` or restart after a change. A file with an error is skipped, and the log gives the file and the reason. The other files load as normal.
 
 ## Examples
 
-On the first start the mod writes this document and some examples into `config/taczspray/examples/`. Nothing in that
-folder is loaded. To use an example, copy it to the matching place outside `examples/`:
+On the first start the mod writes this document, the guide to making finishes with its pictures, and some examples into `config/taczspray/examples/`. Nothing in that folder is loaded. To use an example, copy it to the matching place outside `examples/`:
 
 - `examples/series/metal.json` to `config/taczspray/series/metal.json`
 - the whole folder `examples/finishes/example_copper/` to `config/taczspray/finishes/example_copper/`
 
-Once `examples/` is deleted, it is not written again.
+Once `examples/` is deleted, it is not written again. The folder is written when `config/taczspray/` does not exist yet. On an installation updated from an earlier version, the mod replaces the old copy of this document with the new one if you have not changed it, and puts the guide to making finishes beside it. Nothing else in the folder is touched. Both guides are also at <https://github.com/ryuka-dev/TaCZSprayPaint/tree/main/docs>.
+
+## Grades, wear and odds
+
+Each spray gives the gun a finish, which is made of three things:
+
+- **The pattern**: which finish it is.
+- **The grade**: every finish belongs to one of five grades, and a higher grade is rarer. The grade also sets the colour of the name.
+- **The wear**: a number from 0 to 1. 0 is new and 1 is the most worn. The same finish looks newer or older depending on it.
+
+A spray first draws a grade by weight, then picks evenly among the patterns this gun has in that grade.
+
+| Grade | Name | Default weight |
+|---|---|---|
+| 1 | Standard | 79.92 |
+| 2 | Modified | 15.98 |
+| 3 | Custom | 3.2 |
+| 4 | Collector's | 0.64 |
+| 5 | Unique | 0.26 |
+
+**Only grades the gun has a pattern in take part in the draw.** When a gun has no pattern in some grade, that grade's share is split among the others in proportion, and the spray never comes up empty. Among the built-in patterns, for example, 21 guns have none of the Collector's grade, so a plain spray can never gives that grade on those guns.
+
+Wear is divided into five levels. A spray draws a level by weight, then takes a number inside it:
+
+| Level | Wear | Default weight |
+|---|---|---|
+| Factory New | below 0.07 | 3 |
+| Minimal Wear | 0.07 to 0.15 | 24 |
+| Field-Tested | 0.15 to 0.38 | 33 |
+| Well-Worn | 0.38 to 0.45 | 24 |
+| Battle-Scarred | 0.45 to 1 | 16 |
+
+Weights are not percentages. Only their proportions matter: `[3, 24, 33, 24, 16]` and `[6, 48, 66, 48, 32]` do the same thing.
 
 ## Settings (`settings.toml`)
 
@@ -42,12 +73,11 @@ The file is created on the first start, with a comment on each setting.
 | `[crafting] spray_can` | `true` | Whether spray cans can be crafted. When off, the recipe does not exist (it is not in the recipe book or JEI either), and spray cans only come from `/taczspray give`. |
 | `[crafting] spray_case` | `true` | Whether spray can cases can be crafted (eight spray cans and a diamond). A case gives ten finishes at once and the player picks one. |
 | `[crafting] paint_remover` | `true` | Whether paint remover can be crafted. |
-| `[odds] grades` | `[]` | Weights for the five grades (standard, modified, custom, collector's, unique). Empty uses the default, `[79.92, 15.98, 3.2, 0.64, 0.26]`. A weight can be 0, and the weights need not add up to 100. A grade weighted 0 never comes from plain spray cans, or from series without their own `grades`. Cans for one specific finish are not affected. |
-| `[odds] wear_bands` | `[]` | Weights for the five wear levels (factory new, minimal wear, field-tested, well-worn, battle-scarred). Empty uses the default, `[3, 24, 33, 24, 16]`. For example, `[3, 24, 33, 0, 0]` never gives the two most worn. A custom finish with a `wear` range only comes out within that range, by these weights. If the whole range falls in levels weighted 0, the range takes precedence. |
-| `[plain_can] series` | `""` | The series plain spray cans draw from. Plain cans are crafted cans and cans given without a series or a finish. Empty draws from every finish, except custom finishes with `"plain_cans": false`. If the series does not exist, plain cans cannot be used and show the reason. |
+| `[odds] grades` | `[]` | Weights for the five grades, Standard to Unique. Empty uses the default, `[79.92, 15.98, 3.2, 0.64, 0.26]`. A weight can be 0, and the weights need not add up to 100. A grade weighted 0 never comes from plain spray cans, or from series without their own `grades`. Cans for one specific finish are not affected. |
+| `[odds] wear_bands` | `[]` | Weights for the five wear levels, Factory New to Battle-Scarred. Empty uses the default, `[3, 24, 33, 24, 16]`. For example, `[3, 24, 33, 0, 0]` never gives the two most worn. A custom finish with a `wear` range only comes out within that range, by these weights. If the whole range falls in levels weighted 0, the range takes precedence. |
+| `[plain_can] series` | `""` | The series plain spray cans and plain cases draw from. "Plain" means crafted, or given without a series or a finish. Empty draws from every finish, except custom finishes with `"plain_cans": false`. With a series set, only the patterns that series lists count, the series' own `grades` (if it has any) are used in place of `[odds] grades`, and `plain_cans` no longer has any effect. If the series does not exist, plain cans cannot be used and show the reason. |
 
-An invalid value, such as a negative weight or a number of weights other than five, is not used, and the log gives
-the reason. The file is left as written; it is not rewritten automatically.
+An invalid value, such as a negative weight or a number of weights other than five, is not used, and the log gives the reason in a line that starts with `settings.toml`. On every start and `/reload` the log also has a line `settings.toml in effect: ...` with the odds in use and what plain cans draw from. The game keeps the file in its own shape: an entry it does not know is removed, and one that is missing is put back.
 
 ### Changing recipes
 
@@ -87,33 +117,82 @@ can also change recipes.
 /taczspray give <players> case ...                 the same, giving spray can cases
 ```
 
-For example, `/taczspray give @a case series metal 1` gives every player one case of the `metal` series.
+For example, `/taczspray give @a case series metal 1` gives every player who is online one case of the `metal` series. `@a` is everyone online and `@s` is yourself. The count is per player.
 
-- Requires permission level 2. Series and patterns tab-complete.
+- Requires permission level 2 (in single player, a world that allows cheats). The count is 1 to 1024. Series and patterns tab-complete.
 - Any plugin or mod that can run commands can use it: shops, crates, vote rewards, quests.
 - Items that do not fit in a player's inventory drop at their feet.
 
 ### Picking from a case
 
-`/taczspray choose` reopens the pick screen of a spray can case. Every player can use it, holding the gun the case
-was opened on. Until the player picks, the ten finishes are stored on the gun, so closing the screen loses nothing.
+`/taczspray choose` reopens the pick screen of a spray can case. Every player can use it, holding the gun the case was opened on. Until the player picks, the ten finishes are stored on the gun, so closing the screen loses nothing.
 
 ### Spraying rules
 
-- A can for one specific finish still rolls the wear and where the pattern sits, so every gun comes out different.
-  A case for one specific finish gives that finish with ten different amounts of wear.
-- If a can cannot be used on the gun in the player's hand, it shows the reason and is not used up. This happens when
-  the series has been deleted, the series has no finish for that gun, or the gun does not have the given finish.
+- A spray can, a case or paint remover is held in the main hand, with the gun in the off hand, and used by holding right-click.
+- A can for one specific finish still rolls the wear and where the pattern sits, so every gun comes out different. A case for one specific finish gives that finish with ten different amounts of wear.
+- If a can cannot be used on the gun in the off hand, it shows the reason and is not used up. This happens when the series has been deleted, the series has no finish for that gun, or the gun does not have the given finish.
 
 ### Built-in patterns
 
-`sakura`, `celadon`, `ice`, `rust`, `lava`, `neon`, `hazard`, `candy`, `marble`, `brass`, `dots`, `sunset`, `waves`,
-`tartan`, `brushed`, `chrome`, `anodized`, `gold`, `titanium`. A custom finish's pattern name is `custom_<folder>`.
+A series' `looks` and `/taczspray give ... look` take pattern names. The built-in patterns and their grades:
+
+| Grade | Pattern names |
+|---|---|
+| 1 Standard | `brass`, `celadon`, `dots`, `rust`, `tartan` |
+| 2 Modified | `brushed`, `candy`, `ice`, `marble`, `sakura` |
+| 3 Custom | `anodized`, `chrome`, `hazard`, `neon`, `waves` |
+| 4 Collector's | `gold`, `lava`, `sunset`, `titanium` |
+
+Every gun has all ten Standard and Modified patterns. Of the Custom and Collector's patterns each gun has only some:
+
+| Gun | Custom | Collector's |
+|---|---|---|
+| `tacz:aa12` | `anodized`, `chrome`, `hazard`, `neon` | `gold`, `lava`, `titanium` |
+| `tacz:ai_awp` | `neon`, `waves` | none |
+| `tacz:ak47` | `waves` | `gold`, `lava`, `titanium` |
+| `tacz:aug` | `neon` | `sunset` |
+| `tacz:cz75` | `neon`, `waves` | `sunset` |
+| `tacz:deagle` | `anodized`, `chrome`, `hazard`, `waves` | `gold`, `lava`, `titanium` |
+| `tacz:fn_evolys` | `anodized`, `chrome`, `hazard`, `neon` | none |
+| `tacz:fn_fal` | `anodized`, `chrome`, `hazard` | none |
+| `tacz:g36k` | `neon`, `waves` | none |
+| `tacz:hk416d` | `neon` | none |
+| `tacz:hk_g3` | `anodized`, `chrome`, `hazard` | none |
+| `tacz:hk_mp5a5` | `neon`, `waves` | `sunset` |
+| `tacz:m1014` | `anodized`, `chrome`, `hazard`, `waves` | none |
+| `tacz:m107` | `anodized`, `chrome`, `hazard` | `gold`, `lava`, `titanium` |
+| `tacz:m16a1` | `anodized`, `chrome`, `hazard` | none |
+| `tacz:m16a4` | `waves` | none |
+| `tacz:m249` | `anodized`, `chrome`, `hazard` | `gold`, `lava`, `titanium` |
+| `tacz:m320` | `anodized`, `chrome`, `hazard` | none |
+| `tacz:m4a1` | `neon`, `waves` | `sunset` |
+| `tacz:m700` | `waves` | `sunset` |
+| `tacz:m870` | `anodized`, `chrome`, `hazard`, `waves` | none |
+| `tacz:m95` | `anodized`, `chrome`, `hazard` | none |
+| `tacz:minigun` | `anodized`, `chrome`, `hazard` | `gold`, `lava`, `titanium` |
+| `tacz:mk14` | `neon`, `waves` | none |
+| `tacz:p90` | `neon` | `sunset` |
+| `tacz:qbz_191` | `neon` | none |
+| `tacz:qbz_95` | `neon`, `waves` | none |
+| `tacz:rpg7` | `anodized`, `chrome`, `hazard` | `gold`, `lava`, `titanium` |
+| `tacz:rpk` | `anodized`, `chrome`, `hazard` | `gold`, `lava`, `titanium` |
+| `tacz:scar_h` | `neon` | none |
+| `tacz:scar_l` | `neon`, `waves` | `sunset` |
+| `tacz:spas_12` | `anodized`, `chrome`, `hazard`, `waves` | none |
+| `tacz:spr15hb` | `neon` | none |
+| `tacz:taurus500` | `anodized`, `chrome`, `hazard`, `waves` | none |
+| `tacz:type_81` | `anodized`, `chrome`, `hazard`, `waves` | none |
+| `tacz:ump45` | `neon`, `waves` | none |
+| `tacz:vector45` | `neon` | `sunset` |
+
+A custom finish's pattern name is `custom_<folder>`.
+
+The mod also has five finishes painted by hand, each for one gun: `amethyst` (AK), `diamond` (M4A1), `emerald` (AWP), `gilded` (Desert Eagle) and `redstone` (Vector). They are of the Unique grade, and nothing else built in is, so a plain can gives one about once in four hundred sprays on that gun. A fifth weight of 0 in `[odds] grades` keeps them out of plain cans. In a series and with `/taczspray give` they work like any pattern, on their own gun only. They need TaCZ 1.1.7 or later.
 
 ## Series (`series/<id>.json`)
 
-A series is a set of patterns with its own odds, like a weapon case. The file name is the series id, using only
-lower-case letters, digits and `_`.
+A series is a set of patterns with its own odds, like a weapon case. The file name is the series id, using only lower-case letters, digits and `_`. To make one, copy `config/taczspray/examples/series/metal.json` into `config/taczspray/series/`, rename it (`winter.json` makes the series `winter`), change `name` and `looks`, and run `/reload`. The log then has the line `1 series loaded: [winter]`.
 
 ```json
 {
@@ -124,73 +203,32 @@ lower-case letters, digits and `_`.
 }
 ```
 
-- `name`: the series name, shown in the spray can's tooltip. Either one name, or one per language, using the game's
-  language codes (`en_us`, `zh_cn`, `de_de` and so on). If the player's language is missing, another variety of the
-  same language is used (a `zh_tw` player sees the `zh_cn` name), then English.
-- `looks`: the patterns in the series. A gun only gets the patterns it has. A pattern that does not exist is skipped,
-  and the log says so.
-- `grades` (optional): five grade weights, written as in `[odds] grades`. When left out, the value from the settings
-  is used, or the default if the settings have none.
+- `v`: always `1`. A file without it is not loaded.
+- `name`: the series name, shown in the spray can's tooltip. Either one name, or one per language, using the game's language codes (`en_us`, `zh_cn`, `de_de` and so on). If the player's language is missing, another variety of the same language is used (a `zh_tw` player sees the `zh_cn` name), then English.
+- `looks`: the patterns in the series. A gun only gets the patterns it has. A pattern that does not exist is skipped, and the log says so.
+- `grades` (optional): five grade weights, written as in `[odds] grades`. When present they replace the weights from the settings outright, for this series only. When left out, the value from the settings is used, or the default if the settings have none.
 
-## Custom finishes (`finishes/<id>/`)
+`looks` and `grades` decide the result together. `looks` says which patterns there are. Each pattern has its own grade (the table above for built-in patterns, the `grade` in its `finish.json` for a custom finish). `grades` sets the odds of each grade. In the example:
 
-Each finish is a folder holding `pattern.png` and `finish.json`. The folder name uses only lower-case letters, digits
-and `_`, at most 40 characters. The finish's pattern name is `custom_<folder>`; use it in series, in cans for one
-specific finish, and in commands.
+- `brushed` is Modified, `chrome` and `anodized` are Custom, `gold` and `titanium` are Collector's, and `custom_example_copper` is Custom.
+- `grades` puts Standard and Unique at 0, and gives Modified, Custom and Collector's odds of 50 to 35 to 15.
+- When Custom is drawn, one of the Custom patterns this gun has is picked evenly.
+- On a gun that has no Custom pattern of the series, Custom is not in the draw, and Modified and Collector's share it 50 to 15.
+- The weight of a grade the series has no pattern in does not matter. That grade is never in the draw.
 
-**`pattern.png`**: a square image that tiles seamlessly, 8 to 128 pixels a side. It is repeated over the gun like
-the built-in patterns. Transparency is ignored. The gun's own shading, wear and dirt are laid over the pattern, so
-flat colours work well too.
+To make the rare finishes of a series come up more often, raise the weight of their grade in `grades`. `[0, 0, 50, 50, 0]`, for example, gives Custom and Collector's half each.
 
-**`finish.json`**:
+## Custom finishes
 
-```json
-{
-  "v": 1,
-  "name": {"en_us": "Polished Copper", "zh_cn": "抛光紫铜"},
-  "grade": 3,
-  "cover": "full",
-  "wear": [0.0, 0.5],
-  "guns": ["tacz:ak47", "tacz:m4a1", "tacz:deagle"],
-  "projection": "side",
-  "anim": [{"type": "sweep", "period": 3.0, "width": 4, "strength": 0.5}],
-  "material": {"smoothness": 0.8, "metal": true},
-  "plain_cans": false
-}
-```
+Custom finishes go in `config/taczspray/finishes/<id>/`, one folder each. There are pattern finishes, which tile, and painted finishes, which are painted onto one gun. How to make them, all their fields and what to check when one does not load are in [Making your own finishes](making-finishes.md). What matters for a server:
 
-`v` and `grade` are required; everything else is optional.
-
-| Field | Default | Description |
-|---|---|---|
-| `name` | the folder name | The finish name. Either one name, or one per language. |
-| `grade` | (required) | 1 standard, 2 modified, 3 custom, 4 collector's, 5 unique. Sets the name's colour and how often it comes out. |
-| `cover` | `"shell"` | What gets painted. `"shell"` paints only the gun's outer shell, as the lower grades do; `"full"` paints the whole gun. |
-| `wear` | `[0, 1]` | The least and the most wear. |
-| `guns` | every gun | TaCZ gun ids it applies to. Only guns with built-in finishes (the default gun pack's) are supported; others are skipped, and the log says so. |
-| `projection` | `"box"` | How the pattern is laid on. `"side"` projects it from the side of the gun, so stripes and waves keep one direction; `"box"` lays it on each face in that face's own direction. |
-| `pixel` | `0.25` | The size of one pattern pixel on the gun, in model units (1/16 of a block), from 0.05 to 2. |
-| `anim` | none | Moving effects, at most 8; see below. |
-| `material` | plain paint | The material under shader packs that support LabPBR: `smoothness` from 0 to 1, and `metal` for whether it is metal. No effect without such a shader pack. |
-| `plain_cans` | `true` | When `false`, plain spray cans never give this finish; it only comes from a series, a can for this finish, or a command. |
-
-The `type` of each `anim` entry can be:
-
-| `type` | Effect | Parameters |
-|---|---|---|
-| `sweep` | A band of light moving along the gun, good for metal | `period` in seconds; `width` in model units, at most 64; `strength` from 0 to 1 |
-| `pulse` | A glow that comes and goes | `period`; `amount` from 0 to 2 |
-| `hue` | The colour shifts back and forth | `period`; `degrees`, from -180 to 180 |
-| `flow` | The pattern moves | `speed` in pattern pixels per second, from -64 to 64 |
-
-A `period` must be over 0 and at most 3600.
-
-There can be at most 64 custom finishes. A `pattern.png` over 1 MB is not read. After `/reload`, players see new
-finishes without rejoining, and no resource pack is needed.
+- A finish only has to be on the server. After `/reload` players see it without rejoining, and no resource pack is needed.
+- 64 custom finishes at most. The pictures of painted finishes and all icons together can be 8 MB at most once compressed.
+- Players paint a finish with `/taczpaint` on their own computer, which needs no rights. To put it on a server, the owner copies the finish folder into the server's files.
+- With `"plain_cans": false` in its `finish.json`, a finish never comes from plain spray cans or plain cases. It only comes from a series, from a can for that finish, or from the command.
 
 ## Other notes
 
-- Each use of a spray can, case or paint remover uses up one. A gun can be sprayed again as often as you like.
-  Nothing is used up in creative mode.
-- Finishes only change colours, not models, animations or sounds. With the mod removed, every gun is back to normal.
+- Each use of a spray can, case or paint remover uses up one. A gun can be sprayed again as often as you like. Nothing is used up in creative mode.
+- Finishes change how a gun is drawn, not its model files, animations, sounds or stats. With the mod removed, every gun is back to normal.
 - The server and every client need the mod, at the same version.

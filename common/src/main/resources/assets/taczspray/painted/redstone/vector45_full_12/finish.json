@@ -1,0 +1,82 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Redstone",
+    "zh_cn": "红石"
+  },
+  "gun": "tacz:vector45",
+  "layout": "vector45_full_12",
+  "lit": 1,
+  "on_inspect": [
+    {
+      "t": 1.0,
+      "lit": 1
+    },
+    {
+      "t": 1.05,
+      "lit": 0
+    },
+    {
+      "t": 1.35,
+      "lit": 0
+    },
+    {
+      "t": 1.4,
+      "lit": 1
+    },
+    {
+      "t": 3.4,
+      "lit": 1
+    },
+    {
+      "t": 3.45,
+      "lit": 0
+    },
+    {
+      "t": 3.7,
+      "lit": 0
+    },
+    {
+      "t": 3.75,
+      "lit": 1
+    },
+    {
+      "t": 5.95,
+      "lit": 1
+    },
+    {
+      "t": 6.0,
+      "lit": 0
+    },
+    {
+      "t": 6.2,
+      "lit": 0
+    },
+    {
+      "t": 6.25,
+      "lit": 1
+    }
+  ],
+  "grade": 5,
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 5.0,
+      "width": 2.0,
+      "strength": 0.3
+    },
+    {
+      "type": "pulse",
+      "period": 3.0,
+      "amount": 0.3
+    }
+  ],
+  "material": {
+    "smoothness": 0.6,
+    "metal": false
+  }
+}

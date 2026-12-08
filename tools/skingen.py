@@ -64,8 +64,15 @@ def crosses(f, g):
 # 默认状态下看不到、永不上漆的骨骼（连子骨骼）：手、定位点、加长弹匣、子弹、枪口火焰、抛壳。TaCZ 靠动画与配件决定它们
 # 显不显示；"整把漆"选的是枪的根骨骼，这些要扣掉，否则枪口火焰也会被染色。手只认 lefthand / righthand 本身
 # （gun_and_righthand、mag_and_lefthand 是整把枪、弹匣的父骨骼）；mag_and_bullet 是弹匣的父骨骼，子弹只认 bullet 开头
+# 画板导出给模型编辑器的模型也按这条规则去掉骨骼（common 的 StudioFiles.NOT_THE_GUN），两处要一起改
 HIDDEN = re.compile(r"^(lefthand|righthand)$|_pos$|^positioning|mag_extended|extended_mag|extend_magazine"
                     r"|additional_magazine|^bullet|muzzle_flash|^shell|^drum|^extdmb", re.I)
+# HIDDEN 里除了加长弹匣以外的那些：手绘外观也永不上漆的（手绘外观给加长弹匣上漆，见 mag_region）。画板导出的模型
+# 按这一条去掉骨骼（common 的 StudioFiles.NOT_THE_GUN），两处要一起改；HIDDEN 改了这里也要跟着改
+NEVER = re.compile(r"^(lefthand|righthand)$|_pos$|^positioning|additional_magazine|^bullet|muzzle_flash|^shell", re.I)
+# TaCZ 按名字显示的弹匣（BedrockGunModel）：没装加长弹匣显示 mag_standard，装了几级显示 mag_extended_几，其余不画
+MAG_STANDARD = "mag_standard"
+MAG_LEVELS = ("mag_extended_1", "mag_extended_2", "mag_extended_3")
 # 装了配件才显示的（TaCZ BedrockGunModel 的 attachmentAdapterNodeRender、scopeHiddenRender、handguardTacticalRender）：
 # 转接口下的枪托、瞄具座、折叠瞄具、战术护木。上漆时照样上（装上配件时要跟着外观），但默认看不见
 WITH_ATTACHMENT = re.compile(r"^(attachment_adapter|mount|sight_folded|handguard_tactical)$", re.I)
@@ -306,7 +313,7 @@ def animated_bones(gun):
     return names
 
 
-def paint_region(base, geo, bones, exclude=(), only=None, moving=None):
+def paint_region(base, geo, bones, exclude=(), only=None, moving=None, mag_level=None):
     """找出 bones 的面上要上漆的像素。返回 {像素: 记录}、一个贴图像素在模型上有多大、报告。记录：face（所在的面）、
     owner（叠着时的主面，否则 None）、shared、hidden（被朝同一边的主面完全盖住：透明）、p（中心的位置，叠着的借
     主面那个像素）、e（外露程度 0..1）。pack() 把它整理成下发的面表与像素表。
@@ -317,10 +324,24 @@ def paint_region(base, geo, bones, exclude=(), only=None, moving=None):
     - 这一处在同一平面上被不上漆的面叠着（会互相抢着显示）
 
     moving：动画里会动的骨骼（animated_bones）。给了的话，只有和主面跟着同一根会动的骨骼走的才透明。
+
+    mag_level：MAG_LEVELS 里的一根骨骼。给了的话，枪按装着这一级加长弹匣的样子算（它显示并上漆，普通弹匣和另外两级
+    收起来），只输出这一级的面上、别的部件都不用的贴图像素：手绘外观画加长弹匣用（mag_region）。和枪身共用的像素
+    归枪身，不在这里。
     """
     faces = load_faces(geo)
-    painted_bones = (subtree(geo, bones) - hidden_bones(geo) - hidden_bones(geo, UNPAINTED)
-                     - (subtree(geo, exclude) if exclude else set()))
+    hidden = hidden_bones(geo)
+    cut = hidden_bones(geo, UNPAINTED) | (subtree(geo, exclude) if exclude else set())
+    emit = None
+    whole = subtree(geo, bones) - hidden - cut       # 整把的数据上漆的骨骼（mag_level 不改它）
+    if mag_level is not None:
+        names = {b["name"] for b in geo["bones"]}
+        level = subtree(geo, [mag_level])
+        mags = subtree(geo, [n for n in MAG_LEVELS if n in names])
+        hidden = (hidden_bones(geo, NEVER) | (mags - level)
+                  | (subtree(geo, [MAG_STANDARD]) if MAG_STANDARD in names else set()))
+        emit = level - hidden - cut
+    painted_bones = subtree(geo, bones) - hidden - cut
     if only is not None:
         # 远处模型：不按骨骼，按 regions.lod_paint 映射出来的面（load_faces 的序号）
         for i, f in enumerate(faces):
@@ -340,7 +361,7 @@ def paint_region(base, geo, bones, exclude=(), only=None, moving=None):
     mine = [f for f in faces if f.painted]
     # 不上漆、又看得见的面才会和漆面争：平时不显示的（加长弹匣、装配件才有的部件）不算。原先把它们也算进来，
     # 普通弹匣与加长弹匣叠着、共用贴图的地方就让了出去，弹匣只上了一部分漆（2026-10-12 实机，M4 524 个像素）
-    unseen = hidden_bones(geo) | hidden_bones(geo, WITH_ATTACHMENT)
+    unseen = hidden | hidden_bones(geo, WITH_ATTACHMENT)
     others = [f for f in faces if not f.painted and f.bone not in unseen]
     if not mine:
         raise SystemExit("选中的骨骼没有面")
@@ -385,6 +406,14 @@ def paint_region(base, geo, bones, exclude=(), only=None, moving=None):
         x0, y0, x1, y1 = g.uv_rect()
         reserved[int(y0 * scale):int(math.ceil(y1 * scale)), int(x0 * scale):int(math.ceil(x1 * scale))] = True
 
+    # 只算加长弹匣时：整把的数据上漆的部件（枪身、普通弹匣）占着的贴图像素归它们：已经在那份数据里，或者那边
+    # 特意让出去了
+    if emit is not None:
+        for g in faces:
+            if g.bone in whole:
+                x0, y0, x1, y1 = g.uv_rect()
+                reserved[int(y0 * scale):int(math.ceil(y1 * scale)), int(x0 * scale):int(math.ceil(x1 * scale))] = True
+
     # 每个上漆的像素：它在模型上的位置、所在的面
     texels, sizes = {}, []
     report = {"faces": len(mine), "decals": sum(1 for f in faces if f.chosen and not f.painted),
@@ -399,6 +428,8 @@ def paint_region(base, geo, bones, exclude=(), only=None, moving=None):
     m_c = np.array([np.mean(g.v, axis=0) for g in mine])
     m_r = np.array([max(np.linalg.norm(v - c) for v in g.v) for g, c in zip(mine, m_c)])
     for fi, f in enumerate(mine):
+        if emit is not None and f.bone not in emit:
+            continue
         coplanar = overlapping(f, others)
         twins = overlapping(f, mine, TWIN_EPS)   # 叠着的上漆面：那一块几面必须画得一模一样
         f_texel = max(f.la / max(1e-6, abs(f.u2 - f.u1) * scale), f.lb / max(1e-6, abs(f.v2 - f.v1) * scale))
@@ -498,13 +529,28 @@ def paint_region(base, geo, bones, exclude=(), only=None, moving=None):
     return texels, texel_size, report
 
 
+def mag_region(base, geo, bones, exclude=(), moving=None):
+    """手绘外观画加长弹匣用的像素：只有加长弹匣用到的贴图像素，每一级各按装着它的样子算（paint_region 的 mag_level），
+    并在一起；几级共用的像素按级别小的那一级算。没有就返回空表。bones、exclude 是整把的区域。"""
+    names = {b["name"] for b in geo["bones"]}
+    texels = {}
+    for level in MAG_LEVELS:
+        if level not in names:
+            continue
+        found, _, _ = paint_region(base, geo, bones, exclude, moving=moving, mag_level=level)
+        for k, v in found.items():
+            texels.setdefault(k, v)
+    return texels
+
+
 def f32(v):
     return struct.unpack(">f", struct.pack(">f", float(v)))[0]
 
 
 def pack(texels, size, texel_size, scale):
     """下发前的样子（第 3 版）：面表（只含用到的面：所在的面与主面）、像素表、放大倍数 n。数都按 float32 取整，
-    生成器的样张也用这份，与客户端的输入一模一样。size 是原贴图的宽高，scale 是原贴图像素 ÷ 模型 UV 单位。"""
+    生成器的样张也用这份，与客户端的输入一模一样。size 是原贴图的宽高，scale 是原贴图像素 ÷ 模型 UV 单位。
+    加长弹匣那一份（mag_region）传整把的 texel_size：客户端把两份并成一份，放大倍数必须相同。"""
     w, h = size
     n = 1
     while texel_size / n > SAMPLE_SIZE * 1.04 and max(w, h) * n * 2 <= MAX_SIZE:
