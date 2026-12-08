@@ -32,7 +32,7 @@
 - **指定外观的喷漆罐**，以及用于商店、开箱、奖励的 `/taczspray give` 指令。
 - **设置**：合成开关、等级与磨损的概率、普通喷漆罐的抽取范围。
 
-详见[配置说明](docs/server-owners.zh_cn.md)（[English](docs/server-owners.md)）。首次启动时，mod 也会把配置说明和几个示例写入 `config/taczspray/examples/`。
+怎样做自己的外观，见[外观制作说明](docs/making-finishes.zh_cn.md)（[English](docs/making-finishes.md)），里面是一步一步的做法。设置、系列和指令见[配置说明](docs/server-owners.zh_cn.md)（[English](docs/server-owners.md)）。首次启动时，mod 也会把这两份说明和几个示例写入 `config/taczspray/examples/`。
 
 ## 语言
 

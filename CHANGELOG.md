@@ -34,6 +34,8 @@ English | [中文](CHANGELOG.zh_cn.md)
   While it is left unpainted, the painting on the gun is carried over to it.
 - A painted finish paints the gun's longer magazines too: `/taczpaint new` writes them into the model, and the paint
   on them wears and moves like the rest. Pattern finishes leave them as they are, as before.
+- Making a finish has a guide of its own, step by step and with pictures: `docs/making-finishes.md`. The
+  configuration guide keeps settings, series and commands. The mod writes both into `config/taczspray/examples/`.
 - The server's custom finishes are sent to a joining player a little at a time instead of all at once.
 - A greyscale `pattern.png` keeps its greys; they came out brighter than in the file.
 - Server and clients must both be updated: older versions of the mod cannot join.

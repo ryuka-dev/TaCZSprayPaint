@@ -39,8 +39,10 @@ installed: the server sends custom finishes to players when they join.
 - **Cans for one specific finish**, and the `/taczspray give` command for shops, crates and rewards.
 - **Settings**: crafting switches, grade and wear odds, and what plain spray cans draw from.
 
-Details are in the [configuration guide](docs/server-owners.md) ([中文](docs/server-owners.zh_cn.md)). On the first
-start the mod also writes the guide and some examples into `config/taczspray/examples/`.
+Making a finish of your own is covered step by step in [Making your own finishes](docs/making-finishes.md)
+([中文](docs/making-finishes.zh_cn.md)). Settings, series and commands are in the
+[configuration guide](docs/server-owners.md) ([中文](docs/server-owners.zh_cn.md)). On the first start the mod also
+writes both guides and some examples into `config/taczspray/examples/`.
 
 ## Languages
 

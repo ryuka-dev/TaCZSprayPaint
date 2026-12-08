@@ -72,7 +72,7 @@ tasks.named('processResources', ProcessResources).configure {
     }
     // the server owners' guide goes into config/taczspray/examples/ on the first start, with the examples
     from(rootProject.file('docs')) {
-        include 'server-owners*.md'
+        include 'server-owners*.md', 'making-finishes*.md'
         into 'taczspray-examples'
     }
 }
