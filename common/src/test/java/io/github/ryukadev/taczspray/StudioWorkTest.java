@@ -885,6 +885,108 @@ class StudioWorkTest {
         assertNotNull(work.look(), "the painting is shown all the same");
     }
 
+    /** Puts a picture in the finish's folder as a player would, at a time of its own. */
+    private void put(Path file, BufferedImage image) throws IOException {
+        ImageIO.write(image, "png", file.toFile());
+        clock += 5000;
+        Files.setLastModifiedTime(file, FileTime.fromMillis(clock));
+    }
+
+    @Test
+    void theTilesPicturesAreWatchedOnceFinishJsonNamesThem(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "xp").framing(texture -> texture.equals("minecraft:block/lava_still") ? 20 : -1);
+        int fixed = work.watched().size();
+        Path folder = dir.resolve("finishes/xp");
+        StudioWork.Seen seen = finish(dir, "xp", work,
+                "\"tiles\": [{\"marks\": \"lava.png\", \"texture\": \"minecraft:block/lava_still\"}]");
+        // the picture it names is not there: that alone is said, not that the tile has nothing to show
+        assertEquals(List.of("taczspray.studio.in_file"), seen.problems().stream().map(StudioWork.Note::key).toList());
+        assertEquals("lava.png", seen.problems().get(0).args().get(0));
+        assertTrue(texts(seen.problems()).get(0).contains("there is no lava.png"), seen.problems().toString());
+        assertEquals(fixed + 1, work.watched().size());
+        assertTrue(work.watched().contains(folder.resolve("lava.png")));
+        assertNotNull(work.look(), "the painting is shown all the same");
+
+        // the picture of marks saved alone is read: one mark on the paint, one beside it
+        BufferedImage texture = ImageIO.read(dir.resolve("studio/xp/" + StudioFiles.TEXTURE).toFile());
+        BufferedImage marks = new BufferedImage(texture.getWidth(), texture.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        marks.setRGB(12, 5, 0xFFFFFFFF);
+        marks.setRGB(13, 5, 0xFFFFFFFF);
+        put(folder.resolve("lava.png"), marks);
+        seen = settle(work);
+        assertNotNull(seen, "a picture finish.json names is watched like the files in the work folder");
+        assertEquals(List.of(), seen.problems());
+        assertEquals(List.of("1 pixel it marks is on no paint, and shows nothing"), texts(seen.remarks()));
+        assertEquals("lava.png", seen.remarks().get(0).args().get(0));
+        assertTrue(texts(seen.told()).get(0).contains(". tiles: lava.png 1 px, minecraft:block/lava_still, "
+                + "20 frames, scale 2"), seen.told().toString());
+        assertEquals(1, work.look().tilings().size());
+
+        // a texture this game's resources do not have: said, and the tile shows the paint's colours
+        seen = finish(dir, "xp", work,
+                "\"tiles\": [{\"marks\": \"lava.png\", \"texture\": \"minecraft:block/nowhere.png\"}]");
+        assertEquals(List.of("1 pixel it marks is on no paint, and shows nothing", "this game could not take "
+                + "minecraft:block/nowhere from its resources (it has none of that name, or it is larger than tiles "
+                + "take), so the tiles that take it show paint.png's colours"), texts(seen.remarks()));
+        assertEquals("finish.json", seen.remarks().get(1).args().get(0));
+        // what the tiles mark on parts this mod does not know, as the client counted it drawing the painting
+        assertEquals(List.of("2 pixels it marks are on parts of the gun's texture this mod does not know, and show "
+                + "the first frame of minecraft:block/nowhere only"), texts(StudioWork.looseNotes(work.look(),
+                new int[]{2})));
+        assertEquals(List.of(), StudioWork.looseNotes(work.look(), new int[]{0}));
+
+        // a picture of its own: watched as well, and read when it comes
+        seen = finish(dir, "xp", work, "\"tiles\": [{\"marks\": \"lava.png\", \"texture\": \"flow.png\", "
+                + "\"animation\": {\"frametime\": 2}}]");
+        assertEquals(List.of("flow.png"), seen.problems().stream().map(n -> n.args().get(0)).toList());
+        assertEquals(fixed + 2, work.watched().size());
+        put(folder.resolve("flow.png"), new BufferedImage(16, 32, BufferedImage.TYPE_INT_ARGB));
+        seen = settle(work);
+        assertNotNull(seen);
+        assertEquals(List.of(), seen.problems());
+        assertTrue(texts(seen.told()).get(0).contains("lava.png 1 px, flow.png, 2 frames, scale "),
+                seen.told().toString());
+        assertEquals(2, work.look().tilings().get(0).strip().count());
+
+        // a picture of frames that does not read is said of once, by its name, and not named again in the reason
+        put(folder.resolve("flow.png"), new BufferedImage(16, 40, BufferedImage.TYPE_INT_ARGB));
+        seen = settle(work);
+        assertNotNull(seen);
+        assertEquals(List.of("flow.png"), seen.problems().stream().map(n -> n.args().get(0)).toList());
+        assertFalse(texts(seen.problems()).get(0).startsWith("flow.png"), seen.problems().toString());
+        put(folder.resolve("flow.png"), new BufferedImage(16, 32, BufferedImage.TYPE_INT_ARGB));
+        assertNotNull(settle(work));
+
+        // a finish.json that does not read keeps watching what it named; one without tiles watches only its own
+        Path json = folder.resolve("finish.json");
+        Files.writeString(json, "{\"v\": 1,, }");
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        settle(work);
+        assertEquals(fixed + 2, work.watched().size());
+        finish(dir, "xp", work, "");
+        assertEquals(fixed, work.watched().size());
+        assertNull(settle(work), "with fewer files watched, nothing has changed");
+    }
+
+    @Test
+    void twoTilesOnOnePixelAreSaidOnceNamingBoth(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "both2");
+        Path folder = dir.resolve("finishes/both2");
+        BufferedImage texture = ImageIO.read(dir.resolve("studio/both2/" + StudioFiles.TEXTURE).toFile());
+        BufferedImage marks = new BufferedImage(texture.getWidth(), texture.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        marks.setRGB(12, 5, 0xFFFFFFFF);
+        ImageIO.write(marks, "png", folder.resolve("a.png").toFile());
+        ImageIO.write(marks, "png", folder.resolve("b.png").toFile());
+        StudioWork.Seen seen = finish(dir, "both2", work, "\"tiles\": [{\"marks\": \"a.png\", \"texture\": "
+                + "\"minecraft:block/lava_still\"}, {\"marks\": \"b.png\", \"texture\": \"minecraft:block/water_still\"}]");
+        assertEquals(List.of("a.png and b.png both mark 1 pixel, the first at x 12, y 5 of b.png: a pixel takes one tile"),
+                texts(seen.problems()));
+        assertEquals("tiles", seen.problems().get(0).args().get(0));
+        assertNotNull(work.look(), "the painting is shown without its tiles");
+        assertEquals(List.of(), work.look().tilings());
+    }
+
     @Test
     void aFieldSpeltWronglyIsSaidWithTheRefusalItCauses(@TempDir Path dir) throws Exception {
         StudioWork work = painted(dir, "grde");
@@ -962,5 +1064,137 @@ class StudioWorkTest {
         // a model that is not to be found leaves what is known as it was
         work.modelled(null);
         assertEquals(List.of(), finish(dir, "again", work, item.formatted("shell_part")).problems());
+    }
+
+    // the shapes a finish adds
+
+    private static final String SHAPE_CUBE = "{\"origin\": [-1, 8, -1], \"size\": [2, 1, 10], \"inflate\": -0.05}";
+
+    /** Saves the work folder's model as an editor would: the gun's parts, and these groups after them. */
+    private void saveModel(Path dir, String name, String... groups) throws IOException {
+        Path model = dir.resolve("studio/" + name + "/" + StudioFiles.MODEL);
+        String bones = PARTS.substring(PARTS.indexOf("[{\"name\": \"root\""), PARTS.lastIndexOf("]}]}"));
+        Files.writeString(model, "{\"format_version\": \"1.12.0\", \"minecraft:geometry\": [{\"description\": {}, "
+                + "\"bones\": " + bones + (groups.length == 0 ? ""
+                : ", " + String.join(", ", groups)) + "]}]}");
+        clock += 5000;
+        Files.setLastModifiedTime(model, FileTime.fromMillis(clock));
+    }
+
+    private static String shapeGroup(String name, String parent, String... cubes) {
+        return "{\"name\": \"" + name + "\", \"parent\": \"" + parent + "\", \"pivot\": [0, 0, 0], \"cubes\": ["
+                + String.join(", ", cubes) + "]}";
+    }
+
+    @Test
+    void theShapesFileIsTakenAwayOnlyWhenThePainterDeletesTheGroups(@TempDir Path dir) throws Exception {
+        painted(dir, "xp");
+        Path file = dir.resolve("finishes/xp/" + ShapeModel.FILE);
+        // put there by hand, or copied back from somewhere: a painting opened again on the model the gun pack has
+        // leaves it as it is
+        String byHand = "{\"format_version\": \"1.12.0\", \"minecraft:geometry\": [{\"bones\": ["
+                + shapeGroup("shape_xp", "handguard", SHAPE_CUBE) + "]}]}";
+        Files.writeString(file, byHand);
+        StudioWork work = StudioWork.open(dir.resolve("studio"), dir.resolve("finishes"), layouts(), "xp");
+        settle(work);
+        assertEquals(byHand, Files.readString(file));
+        // a save of the model without groups leaves it too: it never had any
+        saveModel(dir, "xp");
+        settle(work);
+        assertEquals(byHand, Files.readString(file));
+        // groups saved are taken out, over it
+        saveModel(dir, "xp", shapeGroup("shape_glow", "handguard", SHAPE_CUBE));
+        assertNotNull(settle(work));
+        assertTrue(Files.readString(file).contains("shape_glow"));
+        assertFalse(Files.readString(file).contains("shape_xp"));
+        // and their painter deleting them takes it away
+        saveModel(dir, "xp");
+        settle(work);
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    void aGroupFinishJsonDoesNotListIsOnlyRemarkedOnWhateverIsWrongWithIt(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "xp");
+        saveModel(dir, "xp", shapeGroup("shape_xp", "handguard", SHAPE_CUBE), shapeGroup("shape_empty", "handguard"),
+                "{\"name\": \"shape_turned\", \"parent\": \"handguard\", \"rotation\": [0, 10, 0], \"cubes\": ["
+                        + SHAPE_CUBE + "]}");
+        settle(work);
+        StudioWork.Seen seen = finish(dir, "xp", work,
+                "\"shapes\": {\"shape_xp\": {\"texture\": \"minecraft:block/lava_still\", \"light\": 15}}");
+        assertEquals(List.of(), seen.problems());
+        assertEquals(List.of("the model has the group shape_empty, and \"shapes\" in finish.json does not list it, so "
+                + "it is not drawn", "the model has the group shape_turned, and \"shapes\" in finish.json does not list "
+                + "it, so it is not drawn"), texts(seen.remarks()));
+        assertEquals(1, work.look().shapes().size());
+        assertEquals(15, work.look().shapes().get(0).light());
+        // and a server reads the finish as it is shown here
+        CustomFinish read = CustomFinish.readFolder(dir.resolve("finishes/xp"), layouts());
+        assertEquals(1, read.look().shapes().size());
+        // the one listed is checked
+        seen = finish(dir, "xp", work, "\"shapes\": {\"shape_turned\": {\"texture\": \"minecraft:block/lava_still\"}}");
+        assertEquals(1, seen.problems().size(), seen.problems().toString());
+        assertTrue(texts(seen.problems()).get(0).contains("turned itself"), seen.problems().toString());
+    }
+
+    @Test
+    void shapesThatCannotBeReadAreLeftOutAndTheRestOfTheFinishIsShown(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "xp");
+        String item = "\"inside\": {\"item\": \"minecraft:emerald\", \"at\": [0, 0, 0], \"bone\": \"handguard\"}";
+        saveModel(dir, "xp", "{\"name\": \"shape_xp\", \"parent\": \"handguard\", \"rotation\": [0, 10, 0], "
+                + "\"cubes\": [" + SHAPE_CUBE + "]}");
+        settle(work);
+        StudioWork.Seen seen = finish(dir, "xp", work, item + ", "
+                + "\"shapes\": {\"shape_xp\": {\"texture\": \"minecraft:block/lava_still\"}}");
+        assertEquals(1, seen.problems().size(), seen.problems().toString());
+        assertEquals(ShapeModel.FILE, seen.problems().get(0).args().get(0));
+        assertTrue(texts(seen.problems()).get(0).endsWith("the shapes are not drawn, the rest of the finish is"),
+                seen.problems().toString());
+        assertEquals(1, work.look().inside().size(), "the item is shown");
+        assertEquals(List.of(), work.look().shapes());
+        // a shape listed whose group the model has not
+        saveModel(dir, "xp", shapeGroup("shape_xp", "handguard", SHAPE_CUBE));
+        settle(work);
+        seen = finish(dir, "xp", work, item + ", \"shapes\": {\"shape_xq\": {\"texture\": "
+                + "\"minecraft:block/lava_still\"}}");
+        assertEquals(1, seen.problems().size(), seen.problems().toString());
+        assertTrue(texts(seen.problems()).get(0).contains("Did you mean shape_xp?"), seen.problems().toString());
+        assertTrue(texts(seen.problems()).get(0).endsWith("the shapes are not drawn, the rest of the finish is"));
+        assertEquals(1, work.look().inside().size(), "the item is shown");
+        assertEquals(List.of(), work.look().shapes());
+    }
+
+    @Test
+    void aGroupNamedInCapitalsIsSaidToBeNoShape(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "xp");
+        saveModel(dir, "xp", shapeGroup("Shape_xp", "handguard", SHAPE_CUBE));
+        StudioWork.Seen seen = settle(work);
+        assertNotNull(seen);
+        assertEquals(List.of("the group Shape_xp is no shape: a shape's group is named in lower case, shape_ then "
+                + "lower-case letters, digits and _, like shape_xp. Rename it in Blockbench's Outliner"),
+                texts(seen.remarks()));
+        assertEquals(StudioFiles.MODEL, seen.remarks().get(0).args().get(0));
+        assertFalse(Files.exists(dir.resolve("finishes/xp/" + ShapeModel.FILE)));
+    }
+
+    @Test
+    void theShapesPiecesAreCountedTogetherWithTheGamesTextures(@TempDir Path dir) throws Exception {
+        StudioWork work = painted(dir, "xp").sizing(texture -> texture.equals("minecraft:block/lava_still")
+                ? new int[]{16, 16} : null);
+        String big = "{\"origin\": [-32, -32, -32], \"size\": [64, 64, 64]}";
+        saveModel(dir, "xp", shapeGroup("shape_a", "handguard", big, big), shapeGroup("shape_b", "handguard", big));
+        settle(work);
+        String lava = "{\"texture\": \"minecraft:block/lava_still\", \"scale\": 0.25}";
+        // each alone is drawn
+        assertEquals(List.of(), finish(dir, "xp", work, "\"shapes\": {\"shape_a\": " + lava + "}").problems());
+        assertEquals(List.of(), finish(dir, "xp", work, "\"shapes\": {\"shape_b\": " + lava + "}").problems());
+        // together the second is not
+        StudioWork.Seen seen = finish(dir, "xp", work, "\"shapes\": {\"shape_a\": " + lava + ", \"shape_b\": "
+                + lava + "}");
+        assertEquals(List.of("taczspray.studio.bad_shape"), seen.problems().stream().map(StudioWork.Note::key)
+                .toList());
+        assertTrue(texts(seen.problems()).get(0).startsWith("shape_b: cut where the frames of "
+                + "minecraft:block/lava_still end, at \"scale\" 0.25, its faces come to 1536 pieces, and those of the "
+                + "shapes before it to 3072"), seen.problems().toString());
     }
 }

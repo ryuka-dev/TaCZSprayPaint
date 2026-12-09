@@ -11,7 +11,8 @@
     "BedrockModelMixin",
     "ExternalGunItemVboRendererMixin",
     "GunDisplayInstanceMixin",
-    "GunItemRendererWrapperMixin"
+    "GunItemRendererWrapperMixin",
+    "RenderSystemAccess"
   ],
   "injectors": {
     "defaultRequire": 1

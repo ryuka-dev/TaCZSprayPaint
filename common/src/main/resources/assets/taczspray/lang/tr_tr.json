@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "Yeni kaplama",
   "taczspray.studio.bad_finish": "finish.json dosyasında hata var, bu yüzden el boyaması o dosya olmadan gösteriliyor: %s",
   "taczspray.studio.bad_inside": "Silahın içindeki eşya gösterilmiyor: %s",
+  "taczspray.studio.bad_shape": "Şekil çizilmiyor: %s",
   "taczspray.studio.in_file": "%1$s: %2$s",
   "taczspray.studio.bad_name": "Ad yalnızca küçük harf, rakam ve alt çizgi içerebilir; en fazla 40 karakter olabilir",
   "taczspray.studio.bad_size": "Doku boyutu %1$sx%2$s. %3$sx%4$s ya da bunun 2 veya 4 katı olmalı",

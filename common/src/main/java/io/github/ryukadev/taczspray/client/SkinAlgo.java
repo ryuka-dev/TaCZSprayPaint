@@ -310,6 +310,14 @@ public final class SkinAlgo {
          * ever lit.
          */
         int[] lit;
+        /**
+         * With a picture, which tile each texel takes (1 for the first, 0 for none), how bright (as
+         * {@link Picture.Pixels#shade}), and which of the picture's pixels it is, to find the tile's colour there;
+         * null when the picture has no tiles.
+         */
+        byte[] tiling;
+        byte[] tilingShade;
+        int[] tilingAt;
 
         Prepared(int n, int turns) {
             this(n, turns, false);
@@ -335,6 +343,9 @@ public final class SkinAlgo {
         private Prepared(Prepared p, double zmin, double zmax) {
             this.colour = p.colour;
             this.lit = p.lit;
+            this.tiling = p.tiling;
+            this.tilingShade = p.tilingShade;
+            this.tilingAt = p.tilingAt;
             this.n = p.n;
             this.at = p.at;
             this.base = p.base;
@@ -468,7 +479,25 @@ public final class SkinAlgo {
     public static Prepared preparePicture(int[] base, SkinTexels.Samples t, double sampleSize, int[] picture,
                                           int pictureWidth, byte[] readiness, @Nullable int[] lit, int skin,
                                           double wear, int wearNo) {
+        return preparePicture(base, t, sampleSize, picture, pictureWidth, readiness, lit, null, null, skin, wear,
+                wearNo);
+    }
+
+    /**
+     * The same for a picture some of whose pixels take tiles.
+     *
+     * @param tiling which tile each of the picture's pixels takes, as {@link Picture.Pixels#tiling}; or null
+     * @param shade  how bright, as {@link Picture.Pixels#shade}; null with {@code tiling}
+     */
+    public static Prepared preparePicture(int[] base, SkinTexels.Samples t, double sampleSize, int[] picture,
+                                          int pictureWidth, byte[] readiness, @Nullable int[] lit,
+                                          @Nullable byte[] tiling, @Nullable byte[] shade, int skin, double wear,
+                                          int wearNo) {
         fits(t, picture, pictureWidth);
+        if ((tiling == null) != (shade == null) || (tiling != null
+                && (tiling.length != picture.length || shade.length != picture.length))) {
+            throw new IllegalArgumentException("the picture's tiles are not the picture's size");
+        }
         if (lit != null && lit.length != picture.length) {
             throw new IllegalArgumentException("the picture's lit colours are not the picture's size");
         }
@@ -485,6 +514,9 @@ public final class SkinAlgo {
         }
         Prepared p = new Prepared(n, 0, true);
         p.lit = lit == null ? null : new int[n];
+        p.tiling = tiling == null ? null : new byte[n];
+        p.tilingShade = tiling == null ? null : new byte[n];
+        p.tilingAt = tiling == null ? null : new int[n];
         double zmin = n > 0 ? Double.MAX_VALUE : 0;
         double zmax = n > 0 ? -Double.MAX_VALUE : 0;
         int m = 0;
@@ -504,6 +536,12 @@ public final class SkinAlgo {
             p.colour[m] = colour;
             if (lit != null) {
                 p.lit[m] = lit[pictureIndex(pictureWidth, t.width, p.hidden[m] ? t.from[k] : t.at[k])];
+            }
+            if (tiling != null) {
+                int at = pictureIndex(pictureWidth, t.width, p.hidden[m] ? t.from[k] : t.at[k]);
+                p.tiling[m] = tiling[at];
+                p.tilingShade[m] = shade[at];
+                p.tilingAt[m] = at;
             }
             p.z[m] = t.pos(k, 2);
             zmin = Math.min(zmin, p.z[m]);
@@ -839,67 +877,102 @@ public final class SkinAlgo {
      * @param lit 0 for the paint as painted to 1 for all of its lit colours
      */
     public static void paint(Prepared p, int[] tile, int size, Frame frame, double lit, int[] out) {
-        int flow = frame == null ? 0 : frame.flow;
+        paint(p, tile, size, frame, lit, null, out);
+    }
+
+    /**
+     * The same with a picture's tiles at a frame each: each texel that takes one takes its colour there, darkened by
+     * its mark, and keeps its painted alpha. A tile without a frame (or all of them, with {@code tilings} null) shows
+     * as painted.
+     */
+    public static void paint(Prepared p, int[] tile, int size, Frame frame, double lit,
+                             @Nullable TilingFrames.Frame[] tilings, int[] out) {
         double[] rgb = new double[3];
         for (int k = 0; k < p.n; k++) {
-            if (p.hidden[k]) {
-                // under its owner, facing the same way: see-through, so only the owner is drawn there and the two never
-                // fight for the same place
-                out[p.at[k]] = 0;
-                continue;
-            }
-            int b = p.base[k];
-            int r;
-            int g;
-            int bl;
-            if (p.chipped[k]) {
-                r = (b >> 16) & 0xFF;
-                g = (b >> 8) & 0xFF;
-                bl = b & 0xFF;
-            } else {
-                int pc;
-                if (p.colour != null) {
-                    pc = p.colour[k];
-                    if (lit > 0 && p.lit != null && p.lit[k] >>> 24 != 0) {
-                        pc = Picture.mix(pc, p.lit[k], lit);
-                    }
-                } else {
-                    int i = p.i[k];
-                    int j = p.j[k] + flow;
-                    for (int turn = 0; turn < p.turns; turn++) {
-                        int ni = j;
-                        j = -i - 1;
-                        i = ni;
-                    }
-                    pc = tile[Math.floorMod(j, size) * size + Math.floorMod(i, size)];
-                }
-                double kk = p.shade[k];
-                if (frame == null) {
-                    r = Math.min(255, (int) (((pc >> 16) & 0xFF) * kk));
-                    g = Math.min(255, (int) (((pc >> 8) & 0xFF) * kk));
-                    bl = Math.min(255, (int) ((pc & 0xFF) * kk));
-                } else {
-                    rgb[0] = ((pc >> 16) & 0xFF) * kk;
-                    rgb[1] = ((pc >> 8) & 0xFF) * kk;
-                    rgb[2] = (pc & 0xFF) * kk;
-                    frame.apply(rgb, p.z[k]);
-                    r = channel(rgb[0]);
-                    g = channel(rgb[1]);
-                    bl = channel(rgb[2]);
-                }
-                if (p.colour != null) {
-                    // thin paint lets the gun's own colour through
-                    int a = pc >>> 24;
-                    if (a < 255) {
-                        r = (r * a + ((b >> 16) & 0xFF) * (255 - a)) / 255;
-                        g = (g * a + ((b >> 8) & 0xFF) * (255 - a)) / 255;
-                        bl = (bl * a + (b & 0xFF) * (255 - a)) / 255;
-                    }
-                }
-            }
-            double grime = p.grime[k];
-            out[p.at[k]] = (b & 0xFF000000) | ((int) (r * grime) << 16) | ((int) (g * grime) << 8) | (int) (bl * grime);
+            paintOne(p, k, tile, size, frame, lit, tilings, rgb, out);
         }
+    }
+
+    /**
+     * The same for some of the prepared samples only, those {@code only} lists ({@link TilingMotion#texels}): the rest
+     * of {@code out} is left as it is.
+     */
+    public static void paint(Prepared p, int[] tile, int size, Frame frame, double lit,
+                             @Nullable TilingFrames.Frame[] tilings, int[] only, int[] out) {
+        double[] rgb = new double[3];
+        for (int k : only) {
+            paintOne(p, k, tile, size, frame, lit, tilings, rgb, out);
+        }
+    }
+
+    private static void paintOne(Prepared p, int k, int[] tile, int size, Frame frame, double lit,
+                                 @Nullable TilingFrames.Frame[] tilings, double[] rgb, int[] out) {
+        int flow = frame == null ? 0 : frame.flow;
+        if (p.hidden[k]) {
+            // under its owner, facing the same way: see-through, so only the owner is drawn there and the two never
+            // fight for the same place
+            out[p.at[k]] = 0;
+            return;
+        }
+        int b = p.base[k];
+        int r;
+        int g;
+        int bl;
+        if (p.chipped[k]) {
+            r = (b >> 16) & 0xFF;
+            g = (b >> 8) & 0xFF;
+            bl = b & 0xFF;
+        } else {
+            int pc;
+            if (p.colour != null) {
+                pc = p.colour[k];
+                int which = p.tiling == null ? 0 : p.tiling[k] & 0xFF;
+                if (which != 0 && tilings != null && which <= tilings.length && tilings[which - 1] != null) {
+                    int c = tilings[which - 1].at(p.tilingAt[k]);
+                    // where the tile's frame is see-through the paint shows as painted
+                    if (c >>> 24 != 0) {
+                        pc = (pc & 0xFF000000) | TilingFrames.shaded(c, p.tilingShade[k] & 0xFF);
+                    }
+                }
+                if (lit > 0 && p.lit != null && p.lit[k] >>> 24 != 0) {
+                    pc = Picture.mix(pc, p.lit[k], lit);
+                }
+            } else {
+                int i = p.i[k];
+                int j = p.j[k] + flow;
+                for (int turn = 0; turn < p.turns; turn++) {
+                    int ni = j;
+                    j = -i - 1;
+                    i = ni;
+                }
+                pc = tile[Math.floorMod(j, size) * size + Math.floorMod(i, size)];
+            }
+            double kk = p.shade[k];
+            if (frame == null) {
+                r = Math.min(255, (int) (((pc >> 16) & 0xFF) * kk));
+                g = Math.min(255, (int) (((pc >> 8) & 0xFF) * kk));
+                bl = Math.min(255, (int) ((pc & 0xFF) * kk));
+            } else {
+                rgb[0] = ((pc >> 16) & 0xFF) * kk;
+                rgb[1] = ((pc >> 8) & 0xFF) * kk;
+                rgb[2] = (pc & 0xFF) * kk;
+                frame.apply(rgb, p.z[k]);
+                r = channel(rgb[0]);
+                g = channel(rgb[1]);
+                bl = channel(rgb[2]);
+            }
+            if (p.colour != null) {
+                // thin paint lets the gun's own colour through
+                int a = pc >>> 24;
+                if (a < 255) {
+                    r = (r * a + ((b >> 16) & 0xFF) * (255 - a)) / 255;
+                    g = (g * a + ((b >> 8) & 0xFF) * (255 - a)) / 255;
+                    bl = (bl * a + (b & 0xFF) * (255 - a)) / 255;
+                }
+            }
+        }
+        double grime = p.grime[k];
+        out[p.at[k]] = (b & 0xFF000000) | ((int) (r * grime) << 16) | ((int) (g * grime) << 8) | (int) (bl * grime);
     }
 
     static int channel(double v) {

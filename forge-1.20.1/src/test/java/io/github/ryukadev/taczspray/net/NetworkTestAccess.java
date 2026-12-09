@@ -24,7 +24,7 @@ public final class NetworkTestAccess {
 
     /**
      * A painted finish through the wire as the server sends it and the client takes it in: its message, then the
-     * parts of its picture and of the one for the far model, when it has one.
+     * parts of its picture, of the one for the far model when it has one, and of its tiles' frames.
      */
     public static CustomLook roundTripPainted(CustomLook look) {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
@@ -33,7 +33,7 @@ public final class NetworkTestAccess {
         io.github.ryukadev.taczspray.LookInbox inbox = new io.github.ryukadev.taczspray.LookInbox();
         inbox.list(Set.of(look.look()));
         CustomLook whole = inbox.look(message.look(), message.head(), message.far());
-        java.util.List<byte[]> parts = io.github.ryukadev.taczspray.PictureParts.split(look.picture(), look.far());
+        java.util.List<byte[]> parts = io.github.ryukadev.taczspray.PictureParts.split(look);
         for (int i = 0; i < parts.size(); i++) {
             new PicturePartMessage(look.look(), i, parts.get(i)).encode(buf);
             PicturePartMessage part = PicturePartMessage.decode(buf);

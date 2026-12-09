@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "Acabat nou",
   "taczspray.studio.bad_finish": "finish.json té un error, així que la pintura a mà es mostra sense tenir-lo en compte: %s",
   "taczspray.studio.bad_inside": "No es mostra l'objecte de dins de l'arma: %s",
+  "taczspray.studio.bad_shape": "No es dibuixa la forma: %s",
   "taczspray.studio.in_file": "%1$s: %2$s",
   "taczspray.studio.bad_name": "El nom només pot contenir lletres minúscules, xifres i guions baixos, amb un màxim de 40 caràcters",
   "taczspray.studio.bad_size": "La textura fa %1$sx%2$s. Ha de fer %3$sx%4$s, o bé 2 o 4 vegades aquesta mida",

@@ -11,7 +11,7 @@ There are two kinds of finish. Pick one first:
 | What it is | A small picture that tiles, laid over the gun like the built-in patterns | Painted straight onto one gun, the way a skin is |
 | Which guns | As many as you like | Only the gun it was painted on |
 | What you need | Any image editor | The [Blockbench](https://www.blockbench.net/) desktop app (free) |
-| What it can do | Colour, pattern, moving effects, see-through paint | You decide what goes on every part. It can also say where the paint wears off, turn parts into glass or hide them, put an item inside the gun, and have lamps that light up |
+| What it can do | Colour, pattern, moving effects, see-through paint | You decide what goes on every part. It can also say where the paint wears off, turn parts into glass or hide them, put an item inside the gun, have lamps that light up, and lay a texture on parts, such as flowing lava |
 | Where to read | [Part 1](#part-1-a-pattern-finish) | [Part 2](#part-2-a-painted-finish) |
 
 ## Before you start
@@ -243,6 +243,8 @@ A painted finish has two folders. Know which is which before you change anything
 | `finish.json` | Finish folder | The mod writes it once and never changes it after that |
 | `lit.png` | Finish folder | You put it there and the mod leaves it alone. See [Step 7](#step-7-parts-that-light-up) |
 | `icon.png` or `icon.gif` | Finish folder | You put it there and the mod leaves it alone. See [The picture a finish is shown by](#the-picture-a-finish-is-shown-by) |
+| The pictures `tiles` names (`lava.png` and the like) | Finish folder | You put them there and the mod leaves them alone. See [Step 9](#step-9-textures-laid-on-parts) |
+| Shapes added to the gun | Work folder, the groups named `shape_...` in `models/gun.geo.json` | The mod writes them to `shapes.geo.json` in the finish folder. See [Step 10](#step-10-shapes-added-to-the-gun) |
 
 `paint.png`, `wear.png`, `glass.png`, `far.png` and `far_wear.png` in the finish folder are rewritten from the work folder every time, and deleted when the work folder has nothing for them. **Do not edit those five pictures in the finish folder.** Leave `original.png`, `far_original.png` and `studio.json` in the work folder as they are.
 
@@ -342,7 +344,7 @@ The item is always drawn where you put it, whatever is around it. To be seen, it
 - `y` is up and down. Larger is higher.
 - `z` is front and back. **Smaller is nearer the muzzle.**
 
-To find the coordinates of a place, click a cube there in **Edit** mode (1 in the picture). In the **Transform** panel at the top right, **Position** (2) is the cube's lowest corner. Add half of **Size** (3) to each of the three numbers and you have the middle of the cube. Size has a fourth box, which you can ignore. The cube selected in the picture is on the handguard: Position `-0.75, 9.375, -9.5`, Size `1.5, 0.75, 4.5625`, so its middle is `[0, 9.75, -7.2]`.
+To find the coordinates of a place, click a cube there in **Edit** mode (1 in the picture). In the **Transform** panel at the top right, **Position** (2) is the cube's lowest corner. Add half of **Size** (3) to each of the three numbers and you have the middle of the cube. Size has a fourth box: that is **Inflate**, which grows or shrinks a cube on every side. Leave it as it is here ([Step 10](#step-10-shapes-added-to-the-gun) uses it). The cube selected in the picture is on the handguard: Position `-0.75, 9.375, -9.5`, Size `1.5, 0.75, 4.5625`, so its middle is `[0, 9.75, -7.2]`.
 
 ![Reading Position and Size in the Transform panel](media/guide/blockbench-position.png)
 
@@ -451,7 +453,7 @@ A painted finish can have parts with two looks, lit and unlit. A lamp is the usu
 
 `"lit"` is how much of the lit look shows normally. 0 is the unlit look, 1 is `lit.png`, and a number in between mixes the two. Left out it is 0, and then the lamp only lights up when [the inspection animation](#step-8-an-animation-for-the-inspection) sets `lit`. To look at a lamp that is normally off, write `"lit": 1` for a moment and take it out again. The grey line in the chat says how many pixels `lit.png` changes and whether anything shows them. With `"lit"` written and no `lit.png` in the folder, the chat says so in red.
 
-- The game reads `lit.png` when you save it, as it reads the files in the work folder. A pixel of `lit.png` in the same colour as the paint changes nothing, so the grey line counts only the pixels that differ.
+- The game reads `lit.png` when you save it, as it reads the files in the work folder. A pixel of `lit.png` in the same colour as the paint changes nothing, so the grey line counts only the pixels that differ. This is so that a texture laid on a part ([Step 9](#step-9-textures-laid-on-parts)) keeps moving while the lamp is lit: a copy of `paint.png` left whole would otherwise cover it with the paint's still colour.
 - `lit.png` has to be the same size as `paint.png`. If you enlarge the painting's texture later (see [Finer detail](#finer-detail)), make `lit.png` again.
 - If you change the painting later, the rest of `lit.png` still holds the old look. So make `lit.png` last, and after changing the painting copy it again and repaint the lamp. You can also erase everything but the lamp to transparent in an image editor, and then later changes do not matter: a transparent pixel means "no different when lit".
 - `lit.png` does nothing where there is no paint.
@@ -544,6 +546,199 @@ How long an inspection lasts is set by the gun pack and differs from gun to gun.
 
 Only the player holding the gun sees the animation, in first person. TaCZ does not play inspections for other players, whatever their settings. To check the animation, load the gun and press H while the painting is open. A frame that breaks one of the rules above gets red text in the chat. When the animation is read, the grey line in the chat has a part like `on_inspect: 12 frames from 1 s to 6.25 s, moving sweep, lit`. If it has `no on_inspect` (or `No on_inspect`), the field was not read, and a yellow line names the field that was misspelt.
 
+### Step 9: textures laid on parts
+
+A part of the gun can take a texture laid over it edge to edge, the way a texture covers a block: lava that flows, a liquid in a colour of your own, the face of a block, or frames you draw yourself, such as a small screen. Where a texture goes is marked on a picture of its own, a **marks picture**, and `finish.json` says what goes there, in a list called `tiles`.
+
+This makes a ring of the game's own lava round the AK's handguard:
+
+1. Paint the ring on the gun first, in a colour close to lava's, such as orange, and save. The texture only goes where there is paint, and that colour is what shows wherever the texture cannot be read (see [The texture's name](#the-textures-name) below).
+2. Make the marks picture. It has to be the same size as `paint.png` in the finish folder, so start from that: open `paint.png` in an image editor (Paint.NET or GIMP, for example), select all of it, fill it with black, and save it in the **finish folder** (not the work folder) as `lava.png`. Black means "no texture here".
+3. Add `tiles` to `finish.json` in the finish folder and save it. Note the comma added at the end of the `"layout"` line:
+
+   ```json
+   {
+     "v": 1,
+     "name": "my_ak",
+     "grade": 5,
+     "gun": "tacz:ak47",
+     "layout": "ak47_full_12",
+     "tiles": [
+       {"marks": "lava.png", "texture": "minecraft:block/lava_still"}
+     ]
+   }
+   ```
+
+4. Drag `lava.png` onto Blockbench, choose **Import Texture**, and click it in the Textures panel. The gun shows black. Paint white over the ring. The Paint Bucket from [Step 2](#step-2-fill-a-whole-part) fills a whole part, and the brush does a band. Click `gun.png` whenever you need to check where something is. Ctrl+S.
+5. In the game, the ring flows like lava. The grey line in the chat has a part like `tiles: lava.png 214 px, minecraft:block/lava_still, 20 frames, scale 2`: how many painted pixels the marks reach, the texture, how many frames it has, and its scale.
+
+While the painting is open, the game reads the marks picture each time you save it, as it reads `lit.png`, once `finish.json` names it. Otherwise run `/reload`.
+
+How the marks picture is read:
+
+| Colour | Code | On the gun |
+|---|---|---|
+| White | `#ffffff` | The texture as it is |
+| Mid grey | `#808080` | The texture, half as bright |
+| Nothing, or black | `#000000` | No texture. The paint shows as painted |
+
+- Any grey between them works: the lighter it is, the brighter the texture. Mark in white, grey and black. A colour is read as its brightness.
+- The marks picture is the same size as `paint.png`, or half or a quarter of it each way. One pixel of a picture half the size covers 2 by 2 pixels of the painting.
+- Marks only work on paint. Marks where nothing is painted, or on parts marked as not drawn on `glass.png`, show nothing, and the chat says how many in yellow: `lava.png: 5 pixels it marks are on no paint, and show nothing`.
+- These pixels wear and turn to glass like the rest of the paint. Where the paint comes off, the texture goes with it.
+- Where a frame of the texture is see-through, the paint shows as painted.
+
+#### The texture's name
+
+`texture` is written `namespace:path`, the way block models name a texture. The file `assets/minecraft/textures/block/lava_still.png` in a resource pack is `minecraft:block/lava_still`. That name with `.png` on the end, or the whole `minecraft:textures/block/lava_still.png`, is read the same way, and the grey line gives the short form. A few vanilla textures that move: `minecraft:block/lava_still`, `minecraft:block/lava_flow`, `minecraft:block/water_still`, `minecraft:block/nether_portal`, `minecraft:block/magma`, `minecraft:block/prismarine`.
+
+- Each player's game reads the texture from its own resources, and it plays the way its own `.mcmeta` says: which frames, how many ticks each, whether they fade into each other. A resource pack that changes lava changes the lava on the gun too. The mod sends none of the game's pixels.
+- A texture of another mod works the same way, for players who have that mod.
+- Where a player's game cannot read the texture (the mod it belongs to is not installed, or the name is wrong), the paint under the marks shows instead. While the painting is open, a name your game does not have gets a yellow line: `finish.json: this game could not take minecraft:block/lava from its resources (it has none of that name, or it is larger than tiles take), so the tiles that take it show paint.png's colours`.
+- Water's texture is grey in the file, because the game tints it by biome. On the gun it stays grey unless you give it colours (next section).
+- In a resource pack whose frames are not 16 pixels wide, the frames are scaled to 16 wide first, so the pattern is the same size whatever the pack. A texture that is very large (more than 256 frames, for example) is not used: the paint shows there, and the log says why.
+
+#### Colours of your own
+
+`colours` lays the texture's light and dark on colours you choose, darkest first. Lava in greens makes an experience liquid:
+
+```json
+"tiles": [
+  {"marks": "xp.png", "texture": "minecraft:block/lava_still",
+   "colours": ["#1f4a0c", "#3f8a19", "#7acb2e", "#c2f266", "#f2ffc0"]}
+]
+```
+
+- 2 to 16 colours, each written `"#RRGGBB"`, from dark to light. The darkest parts of each frame take the first colour, the lightest take the last, and the rest falls in between.
+- Left out, the texture keeps its own colours.
+- It works the same on frames of your own (below).
+
+#### A texture that does not move
+
+A texture with one frame is laid the same way and stays still. Ancient debris over the stock, one pixel of the texture to one pixel of the gun's:
+
+```json
+"tiles": [
+  {"marks": "debris.png", "texture": "minecraft:block/ancient_debris_side", "scale": 1}
+]
+```
+
+`scale` is how large the texture is on the gun: how many pixels of the gun's texture, at its original size, one pixel of the texture covers each way. At 1 it is one for one, and at 2 one pixel of the texture covers 2 by 2.
+
+- It can be 1, 2, 3 or 4. On a painting enlarged to twice the size ([Finer detail](#finer-detail)) it can also be 0.5, and on one enlarged to 4 times, 0.25 as well. A scale that would split a pixel of `paint.png` is refused, and the chat says which values work.
+- Left out, it is 2 for a texture of the game's. For frames of your own it is one pixel of the frame to one pixel of `paint.png`.
+- The texture starts at the top left corner of the painted pixels its marks picture marks, and repeats from there.
+
+#### Frames of your own
+
+`texture` can also be a picture in the finish folder, with its frames one under another, as a block texture is in a resource pack: a picture 16 wide and 64 tall holds four frames of 16 by 16. `animation` says how they play. It is written exactly like the `"animation"` part of a `.mcmeta` file, so one can be pasted in. This shows the four frames of `display.png` half a second each on a screen marked on `screen.png`:
+
+```json
+"tiles": [
+  {"marks": "screen.png", "texture": "display.png", "animation": {"frametime": 10}}
+]
+```
+
+| In `animation` | If left out | Meaning |
+|---|---|---|
+| `frametime` | `1` | How many ticks each frame shows, 1 to 600. 20 ticks are one second |
+| `interpolate` | `false` | `true` fades each frame into the next |
+| `frames` | every frame in turn | The order, 128 entries at most. Each is a frame's number, counted from 0, or `{"index": 2, "time": 30}` for a frame that shows for its own number of ticks |
+| `width`, `height` | a square as wide as the picture | The size of one frame, for frames that are not square or lie side by side. Frames then go left to right, then down |
+
+- Without `animation` the whole picture is one frame, and it does not move.
+- Write only what is inside the `.mcmeta`'s `"animation"`: `{"frametime": 2}`, not `{"animation": {"frametime": 2}}`. The second is refused, and the chat says so.
+- `animation` next to a texture of the game's does nothing, and a yellow line says so. Those play the way their own `.mcmeta` says.
+- A frame is 1 to 64 pixels a side, with 64 frames at most. All the frame pictures of one finish together have 65,536 pixels at most (16 frames of 64 by 64, or 64 frames of 32 by 32), and each file is 1 MB at most.
+
+**Lining the frames up with a screen.** The frames start at the top left corner of the painted pixels the marks picture marks. To have one frame sit exactly on a screen, mark an area exactly one frame in size: for frames of 16 by 16 at the default scale, 16 by 16 pixels of `paint.png`. An image editor that shows the cursor's position helps here, since a pixel has the same position on `paint.png` and on a marks picture of the same size. Keep that one area alone on its marks picture. A second screen marked on the same picture moves the corner. Give the second screen an item of its own in `tiles`, with its own marks picture. Both items can take the same frame picture, with the same `animation`.
+
+The corner is the top left of the gun's texture, not of the gun. On the model some faces are turned or mirrored. If the screen shows upside down or mirrored, turn or flip the frames in the picture.
+
+#### More than one
+
+`tiles` can list up to 4 items, each with a marks picture of its own. This puts ancient debris on the stock and a ring of lava round the handguard:
+
+```json
+"tiles": [
+  {"marks": "debris.png", "texture": "minecraft:block/ancient_debris_side", "scale": 1},
+  {"marks": "lava.png", "texture": "minecraft:block/lava_still"}
+]
+```
+
+A pixel can take only one texture. When two marks pictures mark the same pixel, the finish is refused, and the chat says which two, how many pixels, and where the first one is on the second picture: `tiles: debris.png and lava.png both mark 12 pixels, the first at x 40, y 18 of lava.png: a pixel takes one tile`.
+
+#### Good to know
+
+- **Who sees it move.** Only the full model moves: your own first-person view, the inspection, and the reveal on TaCZ 1.2.0. The far model, which other players see ([What other players see](#what-other-players-see)), shows the first frame. When you painted `far.png` yourself, the far model shows that, and no texture is laid on it, so paint the far model in the colours the texture should have from a distance.
+- Marks on parts of the gun's texture this mod does not know show only the first frame. The chat says so in yellow: `lava.png: 3 pixels it marks are on parts of the gun's texture this mod does not know, and show the first frame of minecraft:block/lava_still only`.
+- The frames go by the clock, 20 ticks a second. Every gun with the finish moves in step. The same texture on a block in the world may not be.
+- Under a shader pack the texture is drawn as it is. Lava on the gun does not glow or light up its surroundings.
+- The texture is laid first, then `lit.png`, then the moving effects (`anim`, and `glow` and `sweep` of the inspection). Where `lit.png` has a colour of its own over a texture, it covers the texture while lit.
+- Name the pictures with lower-case letters, digits and `_`, then `.png`, such as `lava.png`. They cannot have a name the folder already uses (`paint.png`, `wear.png`, `glass.png`, `far.png`, `far_wear.png`, `lit.png`, `icon.png`, `pattern.png`), each item needs a marks picture of its own, and one picture cannot be both a marks picture and a frame picture.
+- A marks picture or frame picture that is missing or cannot be read gets red text in the chat, and after `/reload` the finish is not loaded.
+- The marks are sent as part of the painting, so they count toward its 1 MB. The frame pictures count toward the 8 MB of all pictures (see [Putting it on a server](#putting-it-on-a-server)).
+- Only painted finishes can use `tiles`.
+
+### Step 10: shapes added to the gun
+
+A finish can add plain boxes of its own to the gun, covered with a texture: liquid filling a glass magazine, a bar of gold along the receiver, a block set into the stock. You make them in Blockbench, in the gun's model, and `finish.json` says what covers them, in an entry called `shapes`.
+
+This fills a P90's magazine with glowing experience liquid. The magazine is marked as glass first, so the liquid can be seen:
+
+1. Mark the magazine light grey (`#c0c0c0`) on `glass.png`, as in [Step 6](#step-6-glass-and-hidden-parts). On `gun.png`, paint the magazine the liquid's green. With a shader pack on, and on the far model, the glass is solid and the shape cannot be seen, so the magazine then shows as a solid green bar. On `wear.png`, leave the glass black. Glass cannot wear through the way paint does.
+2. In Blockbench, switch to **Edit** mode and click, in the Outliner, the folder of the part the shape goes with. For the P90's magazine that is `Mag`. Click **Add Group** at the top of the Outliner and name the new group `shape_xp`: `shape_`, then lower-case letters, digits and `_`. If the group does not land inside `Mag`, drag it there. The shape moves with that part, so during a reload the liquid leaves the gun with the magazine.
+3. With `shape_xp` selected, click **Add Cube**. The cube goes into the group.
+4. Give the cube its place and size. The P90's magazine has many cubes, but its body is two long ones that cross: a wider one (Size about `2, 0.75, 10.56`) and a taller one (about `1.75, 1, 10.56`). Click the wider one in `Mag` and read its **Position** and **Size** in the **Transform** panel (see [An item inside the gun](#an-item-inside-the-gun)). Click your cube and type those numbers in, rounded to two decimals. Then set **Inflate**, the fourth box of **Size**, to `-0.05`: the cube gets that much smaller on each side, and a thin wall of glass is left around the liquid. Add a second cube to `shape_xp` for the taller one in the same way.
+   - The thin strips along the edges and the small cubes at the ends do not need a cube of their own: the liquid fills the body, and they are glass around it.
+   - Where you do make a cube for one that is turned (it has a **Rotation**), copy its **Pivot Point** and **Rotation** as well, or yours will lie elsewhere.
+   - Type the numbers in yourself. Do not copy the gun's cubes into the group: the copies would bring the gun's own mapping on `gun.png` with them.
+5. Ctrl+S. In the chat a yellow line says `shapes.geo.json: the model has the group shape_xp, and "shapes" in finish.json does not list it, so it is not drawn`. The mod has found the group.
+6. Add `shapes` to `finish.json` in the finish folder and save it:
+
+   ```json
+   {
+     "v": 1,
+     "name": "my_p90",
+     "grade": 5,
+     "gun": "tacz:p90",
+     "layout": "p90_full",
+     "shapes": {
+       "shape_xp": {"texture": "minecraft:block/lava_still",
+                    "colours": ["#1f4a0c", "#3f8a19", "#7acb2e", "#c2f266", "#f2ffc0"],
+                    "light": 15}
+     }
+   }
+   ```
+
+7. In the game, the magazine is a glass case of flowing green liquid. The grey line in the chat has a part like `shapes: shape_xp 2 cubes on Mag, minecraft:block/lava_still, 20 frames, 5 colours, scale 1, light 15`: how many cubes, the part it is on, the texture, its frames and colours, its scale and its light.
+
+**Do not paint on the cubes of a shape.** A new cube in Blockbench is mapped onto some place of `gun.png`, and painting on it changes the gun's paint there. What covers the shape is set in `finish.json` only.
+
+The fields of each shape:
+
+| Field | Left out | What it does |
+|---|---|---|
+| `texture` | (required) | What covers the shape. Written as in `tiles`: a texture of the game's, such as `"minecraft:block/gold_block"`, or a picture in the finish folder, such as `"liquid.png"`. See [The texture's name](#the-textures-name). For a single colour, use a picture 1 pixel across in that colour |
+| `animation` | one still frame | For a picture of your own, how its frames play, as in [Frames of your own](#frames-of-your-own) |
+| `colours` | the texture's own | 2 to 16 colours, dark to light, as in [Colours of your own](#colours-of-your-own) |
+| `scale` | `1` | How large one pixel of the texture is on the shape, in model units: 0.25, 0.5, 1, 2, 3 or 4. At 1 it is as large as on a block in the world, since a block is 16 model units across |
+| `light` | `0` | How lit the shape is, 0 to 15, like the light a torch or lamp gives in the world. It shows in that light or in the block light around it, whichever is brighter; daylight is as around it. At 15 it is fully lit even in the dark, and has no shading: every face is equally bright, as the glowing parts of TaCZ's guns are. 0 follows the light around it |
+
+- The texture is laid on each face from the model's origin outward, and repeats. Two cubes side by side, with faces in the same plane, show one surface without a seam. The top of the texture is toward the top of the gun.
+- Transparent pixels of the texture leave holes in the shape.
+- A cube can be turned: give it a **Pivot Point** and a **Rotation**. The group itself cannot be turned, and a group cannot hold another group.
+- When TaCZ does not draw the part the shape is in, the shape is not drawn either. A shape in the standard magazine is gone while an extended magazine is fitted. A shape in a cartridge's folder shows only while the gun is loaded, and the chat says so in yellow.
+- The mod writes the groups to `shapes.geo.json` in the finish folder each time the model is saved, and deletes the file when there are none. Do not edit it. It goes to a server with the rest of the finish folder.
+- `shapes` names up to 4 groups. A group holds 1 to 16 cubes, and all of them together 32. A group in the model that `shapes` does not name is not drawn, and nothing in it is checked: the chat says so in yellow, and the finish loads all the same.
+- A group's name is lower case. A group called `Shape_xp` is taken for a part of the gun, and the chat says so in yellow.
+- When the groups that `shapes` names cannot be read, or a picture they take cannot, the chat says why in red and the painting is shown without the shapes, with everything else in the finish. A server leaves such a finish out.
+- The faces of all shapes are cut where the texture's frames end, and together they are drawn in at most 4,096 pieces. A large shape with a small `scale` comes to many, and the chat says in red which shape is not drawn. Make `scale` larger, or the cubes smaller.
+- Frame pictures of shapes count toward the same 65,536 pixels as those of `tiles`.
+- Only painted finishes can use `shapes`.
+
+**Who sees them.** As with glass and items inside, only the player holding the gun sees the shapes, in first person, in the inspection, and in the reveal on TaCZ 1.2.0. They are not on the far model. Under a shader pack glass is drawn solid, so a shape behind glass is out of sight, and `light` does not make it glow or light up its surroundings. This is why the glass is painted in the liquid's colour in step 1.
+
 ### What other players see
 
 TaCZ has two models for each gun, a full one and a simple one. TaCZ calls the simple one the LOD model, and this guide calls it the **far model**. With TaCZ's default settings the full model is only used in your own first-person view. Everywhere else it is the far model: guns in other players' hands, third person, item frames, guns lying on the ground, however close.
@@ -561,6 +756,8 @@ The picture shows one gun twice. On the left is the far model, which is what oth
 | Items inside | Shown | Not there |
 | `anim` effects | Shown | Not there |
 | Inspection animation | Shown | Not there |
+| Textures laid on parts (`tiles`) | Shown, moving | The first frame, carried over. None on a far model you painted yourself |
+| Shapes (`shapes`) | Shown | Not there |
 
 - A player who raises `GunLodRenderDistance` in `config/tacz-client.toml` (0 by default) sees the full model within that many blocks, with everything in the table except the inspection animation.
 - With a shader pack on, items inside are still drawn. Glass is drawn solid, so an item behind glass is out of sight.
@@ -593,6 +790,7 @@ One pixel of the texture is fairly large on the gun. For finer detail, enlarge t
 - The longer side can be 1024 at most. A gun whose texture is 512 can only be doubled, and one at 256 can go to 4 times. Each gun's size is under [Gun ids](#gun-ids).
 - Enlarging keeps what is already painted, so it can be done at any time.
 - `wear.png` and `glass.png` do not have to follow. Each can be 1, 2 or 4 times the original size on its own. `lit.png` has to match the painting. All of these pictures cover the same texture, so one pixel of a `wear.png` left at the original size covers a block of 2 by 2 pixels on a painting enlarged to twice the size. For marks as fine as the painting, enlarge `wear.png` the same way.
+- The marks pictures of `tiles` ([Step 9](#step-9-textures-laid-on-parts)) can stay as they are, as long as each is still the same size as the painting, or half or a quarter of it. A frame picture without `scale` goes pixel for pixel with the painting, so after enlarging it is smaller on the gun. Write a `scale` to keep its size.
 - After enlarging, the pixel counts above the hotbar are counted at the new size.
 - A picture can be 1 MB at most once compressed, or it cannot be sent to players. The game tells you when it is over. Large areas of noise or fine gradients on a big texture are what push it over. Use flatter colours or go down a size.
 
@@ -609,7 +807,7 @@ On the reel of the reveal and in the ten cells of a case, each finish is shown b
 ### Putting it on a server
 
 - In single player the finish folder is already in the right place. After `/reload`, or the next time the world is opened, the finish comes out of spray cans like any other.
-- For a server, copy the **finish folder** `config/taczspray/finishes/my_ak/` (not the work folder) into the server's `config/taczspray/finishes/` and run `/reload`. Players need no files. The server sends the pictures to their clients, `lit.png` and the icon included. The server's `config/taczspray/` appears once the mod is installed there and the server has been started.
+- For a server, copy the **finish folder** `config/taczspray/finishes/my_ak/` (not the work folder) into the server's `config/taczspray/finishes/` and run `/reload`. Players need no files. The server sends the pictures to their clients, `lit.png`, the icon and the pictures `tiles` and `shapes` name included, and the shapes from `shapes.geo.json`. The server's `config/taczspray/` appears once the mod is installed there and the server has been started.
 - A finish with `"plain_cans": false` reaches players through `/taczspray give <players> look custom_my_ak` or through a series. Both are in the [configuration guide](server-owners.md).
 - The pictures are sent in batches. On a server with many large painted finishes, the last ones show up a few seconds after a player joins.
 - When a finish uses another mod's item and the server does not have that item, the server only notes it in its log and loads the finish anyway. Players whose client has the item see it, and the others see the finish without it.
@@ -617,7 +815,7 @@ On the reel of the reveal and in the ten cells of a case, each finish is shown b
 Limits:
 
 - 64 custom finishes at most, pattern and painted finishes counted together.
-- A picture file over 4 MB is not read. Once compressed, the gun's picture and the far model's picture can each be 1 MB at most, and the pictures of all painted finishes and all icons together 8 MB.
+- A picture file over 4 MB is not read. Once compressed, the gun's picture and the far model's picture can each be 1 MB at most, and the pictures of all painted finishes and all icons together 8 MB. The marks of `tiles` are part of the gun's picture, and the frame pictures of `tiles` and `shapes` count toward the 8 MB.
 - A painted finish belongs to one gun. TaCZ releases sometimes rearrange a gun's texture. On a release where the gun's texture is laid out differently the finish is not loaded, and the log says so. Paint on the TaCZ release the server runs.
 
 ## Part 3: when something does not work
@@ -644,6 +842,24 @@ When all is well the log has a line like `3 custom finishes loaded: [custom_my_a
 | `the folder's name: lower-case letters, digits and _ only, at most 40` | The folder's name breaks the rule | Rename it |
 | `"cover" is for a pattern (pattern.png) ...` | A painted finish has a field that belongs to pattern finishes | Take the entry out |
 | `"lit" needs the picture lit.png, and this finish has none, or none with a pixel on the paint` | The finish has `"lit"`, or its inspection animation uses `lit`, and there is no `lit.png`, or nothing in it is on a painted pixel | Make `lit.png` as in [Step 7](#step-7-parts-that-light-up), or take `lit` out |
+| `there is no lava.png in the finish's folder, which "tiles" names as a picture of marks` (or `as a picture of frames`) | A picture `tiles` names is not in the finish folder | Check the name, and that the picture is in the finish folder, not the work folder. See [Step 9](#step-9-textures-laid-on-parts) |
+| `tiles: debris.png and lava.png both mark 12 pixels, the first at x 40, y 18 of lava.png: a pixel takes one tile` | Two marks pictures mark the same pixels | Paint those pixels black on one of the two |
+| `"scale" 0.5 of the tile lava.png marks would make one of the texture's pixels a part of one of paint.png's ...` | The scale would split a pixel of `paint.png` | Use one of the values the line ends with, or enlarge the painting ([Finer detail](#finer-detail)) |
+| `"animation" holds another "animation" ...` | The whole `.mcmeta` was pasted into `animation` | Keep only what is inside its `"animation"` |
+| `... a frame is a square as wide as the picture, frames one under another, so its height is a whole number of times 16` | The frame picture's height is not a whole number of frames | Make the picture's height a whole number of times its width, or give `width` and `height` in `animation` |
+| `"tiles" is for a finish painted for one gun (paint.png) ...` | A pattern finish has `tiles` | Take it out. Only painted finishes can use it |
+| `"shapes": shape_xp is not a group in the model (shapes.geo.json has ...)` | `shapes` names a group the model does not have. The line offers the name you probably meant | Check the name, or make the group in Blockbench as in [Step 10](#step-10-shapes-added-to-the-gun) and save the model |
+| `shapes.geo.json: the model has the group shape_xp, and "shapes" in finish.json does not list it, so it is not drawn` (yellow) | The group is in the model and `shapes` does not name it | Add it to `shapes`, or delete the group |
+| `Shape not drawn: shape_xp is inside Magg, and this gun has no part called Magg ...` | The group is in a folder the gun does not have | Drag the group into the folder of the part it goes with, in the Outliner |
+| `the group shape_in is inside shape_xp: a shape's group holds cubes only ...` | A group is inside a shape's group | Take it out, in the Outliner |
+| `the group shape_xp is turned itself ...` | The group has a Rotation | Set the group's Rotation to 0 0 0 and turn its cubes instead |
+| `the group shape_xp has 0 cubes; a shape has 1 to 16` | The group is empty, or has too many cubes | Add a cube, or split it into two shapes |
+| `the group shape_xp is not inside any part of the gun ...` | The group is at the top of the Outliner | Drag it into the folder of the part it goes with |
+| `Shape not drawn: shape_xp: cut where the frames of ... end, ... its faces come to ... pieces ...` | The cubes are large and the texture's pixels small, so the shapes' faces together would be cut into more than 4,096 pieces | Make `scale` larger, or the cubes smaller |
+| `models/gun.geo.json: the group Shape_xp is no shape ...` (yellow) | A group's name starts with `Shape_` or `SHAPE_` | Rename it with a lower-case `shape_` |
+| `... ; the shapes are not drawn, the rest of the finish is` | The groups `shapes` names, or a picture they take, could not be read. The part before it says why | Put that right and save. A server would leave the finish out |
+| `lava.png: 5 pixels it marks are on no paint, and show nothing` (yellow) | The marks reach places with no paint, or parts that are not drawn | Paint those places on the gun, or take the marks off |
+| `finish.json: this game could not take minecraft:block/lava from its resources ...` (yellow) | Your game cannot read that texture. The name is wrong, its mod is not installed, or the texture is too large | Check the name as under [The texture's name](#the-textures-name) |
 | `is not on [tacz:awp]: no finish of ours is on those guns` | That id in `guns` is not a gun finishes can be made for. If every id is wrong, a second line follows: `left out: it is on no gun` | Check it against [Gun ids](#gun-ids). The AWP is `tacz:ai_awp`, for example |
 | `No finish called "..."` | The pattern name is wrong, or the finish was not loaded | The pattern name is `custom_` plus the folder's name. When you gave the folder's name alone, the message adds `(tip: the custom finish is named custom_...)`. Otherwise check the log |
 | `This gun has no ... finish` | The finish loaded but does not go on the gun in your hand | A painted finish only goes on the gun it was painted on. For a pattern finish, check `guns` |
@@ -656,6 +872,7 @@ A few things that are not errors:
 - You painted and nothing changes, or the line reads `Nothing has been painted yet`. A colour identical to the gun's own colour at that place does not count as paint. Use another colour.
 - A plain spray can never gives your finish. A grade 5 finish is meant to be that rare. Get it with `/taczspray give @s look custom_<name>`, or lower its `grade`.
 - Glass and items do not show in an item frame or in someone else's hand. See [What other players see](#what-other-players-see).
+- Lava or frames laid on a part do not move in an item frame or in someone else's hand. See [Good to know](#good-to-know).
 - A field does nothing. The mod skips fields it does not know and names each one. In the chat it is a yellow line, which comes once, together with the grey line or with the red line of a file that was refused. Press T to scroll back. In the log, search for the folder's name followed by `: finish.json:`. A field whose name starts with `_` is skipped without a word.
 
 ## Part 4: reference
@@ -670,6 +887,8 @@ A few things that are not errors:
 | `inside` | none | The items inside the gun, one or a list of up to 4. See [An item inside the gun](#an-item-inside-the-gun) |
 | `lit` | `0` | How much of `lit.png` shows normally, 0 to 1. See [Step 7](#step-7-parts-that-light-up) |
 | `on_inspect` | none | The inspection animation. See [Step 8](#step-8-an-animation-for-the-inspection) |
+| `tiles` | none | Textures laid on parts, a list of up to 4. See [Step 9](#step-9-textures-laid-on-parts) |
+| `shapes` | none | Shapes added to the gun, by the name of their group, up to 4. See [Step 10](#step-10-shapes-added-to-the-gun) |
 
 The fields of each item in `inside`:
 
@@ -684,6 +903,20 @@ The fields of each item in `inside`:
 | `sway` | none | `[degrees, seconds]`: degrees 45 at most, seconds 0.5 to 3600, or negative |
 | `bone` | `"root"` (the whole gun) | The name of a folder in the Outliner |
 | `seated` | none | `{"bone": ..., "twist": ...}` with `twist` from -180 to 180. See [An item in place of a cartridge](#an-item-in-place-of-a-cartridge) |
+
+The fields of each item in `tiles`:
+
+| Field | If left out | Range |
+|---|---|---|
+| `marks` | (required) | The marks picture's file name in the finish folder, such as `"lava.png"` |
+| `texture` | (required) | A texture of the game's, `"minecraft:block/lava_still"`, or a frame picture's file name in the finish folder, `"display.png"` |
+| `animation` | one still frame | Frame pictures only. As in a `.mcmeta`: `frametime` 1 to 600, `interpolate`, `frames` (128 at most), `width` and `height` 1 to 64. See [Frames of your own](#frames-of-your-own) |
+| `colours` | the texture's own | 2 to 16 colours, `"#RRGGBB"`, dark to light |
+| `scale` | `2` for a texture of the game's, one pixel of `paint.png` for a frame picture | 0.25, 0.5, 1, 2, 3 or 4. See [A texture that does not move](#a-texture-that-does-not-move) |
+
+The limits of `tiles`: 4 items per finish. A frame 1 to 64 pixels a side, 64 frames per picture, 65,536 pixels for all the frame pictures of a finish together, and 1 MB per file.
+
+The fields of each item in `shapes` are in the table of [Step 10](#step-10-shapes-added-to-the-gun). The limits of `shapes`: 4 shapes per finish, 1 to 16 cubes in each and 32 in all. Each number of a cube within 128 of the model's origin, each side 0.01 to 64 with Inflate taken in, Inflate within 4, Rotation within 360. `shapes.geo.json` 64 KB at most. The frame pictures of `shapes` and `tiles` share the 65,536 pixels.
 
 ### The painted finishes that come with the mod
 

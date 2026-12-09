@@ -11,6 +11,7 @@ import java.util.BitSet;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -110,6 +111,110 @@ class PictureComposeTest {
             shown++;
         }
         assertTrue(shown > 0);
+    }
+
+    /** A picture all {@link #RED}, its left half taking the first tile and its right half the second. */
+    private SkinAlgo.Prepared twoTiles(int n, byte[] which, byte[] shade) {
+        int[] picture = solid(1, RED);
+        for (int i = 0; i < picture.length; i++) {
+            which[i] = (byte) (i % width < width / 2 ? 1 : 2);
+            // the first tile's top half is marked a darker grey: it shows the tile darker
+            shade[i] = (byte) (which[i] == 1 && i / width < texels.height / 2 ? 128 : 255);
+        }
+        return SkinAlgo.preparePicture(base, texels.expand(n), texels.texelSize / n, picture, width, null, null,
+                which, shade, 7, 0, 3);
+    }
+
+    /** One frame of one colour, then another: a texture that changes every tick. */
+    private static TilingFrames flashing(int first, int second) {
+        return new TilingFrames(new int[][]{{first}, {second}}, 1, 1, new int[0], new int[0], 1, false);
+    }
+
+    @Test
+    void paintThatTakesATileShowsItsFrameDarkenedByItsMark() {
+        int n = texels.scale;
+        byte[] which = new byte[width * texels.height];
+        byte[] shade = new byte[which.length];
+        SkinAlgo.Prepared p = twoTiles(n, which, shade);
+        int green = 0xFF30C040;
+        TilingFrames.Placed[] placed = TilingFrames.place(which, width,
+                java.util.List.of(tile("a.png"), tile("b.png")),
+                new TilingFrames[]{flashing(green, 0xFF0000FF), flashing(0xFFFFFF00, 0xFFFF00FF)}, 1);
+        int[] still = SkinAlgo.drawUp(base, width, texels.height, n);
+        SkinAlgo.paint(p, null, 0, null, 0, TilingFrames.first(placed), still);
+        int[] later = SkinAlgo.drawUp(base, width, texels.height, n);
+        SkinAlgo.paint(p, null, 0, null, 0, TilingFrames.at(placed, 50), later);
+        int[] none = SkinAlgo.drawUp(base, width, texels.height, n);
+        SkinAlgo.paint(p, null, 0, null, 0, null, none);
+        SkinTexels.Samples samples = texels.expand(n);
+        int shown = 0;
+        for (int k = 0; k < samples.count; k++) {
+            if (samples.hidden[k]) {
+                continue;
+            }
+            int at = samples.at[k];
+            int i = SkinAlgo.pictureAt(java.util.stream.IntStream.range(0, which.length).toArray(), width,
+                    samples.width, at);
+            int mark = shade[i] & 0xFF;
+            boolean first = which[i] == 1;
+            assertEquals(TilingFrames.shaded(first ? green : 0xFFFF00, mark), still[at] & 0xFFFFFF, "sample " + k);
+            assertEquals(TilingFrames.shaded(first ? 0x0000FF : 0xFF00FF, mark), later[at] & 0xFFFFFF,
+                    "the next frame, sample " + k);
+            assertEquals(RED & 0xFFFFFF, none[at] & 0xFFFFFF, "without frames the tiles are as painted");
+            shown++;
+        }
+        assertTrue(shown > 100);
+    }
+
+    private static io.github.ryukadev.taczspray.Tiling tile(String marks) {
+        return new io.github.ryukadev.taczspray.Tiling(marks, "minecraft:block/lava_still", null, null, 4);
+    }
+
+    @Test
+    void paintingATilesTexelsAloneIsPaintingThemWhole() {
+        int n = texels.scale;
+        byte[] which = new byte[width * texels.height];
+        byte[] shade = new byte[which.length];
+        SkinAlgo.Prepared p = twoTiles(n, which, shade);
+        TilingFrames.Placed[] placed = TilingFrames.place(which, width,
+                java.util.List.of(tile("a.png"), tile("b.png")),
+                new TilingFrames[]{flashing(0xFF30C040, 0xFF0000FF), flashing(0xFFFFFF00, 0xFFFF00FF)}, 1);
+        int w = width * n;
+        TilingMotion motion = new TilingMotion(p, w);
+        int[] whole = SkinAlgo.drawUp(base, width, texels.height, n);
+        SkinAlgo.paint(p, null, 0, null, 0, TilingFrames.first(placed), whole);
+        motion.shown(TilingFrames.first(placed));
+        // the first tile alone moves on: only its texels are painted again, and they are what painting all would give
+        TilingFrames.Frame[] next = TilingFrames.first(placed);
+        next[0] = placed[0].at(50);
+        int[] due = motion.due(next);
+        assertArrayEquals(new int[]{0}, due, "the second tile's frame is the one it was painted at");
+        int[] alone = whole.clone();
+        SkinAlgo.paint(p, null, 0, null, 0, next, motion.texels(0), alone);
+        int[] all = whole.clone();
+        SkinAlgo.paint(p, null, 0, null, 0, next, all);
+        assertArrayEquals(all, alone);
+        // the texels lie in the tile's box, and the box is no larger than they need
+        int[] box = motion.box(0);
+        assertNotNull(box);
+        int minX = Integer.MAX_VALUE;
+        int maxX = -1;
+        for (int k : motion.texels(0)) {
+            int x = p.at[k] % w;
+            int y = p.at[k] / w;
+            assertTrue(x >= box[0] && x < box[0] + box[2] && y >= box[1] && y < box[1] + box[3]);
+            assertEquals(1, which[SkinAlgo.pictureAt(java.util.stream.IntStream.range(0, which.length).toArray(),
+                    width, w, p.at[k])]);
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+        }
+        assertEquals(minX, box[0]);
+        assertEquals(maxX - minX + 1, box[2]);
+        assertTrue(motion.texels(0).length > 0 && motion.texels(1).length > 0);
+        assertEquals(0, motion.texels(2).length);
+        assertNull(motion.box(2));
+        // asked again at the same frame nothing is due
+        assertEquals(0, motion.due(next).length);
     }
 
     @Test

@@ -12,6 +12,8 @@ import io.github.ryukadev.taczspray.Inside;
 import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.Picture;
 import io.github.ryukadev.taczspray.Reactions;
+import io.github.ryukadev.taczspray.Shape;
+import io.github.ryukadev.taczspray.Tiling;
 import io.github.ryukadev.taczspray.Timeline;
 import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
@@ -58,7 +60,9 @@ import java.util.Set;
  * only where the installed TaCZ lays the gun's texture out as the picture was painted for.
  *
  * <p>A moving finish ({@code anim}) keeps what the wear made of it and repaints only its painted texels, at most every
- * {@value #FRAME_MS} ms and only on the full-detail model, uploading the box they lie in. New textures are composed one
+ * {@value #FRAME_MS} ms and only on the full-detail model, uploading the box they lie in. When nothing moves but its
+ * tiles ({@link Tiling}), only the texels of those whose frame changed are painted, and each one's box uploaded. The
+ * low-detail model shows each tile at its first frame. New textures are composed one
  * at a time, at most one every {@value #COMPOSE_GAP_MS} ms, so that many guns coming into view together do not all
  * cost the same frame.
  *
@@ -77,7 +81,7 @@ import java.util.Set;
  */
 public final class FinishTextures implements GunTextures.Source, ResourceManagerReloadListener {
     static final int KEPT = 24;
-    static final long FRAME_MS = 50;
+    static final long FRAME_MS = Repainting.FRAME_MS;
     /** At most one new texture composed in this many milliseconds (about a frame at 60 fps). */
     static final long COMPOSE_GAP_MS = 15;
     /** How many painted pictures are kept unpacked: one is up to 4 MB, and a server may have 64 of them. */
@@ -99,11 +103,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * @param inside the items drawn inside the gun, none for a gun without
      * @param reactions what the finish does of its own when its gun is inspected, and how far its
      *                  paint is lit meanwhile
+     * @param tilings   a painted finish's tiles; none for a finish without
+     * @param own       for each of them that is a picture of the finish's own, its frames as they came with it; null
+     *                  for a texture of the game's, read from the game's resources, and for frames that did not read
+     * @param shapes    a painted finish's shapes; none for a finish without
      */
     private record FinishData(@Nullable SkinTexels main, @Nullable SkinTexels lod, int[] tile, int tileSize,
                               double pixel, double lodPixel, List<SkinAlgo.Effect> anim, boolean side,
                               FinishTexture.Material material, @Nullable Painted painted, int glass,
-                              List<Inside> inside, Reactions reactions) {
+                              List<Inside> inside, Reactions reactions, List<Tiling> tilings,
+                              @Nullable TilingFrames[] own, List<Shape> shapes) {
     }
 
     /**
@@ -163,13 +172,26 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         final int y1;
         /** What the finish does to its paint of its own. */
         final Reactions reactions;
-        long paintedAt;
-        /** Whether the paint as last painted was not as it rests: then it is owed one more painting, at rest. */
-        boolean moved;
+        /** Its tiles on the picture, whether they move or not: painted with the rest; null when it has none. */
+        @Nullable
+        final TilingFrames.Placed[] tilings;
+        /** Which texels each tile paints, to paint them alone; null when none of them moves. */
+        @Nullable
+        final TilingMotion motion;
+        /** When to paint it again, and how much of it. */
+        final Repainting repainting;
 
         Moving(SkinAlgo.Prepared prepared, int[] tile, int tileSize, List<SkinAlgo.Effect> anim, DynamicTexture texture,
-               @Nullable DynamicTexture glass, @Nullable byte[] see, int[] argb, int width, Reactions reactions) {
+               @Nullable DynamicTexture glass, @Nullable byte[] see, int[] argb, int width, Reactions reactions,
+               @Nullable TilingFrames.Placed[] tilings, boolean tilesMove) {
             this.reactions = reactions;
+            this.tilings = tilings;
+            this.motion = tilesMove ? new TilingMotion(prepared, width) : null;
+            if (motion != null) {
+                // the texture was composed with each tile at its first frame
+                motion.shown(TilingFrames.first(tilings));
+            }
+            this.repainting = new Repainting(!anim.isEmpty(), tilesMove);
             this.prepared = prepared;
             this.tile = tile;
             this.tileSize = tileSize;
@@ -205,22 +227,52 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             double band = reactions.at(Timeline.Channel.SWEEP, playing);
             double lit = reactions.at(Timeline.Channel.LIT, playing);
             boolean moves = glow > 0 || !Double.isNaN(band) || lit != reactions.lit();
-            // a finish that only moves at a moment of its gun's is still between them
-            if (now - paintedAt < FRAME_MS || x1 < 0 || (anim.isEmpty() && !moves && !moved)) {
+            if (x1 < 0) {
                 return;
             }
-            paintedAt = now;
-            moved = moves;
-            SkinAlgo.paint(prepared, tile, tileSize,
-                    new SkinAlgo.Frame(anim, now / 1000.0, prepared.zmin, prepared.zmax, glow, band), lit, argb);
+            // a finish that only moves at a moment of its gun's is still between them
+            Repainting.Kind kind = repainting.at(now, moves);
+            if (kind == Repainting.Kind.NONE) {
+                return;
+            }
+            SkinAlgo.Frame frame = new SkinAlgo.Frame(anim, now / 1000.0, prepared.zmin, prepared.zmax, glow, band);
+            TilingFrames.Frame[] tiles = tilings == null ? null : TilingFrames.at(tilings, now);
             NativeImage image = texture.getPixels();
+            // each texel on the layer it is drawn in: the paint moves, where the glass is does not
+            NativeImage over = glass == null ? null : glass.getPixels();
+            if (kind == Repainting.Kind.TILES) {
+                if (image == null || motion == null) {
+                    return;
+                }
+                // nothing moves but the tiles: those whose frame changed are painted again, each in its own box
+                for (int t : motion.due(tiles)) {
+                    int[] only = motion.texels(t);
+                    SkinAlgo.paint(prepared, tile, tileSize, frame, lit, tiles, only, argb);
+                    int[] box = motion.box(t);
+                    upload(image, over, only, box[0], box[1], box[2], box[3]);
+                }
+                return;
+            }
+            SkinAlgo.paint(prepared, tile, tileSize, frame, lit, tiles, argb);
+            if (motion != null) {
+                motion.shown(tiles);
+            }
             if (image == null) {
                 return;
             }
-            // each texel on the layer it is drawn in: the paint moves, where the glass is does not
-            NativeImage over = glass == null ? null : glass.getPixels();
-            for (int k = 0; k < prepared.n; k++) {
-                int at = prepared.at[k];
+            upload(image, over, null, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+        }
+
+        /**
+         * Puts the painted texels into the images and uploads a box of them.
+         *
+         * @param only the prepared samples painted; null for all of them
+         */
+        private void upload(NativeImage image, @Nullable NativeImage over, @Nullable int[] only, int x, int y, int w,
+                            int h) {
+            int count = only == null ? prepared.n : only.length;
+            for (int i = 0; i < count; i++) {
+                int at = prepared.at[only == null ? i : only[i]];
                 int s = see == null ? Layers.SOLID : see[at] & 0xFF;
                 image.setPixelRGBA(at % width, at / width, abgr(Layers.solidAt(argb[at], s)));
                 if (over != null) {
@@ -228,10 +280,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 }
             }
             texture.bind();
-            image.upload(0, x0, y0, x0, y0, x1 - x0 + 1, y1 - y0 + 1, false, false, false, false);
+            image.upload(0, x, y, x, y, w, h, false, false, false, false);
             if (over != null) {
                 glass.bind();
-                over.upload(0, x0, y0, x0, y0, x1 - x0 + 1, y1 - y0 + 1, false, false, false, false);
+                over.upload(0, x, y, x, y, w, h, false, false, false, false);
             }
         }
     }
@@ -251,8 +303,25 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     @Nullable
     private JsonObject regions;
     private final Set<String> reported = new HashSet<>();
-    /** The finishes found to have glass or an item inside when their texture was composed. */
+    /** The textures of the game's that painted finishes' tiles take. */
+    private final TilingTextures tilingTextures = new TilingTextures();
+    /**
+     * For each painted finish with tiles, how many pixels each tile marks on parts this mod does not know (where it
+     * shows its first frame only), as its full-detail texture was last composed.
+     */
+    private final Map<String, int[]> looseTiles = new HashMap<>();
+    /** The finishes found to have glass, an item inside or a shape when their texture was composed. */
     private final Set<String> layered = new HashSet<>();
+    /**
+     * Each finish's shapes made ready to draw, by finish, the first time its full-detail texture was composed; empty
+     * for one whose shapes cannot be drawn. Their textures are released with the finish, and only with it: a finish
+     * whose name ends as another's does ({@code x_custom_a}, {@code custom_a}) is another finish.
+     */
+    private final Map<String, Ready> shapes = new HashMap<>();
+
+    /** A finish's shapes made ready to draw, and the look they are of. */
+    private record Ready(String look, Optional<GunShapes> shapes) {
+    }
     private int next;
     private long composedAt;
     /** The server's finishes changed: forget everything before the next texture (once for a batch of messages). */
@@ -330,7 +399,14 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         // a moving finish moves on the full-detail model only: at a distance the low-detail one stays still
         if (found.moving() != null && !lod) {
             Moving moving = found.moving();
-            moving.repaint(now, moving.reactions.lights() ? Moments.playing(gun) : Reactions.Playing.NOTHING);
+            try {
+                moving.repaint(now, moving.reactions.lights() ? Moments.playing(gun) : Reactions.Playing.NOTHING);
+            } catch (RuntimeException e) {
+                // it stays as it was last painted, and stops moving; nothing else is touched
+                report(key.finish() + " (moving)", e.toString());
+                found = new Made(found.id(), null, found.drawn());
+                made.put(key, found);
+            }
         }
         return found.drawn();
     }
@@ -388,7 +464,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         // the low-detail model is solid, and so is everything under a shader pack
         byte[] see = d.glass() == Layers.SOLID || key.lod() || key.solid() ? null
                 : Layers.see(prepared, d.glass(), width * n, height * n);
-        return register(key, d, prepared, argb, width * n, height * n, n, paintShowing(prepared), see);
+        return register(key, d, prepared, argb, width * n, height * n, n, paintShowing(prepared), see, null);
     }
 
     /**
@@ -418,6 +494,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         double rest = d.reactions().lit();
         // how each of the picture's pixels looks lit: the near picture's, which alone moves between the two
         int[] lit = null;
+        // the near picture's tiles, which alone move; the far model takes them as they rest, at their first frames
+        byte[] tiling = null;
+        byte[] tilingShade = null;
+        TilingFrames.Placed[] placed = null;
         // whether the picture is one painted for this very model, so that what it paints anywhere shows
         boolean own = !key.lod() || farOf != null;
         if (!key.lod()) {
@@ -427,6 +507,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             readiness = painted.near.readiness();
             pictureWidth = of.width();
             lit = painted.near.lit();
+            if (painted.near.tiling() != null) {
+                tiling = painted.near.tiling();
+                tilingShade = painted.near.shade();
+                placed = placed(painted, d, of, width, height);
+            }
         } else if (farOf != null) {
             // painted for the low-detail model: nothing is carried over but, when it has no marks of its own, where
             // the paint comes off, so that a gun worn in the hand is worn at a distance too
@@ -454,16 +539,25 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
         // worn as a pattern on this gun is, however finely the picture is drawn
         SkinAlgo.Prepared prepared = SkinAlgo.preparePicture(base, samples, texels.texelSize / texels.scale, picture,
-                pictureWidth, readiness, lit, SkinAlgo.strHash(key.finish()), wear, key.wearNo());
+                pictureWidth, readiness, lit, tiling, tilingShade, SkinAlgo.strHash(key.finish()), wear, key.wearNo());
         int[] argb = SkinAlgo.drawUp(base, width, height, n);
-        SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, rest, argb);
+        TilingFrames.Frame[] firsts = placed == null ? null : TilingFrames.first(placed);
+        SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, rest, firsts, argb);
         BitSet showing = paintShowing(prepared);
         if (own) {
-            int[][] loose = SkinAlgo.loosePaint(base, samples, lit == null ? picture : painted.near.shown(rest),
-                    pictureWidth);
+            int[] shown = picture;
+            if (lit != null || firsts != null) {
+                shown = TilingFrames.resting(painted.near, rest, firsts);
+            }
+            int[][] loose = SkinAlgo.loosePaint(base, samples, shown, pictureWidth);
             for (int i = 0; i < loose[0].length; i++) {
                 argb[loose[0][i]] = loose[1][i];
                 showing.set(loose[0][i]);
+            }
+            if (tiling != null) {
+                // what the tiles mark on parts this mod does not know shows their first frame only
+                looseTiles.put(key.finish(), TilingFrames.loose(loose[0], width * n, tiling, pictureWidth,
+                        d.tilings().size()));
             }
         }
         byte[] see = null;
@@ -473,22 +567,48 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 see = Layers.withoutGlass(see);
             }
         }
-        return register(key, d, prepared, argb, width * n, height * n, n, showing, see);
+        return register(key, d, prepared, argb, width * n, height * n, n, showing, see, placed);
+    }
+
+    /**
+     * The near picture's tiles laid on it: each from the top left corner of the pixels it takes, at the scale it
+     * says. One whose texture does not read shows as painted.
+     */
+    private TilingFrames.Placed[] placed(Unpacked painted, FinishData d, Picture of, int gunWidth, int gunHeight) {
+        TilingFrames[] frames = new TilingFrames[d.tilings().size()];
+        for (int t = 0; t < frames.length; t++) {
+            Tiling tiling = d.tilings().get(t);
+            frames[t] = !tiling.game() ? d.own()[t] : tilingTextures.of(tiling.texture(), tiling.colours());
+        }
+        return TilingFrames.place(painted.near.tiling(), of.width(), d.tilings(), frames,
+                Picture.times(of.width(), of.height(), gunWidth, gunHeight));
+    }
+
+    /**
+     * The near picture as it rests: lit as far as it rests, its tiles, when it has any, at their first frames.
+     */
+    private int[] resting(Unpacked painted, FinishData d, Picture of, int gunWidth, int gunHeight) {
+        if (painted.near.tiling() == null) {
+            return painted.near.shown(d.reactions().lit());
+        }
+        return TilingFrames.resting(painted.near, d.reactions().lit(),
+                TilingFrames.first(placed(painted, d, of, gunWidth, gunHeight)));
     }
 
     /**
      * The near picture carried to the low-detail model's texture drawn up {@code n} times, worked out once for that
      * fineness.
      */
-    private static SkinAlgo.Carried carried(Unpacked painted, FinishData d, Picture of, SkinTexels.Samples samples,
-                                            int n, int height, SkinTexels texels) {
+    private SkinAlgo.Carried carried(Unpacked painted, FinishData d, Picture of, SkinTexels.Samples samples,
+                                     int n, int height, SkinTexels texels) {
         if (painted.far == null || painted.carriedTimes != n) {
             SkinTexels main = d.main();
             if (main == null) {
                 throw new IllegalArgumentException("no full-detail texels to carry the picture over from");
             }
             int fine = Math.max(main.scale, Picture.times(of.width(), of.height(), main.width, main.height));
-            painted.far = SkinAlgo.farPicture(main.expand(fine), painted.near.shown(d.reactions().lit()), of.width(),
+            painted.far = SkinAlgo.farPicture(main.expand(fine), resting(painted, d, of, main.width, main.height),
+                    of.width(),
                     painted.near.readiness(), samples, height * n, texels.texelSize / n);
             painted.carriedTimes = n;
         }
@@ -503,7 +623,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * @param see   how see-through each texel is, or null when all of it is solid
      */
     private Made register(Key key, FinishData d, SkinAlgo.Prepared prepared, int[] argb, int width, int height,
-                          int times, BitSet showing, @Nullable byte[] see) {
+                          int times, BitSet showing, @Nullable byte[] see, @Nullable TilingFrames.Placed[] placed) {
         int[] solid = Layers.solid(argb, see);
         int[] over = Layers.glass(argb, see);
         int number = next++;
@@ -519,16 +639,44 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             Minecraft.getInstance().getTextureManager().register(glassId, glassTexture);
             glass = new GunTextures.Glass(glassId, new GlassMap(over, width / times, times));
         }
-        // the items are inside the gun as it is seen close up; the low-detail model has no inside
+        // the items are inside the gun as it is seen close up; the low-detail model has no inside, nor shapes
         List<Inside> inside = key.lod() ? List.of() : d.inside();
-        if (glass != null || !inside.isEmpty()) {
+        GunShapes added = key.lod() || d.shapes().isEmpty() ? null
+                : shapes(key.finish(), key.look(), d.shapes()).orElse(null);
+        if (glass != null || !inside.isEmpty() || added != null) {
             layered.add(key.finish());
         }
         // the low-detail model stays still, whatever its gun does: it is drawn as the finish rests
         Reactions reactions = key.lod() ? new Reactions(d.reactions().lit(), Map.of()) : d.reactions();
-        Moving moving = d.anim().isEmpty() && !reactions.lights() ? null : new Moving(prepared, d.tile(),
-                d.tileSize(), d.anim(), texture, glassTexture, see, argb, width, reactions);
-        return new Made(id, moving, new GunTextures.Drawn(id, glass, inside, reactions));
+        // tiles move on the full-detail model only, and only when one of their textures has more than one frame; a
+        // texture painted again for anything else is painted with its tiles, moving or not
+        TilingFrames.Placed[] tiles = key.lod() ? null : placed;
+        boolean tilesMove = tiles != null && TilingFrames.moves(tiles);
+        Moving moving = d.anim().isEmpty() && !reactions.lights() && !tilesMove ? null : new Moving(prepared,
+                d.tile(), d.tileSize(), d.anim(), texture, glassTexture, see, argb, width, reactions, tiles,
+                tilesMove);
+        return new Made(id, moving, new GunTextures.Drawn(id, glass, inside, reactions, added));
+    }
+
+    /** A finish's shapes made ready to draw, the first time any of its textures asks for them. */
+    private Optional<GunShapes> shapes(String finish, String look, List<Shape> of) {
+        Ready ready = shapes.get(finish);
+        Optional<GunShapes> found = ready == null ? null : ready.shapes();
+        if (found == null) {
+            Map<String, TilingFrames> plain = new HashMap<>();
+            found = Optional.ofNullable(GunShapes.of(of, tilingTextures::of, shape -> {
+                try {
+                    TilingFrames frames = plain.computeIfAbsent(shape.texture(),
+                            t -> TilingFrames.of(shape.strip(), null));
+                    return shape.colours() == null ? frames : frames.recoloured(shape.colours());
+                } catch (RuntimeException e) {
+                    reportShape(finish, shape.texture(), e.toString());
+                    return null;
+                }
+            }, (what, why) -> reportShape(finish, what, why)));
+            shapes.put(finish, new Ready(look, found));
+        }
+        return found;
     }
 
     private static NativeImage image(int[] argb, int width, int height) {
@@ -605,7 +753,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return Optional.of(new FinishData(models[0], models[1], tile[0], tile[1][0], json.get("pixel").getAsDouble(),
                     json.get("lod_pixel").getAsDouble(), anim(json),
                     json.has("projection") && "side".equals(json.get("projection").getAsString()), material(json),
-                    null, CustomFinish.glass(json), List.of(), Reactions.NONE));
+                    null, CustomFinish.glass(json), List.of(), Reactions.NONE, List.of(), null, List.of()));
         } catch (IOException | RuntimeException e) {
             report(finish, e.toString());
             return Optional.empty();
@@ -707,13 +855,73 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                     a.amount(), a.degrees(), a.width(), a.strength())).toList();
             FinishTexture.Material material = c.material() == null ? FinishTexture.Material.PAINT
                     : new FinishTexture.Material(c.material().smoothness(), c.material().metal());
+            List<Tiling> tilings = picture == null ? List.of() : c.tilings();
+            List<Shape> added = picture == null ? List.of() : c.shapes();
             return Optional.of(new FinishData(models[0], models[1], tile, c.size(), c.pixel(), c.pixel(), anim,
                     c.side(), material, picture == null ? null : new Painted(picture, c.far(), models[2]), c.glass(),
-                    picture == null ? List.of() : c.inside(), c.reactions()));
+                    picture == null ? List.of() : c.inside(), c.reactions(), tilings, ownFrames(finish, tilings),
+                    added));
         } catch (IOException | RuntimeException e) {
             report(finish, e.toString());
             return Optional.empty();
         }
+    }
+
+    /**
+     * The frames of each tile that is a picture of the finish's own, as they came with it, in the tile's colours;
+     * null for a texture of the game's, and for frames that do not read (that tile then shows as painted).
+     */
+    @Nullable
+    private TilingFrames[] ownFrames(String finish, List<Tiling> tilings) {
+        if (tilings.isEmpty()) {
+            return null;
+        }
+        TilingFrames[] own = new TilingFrames[tilings.size()];
+        // a picture two tiles take is unpacked once; each lays it on its own colours
+        Map<String, TilingFrames> plain = new HashMap<>();
+        for (int t = 0; t < own.length; t++) {
+            Tiling tiling = tilings.get(t);
+            if (tiling.game()) {
+                continue;
+            }
+            try {
+                TilingFrames frames = plain.get(tiling.texture());
+                if (frames == null) {
+                    frames = TilingFrames.of(tiling.strip(), null);
+                    plain.put(tiling.texture(), frames);
+                }
+                own[t] = tiling.colours() == null ? frames : frames.recoloured(tiling.colours());
+            } catch (RuntimeException e) {
+                report(finish + " (" + tiling.texture() + ")", e.toString());
+            }
+        }
+        return own;
+    }
+
+    /**
+     * How many frames a texture of the game's that a tile names has; -1 when it cannot be read.
+     */
+    public int framesOf(String texture) {
+        return tilingTextures.framesOf(texture);
+    }
+
+    /**
+     * How large a frame of a texture of the game's is as a shape takes it, {width, height}; null when it cannot be
+     * read.
+     */
+    @Nullable
+    public int[] frameSizeOf(String texture) {
+        return tilingTextures.frameSizeOf(texture);
+    }
+
+    /**
+     * How many pixels each of a finish's tiles marks on parts this mod does not know, which show its first frame
+     * only; null until the finish's full-detail texture has been composed since it last changed.
+     */
+    @Nullable
+    public int[] looseTiles(String finish) {
+        int[] counts = looseTiles.get(finish);
+        return counts == null ? null : counts.clone();
     }
 
     /**
@@ -809,6 +1017,13 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
     }
 
+    /** Says once why one of a finish's shapes is not drawn, or not as it should be. */
+    private void reportShape(String finish, String what, String why) {
+        if (reported.add(finish + " (" + what + ")")) {
+            TaczSpray.LOG.warn("Custom finish {}: {}", finish, why);
+        }
+    }
+
     private void report(String what, String why) {
         if (reported.add(what)) {
             TaczSpray.LOG.warn("{} is drawn with the gun's own texture: {}", what, why);
@@ -840,10 +1055,19 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return true;
         });
         layered.removeIf(finish -> finish.endsWith(suffix));
+        shapes.values().removeIf(ready -> {
+            if (!ready.look().equals(look)) {
+                return false;
+            }
+            ready.shapes().ifPresent(GunShapes::release);
+            return true;
+        });
         GunExtras.forget();
         data.keySet().removeIf(finish -> finish.endsWith(suffix));
         unpacked.keySet().removeIf(finish -> finish.endsWith(suffix));
-        reported.removeIf(finish -> finish.endsWith(suffix) || finish.endsWith(suffix + " (lod)"));
+        looseTiles.keySet().removeIf(finish -> finish.endsWith(suffix));
+        // what was said of it, of its low-detail model ("<finish> (lod)") and of its parts ("<finish> (flow.png)")
+        reported.removeIf(finish -> finish.endsWith(suffix) || finish.contains(suffix + " ("));
     }
 
     /** Drops every texture and all the data read, to be read and composed again: new resources, or new finishes. */
@@ -853,11 +1077,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         made.values().forEach(FinishTextures::release);
         made.clear();
         layered.clear();
+        shapes.values().forEach(ready -> ready.shapes().ifPresent(GunShapes::release));
+        shapes.clear();
         GunExtras.forget();
         data.clear();
         unpacked.clear();
         shared.clear();
         bases.clear();
         reported.clear();
+        looseTiles.clear();
+        tilingTextures.forget();
     }
 }

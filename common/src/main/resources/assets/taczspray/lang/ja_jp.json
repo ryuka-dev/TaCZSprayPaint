@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "新しい塗装",
   "taczspray.studio.bad_finish": "finish.json に誤りがあるため、手描き塗装はこれを使わずに表示しています：%s",
   "taczspray.studio.bad_inside": "銃内のアイテムが表示されていません：%s",
+  "taczspray.studio.bad_shape": "形状が描画されていません：%s",
   "taczspray.studio.in_file": "%1$s：%2$s",
   "taczspray.studio.bad_name": "名前に使用できるのは半角の英小文字、数字、アンダースコア（_）のみで、最大40文字です",
   "taczspray.studio.bad_size": "テクスチャのサイズが %1$s×%2$s です。%3$s×%4$s、またはその2倍か4倍である必要があります",

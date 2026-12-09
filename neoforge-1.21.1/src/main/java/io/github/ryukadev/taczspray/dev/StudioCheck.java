@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.dev;
 
 import io.github.ryukadev.taczspray.FinishTables;
+import io.github.ryukadev.taczspray.ShapeModel;
 import io.github.ryukadev.taczspray.StudioFiles;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.Studio;
@@ -38,7 +39,9 @@ public final class StudioCheck {
     /**
      * {@code -Dtaczspray.studiocheck.files=<folder>}: files put into the finish's folder one after another once the
      * painting is open again, each with a screenshot of what the game says to it. {@code 1-name.json} goes in as
-     * finish.json, {@code 2-name.lit.png} as lit.png, by the order of their names.
+     * finish.json, {@code 2-name.lit.png} as lit.png, by the order of their names. {@code 3-name.shape.json} holds
+     * groups, as Blockbench saves them, that are added to the work folder's model as it was first written, the way
+     * an editor's save of the model would.
      */
     private final List<Path> files = files();
     private static final int EACH = 60;
@@ -92,8 +95,11 @@ public final class StudioCheck {
             case 190 -> shot(mc, "4-finer");
             case 191 -> say(Studio::stop);
             case 192 -> say(Studio::stop);
+            case 219 -> placeShapes();
             case 220 -> shot(mc, "5-stopped");
             case 221 -> say(() -> Studio.open(NAME));
+            case 259 -> TaczSpray.LOG.info("[studio] shapes.geo.json after opening again: {}", Files.exists(
+                    FinishTables.folder().resolve("finishes").resolve(NAME).resolve(ShapeModel.FILE)));
             case 260 -> shot(mc, "6-opened-again");
             case 261 -> onServer(mc, player -> player.server.getCommands().performPrefixedCommand(
                     player.server.createCommandSourceStack(), "reload"));
@@ -119,9 +125,44 @@ public final class StudioCheck {
         }
     }
 
+    /**
+     * {@code -Dtaczspray.studiocheck.placed=<file>}: put into the finish's folder as shapes.geo.json while the painting
+     * is closed, the way a painter copies one back from elsewhere; opening the painting again has to leave it there.
+     */
+    private static void placeShapes() {
+        String placed = System.getProperty("taczspray.studiocheck.placed");
+        if (placed == null) {
+            return;
+        }
+        try {
+            Files.copy(Path.of(placed), FinishTables.folder().resolve("finishes").resolve(NAME)
+                    .resolve(ShapeModel.FILE), StandardCopyOption.REPLACE_EXISTING);
+            TaczSpray.LOG.info("[studio] placed {} as shapes.geo.json", placed);
+        } catch (IOException e) {
+            TaczSpray.LOG.error("[studio] could not place {}", placed, e);
+        }
+    }
+
+    private static String firstModel;
+
     private static void put(Minecraft mc, Path file, int tick) {
         String name = file.getFileName().toString();
-        if (tick == 0) {
+        if (tick == 0 && name.endsWith(".shape.json")) {
+            mc.gui.getChat().clearMessages(false);
+            try {
+                Path model = FinishTables.folder().resolve("studio").resolve(NAME).resolve(StudioFiles.MODEL);
+                if (firstModel == null) {
+                    firstModel = Files.readString(model);
+                }
+                com.google.gson.JsonObject whole = com.google.gson.JsonParser.parseString(firstModel).getAsJsonObject();
+                whole.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones")
+                        .addAll(com.google.gson.JsonParser.parseString(Files.readString(file)).getAsJsonArray());
+                Files.writeString(model, whole.toString());
+                TaczSpray.LOG.info("[studio] put {} into the model", name);
+            } catch (IOException | RuntimeException e) {
+                TaczSpray.LOG.error("[studio] could not put {}", name, e);
+            }
+        } else if (tick == 0) {
             mc.gui.getChat().clearMessages(false);
             String as = name.endsWith(".lit.png") ? "lit.png" : name.endsWith(".icon.png") ? "icon.png"
                     : "finish.json";

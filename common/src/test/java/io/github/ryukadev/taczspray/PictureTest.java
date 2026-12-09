@@ -588,6 +588,223 @@ class PictureTest {
                 json("{\"v\": 1, \"grade\": 2, \"lit\": 1}"), 16, new int[256]));
     }
 
+    private static final String LAVA = "{\"marks\": \"lava.png\", \"texture\": \"minecraft:block/lava_still\"}";
+
+    private static void mark(Path png, int w, int h, int... xyArgb) throws IOException {
+        BufferedImage marks = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        for (int i = 0; i < xyArgb.length; i += 3) {
+            marks.setRGB(xyArgb[i], xyArgb[i + 1], xyArgb[i + 2]);
+        }
+        ImageIO.write(marks, "png", png.toFile());
+    }
+
+    @Test
+    void aTileIsWhereItsPictureOfMarksSays(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        write(dir.resolve("flow"), AK + ", \"tiles\": [" + LAVA + "]}", paint(size[0], size[1]));
+        assertTrue(CustomFinish.readAll(dir, layouts("1.2.0")).isEmpty(), "a tile, and no picture of where");
+
+        // where nothing is painted the mark is left out
+        mark(dir.resolve("flow/lava.png"), size[0], size[1], 12, 12, 0xFFFFFFFF, 13, 12, 0xFF808080, 2, 2, 0xFFFFFFFF);
+        CustomLook look = only(dir).look();
+        assertEquals(List.of(new Tiling("lava.png", "minecraft:block/lava_still", null, null, 8)), look.tilings());
+        Picture.Pixels pixels = look.picture().pixels();
+        assertNotNull(pixels.tiling());
+        assertEquals(1, pixels.tiling()[12 * size[0] + 12]);
+        assertEquals(255, pixels.shade()[12 * size[0] + 12] & 0xFF);
+        assertEquals(128, pixels.shade()[12 * size[0] + 13] & 0xFF);
+        assertEquals(0, pixels.tiling()[2 * size[0] + 2]);
+        assertEquals(0, pixels.tiling()[20 * size[0] + 20], "unmarked paint is paint");
+        assertEquals(0xFF2060C0, pixels.argb()[12 * size[0] + 12], "the paint is as painted");
+
+        // marks only off the paint are a tile with nothing to show; marks of another size are refused
+        mark(dir.resolve("flow/lava.png"), size[0], size[1], 2, 2, 0xFFFFFFFF);
+        assertTrue(CustomFinish.readAll(dir, layouts("1.2.0")).isEmpty());
+        mark(dir.resolve("flow/lava.png"), size[0] * 3, size[1], 12, 12, 0xFFFFFFFF);
+        assertTrue(CustomFinish.readAll(dir, layouts("1.2.0")).isEmpty());
+        // twice as fine is the painting's own size, read coarser
+        mark(dir.resolve("flow/lava.png"), size[0] * 2, size[1] * 2, 25, 25, 0xFFFFFFFF);
+        assertEquals(1, only(dir).look().picture().pixels().tiling()[12 * size[0] + 12]);
+
+        // a pattern has no tiles
+        assertThrows(IllegalArgumentException.class, () -> CustomFinish.parse("x",
+                json("{\"v\": 1, \"grade\": 2, \"tiles\": [" + LAVA + "]}"), 16, new int[256]));
+    }
+
+    @Test
+    void twoTilesMarkingOnePixelAreRefusedNamingBoth(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        Path folder = dir.resolve("flow");
+        write(folder, AK + ", \"tiles\": [" + LAVA + ", {\"marks\": \"slime.png\", \"texture\": "
+                + "\"minecraft:block/slime_block\"}]}", paint(size[0], size[1]));
+        mark(folder.resolve("lava.png"), size[0], size[1], 12, 12, 0xFFFFFFFF, 13, 12, 0xFFFFFFFF, 20, 20, 0xFFFFFFFF);
+        mark(folder.resolve("slime.png"), size[0], size[1], 13, 12, 0xFFFFFFFF, 20, 20, 0xFFFFFFFF, 30, 30, 0xFFFFFFFF);
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> CustomFinish.readFolder(folder, layouts("1.2.0")));
+        assertEquals("lava.png and slime.png both mark 2 pixels, the first at x 13, y 12 of slime.png: a pixel takes "
+                + "one tile", e.getMessage());
+        // said where it is in the picture that marks it, which here is twice as large
+        mark(folder.resolve("slime.png"), size[0] * 2, size[1] * 2, 27, 25, 0xFFFFFFFF);
+        e = assertThrows(IllegalArgumentException.class, () -> CustomFinish.readFolder(folder, layouts("1.2.0")));
+        assertEquals("lava.png and slime.png both mark 1 pixel, the first at x 27, y 25 of slime.png: a pixel takes "
+                + "one tile", e.getMessage());
+        mark(folder.resolve("slime.png"), size[0], size[1], 30, 30, 0xFFFFFFFF);
+        Picture.Pixels pixels = only(dir).look().picture().pixels();
+        assertEquals(1, pixels.tiling()[12 * size[0] + 13]);
+        assertEquals(2, pixels.tiling()[30 * size[0] + 30]);
+    }
+
+    @Test
+    void aTilesOwnFramesAreReadFromItsFolderAndTravelWithIt(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        Path folder = dir.resolve("flow");
+        write(folder, AK + ", \"tiles\": [{\"marks\": \"xp.png\", \"texture\": \"flow.png\", "
+                + "\"animation\": {\"frametime\": 3, \"frames\": [1, {\"index\": 0, \"time\": 7}]}, "
+                + "\"colours\": [\"#103010\", \"#80FF80\"]}]}", paint(size[0], size[1]));
+        mark(folder.resolve("xp.png"), size[0], size[1], 12, 12, 0xFFFFFFFF);
+        // two frames of 4x4, one under the other
+        BufferedImage frames = new BufferedImage(4, 8, BufferedImage.TYPE_INT_ARGB);
+        frames.setRGB(0, 0, 0xFF112233);
+        frames.setRGB(0, 4, 0xFF445566);
+        ImageIO.write(frames, "png", folder.resolve("flow.png").toFile());
+        CustomLook look = only(dir).look();
+        Tiling tile = look.tilings().get(0);
+        assertEquals(4, tile.quarters(), "a picture of its own is pixel for pixel with paint.png");
+        Tiling.Strip strip = tile.strip();
+        assertNotNull(strip);
+        assertEquals(4, strip.width());
+        assertEquals(4, strip.height());
+        assertEquals(2, strip.count());
+        assertArrayEquals(new int[]{1, 0}, strip.order());
+        assertArrayEquals(new int[]{3, 7}, strip.ticks());
+        assertEquals(0xFF112233, strip.argb()[0]);
+        assertEquals(0xFF445566, strip.argb()[16]);
+        assertArrayEquals(new int[]{0x103010, 0x80FF80}, tile.colours());
+        assertEquals(look.picture().packed().length + strip.size(), CustomFinish.packed(look),
+                "its frames are sent as its picture is");
+
+        // a frame larger than a tile's may be is refused before it is read
+        ImageIO.write(new BufferedImage(65, 65, BufferedImage.TYPE_INT_ARGB), "png", folder.resolve("flow.png")
+                .toFile());
+        assertTrue(CustomFinish.readAll(dir, layouts("1.2.0")).isEmpty());
+        // as are more frames than a tile may have, more pixels, and a file too large
+        ImageIO.write(new BufferedImage(4, 4 * 65, BufferedImage.TYPE_INT_ARGB), "png", folder.resolve("flow.png")
+                .toFile());
+        assertTrue(CustomFinish.readAll(dir, layouts("1.2.0")).isEmpty());
+        Tiling.Written written = Tiling.parseAll(json("{\"t\": [{\"marks\": \"xp.png\", \"texture\": "
+                + "\"flow.png\"}]}").get("t"), CustomFinish.RESERVED).get(0);
+        ImageIO.write(new BufferedImage(64, 1040, BufferedImage.TYPE_INT_ARGB), "png", folder.resolve("flow.png")
+                .toFile());
+        IllegalArgumentException many = assertThrows(IllegalArgumentException.class,
+                () -> CustomFinish.readStrip(folder.resolve("flow.png"), written));
+        assertTrue(many.getMessage().contains("65536"), many.getMessage());
+        Files.write(folder.resolve("flow.png"), new byte[(1 << 20) + 1]);
+        IllegalArgumentException large = assertThrows(IllegalArgumentException.class,
+                () -> CustomFinish.readStrip(folder.resolve("flow.png"), written));
+        assertTrue(large.getMessage().contains("1024 KiB"), large.getMessage());
+        Files.delete(folder.resolve("flow.png"));
+        assertTrue(CustomFinish.readAll(dir, layouts("1.2.0")).isEmpty(), "the picture it names is not there");
+    }
+
+    @Test
+    void theTilesTravelWithThePicture() {
+        int[] argb = new int[16 * 16];
+        byte[] which = new byte[argb.length];
+        byte[] shade = new byte[argb.length];
+        argb[0] = 0xFF204060;
+        argb[1] = 0xFF204060;
+        argb[3] = 0xFF204060;
+        which[1] = 2;
+        shade[1] = (byte) 200;
+        // a mark where nothing is painted is not carried
+        which[2] = 1;
+        shade[2] = (byte) 255;
+        // nor one of a tile with no brightness
+        which[3] = 1;
+        Picture p = Picture.of("x", 16, 16, argb, null, null, null, which, shade);
+        Picture.Pixels back = p.pixels();
+        assertNotNull(back.tiling());
+        assertEquals(0, back.tiling()[0]);
+        assertEquals(2, back.tiling()[1]);
+        assertEquals(200, back.shade()[1] & 0xFF);
+        assertEquals(0, back.tiling()[2]);
+        assertEquals(0, back.tiling()[3]);
+        assertEquals(0, back.shade()[3]);
+        assertNull(Picture.of("x", 16, 16, argb, null, null, null, new byte[argb.length], new byte[argb.length])
+                .pixels().tiling(), "no mark anywhere is no tile");
+        assertNull(Picture.of("x", 16, 16, argb).pixels().tiling());
+        assertThrows(IllegalArgumentException.class,
+                () -> Picture.of("x", 16, 16, argb, null, null, null, which, null), "which goes with how bright");
+    }
+
+    /** Twelve planes as {@link Picture} packs them, with one pixel painted and the rest as given. */
+    private static Picture crafted(int which, int bright, boolean paint) {
+        int count = 16 * 16;
+        byte[] raw = new byte[count * 12];
+        if (paint) {
+            raw[0] = (byte) 0xFF;
+            raw[1] = 0x20;
+        }
+        raw[count * 10] = (byte) which;
+        raw[count * 11] = (byte) bright;
+        return new Picture("x", 16, 16, Picture.deflate(raw));
+    }
+
+    @Test
+    void whatNoPictureThisModPacksSaysOfTilesIsRefused() {
+        assertEquals(3, crafted(3, 9, true).pixels().tiling()[0]);
+        assertThrows(IllegalArgumentException.class, () -> crafted(1, 0, true).pixels(), "a tile without brightness");
+        assertThrows(IllegalArgumentException.class, () -> crafted(0, 9, true).pixels(), "brightness without a tile");
+        assertThrows(IllegalArgumentException.class, () -> crafted(Tiling.MAX + 1, 9, true).pixels(),
+                "a tile no finish can have");
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> {
+            int count = 16 * 16;
+            byte[] raw = new byte[count * 12];
+            raw[4] = (byte) 0xFF;   // pixel 1 is painted, pixel 0 is not
+            raw[count * 10] = 1;
+            raw[count * 11] = 9;
+            new Picture("x", 16, 16, Picture.deflate(raw)).pixels();
+        });
+        assertEquals("the picture's data has a tile where there is no paint", e.getMessage());
+        // eleven planes, as a picture was packed before there were tiles, are not a picture of this size
+        assertThrows(IllegalArgumentException.class,
+                () -> new Picture("x", 16, 16, Picture.deflate(new byte[16 * 16 * 11])).pixels());
+        // nor is one with a byte more
+        byte[] more = new byte[16 * 16 * 12 + 1];
+        more[0] = (byte) 0xFF;
+        assertThrows(IllegalArgumentException.class, () -> new Picture("x", 16, 16, Picture.deflate(more)).pixels());
+    }
+
+    @Test
+    void aLitColourThatIsThePaintsOwnIsNoLitColour() {
+        int[] argb = new int[16 * 16];
+        int[] lit = new int[argb.length];
+        argb[0] = 0xFF204060;
+        argb[1] = 0xFF204060;
+        lit[0] = 0xFF204060;
+        lit[1] = 0xFFF0E0D0;
+        Picture.Pixels back = Picture.of("x", 16, 16, argb, null, null, lit).pixels();
+        assertNotNull(back.lit());
+        assertEquals(0, back.lit()[0], "the same colour lit is the paint's own");
+        assertEquals(0xFFF0E0D0, back.lit()[1]);
+        lit[1] = argb[1];
+        assertNull(Picture.of("x", 16, 16, argb, null, null, lit).pixels().lit(), "nothing looks otherwise lit");
+    }
+
+    @Test
+    void aTileMarksOnlyNamesTheFinishsFolderHasForNothingElse(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        Path folder = dir.resolve("flow");
+        for (String reserved : List.of("paint.png", "lit.png", "wear.png", "glass.png", "far.png", "far_wear.png",
+                "icon.png", "pattern.png")) {
+            write(folder, AK + ", \"tiles\": [{\"marks\": \"" + reserved + "\", \"texture\": "
+                    + "\"minecraft:block/lava_still\"}]}", paint(size[0], size[1]));
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> CustomFinish.readFolder(folder, layouts("1.2.0")), reserved);
+            assertTrue(e.getMessage().contains("something else"), e.getMessage());
+        }
+    }
+
     private static JsonObject json(String s) {
         return JsonParser.parseString(s).getAsJsonObject();
     }

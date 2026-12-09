@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "新外觀",
   "taczspray.studio.bad_finish": "finish.json 有誤，預覽時先不採用它：%s",
   "taczspray.studio.bad_inside": "槍內物品未顯示：%s",
+  "taczspray.studio.bad_shape": "形狀未繪製：%s",
   "taczspray.studio.in_file": "%1$s：%2$s",
   "taczspray.studio.bad_name": "名稱只能包含小寫字母、數字和底線，最多 40 個字元",
   "taczspray.studio.bad_size": "貼圖尺寸為 %1$s×%2$s，需要為 %3$s×%4$s 或其 2 倍、4 倍",

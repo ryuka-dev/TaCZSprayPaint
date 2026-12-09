@@ -21,9 +21,9 @@ import java.util.function.Function;
  * and an example series and two example finishes into {@code config/taczspray/examples/}, where nothing loads them:
  * an owner copies one a level up to use it.
  *
- * <p>Where an earlier release of the mod wrote its one guide and nobody has changed it since, that guide is
- * replaced by this release's and the guide to making finishes is put beside it. Nothing else is ever written over,
- * and a file or folder deleted is not written again.
+ * <p>Where an earlier release of the mod wrote a guide and nobody has changed it since, that guide is replaced by
+ * this release's; where it was the one guide releases before 1.2.0 wrote, the guide to making finishes is put beside
+ * it. Nothing else is ever written over, and a file or folder deleted is not written again.
  */
 final class OwnerFolder {
     private static final String FROM = "/taczspray-examples/";
@@ -45,8 +45,9 @@ final class OwnerFolder {
             "blockbench-parts.png", "blockbench-position.png", "blockbench-resize.png", "blockbench-wear.png",
             "first-paint.png", "glass-item.png", "others-see.png", "tilt.png", "wear-marks.png");
     /**
-     * The guide as releases before the guide was split wrote it, by the SHA-256 of its text with line ends as line
-     * feeds: 1.0.0's and 1.1.0's. A file that is still one of these is the mod's, unchanged, and out of date.
+     * The guides as earlier releases wrote them, by the SHA-256 of their text with line ends as line feeds: the one
+     * guide of 1.0.0 and 1.1.0, before it was split, and 1.2.0's guide to making finishes. A file that is still one
+     * of these is the mod's, unchanged, and out of date. A guide a release left as it was has no entry for it.
      */
     static final Map<String, Set<String>> EARLIER = Map.of(
             "server-owners.md", Set.of(
@@ -54,7 +55,13 @@ final class OwnerFolder {
                     "305f220daf948d16efc8876ea3c8fbdcb82696874e4bec22f9e7019e51e3d091"),
             "server-owners.zh_cn.md", Set.of(
                     "2cb82087eb344c509c1d71d051b14ea05290f57c946b7eb55b95b04dcecb6dc4",
-                    "19dbe0ddfa6eda26f96ccde48f2956a54497634909461bdcfc97556c77ce438e"));
+                    "19dbe0ddfa6eda26f96ccde48f2956a54497634909461bdcfc97556c77ce438e"),
+            MAKING + ".md", Set.of(
+                    "e10248973294589cac9425ad3d334e2f01c5189a8df8f811459c1de128508c5d"),
+            MAKING + ".zh_cn.md", Set.of(
+                    "e639c17e808b6cc9365e9ce60b5e95e9f792b47c5ae846710c5d1ecc325f0e32"));
+    /** The guide releases before 1.2.0 wrote, in each language: where it is out of date, the other is not there yet. */
+    private static final String SPLIT = "server-owners";
     /** A guide larger than this was not written by the mod: it is not read to find out. */
     private static final long LARGEST_GUIDE = 1 << 20;
 
@@ -111,9 +118,11 @@ final class OwnerFolder {
                 }
             }
             for (String guide : stale) {
-                String making = MAKING + guide.substring("server-owners".length());
-                if (!Files.exists(to.resolve(making))) {
-                    put(source, making, to.resolve(making));
+                if (guide.startsWith(SPLIT)) {
+                    String making = MAKING + guide.substring(SPLIT.length());
+                    if (!Files.exists(to.resolve(making))) {
+                        put(source, making, to.resolve(making));
+                    }
                 }
             }
             for (String guide : stale) {

@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "Новая раскраска",
   "taczspray.studio.bad_finish": "В finish.json ошибка, поэтому роспись показана без него: %s",
   "taczspray.studio.bad_inside": "Предмет внутри оружия не отображается: %s",
+  "taczspray.studio.bad_shape": "Форма не отрисовывается: %s",
   "taczspray.studio.in_file": "%1$s: %2$s",
   "taczspray.studio.bad_name": "Название может содержать только строчные латинские буквы, цифры и символы подчёркивания, не более 40 символов",
   "taczspray.studio.bad_size": "Размер текстуры — %1$sx%2$s. Требуется %3$sx%4$s либо в 2 или 4 раза больше",

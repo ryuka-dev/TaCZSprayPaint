@@ -34,6 +34,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -49,7 +50,8 @@ import java.util.function.Consumer;
  * releases with the gun display case, one painted gun in a case last (finishes are not drawn there yet). Screenshots
  * are {@code taczspray-gallery-<n>-<gun>-<shot>.png}; then it quits. {@code -Dtaczspray.gallery.guns=<id>,<id>} shoots only
  * those guns; {@code -Dtaczspray.gallery.plain=true} leaves them unpainted, to tell the mod's doing from TaCZ's own;
- * {@code -Dtaczspray.gallery.looks=<a>,<b>} hangs pattern a and pattern b instead (guns without both are skipped);
+ * {@code -Dtaczspray.gallery.looks=<a>,<b>,...} hangs, on each gun, the first two of those patterns it has (guns with
+ * fewer than two are skipped);
  * {@code -Dtaczspray.gallery.pbr=true} also logs the specular textures Iris gives each gun ({@link PbrProbe});
  * {@code -Dtaczspray.gallery.attach=EXTENDED_MAG=tacz:extended_mag_1,STOCK=tacz:oem_stock_heavy} puts attachments on
  * the guns, for the parts of a gun that only show with one.
@@ -66,6 +68,11 @@ public final class Gallery {
     private static final List<Integer> INSPECT_SHOTS = java.util.Arrays
             .stream(System.getProperty("taczspray.gallery.inspect", "").split(",")).filter(s -> !s.isBlank())
             .map(s -> Integer.parseInt(s.trim())).sorted().toList();
+    /**
+     * {@code -Dtaczspray.gallery.reload=true}: the gun is reloaded instead, and shot at those ticks into the reload
+     * ({@code -reload-} in the file's name).
+     */
+    private static final boolean RELOAD = Boolean.getBoolean("taczspray.gallery.reload");
     private static final int PER_GUN = 90
             + (INSPECT_SHOTS.isEmpty() ? 0 : INSPECT_SHOTS.get(INSPECT_SHOTS.size() - 1) + 5);
     private static final ResourceLocation DISPLAY_CASE = ResourceLocation.tryBuild("tacz", "gun_display_case");
@@ -134,11 +141,16 @@ public final class Gallery {
                 }
                 default -> {
                     if (at == HAND_AT + 1 && !INSPECT_SHOTS.isEmpty()) {
-                        com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator.fromLocalPlayer(mc.player)
-                                .inspect();
-                        TaczSpray.LOG.info("[gallery] inspecting {}", gun.id());
+                        com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator operator =
+                                com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator.fromLocalPlayer(mc.player);
+                        if (RELOAD) {
+                            operator.reload();
+                        } else {
+                            operator.inspect();
+                        }
+                        TaczSpray.LOG.info("[gallery] {} {}", RELOAD ? "reloading" : "inspecting", gun.id());
                     } else if (INSPECT_SHOTS.contains(at - HAND_AT - 1)) {
-                        shot(mc, String.format("%s-inspect-%03d", name, at - HAND_AT - 1));
+                        shot(mc, String.format("%s-%s-%03d", name, RELOAD ? "reload" : "inspect", at - HAND_AT - 1));
                         TaczSpray.LOG.info("[gallery] {} ticks into the inspection of {}: its time line is at {}",
                                 at - HAND_AT - 1, gun.id(), io.github.ryukadev.taczspray.client.Moments
                                         .playing(mc.player.getMainHandItem())
@@ -177,8 +189,12 @@ public final class Gallery {
         }
         String[] looks = System.getProperty("taczspray.gallery.looks", "").split(",");
         byGun.forEach((gun, entries) -> {
-            if (looks.length == 2) {
-                look(entries, looks[0]).ifPresent(a -> look(entries, looks[1]).ifPresent(b -> guns.add(new Gun(gun, a, b))));
+            if (looks.length >= 2) {
+                List<FinishTable.Entry> mine = Arrays.stream(looks).map(l -> look(entries, l))
+                        .flatMap(Optional::stream).limit(2).toList();
+                if (mine.size() == 2) {
+                    guns.add(new Gun(gun, mine.get(0), mine.get(1)));
+                }
             } else {
                 guns.add(new Gun(gun,
                         entries.stream().min(Comparator.comparingInt(FinishTable.Entry::grade)).orElseThrow(),

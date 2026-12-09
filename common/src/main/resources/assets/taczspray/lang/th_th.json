@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "ลายสีใหม่",
   "taczspray.studio.bad_finish": "finish.json มีข้อผิดพลาด จึงแสดงลายวาดมือโดยไม่ใช้ไฟล์นี้: %s",
   "taczspray.studio.bad_inside": "ไม่แสดงไอเทมภายในปืน: %s",
+  "taczspray.studio.bad_shape": "ไม่วาดรูปทรง: %s",
   "taczspray.studio.in_file": "%1$s: %2$s",
   "taczspray.studio.bad_name": "ชื่อใช้ได้เฉพาะตัวอักษรอังกฤษพิมพ์เล็ก ตัวเลข และขีดล่าง ยาวไม่เกิน 40 ตัวอักษร",
   "taczspray.studio.bad_size": "เทกซ์เจอร์มีขนาด %1$sx%2$s ต้องมีขนาด %3$sx%4$s หรือ 2 เท่าหรือ 4 เท่าของขนาดนั้น",

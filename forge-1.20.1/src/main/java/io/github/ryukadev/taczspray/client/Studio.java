@@ -57,6 +57,8 @@ public final class Studio {
     @Nullable
     private static Finish shown;
     private static int ticks;
+    /** Whether what the tiles mark on parts this mod does not know is still to be said, once the painting is drawn. */
+    private static boolean looseOwed;
 
     private Studio() {
     }
@@ -139,8 +141,10 @@ public final class Studio {
 
     private static void open(StudioWork opened) {
         close();
-        work = opened.knowing(Studio::isItem);
+        work = opened.knowing(Studio::isItem).framing(FinishTextures.instance()::framesOf)
+                .sizing(FinishTextures.instance()::frameSizeOf);
         wear = 0;
+        looseOwed = true;
     }
 
     /** Shows the open painting as worn as this, 0 to 1. */
@@ -309,20 +313,31 @@ public final class Studio {
             return;
         }
         StudioWork.Seen seen = work.poll();
-        if (seen == null) {
-            return;
-        }
         Minecraft mc = Minecraft.getInstance();
-        if (seen.changed()) {
-            shown = null;
-            FinishTextures.instance().forget(CustomLook.PREFIX + work.name());
+        if (seen != null) {
+            if (seen.changed()) {
+                shown = null;
+                FinishTextures.instance().forget(CustomLook.PREFIX + work.name());
+                looseOwed = true;
+            }
+            if (seen.status() != null) {
+                mc.gui.setOverlayMessage(told(seen.status()), false);
+            }
+            say(mc, seen.problems(), ChatFormatting.RED);
+            say(mc, seen.remarks(), ChatFormatting.YELLOW);
+            say(mc, seen.told(), ChatFormatting.GRAY);
         }
-        if (seen.status() != null) {
-            mc.gui.setOverlayMessage(told(seen.status()), false);
+        // known only once a gun has been drawn with the painting since it changed
+        CustomLook look = work.look();
+        if (looseOwed && look != null && look.tilings().isEmpty()) {
+            looseOwed = false;
+        } else if (looseOwed && look != null) {
+            int[] loose = FinishTextures.instance().looseTiles(finishId(work, look));
+            if (loose != null) {
+                looseOwed = false;
+                say(mc, StudioWork.looseNotes(look, loose), ChatFormatting.YELLOW);
+            }
         }
-        say(mc, seen.problems(), ChatFormatting.RED);
-        say(mc, seen.remarks(), ChatFormatting.YELLOW);
-        say(mc, seen.told(), ChatFormatting.GRAY);
     }
 
     /**

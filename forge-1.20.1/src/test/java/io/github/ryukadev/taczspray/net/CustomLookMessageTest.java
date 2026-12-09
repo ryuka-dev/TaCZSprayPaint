@@ -6,6 +6,9 @@ import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Moment;
 import io.github.ryukadev.taczspray.Picture;
 import io.github.ryukadev.taczspray.PictureParts;
+import io.github.ryukadev.taczspray.Shape;
+import io.github.ryukadev.taczspray.ShapeModel;
+import io.github.ryukadev.taczspray.Tiling;
 import io.github.ryukadev.taczspray.Timeline;
 import org.junit.jupiter.api.Test;
 
@@ -116,6 +119,188 @@ class CustomLookMessageTest {
         assertEquals(0, back.reactions().on(Moment.INSPECT).at(Timeline.Channel.LIT, 1.6));
         assertArrayEquals(lit, back.picture().pixels().lit());
         assertArrayEquals(argb, back.picture().argb());
+    }
+
+    @Test
+    void theTilesAndTheirOwnFramesAreSentWithAPaintedFinish() {
+        int[] argb = new int[256 * 256];
+        byte[] which = new byte[argb.length];
+        byte[] shade = new byte[argb.length];
+        for (int i = 0; i < 600; i++) {
+            argb[i] = 0xFF4060A0;
+            which[i] = (byte) (i < 300 ? 1 : 2);
+            shade[i] = (byte) (100 + i % 100);
+        }
+        Picture picture = Picture.of("ak47_full_12", 256, 256, argb, null, null, null, which, shade);
+        int[] frames = new int[8 * 8 * 4];
+        java.util.Random random = new java.util.Random(5);
+        for (int i = 0; i < frames.length; i++) {
+            frames[i] = random.nextInt();
+        }
+        Tiling.Strip strip = Tiling.Strip.of(8, 8, 4, 3, true, new int[]{3, 1, 2}, new int[]{3, 10, 3}, frames);
+        CustomFinish f = CustomFinish.parse("xp", JsonParser.parseString("""
+                {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "ak47_full_12",
+                 "tiles": [{"marks": "lava.png", "texture": "minecraft:block/lava_still", "scale": 0.5},
+                           {"marks": "xp.png", "texture": "flow.png", "colours": ["#103010", "#40C040", "#C0FFC0"],
+                            "animation": {"frametime": 3, "interpolate": true,
+                                          "frames": [3, {"index": 1, "time": 10}, 2]}}]}
+                """).getAsJsonObject(), 16, tile(16), picture, null, null,
+                new Tiling.Folder(2, java.util.Arrays.asList(null, strip)));
+        CustomLook back = NetworkTestAccess.roundTripPainted(f.look());
+        assertEquals(f.look().tilings(), back.tilings());
+        assertEquals(2, back.tilings().get(0).quarters());
+        assertArrayEquals(frames, back.tilings().get(1).strip().argb());
+        assertArrayEquals(which, back.picture().pixels().tiling());
+        assertArrayEquals(shade, back.picture().pixels().shade());
+    }
+
+    @Test
+    void theShapesAndTheirOwnFramesAreSentWithAPaintedFinish() {
+        int[] argb = new int[256 * 256];
+        java.util.Arrays.fill(argb, 0, 600, 0xFF4060A0);
+        Picture picture = Picture.of("ak47_full_12", 256, 256, argb);
+        int[] frames = new int[16 * 16 * 3];
+        java.util.Random random = new java.util.Random(7);
+        for (int i = 0; i < frames.length; i++) {
+            frames[i] = random.nextInt();
+        }
+        Tiling.Strip strip = Tiling.Strip.of(16, 16, 3, 2, false, new int[0], new int[0], frames);
+        java.util.Map<String, ShapeModel.Group> groups = ShapeModel.read("""
+                {"minecraft:geometry": [{"bones": [
+                  {"name": "shape_xp", "parent": "Mag", "cubes": [
+                    {"origin": [-0.8, 8.9, -1.3], "size": [1.6, 0.7, 10.4], "inflate": -0.05},
+                    {"origin": [-0.5, 9.7, -1.3], "size": [0.2, 0.1, 11], "pivot": [-0.06, 8.1, 5.4],
+                     "rotation": [0, 0, 45]}]},
+                  {"name": "shape_lava", "parent": "octagon2", "cubes": [
+                    {"origin": [-1, 8, 7], "size": [2, 2, 2]}]}]}]}
+                """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        CustomFinish f = CustomFinish.parse("xp", JsonParser.parseString("""
+                {"v": 1, "grade": 5, "gun": "tacz:p90", "layout": "ak47_full_12",
+                 "shapes": {"shape_xp": {"texture": "flow.png", "colours": ["#103010", "#80FF80"], "light": 15,
+                                         "animation": {"frametime": 2}},
+                            "shape_lava": {"texture": "minecraft:block/lava_still", "scale": 0.5}}}
+                """).getAsJsonObject(), 16, tile(16), picture, null, null, null,
+                new Shape.Folder(groups, java.util.Map.of("flow.png", strip)));
+        CustomLook back = NetworkTestAccess.roundTripPainted(f.look());
+        assertEquals(f.look().shapes(), back.shapes());
+        assertEquals(2, back.shapes().size());
+        assertEquals(45, back.shapes().get(0).cubes().get(1).rz());
+        assertEquals("octagon2", back.shapes().get(1).bone());
+        assertEquals(2, back.shapes().get(1).quarters());
+        assertArrayEquals(frames, back.shapes().get(0).strip().argb());
+    }
+
+    /**
+     * A pattern's message with a shape, before its tiles, as a server that is not this mod's might write it: of this
+     * name, on this bone, of this many cubes whose first number is this, and this light.
+     */
+    private static String forgedShape(int count, String name, String bone, int cubes, float first, int light) {
+        CustomFinish f = CustomFinish.parse("ice", JsonParser.parseString("""
+                {"v": 1, "grade": 3}
+                """).getAsJsonObject(), 16, tile(16));
+        io.netty.buffer.ByteBuf bytes = io.netty.buffer.Unpooled.buffer();
+        net.minecraft.network.FriendlyByteBuf buf = new net.minecraft.network.FriendlyByteBuf(bytes);
+        CustomLookMessage.of(f.look()).encode(buf);
+        // no shapes and no tiles: the last two bytes
+        assertEquals(0, buf.getByte(buf.writerIndex() - 2));
+        buf.writerIndex(buf.writerIndex() - 2);
+        buf.writeByte(count);
+        buf.writeUtf(name);
+        buf.writeUtf(bone);
+        buf.writeByte(cubes);
+        for (int c = 0; c < cubes; c++) {
+            float[] cube = {first, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0};
+            for (float v : cube) {
+                buf.writeFloat(v);
+            }
+        }
+        buf.writeUtf("minecraft:block/lava_still");
+        buf.writeByte(0);
+        buf.writeByte(4);
+        buf.writeByte(light);
+        buf.writeBoolean(false);
+        buf.writeByte(0);
+        // refused as a finish's own file would be, or as a name longer than any is
+        return org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> CustomLookMessage.decode(buf)).getMessage();
+    }
+
+    @Test
+    void shapesNoFinishCouldHaveAreRefusedAsTheyAreRead() {
+        assertEquals("bad shape count 5", forgedShape(5, "shape_xp", "Mag", 1, 0, 0));
+        assertEquals("bad cube count 0", forgedShape(1, "shape_xp", "Mag", 0, 0, 0));
+        assertEquals("bad cube count 17", forgedShape(1, "shape_xp", "Mag", 17, 0, 0));
+        assertEquals("a cube's numbers are all numbers, and finite",
+                forgedShape(1, "shape_xp", "Mag", 1, Float.NaN, 0));
+        assertTrue(forgedShape(1, "shape_xp", "Mag", 1, 1e9f, 0).contains("from the model's origin"));
+        assertEquals("bad shape name shape_XP", forgedShape(1, "shape_XP", "Mag", 1, 0, 0));
+        assertTrue(forgedShape(1, "shape_xp", "shape_other", 1, 0, 0).contains("cubes only"));
+        assertEquals("\"light\" is 0 to 15", forgedShape(1, "shape_xp", "Mag", 1, 0, 16));
+        // a name longer than any shape's is not read at all
+        String tooLong = forgedShape(1, "shape_" + "x".repeat(40), "Mag", 1, 0, 0);
+        assertTrue(tooLong.contains(String.valueOf(Shape.MAX_NAME)), tooLong);
+    }
+
+    @Test
+    void moreTilesThanAFinishMayHaveAreRefusedBeforeAnyIsRead() {
+        CustomFinish f = CustomFinish.parse("ice", JsonParser.parseString("""
+                {"v": 1, "grade": 3}
+                """).getAsJsonObject(), 16, tile(16));
+        io.netty.buffer.ByteBuf bytes = io.netty.buffer.Unpooled.buffer();
+        net.minecraft.network.FriendlyByteBuf buf = new net.minecraft.network.FriendlyByteBuf(bytes);
+        CustomLookMessage.of(f.look()).encode(buf);
+        // the tiles are the last thing: a count of none
+        assertEquals(0, buf.getByte(buf.writerIndex() - 1));
+        buf.setByte(buf.writerIndex() - 1, Tiling.MAX + 1);
+        IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> CustomLookMessage.decode(buf));
+        assertEquals("bad tile count " + (Tiling.MAX + 1), e.getMessage());
+    }
+
+    /**
+     * A pattern's message with its tiles, the last thing in it, as a server that is not this mod's might write them:
+     * one tile of a picture of its own, with this many colours, steps, quarters and bytes of frames.
+     */
+    private static String forged(int colours, int steps, int quarters, int size) {
+        CustomFinish f = CustomFinish.parse("ice", JsonParser.parseString("""
+                {"v": 1, "grade": 3}
+                """).getAsJsonObject(), 16, tile(16));
+        io.netty.buffer.ByteBuf bytes = io.netty.buffer.Unpooled.buffer();
+        net.minecraft.network.FriendlyByteBuf buf = new net.minecraft.network.FriendlyByteBuf(bytes);
+        CustomLookMessage.of(f.look()).encode(buf);
+        buf.writerIndex(buf.writerIndex() - 1);
+        buf.writeByte(1);
+        buf.writeUtf("xp.png");
+        buf.writeUtf("flow.png");
+        buf.writeByte(colours);
+        for (int i = 0; i < colours; i++) {
+            buf.writeMedium(0x808080);
+        }
+        buf.writeByte(quarters);
+        buf.writeBoolean(true);
+        buf.writeVarInt(8);
+        buf.writeVarInt(8);
+        buf.writeVarInt(2);
+        buf.writeVarInt(1);
+        buf.writeBoolean(false);
+        buf.writeVarInt(steps);
+        for (int i = 0; i < steps; i++) {
+            buf.writeVarInt(i % 2);
+            buf.writeVarInt(1);
+        }
+        buf.writeVarInt(size);
+        return org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> CustomLookMessage.decode(buf)).getMessage();
+    }
+
+    @Test
+    void tilesNoFinishCouldHaveAreRefusedAsTheyAreRead() {
+        assertEquals("bad colour count 1", forged(1, 2, 4, 100));
+        assertEquals("bad colour count 17", forged(17, 2, 4, 100));
+        assertEquals("bad step count 129", forged(2, 129, 4, 100));
+        assertEquals("bad scale of 3 quarters", forged(2, 2, 3, 100));
+        assertEquals("bad frames of " + (Tiling.Strip.MAX_PACKED + 1) + " bytes",
+                forged(2, 2, 4, Tiling.Strip.MAX_PACKED + 1));
     }
 
     @Test

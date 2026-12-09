@@ -12,7 +12,8 @@ import java.util.zip.Inflater;
  * painted. It holds none of the gun's own texture, so it can be handed on with a server or a modpack. With the paint
  * goes where a worn gun loses it: the painter marks that, and nowhere else does it come off. And with it, how
  * see-through the gun is drawn at each place, painted or not: glass, or not drawn at all. And, for a finish that has
- * it, how some of the painted places look lit ({@code lit.png}; {@link Reactions}).
+ * it, how some of the painted places look lit ({@code lit.png}; {@link Reactions}), and which of them take a
+ * texture laid over them ({@link Tiling}) and how bright.
  *
  * <p>Kept packed (deflated), as it travels to clients: a server keeps every finish for as long as it runs, and a
  * picture unpacked is up to 10 MB.
@@ -51,10 +52,19 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      *                  is solid
      * @param lit       how the paint looks lit, ARGB for each pixel, alpha 0 where it looks as painted; null when
      *                  none of it is ever lit
+     * @param tiling    which of the finish's {@link Tiling tiles} each painted pixel takes, a byte for each pixel: 0
+     *                  for none, else 1 for the first of them on; null when none does
+     * @param shade     with {@code tiling}, how bright the tile is at each pixel that takes one (255 as it is, 0 where
+     *                  none is)
      */
-    public record Pixels(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see, @Nullable int[] lit) {
+    public record Pixels(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see, @Nullable int[] lit,
+                         @Nullable byte[] tiling, @Nullable byte[] shade) {
         public Pixels(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see) {
-            this(argb, readiness, see, null);
+            this(argb, readiness, see, null, null, null);
+        }
+
+        public Pixels(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see, @Nullable int[] lit) {
+            this(argb, readiness, see, lit, null, null);
         }
 
         /**
@@ -183,9 +193,24 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      */
     public static Picture of(String layout, int width, int height, int[] argb, @Nullable byte[] readiness,
                              @Nullable byte[] see, @Nullable int[] lit) {
+        return of(layout, width, height, argb, readiness, see, lit, null, null);
+    }
+
+    /**
+     * The same, with which of the paint takes which of the finish's tiles and how bright: {@code tiling} and
+     * {@code shade} as {@link Pixels#tiling} and {@link Pixels#shade}, or both null. What they say of a place where
+     * nothing is painted is left out.
+     *
+     * @throws IllegalArgumentException as above; also when the two do not go together
+     */
+    public static Picture of(String layout, int width, int height, int[] argb, @Nullable byte[] readiness,
+                             @Nullable byte[] see, @Nullable int[] lit, @Nullable byte[] tiling,
+                             @Nullable byte[] shade) {
         checkSize(width, height);
         if (argb.length != width * height || (readiness != null && readiness.length != argb.length)
-                || (see != null && see.length != argb.length) || (lit != null && lit.length != argb.length)) {
+                || (see != null && see.length != argb.length) || (lit != null && lit.length != argb.length)
+                || (tiling != null && tiling.length != argb.length) || (shade != null && shade.length != argb.length)
+                || (tiling == null) != (shade == null)) {
             throw new IllegalArgumentException("the picture's pixels do not fill " + width + "x" + height);
         }
         boolean any = false;
@@ -195,7 +220,7 @@ public record Picture(String layout, int width, int height, byte[] packed) {
         if (!any) {
             throw new IllegalArgumentException(NOTHING);
         }
-        return new Picture(layout, width, height, pack(argb, readiness, see, lit));
+        return new Picture(layout, width, height, pack(argb, readiness, see, lit, tiling, shade));
     }
 
     private static final String NOTHING = "the picture has no paint on it, and makes nothing see-through";
@@ -233,6 +258,20 @@ public record Picture(String layout, int width, int height, byte[] packed) {
     @Nullable
     public static byte[] readiness(int[] marks, int marksWidth, int width, int height) {
         return marks("the wear picture", marks, marksWidth, width, height, false);
+    }
+
+    /**
+     * Where a tile lies and how bright, from a picture a painter marked it on, read as {@link #readiness} is: the
+     * brightness of each mark, so that white is the tile as it is, a grey darker, and what is unmarked, or marked
+     * black, takes no tile.
+     *
+     * @param what the marks' name for whoever made them, its file's
+     * @return a byte for each of the picture's pixels, or null when nothing is marked
+     * @throws IllegalArgumentException when the marks are not the picture's shape at one of those sizes
+     */
+    @Nullable
+    public static byte[] tileMarks(String what, int[] marks, int marksWidth, int width, int height) {
+        return marks(what, marks, marksWidth, width, height, false);
     }
 
     /**
@@ -278,8 +317,11 @@ public record Picture(String layout, int width, int height, byte[] packed) {
         return any ? out : null;
     }
 
-    /** Bytes a pixel, unpacked: four of colour, one of wear, one of how see-through, four of the colour lit. */
-    private static final int PLANES = 10;
+    /**
+     * Bytes a pixel, unpacked: four of colour, one of wear, one of how see-through, four of the colour lit, one of
+     * which tile it takes and one of how bright that is.
+     */
+    private static final int PLANES = 12;
 
     /** The pixels four bytes each (alpha, red, green, blue), bare ones all zero, deflated. */
     static byte[] pack(int[] argb) {
@@ -307,6 +349,20 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      * painted, where nothing is painted, and everywhere when {@code lit} is null).
      */
     static byte[] pack(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see, @Nullable int[] lit) {
+        return pack(argb, readiness, see, lit, null, null);
+    }
+
+    /**
+     * The same, then a byte each of which tile the pixel takes and a byte each of how bright ({@link Pixels#tiling},
+     * {@link Pixels#shade}; 0 where it takes none, where nothing is painted, and everywhere when they are null). A lit
+     * colour that is the paint's own is no lit colour: it is left out, so that a pixel that takes a tile goes on
+     * moving with it while the paint is lit.
+     */
+    static byte[] pack(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see, @Nullable int[] lit,
+                       @Nullable byte[] tiling, @Nullable byte[] shade) {
+        if ((tiling == null) != (shade == null)) {
+            throw new IllegalArgumentException("which tile each pixel takes goes with how bright it is");
+        }
         byte[] raw = new byte[argb.length * PLANES];
         for (int i = 0; i < argb.length; i++) {
             int s = see == null ? SOLID : see(see[i] & 0xFF);
@@ -317,13 +373,21 @@ public record Picture(String layout, int width, int height, byte[] packed) {
             raw[i * 4 + 3] = (byte) c;
             raw[argb.length * 4 + i] = c == 0 || readiness == null ? 0 : readiness[i];
             raw[argb.length * 5 + i] = (byte) s;
-            int l = c == 0 || lit == null || lit[i] >>> 24 == 0 ? 0 : lit[i];
+            int l = c == 0 || lit == null || lit[i] >>> 24 == 0 || lit[i] == c ? 0 : lit[i];
             int at = argb.length * 6 + i * 4;
             raw[at] = (byte) (l >>> 24);
             raw[at + 1] = (byte) (l >>> 16);
             raw[at + 2] = (byte) (l >>> 8);
             raw[at + 3] = (byte) l;
+            boolean tiled = c != 0 && tiling != null && tiling[i] != 0 && shade[i] != 0;
+            raw[argb.length * 10 + i] = tiled ? tiling[i] : 0;
+            raw[argb.length * 11 + i] = tiled ? shade[i] : 0;
         }
+        return deflate(raw);
+    }
+
+    /** Bytes deflated, as a picture's are and a tile's frames are. */
+    public static byte[] deflate(byte[] raw) {
         Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION);
         try {
             deflater.setInput(raw);
@@ -354,32 +418,11 @@ public record Picture(String layout, int width, int height, byte[] packed) {
      *
      * @throws IllegalArgumentException as {@link #argb()}; also when it says what a picture this mod packed never
      *                                  says (wear without paint, paint where the gun is not drawn, glass thinner
-     *                                  than is drawn, a lit colour without paint)
+     *                                  than is drawn, a lit colour or a tile without paint)
      */
     public Pixels pixels() {
         int count = width * height;
-        byte[] raw = new byte[count * PLANES];
-        Inflater inflater = new Inflater();
-        try {
-            inflater.setInput(packed);
-            int got = 0;
-            while (got < raw.length) {
-                int n = inflater.inflate(raw, got, raw.length - got);
-                if (n == 0) {
-                    break;
-                }
-                got += n;
-            }
-            // one more byte asked for: a picture of this size has none left
-            if (got != raw.length || inflater.inflate(new byte[1]) != 0 || !inflater.finished()
-                    || inflater.getRemaining() != 0) {
-                throw new IllegalArgumentException("the picture's data is not " + width + "x" + height + " pixels");
-            }
-        } catch (DataFormatException e) {
-            throw new IllegalArgumentException("the picture's data is damaged");
-        } finally {
-            inflater.end();
-        }
+        byte[] raw = inflate(packed, count * PLANES, "the picture's data", width + "x" + height + " pixels");
         int[] argb = new int[width * height];
         boolean any = false;
         for (int i = 0; i < argb.length; i++) {
@@ -433,6 +476,61 @@ public record Picture(String layout, int width, int height, byte[] packed) {
             }
             lit[i] = a << 24 | (raw[at + 1] & 0xFF) << 16 | (raw[at + 2] & 0xFF) << 8 | (raw[at + 3] & 0xFF);
         }
-        return new Pixels(argb, readiness, see, lit);
+        byte[] tiling = null;
+        byte[] shade = null;
+        for (int i = 0; i < count; i++) {
+            int which = raw[count * 10 + i] & 0xFF;
+            byte bright = raw[count * 11 + i];
+            if (which == 0 && bright == 0) {
+                continue;
+            }
+            if (which == 0 || bright == 0 || which > Tiling.MAX) {
+                throw new IllegalArgumentException("the picture's data has a tile that is not there");
+            }
+            if (argb[i] == 0) {
+                throw new IllegalArgumentException("the picture's data has a tile where there is no paint");
+            }
+            if (tiling == null) {
+                tiling = new byte[count];
+                shade = new byte[count];
+            }
+            tiling[i] = (byte) which;
+            shade[i] = bright;
+        }
+        return new Pixels(argb, readiness, see, lit, tiling, shade);
+    }
+
+    /**
+     * Deflated bytes unpacked, never more of them than are asked for.
+     *
+     * @param size  how many there are to be, exactly
+     * @param what  what they are, for the refusal: "the picture's data"
+     * @param shape what that many bytes are, for the refusal: "64x32 pixels"
+     * @throws IllegalArgumentException when they are damaged, or more or fewer than {@code size}
+     */
+    public static byte[] inflate(byte[] packed, int size, String what, String shape) {
+        byte[] raw = new byte[size];
+        Inflater inflater = new Inflater();
+        try {
+            inflater.setInput(packed);
+            int got = 0;
+            while (got < raw.length) {
+                int n = inflater.inflate(raw, got, raw.length - got);
+                if (n == 0) {
+                    break;
+                }
+                got += n;
+            }
+            // one more byte asked for: data of this size has none left
+            if (got != raw.length || inflater.inflate(new byte[1]) != 0 || !inflater.finished()
+                    || inflater.getRemaining() != 0) {
+                throw new IllegalArgumentException(what + " is not " + shape);
+            }
+        } catch (DataFormatException e) {
+            throw new IllegalArgumentException(what + " is damaged");
+        } finally {
+            inflater.end();
+        }
+        return raw;
     }
 }

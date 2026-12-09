@@ -60,6 +60,51 @@ class FinishReportTest {
     }
 
     @Test
+    void aTilesFieldsAreTheOnesItHas() {
+        List<String> said = FinishReport.unknownFields(json("""
+                {"v": 1, "tiles": [
+                  {"marks": "a.png", "texture": "minecraft:block/lava_still", "animation": {"frametime": 2}},
+                  {"marks": "b.png", "texture": "f.png", "scal": 2,
+                   "animation": {"frametme": 2, "frames": [0, {"index": 0, "tme": 3}]}}]}"""));
+        assertEquals(4, said.size(), said.toString());
+        assertTrue(said.get(0).startsWith("\"animation\" in tile 1 of \"tiles\" does nothing: "
+                + "minecraft:block/lava_still is a texture of the game's"), said.get(0));
+        assertTrue(said.stream().anyMatch(r -> r.startsWith("\"scal\" in tile 2 of \"tiles\"")
+                && r.endsWith("Did you mean scale?")), said.toString());
+        assertTrue(said.stream().anyMatch(r -> r.startsWith("\"frametme\" in \"animation\" of tile 2")),
+                said.toString());
+        assertTrue(said.stream().anyMatch(r -> r.startsWith("\"tme\" in a frame of \"frames\" of tile 2")),
+                said.toString());
+        assertEquals(List.of("\"liquid\" is not a field this version of the mod reads"),
+                FinishReport.unknownFields(json("{\"v\": 1, \"liquid\": {}}")));
+    }
+
+    @Test
+    void eachTileIsReadBackWithWhatItTakes() {
+        JsonObject finishJson = json("""
+                {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "ak47_full_12", "tiles": [
+                  {"marks": "lava.png", "texture": "minecraft:block/lava_still"},
+                  {"marks": "debris.png", "texture": "own.png", "colours": ["#101010", "#F0F0F0"]}]}""");
+        int[] paint = new int[16 * 16];
+        java.util.Arrays.fill(paint, 0, 4, 0xFF204060);
+        byte[] which = {1, 1, 2, 0};
+        byte[] shade = {9, 9, 9, 0};
+        Picture picture = Picture.of("ak47_full_12", 16, 16, paint, null, null, null,
+                java.util.Arrays.copyOf(which, 256), java.util.Arrays.copyOf(shade, 256));
+        Tiling.Strip strip = Tiling.Strip.of(2, 2, 1, 1, false, new int[0], new int[0], new int[4]);
+        CustomFinish finish = CustomFinish.parse("x", finishJson, CustomFinish.SWATCH,
+                new int[CustomFinish.SWATCH * CustomFinish.SWATCH], picture, null, null,
+                new Tiling.Folder(1, java.util.Arrays.asList(null, strip)));
+        String read = FinishReport.read(finish, paint, null, null, java.util.Arrays.copyOf(which, 256),
+                texture -> texture.equals("minecraft:block/lava_still") ? 20 : -1);
+        assertTrue(read.contains(". tiles: lava.png 2 px, minecraft:block/lava_still, 20 frames, scale 2; "
+                + "debris.png 1 px, own.png, still, 2 colours, scale 1"), read);
+        // a server knows nothing of the game's textures
+        assertTrue(FinishReport.read(finish).contains(". tiles: lava.png 2 px, minecraft:block/lava_still, scale 2; "
+                + "debris.png 1 px, own.png, still, 2 colours, scale 1"), FinishReport.read(finish));
+    }
+
+    @Test
     void aFieldInTheWrongPlaceIsToldWhereItGoes() {
         assertEquals(List.of("\"on_inspect\" is not read inside \"inside\": it goes at the top level of the file"),
                 FinishReport.unknownFields(json("{\"inside\": {\"item\": \"a:b\", \"on_inspect\": []}}")));
@@ -90,9 +135,15 @@ class FinishReportTest {
                  "inside": [{"item": "minecraft:emerald", "at": [0, 1, 2], "size": 2, "turn": 90, "spin": 4,
                              "bone": "shell_part", "tilt": 10, "roll": 20, "bob": [0.5, 2], "sway": [3, 2],
                              "seated": {"bone": "body", "twist": 90}}],
-                 "on_inspect": [{"t": 0, "glow": 0}, {"t": 1, "glow": 1}, {"t": 2, "glow": 0}]}
+                 "on_inspect": [{"t": 0, "glow": 0}, {"t": 1, "glow": 1}, {"t": 2, "glow": 0}],
+                 "tiles": [{"marks": "lava.png", "texture": "minecraft:block/lava_still", "colours": ["#000000",
+                            "#FFFFFF"], "scale": 1},
+                           {"marks": "xp.png", "texture": "flow.png", "animation": {"frametime": 2,
+                            "interpolate": true, "frames": [0, {"index": 1, "time": 4}], "width": 16,
+                            "height": 16}}]}
                 """;
         assertEquals(List.of(), FinishReport.unknownFields(json(painted)));
+        assertEquals(2, Tiling.parseAll(json(painted).get("tiles"), CustomFinish.RESERVED).size());
         String pattern = """
                 {"v": 1, "grade": 3, "cover": "full", "projection": "side", "pixel": 0.5, "guns": ["tacz:ak47"],
                  "glass": 0.5}

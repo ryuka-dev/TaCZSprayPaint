@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "Corak baru",
   "taczspray.studio.bad_finish": "finish.json mengandung kesalahan, jadi lukisan ditampilkan tanpa file itu: %s",
   "taczspray.studio.bad_inside": "Item di dalam senpi tidak ditampilkan: %s",
+  "taczspray.studio.bad_shape": "Bentuk tidak digambar: %s",
   "taczspray.studio.in_file": "%1$s: %2$s",
   "taczspray.studio.bad_name": "Nama hanya boleh berisi huruf kecil, angka, dan garis bawah, paling banyak 40 karakter",
   "taczspray.studio.bad_size": "Tekstur berukuran %1$sx%2$s. Ukurannya harus %3$sx%4$s, atau 2 atau 4 kalinya",

@@ -126,7 +126,7 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
             messages.add(CustomLookMessage.of(c.look()));
             Picture picture = c.look().picture();
             if (picture != null) {
-                List<byte[]> parts = PictureParts.split(picture, c.look().far());
+                List<byte[]> parts = PictureParts.split(c.look());
                 for (int i = 0; i < parts.size(); i++) {
                     messages.add(new PicturePartMessage(c.look().look(), i, parts.get(i)));
                 }

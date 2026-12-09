@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "Neue Lackierung",
   "taczspray.studio.bad_finish": "finish.json enthält einen Fehler, deshalb wird die Bemalung ohne diese Datei angezeigt: %s",
   "taczspray.studio.bad_inside": "Gegenstand in der Waffe wird nicht angezeigt: %s",
+  "taczspray.studio.bad_shape": "Form wird nicht gezeichnet: %s",
   "taczspray.studio.in_file": "%1$s: %2$s",
   "taczspray.studio.bad_name": "Der Name darf nur Kleinbuchstaben, Ziffern und Unterstriche enthalten, höchstens 40 Zeichen",
   "taczspray.studio.bad_size": "Die Textur ist %1$sx%2$s groß. Sie muss %3$sx%4$s groß sein oder das 2- oder 4-Fache davon",

@@ -19,7 +19,9 @@ public final class Network {
     // 2: the server owner's own finishes (CustomLookMessage, CatalogMessage's list of them)
     // 3: the gun in RevealMessage, wear bands in CatalogMessage, ten-pulls (ChoiceMessage, ChooseMessage)
     // 4: finishes painted by hand (a picture's head in CustomLookMessage, its pixels in PicturePartMessages)
-    private static final String PROTOCOL = "4";
+    // 5: tiles and shapes of a painted finish (in CustomLookMessage; the frames of their own after its pictures'
+    // parts)
+    private static final String PROTOCOL = "5";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(TaczSpray.id("main"),
             () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 

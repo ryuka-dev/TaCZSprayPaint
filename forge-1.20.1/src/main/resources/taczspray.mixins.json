@@ -14,7 +14,8 @@
     "ExternalGunItemVboRendererMixin",
     "GunDisplayInstanceMixin",
     "GunItemRendererWrapperMixin",
-    "RenderBuffersAccess"
+    "RenderBuffersAccess",
+    "RenderSystemAccess"
   ],
   "injectors": {
     "defaultRequire": 1

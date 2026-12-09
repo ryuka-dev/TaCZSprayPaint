@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "Ny lakering",
   "taczspray.studio.bad_finish": "finish.json har en fejl, så bemalingen vises uden den: %s",
   "taczspray.studio.bad_inside": "Genstanden inde i våbnet vises ikke: %s",
+  "taczspray.studio.bad_shape": "Formen tegnes ikke: %s",
   "taczspray.studio.in_file": "%1$s: %2$s",
   "taczspray.studio.bad_name": "Navnet må kun indeholde små bogstaver, tal og understregninger, højst 40 tegn",
   "taczspray.studio.bad_size": "Teksturen er %1$sx%2$s. Den skal være %3$sx%4$s eller 2 eller 4 gange så stor",

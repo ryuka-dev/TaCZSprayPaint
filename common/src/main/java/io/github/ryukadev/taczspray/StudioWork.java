@@ -15,11 +15,14 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import java.util.stream.Stream;
 
 /**
@@ -46,6 +49,11 @@ import java.util.stream.Stream;
  * finishes/&lt;name&gt;/glass.png                 the glass marks, while there are any
  * finishes/&lt;name&gt;/far.png, far_wear.png     the same for the far model, while it is painted
  * finishes/&lt;name&gt;/finish.json               written once, then the player's to edit
+ * finishes/&lt;name&gt;/lit.png, icon.png, and the
+ *   pictures finish.json's "tiles" and
+ *   "shapes" name                           the player's own, read with each save and never written
+ * finishes/&lt;name&gt;/shapes.geo.json           the groups named shape_... of the model, written whenever the
+ *                                          model is saved, and taken away when it has none
  * </pre>
  *
  * A painting is a finish once it has paint on it or marks the gun as glass anywhere. What is painted on the far
@@ -147,8 +155,6 @@ public final class StudioWork {
         }
     }
 
-    private static final int FINISH_AT = 1;
-
     private final String name;
     private final String gun;
     private final String layout;
@@ -166,9 +172,31 @@ public final class StudioWork {
     private final Set<String> bones;
     /** The parts the gun has, by the gun pack's own model. */
     private Skeleton skeleton = Skeleton.NONE;
-    /** The files a save may change; {@link #FINISH_AT} is finish.json's place among them. */
-    private final Path[] watched;
+    /** The files a save may change that are always the same ones. */
+    private final List<Path> fixed;
+    /** Those and the pictures {@code finish.json}'s tiles and shapes name, as it was last read. */
+    private List<Path> watched;
+    /** The model as it was when its shapes were last taken out of it; null before they first were. */
+    @Nullable
+    private Stamp shapesFrom;
+    /**
+     * Whether the model had shapes' groups when they were last taken out of it; null before they first were. Only a
+     * model that had some and has none now takes {@code shapes.geo.json} away: one that never had any, as a painting
+     * just opened, leaves a file put there some other way as it is.
+     */
+    @Nullable
+    private Boolean hadShapes;
+    /** The model's groups that look meant as shapes and are named in another case, as it was last saved. */
+    private List<String> miscased = List.of();
+    /** How large a frame of a texture of the game's is, {width, height}; null where that is not known. */
+    private java.util.function.Function<String, int[]> frameSizes = texture -> null;
     private Predicate<String> items = id -> true;
+    /**
+     * How many frames a texture of the game's has, -1 where the game has no such texture; null where nothing is known
+     * of the game's textures.
+     */
+    @Nullable
+    private ToIntFunction<String> frames;
     /** What was last said of the finish's files, so that it is said again only when it is something else. */
     @Nullable
     private String said;
@@ -179,9 +207,9 @@ public final class StudioWork {
     @Nullable
     private CustomLook look;
     @Nullable
-    private Stamp[] seen;
+    private Map<Path, Stamp> seen;
     @Nullable
-    private Stamp[] done;
+    private Map<Path, Stamp> done;
     /** The file being read, to name when it does not read. */
     private Path reading;
     private int failures;
@@ -229,8 +257,11 @@ public final class StudioWork {
         Path lit = finishDir.resolve(CustomFinish.LIT);
         Path png = finishDir.resolve(Icon.PNG);
         Path gif = finishDir.resolve(Icon.GIF);
-        this.watched = far == null ? new Path[]{texture, json, wear, glass, lit, png, gif}
-                : new Path[]{texture, json, wear, glass, lit, png, gif, far.texture(), far.wear()};
+        // the model: the shapes a finish adds are drawn in it
+        Path model = work.resolve(StudioFiles.MODEL);
+        this.fixed = far == null ? List.of(texture, json, wear, glass, lit, png, gif, model)
+                : List.of(texture, json, wear, glass, lit, png, gif, model, far.texture(), far.wear());
+        this.watched = fixed;
         Set<String> names;
         try {
             names = StudioFiles.bones(Files.readString(work.resolve(StudioFiles.MODEL)));
@@ -247,6 +278,28 @@ public final class StudioWork {
      */
     public StudioWork knowing(Predicate<String> known) {
         this.items = known;
+        return this;
+    }
+
+    /**
+     * Has the painting ask the game how many frames a texture of the game's a tile names has, to say so, and to say
+     * when it has no such texture.
+     *
+     * @param count the frames of a texture, -1 where it cannot be read
+     */
+    public StudioWork framing(ToIntFunction<String> count) {
+        this.frames = count;
+        return this;
+    }
+
+    /**
+     * Has the painting ask the game how large a frame of a texture of the game's a shape names is, to count the
+     * pieces its faces are cut into as a client does.
+     *
+     * @param size {width, height} of a frame as a shape takes it; null where it cannot be read
+     */
+    public StudioWork sizing(java.util.function.Function<String, int[]> size) {
+        this.frameSizes = size;
         return this;
     }
 
@@ -565,21 +618,22 @@ public final class StudioWork {
      */
     @Nullable
     public Seen poll() {
-        Stamp[] now = new Stamp[watched.length];
-        for (int i = 0; i < now.length; i++) {
-            now[i] = Stamp.of(watched[i]);
+        Map<Path, Stamp> now = new LinkedHashMap<>();
+        for (Path file : watched) {
+            now.put(file, Stamp.of(file));
         }
-        if (Arrays.equals(now, done)) {
+        if (now.equals(done)) {
             return null;
         }
-        if (!Arrays.equals(now, seen)) {
+        if (!now.equals(seen)) {
             seen = now;
             return null;
         }
         // kept until the files have read: a save that only puts the paint right still answers what came before it
-        for (int i = 0; i < now.length; i++) {
-            beyondPaint |= i != 0 && (far == null || !watched[i].equals(far.texture()))
-                    && (done == null || !now[i].equals(done[i]));
+        for (Map.Entry<Path, Stamp> e : now.entrySet()) {
+            Path file = e.getKey();
+            beyondPaint |= !file.equals(texture) && (far == null || !file.equals(far.texture()))
+                    && (done == null || !e.getValue().equals(done.get(file)));
         }
         Seen found;
         try {
@@ -612,11 +666,17 @@ public final class StudioWork {
         owed |= !found.problems().isEmpty();
         // reading writes finish.json when there is none: that is not a change to read again. Any other change since
         // the look above shows as one the next time
-        if (now[FINISH_AT].equals(Stamp.GONE)) {
-            now[FINISH_AT] = Stamp.of(watched[FINISH_AT]);
+        Path json = finishDir.resolve(FINISH);
+        if (Stamp.GONE.equals(now.get(json))) {
+            now.put(json, Stamp.of(json));
         }
-        done = now;
-        seen = now;
+        // the files finish.json named as it was read are watched from now on, as they were when it was read
+        Map<Path, Stamp> after = new LinkedHashMap<>();
+        for (Path file : watched) {
+            after.put(file, now.containsKey(file) ? now.get(file) : Stamp.of(file));
+        }
+        done = after;
+        seen = after;
         return found.changed() || found.status() != null || !found.problems().isEmpty()
                 || !found.remarks().isEmpty() || !found.told().isEmpty() ? found : null;
     }
@@ -683,6 +743,84 @@ public final class StudioWork {
             litProblem = Note.of("taczspray.studio.in_file", CustomFinish.LIT,
                     FinishReport.reason(e, CustomFinish.LIT));
         }
+        // nor are the tiles: their pictures of marks and of frames are put there by hand, and finish.json names them
+        Written written = written();
+        List<Tiling.Written> tiles = written.tiles();
+        List<Note> tileProblems = new ArrayList<>();
+        List<String> tileNames = new ArrayList<>();
+        List<CustomFinish.TileMark> tileMarks = new ArrayList<>();
+        List<Tiling.Strip> strips = new ArrayList<>();
+        Map<String, Tiling.Strip> readStrips = new java.util.HashMap<>();
+        for (Tiling.Written t : tiles) {
+            tileNames.add(t.marks());
+            CustomFinish.TileMark marked = null;
+            try {
+                marked = CustomFinish.readTileMark(finishDir.resolve(t.marks()), w, h);
+            } catch (IOException | RuntimeException e) {
+                tileProblems.add(Note.of("taczspray.studio.in_file", t.marks(), FinishReport.reason(e, t.marks())));
+            }
+            tileMarks.add(marked);
+            Tiling.Strip strip = null;
+            if (!t.game() && !readStrips.containsKey(t.texture())) {
+                try {
+                    strip = CustomFinish.readStrip(finishDir.resolve(t.texture()), t);
+                } catch (IOException | RuntimeException e) {
+                    // its reason starts with the picture's name, which the note says already
+                    String why = FinishReport.reason(e, t.texture());
+                    if (why.startsWith(t.texture() + ": ")) {
+                        why = why.substring(t.texture().length() + 2);
+                    }
+                    tileProblems.add(Note.of("taczspray.studio.in_file", t.texture(), why));
+                }
+                readStrips.put(t.texture(), strip);
+            } else if (!t.game()) {
+                // a picture two tiles take is read, and said of, once
+                strip = readStrips.get(t.texture());
+            }
+            strips.add(strip);
+        }
+        byte[][] planes = null;
+        try {
+            planes = CustomFinish.tilePlanes(tileNames, tileMarks, w);
+        } catch (RuntimeException e) {
+            tileProblems.add(Note.of("taczspray.studio.in_file", "tiles", FinishReport.reason(e, FINISH)));
+        }
+        // the shapes: their groups out of the model as it was saved, the frames of their pictures put there by hand
+        // what goes wrong taking them out leaves the shapes as they were: said, and they are drawn as they are
+        Note shapesTaken = takeShapes();
+        // what goes wrong reading them leaves them out, and the rest of the finish is shown
+        List<Note> shapeProblems = new ArrayList<>();
+        ShapeModel.Read model = ShapeModel.Read.NONE;
+        try {
+            model = CustomFinish.readGroups(finishDir, written.shapes());
+        } catch (IOException | RuntimeException e) {
+            shapeProblems.add(Note.of("taczspray.studio.in_file", ShapeModel.FILE, FinishReport.reason(e,
+                    ShapeModel.FILE) + "; the shapes are not drawn, the rest of the finish is"));
+        }
+        Map<String, ShapeModel.Group> groups = model.groups();
+        Map<String, Tiling.Strip> shapeStrips = new java.util.HashMap<>();
+        for (Shape.Written sh : written.shapes()) {
+            if (sh.game() || shapeStrips.containsKey(sh.texture())) {
+                continue;
+            }
+            Tiling.Strip strip = readStrips.get(sh.texture());
+            if (strip == null && !readStrips.containsKey(sh.texture())) {
+                try {
+                    strip = CustomFinish.readStrip(finishDir.resolve(sh.texture()), sh.animation(),
+                            "\"shapes\"");
+                } catch (IOException | RuntimeException e) {
+                    String why = FinishReport.reason(e, sh.texture());
+                    if (why.startsWith(sh.texture() + ": ")) {
+                        why = why.substring(sh.texture().length() + 2);
+                    }
+                    shapeProblems.add(Note.of("taczspray.studio.in_file", sh.texture(), why
+                            + "; the shapes are not drawn, the rest of the finish is"));
+                }
+            }
+            if (strip != null) {
+                shapeStrips.put(sh.texture(), strip);
+            }
+        }
         // nor is the picture the finish is shown by: one a server would leave the whole finish out for is said here
         Note iconProblem = null;
         try {
@@ -690,7 +828,8 @@ public final class StudioWork {
         } catch (IOException | RuntimeException e) {
             iconProblem = Note.of("taczspray.studio.in_file", "icon", FinishReport.reason(e, "the icon"));
         }
-        byte[] packed = Picture.pack(paint, readiness, see, lit);
+        byte[] packed = Picture.pack(paint, readiness, see, lit, planes == null ? null : planes[0],
+                planes == null ? null : planes[1]);
         if (packed.length > Picture.MAX_PACKED) {
             throw new Told(Note.of("taczspray.studio.too_detailed"));
         }
@@ -713,6 +852,12 @@ public final class StudioWork {
         CustomFinish parsed = null;
         CustomLook read = null;
         boolean started = false;
+        // a group meant as a shape and named in capitals is taken for a part of the gun: nothing would say why
+        for (String group : miscased) {
+            remarks.add(Note.of("taczspray.studio.in_file", StudioFiles.MODEL, "the group " + group + " is no "
+                    + "shape: a shape's group is named in lower case, shape_ then lower-case letters, digits and _, "
+                    + "like shape_xp. Rename it in Blockbench's Outliner"));
+        }
         try {
             Path json = finishDir.resolve(FINISH);
             if (!Files.exists(json)) {
@@ -727,22 +872,72 @@ public final class StudioWork {
                 for (String unread : FinishReport.unknownFields(o)) {
                     remarks.add(Note.of("taczspray.studio.in_file", FINISH, unread));
                 }
-                parsed = CustomFinish.parse(name, o, CustomFinish.SWATCH, swatch, picture, farPicture);
+                Tiling.Folder tileFolder = new Tiling.Folder(w / ownWidth, strips);
+                try {
+                    // what the shapes take that did not read is said already: the finish is shown without them,
+                    // with everything else it has
+                    parsed = CustomFinish.parse(name, shapeProblems.isEmpty() ? o : unshaped(o), CustomFinish.SWATCH,
+                            swatch, picture, farPicture, null, tileFolder, new Shape.Folder(groups, shapeStrips,
+                            model.others()));
+                } catch (Shape.Ungrouped e) {
+                    // so is a shape listed whose group the model does not have
+                    problems.add(Note.of("taczspray.studio.in_file", FINISH, FinishReport.reason(e, FINISH)
+                            + "; the shapes are not drawn, the rest of the finish is"));
+                    parsed = CustomFinish.parse(name, unshaped(o), CustomFinish.SWATCH, swatch, picture, farPicture,
+                            null, tileFolder, Shape.Folder.NONE);
+                }
                 read = parsed.look();
+                // a tile on what is not painted shows nothing: that is said, the rest is shown
+                for (int t = 0; t < read.tilings().size() && planes != null; t++) {
+                    int off = CustomFinish.offPaint(paint, see, planes[0], t + 1);
+                    if (off > 0) {
+                        remarks.add(Note.of("taczspray.studio.in_file", read.tilings().get(t).marks(), off
+                                + (off == 1 ? " pixel it marks is on no paint, and shows nothing"
+                                : " pixels it marks are on no paint, and show nothing")));
+                    }
+                }
+                // a texture this game does not have: the tile shows as painted here, and the like elsewhere
+                for (String texture : missingTextures(read, frames)) {
+                    boolean tiled = read.tilings().stream().anyMatch(t -> t.texture().equals(texture));
+                    boolean shaped = read.shapes().stream().anyMatch(sh -> sh.texture().equals(texture));
+                    remarks.add(Note.of("taczspray.studio.in_file", FINISH, "this game could not take " + texture
+                            + " from its resources (it has none of that name, or it is larger than tiles take), so the"
+                            + (tiled ? " tiles that take it show " + PAINT + "'s colours" : "")
+                            + (tiled && shaped ? ", and the" : "")
+                            + (shaped ? " shapes that take it are not drawn" : "")));
+                }
                 for (int i = 0; i < read.inside().size(); i++) {
                     insideNotes(read.inside().get(i), read.inside().size() == 1 ? "" : "item " + (i + 1) + ": ",
                             problems, remarks);
                 }
+                for (Shape shape : read.shapes()) {
+                    shapeNotes(shape, problems, remarks);
+                }
+                // more pieces together than a client draws, as it counts them: the game's textures as this game has
+                // them, one it cannot read as the fewest pieces it could come to
+                for (String crowded : CustomFinish.crowded(read.shapes(), sh -> sh.strip() != null
+                        ? new int[]{sh.strip().width(), sh.strip().height()} : frameSizes.apply(sh.texture()))) {
+                    problems.add(Note.of("taczspray.studio.bad_shape", crowded));
+                }
+                for (String group : model.others()) {
+                    remarks.add(Note.of("taczspray.studio.in_file", ShapeModel.FILE, "the model has the group "
+                            + group + ", and \"shapes\" in " + FINISH + " does not list it, so it is not drawn"));
+                }
             } catch (CharacterCodingException | RuntimeException e) {
-                // a lit picture that does not read is why "lit" has nothing to show: that is said, not this
-                if (litProblem == null || !(e instanceof CustomLook.NoLit)) {
+                // a lit picture, or a tile's picture, that does not read is why "lit" or a tile has nothing to show:
+                // that is said, not this
+                if ((litProblem == null || !(e instanceof CustomLook.NoLit))
+                        && ((tileProblems.isEmpty() && shapeProblems.isEmpty()) || !(e instanceof Tiling.Unread))
+                        && (shapeProblems.isEmpty() || !(e instanceof Shape.Ungrouped))) {
                     problems.add(Note.of("taczspray.studio.bad_finish", FinishReport.reason(e, FINISH)));
                 }
             }
             if (read == null) {
-                // the painting is still shown, by the finish.json a painting starts with
+                // the painting is still shown, by the finish.json a painting starts with, and so without tiles
+                Picture untiled = planes == null ? picture
+                        : new Picture(layout, w, h, Picture.pack(paint, readiness, see, lit));
                 read = CustomFinish.parse(name, JsonParser.parseString(StudioFiles.finishJson(name, gun, layout))
-                        .getAsJsonObject(), CustomFinish.SWATCH, swatch, picture, farPicture).look();
+                        .getAsJsonObject(), CustomFinish.SWATCH, swatch, untiled, farPicture).look();
             }
             // the marks first: a server reloading between the two reads the new marks with the old paint, never paint
             // that comes off where its painter did not say
@@ -759,7 +954,9 @@ public final class StudioWork {
         look = read;
         Note status = glassy + hidden + farPainted == 0 ? Note.of("taczspray.studio.updated", painted)
                 : Note.of("taczspray.studio.updated_all", painted, glassy, hidden, farPainted);
-        for (Note other : new Note[]{litProblem, iconProblem, farProblem}) {
+        problems.addAll(tileProblems);
+        problems.addAll(shapeProblems);
+        for (Note other : new Note[]{shapesTaken, litProblem, iconProblem, farProblem}) {
             if (other != null) {
                 problems.add(other);
             }
@@ -772,7 +969,9 @@ public final class StudioWork {
         if (parsed != null) {
             String files;
             try {
-                files = FinishReport.read(parsed, paint, lit, readiness);
+                // the tiles counted as the picture keeps them: on paint that shows
+                files = FinishReport.read(parsed, paint, lit, readiness,
+                        planes == null ? null : picture.pixels().tiling(), frames);
             } catch (RuntimeException e) {
                 // saying what was read never stands in the way of showing it
                 files = "";
@@ -794,6 +993,104 @@ public final class StudioWork {
             beyondPaint = false;
         }
         return new Seen(true, status, problems, remarks, told);
+    }
+
+    /** The tiles and the shapes {@code finish.json} lists. */
+    private record Written(List<Tiling.Written> tiles, List<Shape.Written> shapes) {
+        static final Written NONE = new Written(List.of(), List.of());
+    }
+
+    /**
+     * The tiles and the shapes {@code finish.json} lists, as far as it reads; none where it does not, which is said
+     * where it is read. The pictures they name are watched from now on: a save of one of them alone is read as a save
+     * of the finish's.
+     */
+    private Written written() {
+        Path json = finishDir.resolve(FINISH);
+        List<Tiling.Written> tiles;
+        List<Shape.Written> shapes;
+        try {
+            if (!Files.isRegularFile(json)) {
+                return Written.NONE;
+            }
+            JsonObject o = FinishReport.top(JsonParser.parseString(Files.readString(json)), FINISH);
+            tiles = o.has("tiles") ? Tiling.parseAll(o.get("tiles"), CustomFinish.RESERVED) : List.of();
+            shapes = o.has("shapes") ? Shape.parseAll(o.get("shapes"), CustomFinish.RESERVED) : List.of();
+        } catch (IOException | RuntimeException e) {
+            // the pictures watched so far go on being watched, so that putting one of them right is seen
+            return Written.NONE;
+        }
+        Set<Path> all = new LinkedHashSet<>(fixed);
+        for (Tiling.Written t : tiles) {
+            all.add(finishDir.resolve(t.marks()));
+            if (!t.game()) {
+                all.add(finishDir.resolve(t.texture()));
+            }
+        }
+        for (Shape.Written sh : shapes) {
+            if (!sh.game()) {
+                all.add(finishDir.resolve(sh.texture()));
+            }
+        }
+        watched = List.copyOf(all);
+        return new Written(tiles, shapes);
+    }
+
+    /**
+     * Takes the shapes' groups out of the model when it was saved since they last were, into
+     * {@code shapes.geo.json}; takes that away when the model had some the last time and has none now (its painter
+     * deleted them). A model that has none, and had none, leaves the file as it is: a painting just opened has the
+     * gun's model as the gun pack has it, and the file may have been put there by hand.
+     *
+     * @return what went wrong, or null
+     */
+    @Nullable
+    private Note takeShapes() {
+        Path model = work.resolve(StudioFiles.MODEL);
+        Stamp now = Stamp.of(model);
+        if (now.equals(shapesFrom)) {
+            return null;
+        }
+        shapesFrom = now;
+        Path file = finishDir.resolve(ShapeModel.FILE);
+        try {
+            if (Stamp.GONE.equals(now)) {
+                return null;
+            }
+            String saved = Files.readString(model);
+            String text = ShapeModel.extract(saved);
+            miscased = ShapeModel.miscased(saved);
+            boolean had = Boolean.TRUE.equals(hadShapes);
+            hadShapes = text != null;
+            if (text == null) {
+                if (had) {
+                    Files.deleteIfExists(file);
+                }
+                return null;
+            }
+            byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+            if (Files.isRegularFile(file) && java.util.Arrays.equals(Files.readAllBytes(file), bytes)) {
+                return null;
+            }
+            Files.createDirectories(finishDir);
+            Path part = file.resolveSibling(ShapeModel.FILE + ".part");
+            Files.write(part, bytes);
+            try {
+                Files.move(part, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return null;
+        } catch (IOException | RuntimeException e) {
+            // the shapes stay as they were last taken out
+            return Note.of("taczspray.studio.in_file", StudioFiles.MODEL, FinishReport.reason(e, StudioFiles.MODEL)
+                    + "; the shapes are as they were before");
+        }
+    }
+
+    /** The files a save is looked for in now: some always, and those finish.json last named. */
+    List<Path> watched() {
+        return watched;
     }
 
     /**
@@ -884,6 +1181,46 @@ public final class StudioWork {
     }
 
     /**
+     * The textures of the game's a look's tiles take that the game cannot read, each once.
+     *
+     * @param frames as {@link #framing}; null where nothing is known of the game's textures, and none is said
+     */
+    static List<String> missingTextures(CustomLook look, @Nullable ToIntFunction<String> frames) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (Tiling t : look.tilings()) {
+            if (frames != null && t.game() && frames.applyAsInt(t.texture()) < 0) {
+                out.add(t.texture());
+            }
+        }
+        for (Shape sh : look.shapes()) {
+            if (frames != null && sh.game() && frames.applyAsInt(sh.texture()) < 0) {
+                out.add(sh.texture());
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /**
+     * What to say of a look's tiles marking pixels the gun's texture lays outside the parts this mod knows: those
+     * show the tile's first frame only.
+     *
+     * @param loose how many such pixels each tile marks, as the client counted them when it drew the painting
+     */
+    public static List<Note> looseNotes(CustomLook look, int[] loose) {
+        List<Note> out = new ArrayList<>();
+        for (int t = 0; t < look.tilings().size() && t < loose.length; t++) {
+            Tiling tile = look.tilings().get(t);
+            int n = loose[t];
+            if (n > 0) {
+                out.add(Note.of("taczspray.studio.in_file", tile.marks(), n + (n == 1 ? " pixel it marks is"
+                        : " pixels it marks are") + " on parts of the gun's texture this mod does not know, and "
+                        + (n == 1 ? "shows" : "show") + " the first frame of " + tile.texture() + " only"));
+            }
+        }
+        return out;
+    }
+
+    /**
      * What only shows here about an item a finish puts inside the gun: a part the gun does not have, an item the game
      * does not (the finish is shown all the same, without the item), and what will not do what was meant, a part to
      * be seated in that the item's own is not inside, a part TaCZ shows only at times.
@@ -930,6 +1267,35 @@ public final class StudioWork {
             problems.add(Note.of("taczspray.studio.bad_inside", which + "there is no item " + inside.item()
                     + " in this game"));
         }
+    }
+
+    /**
+     * What only shows here about a shape: a part to hang on the gun does not have (the shape is not drawn), one TaCZ
+     * shows only at times, and faces cut into more pieces than are drawn.
+     */
+    private void shapeNotes(Shape shape, List<Note> problems, List<Note> remarks) {
+        String bone = shape.bone();
+        boolean known = skeleton.isEmpty()
+                ? bones.isEmpty() || bones.contains(bone) || StudioFiles.leftOut(bone)
+                : skeleton.has(bone);
+        if (!known) {
+            String meant = skeleton.isEmpty() ? Words.meant(bone, bones) : skeleton.meant(bone);
+            problems.add(Note.of("taczspray.studio.bad_shape", shape.name() + " is inside " + bone + ", and this gun "
+                    + "has no part called " + bone + (meant != null ? ". Did you mean " + meant + "? In Blockbench's "
+                    + "Outliner, drag the group into that part's folder" : ". In Blockbench's Outliner, drag the "
+                    + "group into the folder of the part it goes with")));
+        } else if (skeleton.shownAtTimes(bone)) {
+            remarks.add(Note.of("taczspray.studio.in_file", ShapeModel.FILE, shape.name() + " is inside " + bone
+                    + ", a part TaCZ draws only some of the time (a cartridge only while the gun is loaded). The "
+                    + "shape is drawn only then"));
+        }
+    }
+
+    /** {@code finish.json} without its {@code "shapes"}: the finish as it is shown when they cannot be. */
+    private static JsonObject unshaped(JsonObject json) {
+        JsonObject copy = json.deepCopy();
+        copy.remove("shapes");
+        return copy;
     }
 
     private static BufferedImage image(int[] argb, int width, int height) {

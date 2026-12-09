@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "Akabera berria",
   "taczspray.studio.bad_finish": "finish.json fitxategiak akats bat du, eta margolana hura gabe erakusten da: %s",
   "taczspray.studio.bad_inside": "Arma barruko objektua ez da erakusten: %s",
+  "taczspray.studio.bad_shape": "Forma ez da marrazten: %s",
   "taczspray.studio.in_file": "%1$s: %2$s",
   "taczspray.studio.bad_name": "Izenak letra xeheak, zenbakiak eta azpimarrak baino ezin ditu izan, gehienez 40 karaktere",
   "taczspray.studio.bad_size": "Testura %1$sx%2$s da. %3$sx%4$s izan behar du, edo horren bikoitza edo laukoitza",

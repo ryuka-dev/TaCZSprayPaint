@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "Novo acabamento",
   "taczspray.studio.bad_finish": "finish.json tem um erro, então a pintura à mão é mostrada sem ele: %s",
   "taczspray.studio.bad_inside": "Item dentro da arma não exibido: %s",
+  "taczspray.studio.bad_shape": "Forma não desenhada: %s",
   "taczspray.studio.in_file": "%1$s: %2$s",
   "taczspray.studio.bad_name": "O nome só pode conter letras minúsculas, números e sublinhados, com no máximo 40 caracteres",
   "taczspray.studio.bad_size": "A textura tem %1$sx%2$s. Ela deve ter %3$sx%4$s, ou 2 ou 4 vezes esse tamanho",

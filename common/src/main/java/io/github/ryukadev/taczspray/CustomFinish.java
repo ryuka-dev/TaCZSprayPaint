@@ -67,6 +67,10 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
     /** The side of the swatch made of a painted picture for the reveal. */
     public static final int SWATCH = 32;
     private static final String GUN_ID = "[a-z0-9_.-]+:[a-z0-9_./-]+";
+    /** The pictures a finish's folder has for things of their own, which no tile is. */
+    public static final Set<String> RESERVED = Set.of(PAINT, LIT, WEAR, GLASS, FAR, FAR_WEAR, Icon.PNG, "pattern.png");
+    /** A picture of a tile's frames larger than this is not read. */
+    static final long MAX_STRIP_FILE = 1 << 20;
 
     public CustomFinish {
         if (grade < 1 || grade > Finish.GRADES) {
@@ -114,6 +118,30 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
      */
     public static CustomFinish parse(String folder, JsonObject json, int size, int[] rgb, @Nullable Picture picture,
                                      @Nullable Picture far, @Nullable Icon icon) {
+        return parse(folder, json, size, rgb, picture, far, icon, null);
+    }
+
+    /**
+     * The same with what the finish's folder holds for its {@code "tiles"} ({@link Tiling}), which only a painted
+     * finish may have: the picture's pixels say which of them each takes, the folder holds the frames of those that
+     * are pictures of its own.
+     *
+     * @param tiles what the folder holds for them; null where they were not read, and then the finish may have none
+     */
+    public static CustomFinish parse(String folder, JsonObject json, int size, int[] rgb, @Nullable Picture picture,
+                                     @Nullable Picture far, @Nullable Icon icon, @Nullable Tiling.Folder tiles) {
+        return parse(folder, json, size, rgb, picture, far, icon, tiles, null);
+    }
+
+    /**
+     * The same with what the finish's folder holds for its {@code "shapes"} ({@link Shape}), which only a painted
+     * finish may have: the groups of {@code shapes.geo.json}, and the frames of the pictures of its own they take.
+     *
+     * @param shapes what the folder holds for them; null where they were not read, and then the finish may have none
+     */
+    public static CustomFinish parse(String folder, JsonObject json, int size, int[] rgb, @Nullable Picture picture,
+                                     @Nullable Picture far, @Nullable Icon icon, @Nullable Tiling.Folder tiles,
+                                     @Nullable Shape.Folder shapes) {
         if (picture != null) {
             for (String key : new String[]{"cover", "projection", "pixel", "guns"}) {
                 if (json.has(key)) {
@@ -135,6 +163,30 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         } else if (json.has("inside")) {
             throw new IllegalArgumentException("\"inside\" is for a finish painted for one gun (" + PAINT
                     + "), which knows where the inside of that gun is");
+        } else if (json.has("tiles")) {
+            throw new IllegalArgumentException("\"tiles\" is for a finish painted for one gun (" + PAINT
+                    + "), whose pixels their pictures of marks pick out");
+        } else if (json.has("shapes")) {
+            throw new IllegalArgumentException("\"shapes\" is for a finish painted for one gun (" + PAINT
+                    + "), whose model they are drawn in");
+        }
+        List<Tiling> tilings = List.of();
+        List<Tiling.Written> writtenTiles = List.of();
+        if (json.has("tiles")) {
+            writtenTiles = Tiling.parseAll(json.get("tiles"), RESERVED);
+            if (tiles == null) {
+                throw new IllegalArgumentException("\"tiles\" are read with the finish's folder");
+            }
+            tilings = tiles.read(writtenTiles);
+        }
+        List<Shape> shapeList = List.of();
+        if (json.has("shapes")) {
+            List<Shape.Written> written = Shape.parseAll(json.get("shapes"), RESERVED);
+            checkShared(writtenTiles, written);
+            if (shapes == null) {
+                throw new IllegalArgumentException("\"shapes\" are read with the finish's folder");
+            }
+            shapeList = Shape.read(written, shapes.groups(), shapes.strips(), shapes.others());
         }
         int glass = glass(json);
         List<Inside> inside = json.has("inside") ? Inside.parseAll(json.get("inside")) : List.of();
@@ -192,8 +244,10 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         CustomLook look = new CustomLook(CustomLook.PREFIX + folder, Series.names(json.get("name")),
                 cover.equals("full"), projection.equals("side"),
                 json.has("pixel") ? json.get("pixel").getAsDouble() : CustomLook.DEFAULT_PIXEL, anim, material, size,
-                rgb, picture, far, inside, glass, reactions, icon);
-        look.checkLit();
+                rgb, picture, far, inside, glass, reactions, icon, tilings, shapeList);
+        Picture.Pixels pixels = picture == null ? null : picture.pixels();
+        look.checkLit(pixels);
+        look.checkTilings(pixels);
         if (picture != null) {
             guns = Set.of(json.get("gun").getAsString());
         }
@@ -211,6 +265,38 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             throw new IllegalArgumentException("\"wear\" is [least, most]");
         }
         return new double[]{w.get(0).getAsDouble(), w.get(1).getAsDouble()};
+    }
+
+    /**
+     * Whether the tiles and the shapes go together: a picture one of them takes as frames is no tile's picture of
+     * marks, and a picture both take plays one way.
+     *
+     * @throws IllegalArgumentException when they do not
+     */
+    static void checkShared(List<Tiling.Written> tiles, List<Shape.Written> shapes) {
+        java.util.Map<String, Tiling.Animation> played = new java.util.HashMap<>();
+        Set<String> marks = new java.util.HashSet<>();
+        for (Tiling.Written t : tiles) {
+            marks.add(t.marks());
+            if (!t.game()) {
+                played.putIfAbsent(t.texture(), t.animation());
+            }
+        }
+        for (Shape.Written s : shapes) {
+            if (s.game()) {
+                continue;
+            }
+            if (marks.contains(s.texture())) {
+                throw new IllegalArgumentException("\"shapes\": " + s.name() + " takes " + s.texture() + ", which is "
+                        + "a tile's picture of marks; give the two pictures names of their own");
+            }
+            Tiling.Animation before = played.get(s.texture());
+            if (before != null && !before.equals(s.animation())) {
+                throw new IllegalArgumentException("\"shapes\": " + s.name() + " takes " + s.texture() + " with "
+                        + "another \"animation\" than a tile does; a picture plays one way, so give both the same "
+                        + "\"animation\"");
+            }
+        }
     }
 
     /** Every pattern finish in the folder that reads; painted ones are left out, there being nothing to check them by. */
@@ -296,11 +382,18 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         return (int) Math.round(g * 255);
     }
 
-    /** How many bytes of pictures a finish is to send: its picture's and its far picture's, packed. */
+    /**
+     * How many bytes of pictures a finish is to send: its picture's, its far picture's and its tiles' frames, packed,
+     * and its icon's pixels. Never fewer than a client counts it as ({@link LookInbox}), which leaves the icon out.
+     */
     public static long packed(CustomLook look) {
+        long strips = 0;
+        for (Tiling.Strip strip : look.strips()) {
+            strips += strip.size();
+        }
         return (look.picture() == null ? 0 : look.picture().packed().length)
                 + (look.far() == null ? 0 : look.far().packed().length)
-                + (look.icon() == null ? 0 : look.icon().bytes());
+                + (look.icon() == null ? 0 : look.icon().bytes()) + strips;
     }
 
     /** {@code pattern.png}: {its side, its pixels as {@code 0xRRGGBB} row by row}. */
@@ -328,9 +421,11 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
      * with {@code wear.png} and {@code glass.png} beside it, when they are there. A finish may be {@code glass.png}
      * alone: one that paints nothing and only makes the gun see-through.
      *
-     * @param png where {@code paint.png} is, or would be
+     * @param png   where {@code paint.png} is, or would be
+     * @param tiles the finish's tiles, whose pictures of marks beside it say which of its pixels take them
      */
-    static Picture readPicture(Path png, JsonObject json, @Nullable Layouts layouts) throws IOException {
+    static Picture readPicture(Path png, JsonObject json, @Nullable Layouts layouts, List<Tiling.Written> tiles)
+            throws IOException {
         String layout = layoutHere(json, layouts);
         Path glass = png.resolveSibling(GLASS);
         int[] texture = layouts.size(layout);
@@ -343,7 +438,9 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             BufferedImage marks = readMarks(glass, GLASS, (w, h) -> Picture.times(w, h, texture[0], texture[1]));
             int w = marks.getWidth();
             int h = marks.getHeight();
-            return Picture.of(layout, w, h, new int[w * h], null, Picture.see(Images.argb(marks), w, w, h));
+            byte[][] planes = readTileMarks(png.getParent(), tiles, w, h);
+            return Picture.of(layout, w, h, new int[w * h], null, Picture.see(Images.argb(marks), w, w, h), null,
+                    planes == null ? null : planes[0], planes == null ? null : planes[1]);
         }
         if (Files.size(png) > MAX_PICTURE_FILE) {
             throw new IllegalArgumentException("paint.png is over " + (MAX_PICTURE_FILE >> 20) + " MB");
@@ -364,8 +461,285 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
                     (mw, mh) -> Picture.checkMarks("the glass picture", mw, mh, w, h));
             see = Picture.see(Images.argb(marks), marks.getWidth(), w, h);
         }
-        return Picture.of(layout, w, h, Images.argb(image), readWear(png.resolveSibling(WEAR), w, h), see,
-                readLit(png.resolveSibling(LIT), w, h));
+        int[] argb = Images.argb(image);
+        byte[][] planes = readTileMarks(png.getParent(), tiles, w, h);
+        if (planes != null) {
+            int off = offPaint(argb, see, planes[0], 0);
+            if (off > 0) {
+                ModLog.LOG.warn("Custom finish {}: {} of the pixels its tiles mark {} on no paint, and show nothing",
+                        png.getParent(), off, off == 1 ? "is" : "are");
+            }
+        }
+        return Picture.of(layout, w, h, argb, readWear(png.resolveSibling(WEAR), w, h), see,
+                readLit(png.resolveSibling(LIT), w, h), planes == null ? null : planes[0],
+                planes == null ? null : planes[1]);
+    }
+
+    /**
+     * Which of a painting's pixels take which of its tiles, and how bright, from the tiles' pictures of marks in its
+     * folder ({@link #readTileMark}).
+     *
+     * @return {which, how bright} as {@link Picture.Pixels#tiling} and {@link Picture.Pixels#shade}; null when there
+     *         are no tiles
+     * @throws IllegalArgumentException when a picture of marks is not there or does not read, or two mark one pixel
+     */
+    @Nullable
+    static byte[][] readTileMarks(Path folder, List<Tiling.Written> tiles, int width, int height) throws IOException {
+        if (tiles.isEmpty()) {
+            return null;
+        }
+        List<String> names = new ArrayList<>();
+        List<TileMark> marks = new ArrayList<>();
+        for (Tiling.Written t : tiles) {
+            names.add(t.marks());
+            marks.add(readTileMark(folder.resolve(t.marks()), width, height));
+        }
+        return tilePlanes(names, marks, width);
+    }
+
+    /**
+     * A tile's marks, as read from its picture of marks.
+     *
+     * @param shade how bright the tile is at each of the painting's pixels, 0 where it does not go
+     * @param width how wide the picture of marks itself is, to say where in it something is
+     */
+    public record TileMark(byte[] shade, int width) {
+    }
+
+    /**
+     * A tile's picture of marks beside a painting: greys, white where the tile shows as it is, darker where it shows
+     * darker, black or see-through where it does not go. The painting's size, or 2 or 4 times larger or smaller.
+     *
+     * @return its marks; null when it marks nothing
+     * @throws IllegalArgumentException when it is not there, or not a picture of marks for that painting
+     */
+    @Nullable
+    public static TileMark readTileMark(Path png, int width, int height) throws IOException {
+        String name = png.getFileName().toString();
+        if (!Files.isRegularFile(png)) {
+            throw new IllegalArgumentException("there is no " + name + " in the finish's folder, which \"tiles\" "
+                    + "names as a picture of marks");
+        }
+        BufferedImage marks = readMarks(png, name, (w, h) -> Picture.checkMarks("it", w, h, width, height));
+        byte[] shade = Picture.tileMarks(name, Images.argb(marks), marks.getWidth(), width, height);
+        return shade == null ? null : new TileMark(shade, marks.getWidth());
+    }
+
+    /**
+     * The tiles' marks together: which tile each pixel takes (1 for the first), and how bright.
+     *
+     * @param names each tile's picture of marks, to say which they are
+     * @param marks each tile's marks, as {@link #readTileMark}; null for one that marks nothing
+     * @return {which, how bright}; null when none marks anything
+     * @throws IllegalArgumentException when two mark the same pixel: a pixel takes one tile. Where is said in the
+     *                                  second picture of marks, as large as it is
+     */
+    @Nullable
+    public static byte[][] tilePlanes(List<String> names, List<TileMark> marks, int width) {
+        byte[] which = null;
+        byte[] shade = null;
+        for (int t = 0; t < marks.size(); t++) {
+            TileMark mark = marks.get(t);
+            if (mark == null) {
+                continue;
+            }
+            byte[] m = mark.shade();
+            if (which == null) {
+                which = new byte[m.length];
+                shade = new byte[m.length];
+            }
+            int over = 0;
+            int first = -1;
+            int other = 0;
+            for (int i = 0; i < m.length; i++) {
+                if (m[i] == 0) {
+                    continue;
+                }
+                if (which[i] != 0) {
+                    if (over++ == 0) {
+                        first = i;
+                        other = which[i];
+                    }
+                    continue;
+                }
+                which[i] = (byte) (t + 1);
+                shade[i] = m[i];
+            }
+            if (over > 0) {
+                // where in the picture of marks, as the painting's pixel is read from it: at its middle
+                int x = (int) ((first % width + 0.5) * mark.width() / width);
+                int y = (int) ((first / width + 0.5) * mark.width() / width);
+                throw new IllegalArgumentException(names.get(other - 1) + " and " + names.get(t) + " both mark "
+                        + over + (over == 1 ? " pixel" : " pixels") + ", the first at x " + x + ", y " + y + " of "
+                        + names.get(t) + ": a pixel takes one tile");
+            }
+        }
+        return which == null ? null : new byte[][]{which, shade};
+    }
+
+    /**
+     * How many pixels a tile marks where nothing of the paint shows: they show nothing of it.
+     *
+     * @param which as {@link Picture.Pixels#tiling}, before what is not painted is left out
+     * @param tile  1 for the first tile; 0 for any
+     */
+    public static int offPaint(int[] paint, @Nullable byte[] see, @Nullable byte[] which, int tile) {
+        int n = 0;
+        for (int i = 0; which != null && i < which.length; i++) {
+            if (which[i] != 0 && (tile == 0 || which[i] == tile)
+                    && (paint[i] >>> 24 == 0 || (see != null && Picture.see(see[i] & 0xFF) == Picture.GONE))) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * The frames of the picture of its own a tile names, from the finish's folder, as its {@code "animation"} says
+     * they play. Refused by its header before any of it is decoded.
+     *
+     * @throws IllegalArgumentException when it is not there, too large, or its frames are not what may be
+     */
+    public static Tiling.Strip readStrip(Path png, Tiling.Written tile) throws IOException {
+        return readStrip(png, tile.animation(), "\"tiles\"");
+    }
+
+    /**
+     * The same for whatever names it: {@code "shapes"} as well.
+     *
+     * @param who what names it, to say so when it is not there
+     */
+    static Tiling.Strip readStrip(Path png, Tiling.Animation animation, String who) throws IOException {
+        String name = png.getFileName().toString();
+        if (!Files.isRegularFile(png)) {
+            throw new IllegalArgumentException("there is no " + name + " in the finish's folder, which " + who
+                    + " names as a picture of frames");
+        }
+        if (Files.size(png) > MAX_STRIP_FILE) {
+            throw new IllegalArgumentException(name + " is over " + (MAX_STRIP_FILE >> 10) + " KiB");
+        }
+        BufferedImage image = Images.read(png, (w, h) -> {
+            if ((long) w * h > Tiling.Strip.MAX_PIXELS) {
+                throw new IllegalArgumentException(name + " is " + w + "x" + h + ": its frames have at most "
+                        + Tiling.Strip.MAX_PIXELS + " pixels together");
+            }
+            int[] frame = animation.frameSize(w, h);
+            if (frame[0] > Tiling.Strip.MAX_SIDE || frame[1] > Tiling.Strip.MAX_SIDE) {
+                throw new IllegalArgumentException(name + ": a frame of it is " + frame[0] + "x" + frame[1]
+                        + "; at most " + Tiling.Strip.MAX_SIDE + " pixels a side (frames go one under another)");
+            }
+        });
+        try {
+            return animation.strip(Images.argb(image), image.getWidth(), image.getHeight());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(name + ": " + e.getMessage());
+        }
+    }
+
+    /**
+     * What a painted finish's folder holds for the tiles its {@code finish.json} lists: their frames, read.
+     *
+     * @param times how many times the gun's texture the painting is
+     */
+    static Tiling.Folder readTiles(Path folder, List<Tiling.Written> tiles, int times) throws IOException {
+        // a picture two tiles take is read once, and they take the same frames
+        java.util.Map<String, Tiling.Strip> read = new java.util.HashMap<>();
+        List<Tiling.Strip> strips = new ArrayList<>();
+        for (Tiling.Written t : tiles) {
+            Tiling.Strip strip = null;
+            if (!t.game()) {
+                strip = read.get(t.texture());
+                if (strip == null) {
+                    strip = readStrip(folder.resolve(t.texture()), t);
+                    read.put(t.texture(), strip);
+                }
+            }
+            strips.add(strip);
+        }
+        return new Tiling.Folder(times, strips);
+    }
+
+    /**
+     * What a painted finish's folder holds for the shapes its {@code finish.json} lists: the groups of
+     * {@code shapes.geo.json} (none where there is no such file), and the frames of the pictures of its own they
+     * take, a picture its tiles take as well being read once.
+     *
+     * @param tiles what was read for its tiles, as they are listed
+     */
+    static Shape.Folder readShapes(Path folder, List<Shape.Written> shapes, List<Tiling.Written> written,
+                                   @Nullable Tiling.Folder tiles, ShapeModel.Read model) throws IOException {
+        java.util.Map<String, Tiling.Strip> strips = new java.util.HashMap<>();
+        for (int i = 0; tiles != null && i < written.size() && i < tiles.strips().size(); i++) {
+            if (tiles.strips().get(i) != null) {
+                strips.put(written.get(i).texture(), tiles.strips().get(i));
+            }
+        }
+        java.util.Map<String, Tiling.Strip> taken = new java.util.HashMap<>();
+        for (Shape.Written s : shapes) {
+            if (s.game() || taken.containsKey(s.texture())) {
+                continue;
+            }
+            Tiling.Strip strip = strips.get(s.texture());
+            if (strip == null) {
+                strip = readStrip(folder.resolve(s.texture()), s.animation(), "\"shapes\"");
+            }
+            taken.put(s.texture(), strip);
+        }
+        return new Shape.Folder(model.groups(), taken, model.others());
+    }
+
+    /**
+     * The groups of the {@code shapes.geo.json} in a finish's folder that its {@code "shapes"} lists, read and
+     * checked, and the names of the others, which are not drawn; none when there is no such file.
+     *
+     * @param shapes the shapes {@code finish.json} lists
+     * @throws IllegalArgumentException when it is too large or not such a file, or a group listed is not what it may
+     *                                  be
+     */
+    public static ShapeModel.Read readGroups(Path folder, List<Shape.Written> shapes) throws IOException {
+        Path file = folder.resolve(ShapeModel.FILE);
+        if (!Files.isRegularFile(file)) {
+            return ShapeModel.Read.NONE;
+        }
+        if (Files.size(file) > ShapeModel.MAX_FILE) {
+            throw new IllegalArgumentException(ShapeModel.FILE + " is over " + (ShapeModel.MAX_FILE >> 10) + " KiB");
+        }
+        Set<String> wanted = new java.util.HashSet<>();
+        for (Shape.Written s : shapes) {
+            wanted.add(s.name());
+        }
+        return ShapeModel.read(Files.readAllBytes(file), wanted);
+    }
+
+    /**
+     * The shapes of a finish that are not drawn for want of room: their faces, cut where their textures' frames end,
+     * come to more quads together than are drawn. A texture of the game's is not known here, and counts the fewest
+     * quads it can.
+     *
+     * @return what to say of each, in words for the finish's maker; none when all of them fit
+     */
+    public static List<String> crowded(List<Shape> shapes, java.util.function.Function<Shape, int[]> frame) {
+        int[] fit = io.github.ryukadev.taczspray.client.ShapeMesh.fit(shapes, frame);
+        List<String> out = new ArrayList<>();
+        int sum = 0;
+        for (int i = 0; i < fit.length; i++) {
+            Shape shape = shapes.get(i);
+            if (fit[i] >= 0) {
+                sum += fit[i];
+                continue;
+            }
+            int[] size = frame.apply(shape);
+            int own = size == null
+                    ? io.github.ryukadev.taczspray.client.ShapeMesh.count(shape.cubes(), shape.unitsPerPixel(), 1, 1)
+                    : io.github.ryukadev.taczspray.client.ShapeMesh.count(shape.cubes(), shape.unitsPerPixel(),
+                    size[0], size[1]);
+            out.add(shape.name() + ": cut where the frames of " + shape.texture() + " end, at \"scale\" "
+                    + shape.scale() + ", its faces come to " + own + " pieces" + (sum == 0 ? ""
+                    : ", and those of the shapes before it to " + sum) + "; the shapes together are drawn in at most "
+                    + io.github.ryukadev.taczspray.client.ShapeMesh.MAX_QUADS + " pieces. Make \"scale\" larger, or "
+                    + "the cubes smaller");
+        }
+        return out;
     }
 
     /**
@@ -574,12 +948,25 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         Path pattern = folder.resolve("pattern.png");
         // a finish for one gun says so: it is painted by hand, or only makes that gun see-through
         boolean painted = Files.isRegularFile(paint) || json.has("gun");
-        Picture picture = painted ? readPicture(paint, json, layouts) : null;
+        List<Tiling.Written> tiles = painted && json.has("tiles") ? Tiling.parseAll(json.get("tiles"), RESERVED)
+                : List.of();
+        List<Shape.Written> shapes = painted && json.has("shapes") ? Shape.parseAll(json.get("shapes"), RESERVED)
+                : List.of();
+        Picture picture = painted ? readPicture(paint, json, layouts, tiles) : null;
+        Tiling.Folder tileFiles = picture == null ? null
+                : readTiles(folder, tiles, picture.width() / layouts.size(picture.layout())[0]);
+        // a group made in the model that finish.json does not list is not drawn, nor read: said, never refused
+        ShapeModel.Read model = picture == null ? ShapeModel.Read.NONE : readGroups(folder, shapes);
+        for (String group : model.others()) {
+            ModLog.LOG.warn("Custom finish {}: {} has the group {}, which \"shapes\" in finish.json does not list; it "
+                    + "is not drawn", folder, ShapeModel.FILE, group);
+        }
+        Shape.Folder shapeFiles = picture == null ? null : readShapes(folder, shapes, tiles, tileFiles, model);
         Path farPaint = folder.resolve(FAR);
         Picture far = painted && Files.isRegularFile(farPaint) ? readFar(farPaint, json, layouts) : null;
         // a file that looks meant but does nothing is said, not passed over; the finish loads all the same
         if (!painted) {
-            for (String file : new String[]{GLASS, FAR, FAR_WEAR, WEAR}) {
+            for (String file : new String[]{GLASS, FAR, FAR_WEAR, WEAR, ShapeModel.FILE}) {
                 if (Files.exists(folder.resolve(file))) {
                     ModLog.LOG.warn("Custom finish {}: {} is not used, this being a pattern (pattern.png) and "
                             + "not a finish painted for one gun", folder, file);
@@ -603,6 +990,14 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         } else {
             throw new IllegalArgumentException("no pattern.png (a pattern) and no paint.png (a painted finish)");
         }
-        return parse(folder.getFileName().toString(), json, tile[0][0], tile[1], picture, far, Icon.read(folder));
+        CustomFinish read = parse(folder.getFileName().toString(), json, tile[0][0], tile[1], picture, far,
+                Icon.read(folder), tileFiles, shapeFiles);
+        // a shape a client will not draw for want of room is said; the finish loads all the same. Only its own
+        // pictures' frames are known here, not the game's textures'
+        for (String crowded : crowded(read.look().shapes(),
+                s -> s.strip() == null ? null : new int[]{s.strip().width(), s.strip().height()})) {
+            ModLog.LOG.warn("Custom finish {}: a shape is not drawn: {}", folder, crowded);
+        }
+        return read;
     }
 }

@@ -40,8 +40,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * What a finish draws besides the gun's texture, once TaCZ has drawn the gun: an item inside it, and then its glass,
- * blended over everything drawn so far.
+ * What a finish draws besides the gun's texture, once TaCZ has drawn the gun: an item inside it, the shapes it adds
+ * ({@link GunShapes}), and then its glass, blended over everything drawn so far.
  *
  * <p>The glass is the gun's own parts drawn a second time with the texture that holds only the glass texels
  * ({@link GunTextures.Glass}), the parts walked here by what every supported TaCZ release has of them: whether a part
@@ -98,14 +98,18 @@ public final class GunExtras {
                     inside(inside, drawn.reactions(), playing, parts, pose, light);
                 }
             }
+            // a preview drawn faint has none: they are as solid as the items
+            if (drawn.shapes() != null && alpha >= 1f) {
+                drawn.shapes().draw(parts, pose, light, GunExtras::report);
+            }
             if (drawn.glass() != null) {
                 glass(drawn.glass(), parts, pose, context, light, overlay, alpha, buffers);
             }
         } catch (RuntimeException | LinkageError e) {
             // from here on finishes are made with their glass as solid paint, see FinishTextures
             broken = true;
-            TaczSpray.LOG.error("Drawing a gun's glass or the item inside it failed; until restart glass is drawn "
-                    + "as paint and no item is drawn", e);
+            TaczSpray.LOG.error("Drawing a gun's glass, the item inside it or a shape it adds failed; until restart "
+                    + "glass is drawn as paint and no item or shape is drawn", e);
         }
     }
 
@@ -176,7 +180,7 @@ public final class GunExtras {
         float x = 0;
         float y = 0;
         float z = 0;
-        for (BedrockPart p = bone; p != null && chain.size() < 64; p = p.getParent()) {
+        for (BedrockPart p = bone; p != null && chain.size() < Parents.DEEPEST; p = GunBones.parent(parts, p)) {
             if (!p.visible) {
                 return;
             }

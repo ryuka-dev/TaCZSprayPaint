@@ -141,6 +141,42 @@ class ShippedPaintingsTest {
         }
     }
 
+    @Test
+    void aTilesPicturesReadOutOfAJarToo(@TempDir Path dir) throws Exception {
+        Layouts layouts = Layouts.load("1.2.0");
+        int[] size = layouts.size("ak47_full_12");
+        Path folder = dir.resolve("xp");
+        Files.createDirectories(folder);
+        Files.writeString(folder.resolve("finish.json"), "{\"v\": 1, \"grade\": 5, \"gun\": \"tacz:ak47\", "
+                + "\"layout\": \"ak47_full_12\", \"tiles\": [{\"marks\": \"xp.png\", \"texture\": \"flow.png\", "
+                + "\"animation\": {\"frametime\": 2}}]}");
+        java.awt.image.BufferedImage paint = new java.awt.image.BufferedImage(size[0], size[1],
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.image.BufferedImage marks = new java.awt.image.BufferedImage(size[0], size[1],
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int x = 10; x < 20; x++) {
+            paint.setRGB(x, 10, 0xFF2060C0);
+            marks.setRGB(x, 10, 0xFFFFFFFF);
+        }
+        javax.imageio.ImageIO.write(paint, "png", folder.resolve("paint.png").toFile());
+        javax.imageio.ImageIO.write(marks, "png", folder.resolve("xp.png").toFile());
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(8, 24, java.awt.image.BufferedImage.TYPE_INT_ARGB),
+                "png", folder.resolve("flow.png").toFile());
+        Path jar = dir.resolve("mod.jar");
+        try (FileSystem zip = FileSystems.newFileSystem(URI.create("jar:" + jar.toUri()), Map.of("create", "true"))) {
+            copy(folder, zip.getPath("xp"));
+        }
+        try (FileSystem zip = FileSystems.newFileSystem(jar)) {
+            CustomLook look = CustomFinish.readFolder(zip.getPath("xp"), layouts).look();
+            Tiling.Strip strip = look.tilings().get(0).strip();
+            assertNotNull(strip);
+            assertEquals(3, strip.count());
+            assertEquals(2, strip.frameTime());
+            byte[] tiling = look.picture().pixels().tiling();
+            assertEquals(10, java.util.stream.IntStream.range(0, tiling.length).filter(i -> tiling[i] == 1).count());
+        }
+    }
+
     private static void copy(Path from, Path to) throws IOException {
         try (Stream<Path> walk = Files.walk(from)) {
             for (Path p : walk.toList()) {

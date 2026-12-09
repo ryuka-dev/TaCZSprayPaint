@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "Nowe malowanie",
   "taczspray.studio.bad_finish": "W finish.json jest błąd, więc malunek jest pokazywany bez niego: %s",
   "taczspray.studio.bad_inside": "Przedmiot wewnątrz broni nie jest wyświetlany: %s",
+  "taczspray.studio.bad_shape": "Kształt nie jest rysowany: %s",
   "taczspray.studio.in_file": "%1$s: %2$s",
   "taczspray.studio.bad_name": "Nazwa może zawierać tylko małe litery, cyfry i znaki podkreślenia, najwyżej 40 znaków",
   "taczspray.studio.bad_size": "Tekstura ma rozmiar %1$sx%2$s. Wymagany rozmiar to %3$sx%4$s albo 2 lub 4 razy większy",

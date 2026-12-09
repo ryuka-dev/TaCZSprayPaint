@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "Нове розфарбування",
   "taczspray.studio.bad_finish": "У finish.json помилка, тому розпис показано без нього: %s",
   "taczspray.studio.bad_inside": "Предмет усередині зброї не відображається: %s",
+  "taczspray.studio.bad_shape": "Форма не відображається: %s",
   "taczspray.studio.in_file": "%1$s: %2$s",
   "taczspray.studio.bad_name": "Назва може містити лише малі латинські літери, цифри та символи підкреслення, не більше 40 символів",
   "taczspray.studio.bad_size": "Розмір текстури — %1$sx%2$s. Потрібно %3$sx%4$s або у 2 чи 4 рази більше",

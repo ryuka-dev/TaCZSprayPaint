@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "Mẫu sơn mới",
   "taczspray.studio.bad_finish": "finish.json có lỗi nên mẫu vẽ tay được hiển thị mà không dùng tệp này: %s",
   "taczspray.studio.bad_inside": "Vật phẩm bên trong súng không được hiển thị: %s",
+  "taczspray.studio.bad_shape": "Hình khối không được vẽ: %s",
   "taczspray.studio.in_file": "%1$s: %2$s",
   "taczspray.studio.bad_name": "Tên chỉ được gồm chữ thường, chữ số và dấu gạch dưới, tối đa 40 ký tự",
   "taczspray.studio.bad_size": "Texture có kích thước %1$sx%2$s. Kích thước phải là %3$sx%4$s, hoặc gấp 2 hay gấp 4 lần kích thước đó",

@@ -34,10 +34,10 @@ public final class GunTextures {
      * @param reactions what the finish does of its own, of which the items' part is played as they are drawn
      */
     public record Drawn(ResourceLocation texture, @Nullable Glass glass, List<Inside> inside,
-                        Reactions reactions) {
+                        Reactions reactions, @Nullable GunShapes shapes) {
         /** Whether there is more to it than the texture. */
         public boolean layered() {
-            return glass != null || !inside.isEmpty();
+            return glass != null || !inside.isEmpty() || shapes != null;
         }
     }
 

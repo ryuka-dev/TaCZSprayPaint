@@ -2,6 +2,24 @@
 
 English | [中文](CHANGELOG.zh_cn.md)
 
+## Unreleased
+
+- A painted finish can lay textures over parts of the gun, edge to edge as on a block (`"tiles"` in `finish.json`, up
+  to four): one of the game's own, such as lava, which each player's game reads from its own resources and plays as
+  it does on a block, or frames drawn for the finish and played as a `.mcmeta`'s `"animation"` says. A grey picture
+  of marks beside `paint.png` says where each goes and how bright, `"colours"` lays the texture on colours of the
+  finish's own (lava in greens for an experience liquid), and `"scale"` sets its size. Only the full model moves; the
+  far model shows the first frame. The guide has a new step for it.
+- A painted finish can add plain boxes of its own to the gun (`"shapes"` in `finish.json`, up to four): made as
+  groups named `shape_...` in the gun's model in Blockbench, under the part they move with, and covered with a texture
+  as `"tiles"` are, with `"scale"` and a `"light"` level of their own. The workbench writes them to `shapes.geo.json`
+  in the finish's folder. A glass magazine can so hold a glowing liquid that leaves with the magazine on a reload. As
+  with glass and items inside, only the player holding the gun sees them, in first person; the far model has none.
+  The guide has a new step for it.
+- The guide to making finishes that 1.2.0 put in `config/taczspray/examples/` is replaced by this release's, unless
+  it was changed since.
+- Server and clients must both be updated: older versions of the mod cannot join.
+
 ## 1.2.0 (2026-12-09)
 
 - The mod comes with five finishes painted by hand, of the unique grade, on TaCZ 1.1.7 and later: Amethyst for the

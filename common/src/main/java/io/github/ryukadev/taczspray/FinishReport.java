@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 /**
  * What is said about a finish's or a series' file to whoever wrote it, in the chat of the player painting and in a
@@ -22,10 +23,17 @@ import java.util.Set;
  */
 public final class FinishReport {
     private static final Set<String> FINISH_FIELDS = fields("v", "name", "grade", "wear", "plain_cans", "cover",
-            "projection", "pixel", "guns", "anim", "material", "glass", "gun", "layout", "inside", "lit");
+            "projection", "pixel", "guns", "anim", "material", "glass", "gun", "layout", "inside", "lit",
+            "tiles", "shapes");
     private static final Set<String> INSIDE_FIELDS = Set.of("item", "at", "size", "turn", "spin", "bone", "tilt",
             "roll", "bob", "sway", "seated");
     private static final Set<String> MATERIAL_FIELDS = Set.of("smoothness", "metal");
+    private static final Set<String> TILE_FIELDS = Set.of("marks", "texture", "animation", "colours", "scale");
+    private static final Set<String> SHAPE_FIELDS = Set.of("texture", "animation", "colours", "scale", "light");
+    // "animation" within "animation" is refused with its own words where the file is read
+    private static final Set<String> ANIMATION_FIELDS = Set.of("frametime", "interpolate", "frames", "width",
+            "height", "animation");
+    private static final Set<String> FRAME_FIELDS = Set.of("index", "time");
     private static final Map<String, Set<String>> EFFECT_FIELDS = Map.of(
             "flow", Set.of("type", "speed"),
             "pulse", Set.of("type", "period", "amount"),
@@ -75,6 +83,24 @@ public final class FinishReport {
             if (material != null && material.isJsonObject()) {
                 within(material.getAsJsonObject(), MATERIAL_FIELDS, "\"material\"", out);
             }
+            JsonElement tiles = json.get("tiles");
+            if (tiles != null && tiles.isJsonArray()) {
+                for (int i = 0; i < tiles.getAsJsonArray().size(); i++) {
+                    JsonElement tile = tiles.getAsJsonArray().get(i);
+                    if (tile.isJsonObject()) {
+                        tileFields(tile.getAsJsonObject(), "tile " + (i + 1) + " of \"tiles\"", out);
+                    }
+                }
+            }
+            JsonElement shapes = json.get("shapes");
+            if (shapes != null && shapes.isJsonObject()) {
+                for (Map.Entry<String, JsonElement> shape : shapes.getAsJsonObject().entrySet()) {
+                    if (shape.getValue().isJsonObject() && !note(shape.getKey())) {
+                        laidFields(shape.getValue().getAsJsonObject(), SHAPE_FIELDS,
+                                shape.getKey() + " of \"shapes\"", out);
+                    }
+                }
+            }
             JsonElement anim = json.get("anim");
             if (anim != null && anim.isJsonArray()) {
                 for (int i = 0; i < anim.getAsJsonArray().size(); i++) {
@@ -92,6 +118,35 @@ public final class FinishReport {
             // whatever shape the file has, this only ever adds remarks: what it found so far is all it says
         }
         return out;
+    }
+
+    /** What in an item of {@code "tiles"} nothing reads, or does nothing where it is. */
+    private static void tileFields(JsonObject tile, String where, List<String> out) {
+        laidFields(tile, TILE_FIELDS, where, out);
+    }
+
+    /** The same for anything a texture is laid on: an item of {@code "tiles"}, or of {@code "shapes"}. */
+    private static void laidFields(JsonObject tile, Set<String> known, String where, List<String> out) {
+        within(tile, known, where, out);
+        JsonElement animation = tile.get("animation");
+        JsonElement texture = tile.get("texture");
+        if (animation != null && texture != null && texture.isJsonPrimitive()
+                && texture.getAsString().indexOf(':') >= 0) {
+            out.add("\"animation\" in " + where + " does nothing: " + texture.getAsString() + " is a texture of the "
+                    + "game's, and plays as its own .mcmeta says");
+            return;
+        }
+        if (animation != null && animation.isJsonObject()) {
+            within(animation.getAsJsonObject(), ANIMATION_FIELDS, "\"animation\" of " + where, out);
+            JsonElement frames = animation.getAsJsonObject().get("frames");
+            if (frames != null && frames.isJsonArray()) {
+                for (JsonElement f : frames.getAsJsonArray()) {
+                    if (f.isJsonObject()) {
+                        within(f.getAsJsonObject(), FRAME_FIELDS, "a frame of \"frames\" of " + where, out);
+                    }
+                }
+            }
+        }
     }
 
     /** The same for a series' file. */
@@ -151,6 +206,19 @@ public final class FinishReport {
      */
     public static String read(CustomFinish finish, @Nullable int[] paint, @Nullable int[] lit,
                               @Nullable byte[] readiness) {
+        return read(finish, paint, lit, readiness, null, null);
+    }
+
+    /**
+     * The same, with which tile each pixel takes.
+     *
+     * @param tiling     as {@link Picture.Pixels#tiling}; null when none does
+     * @param gameFrames how many frames a texture of the game's has, -1 where that is not known; null where nothing
+     *                   is known of them (a server has no textures)
+     */
+    public static String read(CustomFinish finish, @Nullable int[] paint, @Nullable int[] lit,
+                              @Nullable byte[] readiness, @Nullable byte[] tiling,
+                              @Nullable ToIntFunction<String> gameFrames) {
         CustomLook look = finish.look();
         StringBuilder s = new StringBuilder();
         s.append("grade ").append(finish.grade()).append(", wear ").append(number(finish.wearMin())).append(" to ")
@@ -181,6 +249,38 @@ public final class FinishReport {
             }
         } else if (paint != null) {
             none.add("no lit.png");
+        }
+        // few finishes have them: that this one has none goes without saying
+        if (!look.tilings().isEmpty()) {
+            List<String> tiles = new ArrayList<>();
+            for (int t = 0; t < look.tilings().size(); t++) {
+                Tiling tile = look.tilings().get(t);
+                int count = 0;
+                for (int i = 0; tiling != null && i < tiling.length; i++) {
+                    count += tiling[i] == t + 1 && (paint == null || paint[i] >>> 24 != 0) ? 1 : 0;
+                }
+                int frames = tile.strip() != null ? tile.strip().count() : gameFrames == null ? -1
+                        : gameFrames.applyAsInt(tile.texture());
+                tiles.add(tile.marks() + " " + count + " px, " + tile.texture()
+                        + (frames < 0 ? "" : frames > 1 ? ", " + frames + " frames" : ", still")
+                        + (tile.colours() == null ? "" : ", " + tile.colours().length + " colours")
+                        + ", scale " + tile.scale());
+            }
+            s.append(". tiles: ").append(String.join("; ", tiles));
+        }
+        if (!look.shapes().isEmpty()) {
+            List<String> shapes = new ArrayList<>();
+            for (Shape shape : look.shapes()) {
+                int frames = shape.strip() != null ? shape.strip().count() : gameFrames == null ? -1
+                        : gameFrames.applyAsInt(shape.texture());
+                int cubes = shape.cubes().size();
+                shapes.add(shape.name() + " " + cubes + (cubes == 1 ? " cube" : " cubes") + " on " + shape.bone()
+                        + ", " + shape.texture()
+                        + (frames < 0 ? "" : frames > 1 ? ", " + frames + " frames" : ", still")
+                        + (shape.colours() == null ? "" : ", " + shape.colours().length + " colours")
+                        + ", scale " + shape.scale() + ", light " + shape.light());
+            }
+            s.append(". shapes: ").append(String.join("; ", shapes));
         }
         for (Moment m : Moment.values()) {
             Timeline t = reactions.on(m);
@@ -225,7 +325,7 @@ public final class FinishReport {
             return read(finish, null, null, null);
         }
         Picture.Pixels pixels = picture.pixels();
-        return read(finish, pixels.argb(), pixels.lit(), pixels.readiness());
+        return read(finish, pixels.argb(), pixels.lit(), pixels.readiness(), pixels.tiling(), null);
     }
 
     /** How many painted pixels a lit picture gives a colour other than the paint's. */

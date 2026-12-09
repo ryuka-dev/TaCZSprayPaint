@@ -70,6 +70,7 @@
   "taczspray.reveal.title": "New finish",
   "taczspray.studio.bad_finish": "finish.json has a mistake, so the painting is shown without it: %s",
   "taczspray.studio.bad_inside": "Item inside the gun not shown: %s",
+  "taczspray.studio.bad_shape": "Shape not drawn: %s",
   "taczspray.studio.bad_name": "The name may contain only lower-case letters, digits and underscores, up to 40 characters",
   "taczspray.studio.bad_size": "The texture is %1$sx%2$s. It must be %3$sx%4$s, or 2 or 4 times that size",
   "taczspray.studio.bare": "Nothing has been painted yet",

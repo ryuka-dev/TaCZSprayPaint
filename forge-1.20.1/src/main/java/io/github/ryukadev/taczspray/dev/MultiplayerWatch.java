@@ -99,6 +99,17 @@ public final class MultiplayerWatch {
                     TaczSpray.LOG.info("[mp] client: {} has {} pixels glass or not drawn, far picture {}, inside {}",
                             painted, marked, far == null ? "none" : far.width() + "x" + far.height() + " "
                                     + far.packed().length + " bytes", look.inside());
+                    byte[] tiling = picture.pixels().tiling();
+                    int[] tiled = new int[look.tilings().size()];
+                    for (int i = 0; tiling != null && i < tiling.length; i++) {
+                        int t = (tiling[i] & 0xFF) - 1;
+                        if (t >= 0 && t < tiled.length) {
+                            tiled[t]++;
+                        }
+                    }
+                    TaczSpray.LOG.info("[mp] client: {} has tiles {} on {} pixels", painted, look.tilings(),
+                            java.util.Arrays.toString(tiled));
+                    TaczSpray.LOG.info("[mp] client: {} has shapes {}", painted, look.shapes());
                 }
             }
             quitAt = ticks + 20;

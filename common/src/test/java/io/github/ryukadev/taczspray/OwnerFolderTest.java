@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -87,6 +88,11 @@ class OwnerFolderTest {
         assertEquals(Set.of("2cb82087eb344c509c1d71d051b14ea05290f57c946b7eb55b95b04dcecb6dc4",
                         "19dbe0ddfa6eda26f96ccde48f2956a54497634909461bdcfc97556c77ce438e"),
                 OwnerFolder.EARLIER.get("server-owners.zh_cn.md"));
+        // what 1.2.0 wrote of the guide to making finishes, by `git show v1.2.0:docs/making-finishes*.md`
+        assertEquals(Set.of("e10248973294589cac9425ad3d334e2f01c5189a8df8f811459c1de128508c5d"),
+                OwnerFolder.EARLIER.get("making-finishes.md"));
+        assertEquals(Set.of("e639c17e808b6cc9365e9ce60b5e95e9f792b47c5ae846710c5d1ecc325f0e32"),
+                OwnerFolder.EARLIER.get("making-finishes.zh_cn.md"));
         // the hash is the plain SHA-256 of the text, which is how the ones above were taken
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 OwnerFolder.textHash("abc".getBytes(StandardCharsets.UTF_8)));
@@ -94,6 +100,35 @@ class OwnerFolderTest {
                 OwnerFolder.textHash("a\r\nb\r\n".getBytes(StandardCharsets.UTF_8)), "whatever wrote the line ends");
         assertFalse(OwnerFolder.textHash("a\nb\n".getBytes(StandardCharsets.UTF_8))
                 .equals(OwnerFolder.textHash("a\nb".getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void noGuideThisReleaseWritesIsTakenForAnEarlierOne() throws Exception {
+        // were this release's own guide one of the earlier ones, every start would write it again
+        for (Map.Entry<String, Set<String>> known : OwnerFolder.EARLIER.entrySet()) {
+            Path guide = Path.of("..", "docs", known.getKey());
+            assertTrue(Files.isRegularFile(guide), guide.toString());
+            assertFalse(known.getValue().contains(OwnerFolder.textHash(Files.readAllBytes(guide))), guide.toString());
+        }
+    }
+
+    @Test
+    void aGuideToMakingFinishesNobodyChangedIsBroughtUpToDate(@TempDir Path dir) throws Exception {
+        Path folder = dir.resolve("taczspray");
+        Path examples = folder.resolve("examples");
+        Files.createDirectories(examples);
+        byte[] earlier = "1.2.0's guide\n".getBytes(StandardCharsets.UTF_8);
+        Files.write(examples.resolve("making-finishes.md"), earlier);
+        Files.writeString(examples.resolve("making-finishes.zh_cn.md"), "my own notes");
+        Files.writeString(examples.resolve("server-owners.md"), "kept as it is");
+
+        OwnerFolder.writeExamples(folder, NEW, Map.of(
+                "making-finishes.md", Set.of(OwnerFolder.textHash(earlier)),
+                "making-finishes.zh_cn.md", Set.of("0000")));
+        assertEquals("new making-finishes.md", text(examples.resolve("making-finishes.md")));
+        assertEquals("my own notes", text(examples.resolve("making-finishes.zh_cn.md")));
+        assertEquals("kept as it is", text(examples.resolve("server-owners.md")));
+        assertFalse(Files.exists(examples.resolve("server-owners.zh_cn.md")), "nothing is put beside it");
     }
 
     @Test

@@ -7,6 +7,8 @@ import io.github.ryukadev.taczspray.Inside;
 import io.github.ryukadev.taczspray.Moment;
 import io.github.ryukadev.taczspray.Picture;
 import io.github.ryukadev.taczspray.Reactions;
+import io.github.ryukadev.taczspray.Shape;
+import io.github.ryukadev.taczspray.Tiling;
 import io.github.ryukadev.taczspray.Timeline;
 import net.minecraft.network.FriendlyByteBuf;
 
@@ -25,8 +27,9 @@ import java.util.Map;
  *
  * <p>A finish painted by hand has a {@link Picture} too large for one message: this one carries the rest of the finish
  * (with a swatch for its pattern) and says what picture is to come, and the picture's packed pixels follow in
- * {@link PicturePartMessage}s, those of its picture for the far model, when it has one, after them. The client has
- * the finish once the last of them is in.
+ * {@link PicturePartMessage}s, those of its picture for the far model, when it has one, after them, and the frames of
+ * its tiles and shapes that are pictures of its own after those: this message says only how large each is. The client has the
+ * finish once the last of them is in.
  *
  * @param look the finish, without its pictures
  * @param head the picture that follows, or null for a pattern
@@ -34,7 +37,7 @@ import java.util.Map;
  */
 public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @Nullable Picture.Head far) {
     public CustomLookMessage {
-        if (look.picture() != null || look.far() != null) {
+        if (look.carriesPictures()) {
             throw new IllegalArgumentException("the pictures travel in parts, not with the finish");
         }
         if (far != null && head == null) {
@@ -46,11 +49,13 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
     public static CustomLookMessage of(CustomLook look) {
         Picture p = look.picture();
         Picture f = look.far();
-        return new CustomLookMessage(look.withPictures(null, null), p == null ? null : Picture.Head.of(p),
+        return new CustomLookMessage(look.carrier(), p == null ? null : Picture.Head.of(p),
                 f == null ? null : Picture.Head.of(f));
     }
 
     private static final int MAX_LAYOUT = 64;
+
+    private static final int MAX_MARKS = 64;
     private static final int MAX_ID = 64;
     private static final int MAX_LANGUAGE = 8;
     private static final int MAX_NAME = 64;
@@ -120,6 +125,166 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
             write(buf, l.reactions().on(m));
         }
         write(buf, l.icon());
+        // the shapes before the tiles, which stay the last thing in it
+        writeShapes(buf, l.shapes());
+        write(buf, l.tilings());
+    }
+
+    /**
+     * Each shape: its group's name, the bone it hangs on, its cubes, and what goes on their faces as a tile's
+     * texture is written.
+     */
+    private static void writeShapes(FriendlyByteBuf buf, List<Shape> shapes) {
+        buf.writeByte(shapes.size());
+        for (Shape sh : shapes) {
+            buf.writeUtf(sh.name(), Shape.MAX_NAME);
+            buf.writeUtf(sh.bone(), Inside.MAX_BONE);
+            buf.writeByte(sh.cubes().size());
+            for (Shape.Cube c : sh.cubes()) {
+                for (float v : new float[]{c.ox(), c.oy(), c.oz(), c.sx(), c.sy(), c.sz(), c.inflate(), c.px(), c.py(),
+                        c.pz(), c.rx(), c.ry(), c.rz()}) {
+                    buf.writeFloat(v);
+                }
+            }
+            buf.writeUtf(sh.texture(), Tiling.MAX_TEXTURE);
+            writeColours(buf, sh.colours());
+            buf.writeByte(sh.quarters());
+            buf.writeByte(sh.light());
+            writeStrip(buf, sh.strip());
+        }
+    }
+
+    /**
+     * Checked again as they are put together: {@link Shape} refuses what a finish's own files could not say, and
+     * nothing is made room for before its count is known to be one a finish may have.
+     */
+    private static List<Shape> readShapes(FriendlyByteBuf buf) {
+        int count = buf.readUnsignedByte();
+        if (count > Shape.MAX) {
+            throw new IllegalArgumentException("bad shape count " + count);
+        }
+        List<Shape> out = new ArrayList<>();
+        for (int s = 0; s < count; s++) {
+            String name = buf.readUtf(Shape.MAX_NAME);
+            String bone = buf.readUtf(Inside.MAX_BONE);
+            int cubeCount = buf.readUnsignedByte();
+            if (cubeCount < 1 || cubeCount > Shape.MAX_CUBES) {
+                throw new IllegalArgumentException("bad cube count " + cubeCount);
+            }
+            List<Shape.Cube> cubes = new ArrayList<>();
+            for (int c = 0; c < cubeCount; c++) {
+                cubes.add(new Shape.Cube(buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                        buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                        buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat()));
+            }
+            String texture = buf.readUtf(Tiling.MAX_TEXTURE);
+            int[] colours = readColours(buf);
+            int quarters = buf.readUnsignedByte();
+            int light = buf.readUnsignedByte();
+            out.add(new Shape(name, bone, cubes, texture, readStrip(buf), colours, quarters, light));
+        }
+        return out;
+    }
+
+    private static void writeColours(FriendlyByteBuf buf, @Nullable int[] colours) {
+        buf.writeByte(colours == null ? 0 : colours.length);
+        if (colours != null) {
+            for (int c : colours) {
+                buf.writeMedium(c);
+            }
+        }
+    }
+
+    @Nullable
+    private static int[] readColours(FriendlyByteBuf buf) {
+        int colourCount = buf.readUnsignedByte();
+        if (colourCount == 1 || colourCount > Tiling.MAX_COLOURS) {
+            throw new IllegalArgumentException("bad colour count " + colourCount);
+        }
+        int[] colours = null;
+        if (colourCount > 0) {
+            colours = new int[colourCount];
+            for (int i = 0; i < colourCount; i++) {
+                colours[i] = buf.readUnsignedMedium();
+            }
+        }
+        return colours;
+    }
+
+    /** How a picture of the finish's own plays and how many bytes its frames are packed; nothing more for none. */
+    private static void writeStrip(FriendlyByteBuf buf, @Nullable Tiling.Strip s) {
+        buf.writeBoolean(s != null);
+        if (s != null) {
+            buf.writeVarInt(s.width());
+            buf.writeVarInt(s.height());
+            buf.writeVarInt(s.count());
+            buf.writeVarInt(s.frameTime());
+            buf.writeBoolean(s.interpolate());
+            buf.writeVarInt(s.order().length);
+            for (int i = 0; i < s.order().length; i++) {
+                buf.writeVarInt(s.order()[i]);
+                buf.writeVarInt(s.ticks()[i]);
+            }
+            buf.writeVarInt(s.size());
+        }
+    }
+
+    @Nullable
+    private static Tiling.Strip readStrip(FriendlyByteBuf buf) {
+        if (!buf.readBoolean()) {
+            return null;
+        }
+        int width = buf.readVarInt();
+        int height = buf.readVarInt();
+        int frames = buf.readVarInt();
+        int frameTime = buf.readVarInt();
+        boolean interpolate = buf.readBoolean();
+        int steps = buf.readVarInt();
+        if (steps < 0 || steps > Tiling.Strip.MAX_STEPS) {
+            throw new IllegalArgumentException("bad step count " + steps);
+        }
+        int[] order = new int[steps];
+        int[] ticks = new int[steps];
+        for (int i = 0; i < steps; i++) {
+            order[i] = buf.readVarInt();
+            ticks[i] = buf.readVarInt();
+        }
+        return new Tiling.Strip(width, height, frames, frameTime, interpolate, order, ticks, buf.readVarInt(), null);
+    }
+
+    /**
+     * Each tile: its picture of marks, its texture, its colours and scale and, for a picture of the finish's own, how
+     * its frames play and how many bytes they are packed; the frames themselves follow in parts.
+     */
+    private static void write(FriendlyByteBuf buf, List<Tiling> tilings) {
+        buf.writeByte(tilings.size());
+        for (Tiling t : tilings) {
+            buf.writeUtf(t.marks(), MAX_MARKS);
+            buf.writeUtf(t.texture(), Tiling.MAX_TEXTURE);
+            writeColours(buf, t.colours());
+            buf.writeByte(t.quarters());
+            writeStrip(buf, t.strip());
+        }
+    }
+
+    /**
+     * Checked again as it is put together: {@link Tiling} refuses what a finish's own file could not say, and nothing
+     * is made room for before its count is known to be one a finish may have.
+     */
+    private static List<Tiling> readTilings(FriendlyByteBuf buf) {
+        int count = buf.readUnsignedByte();
+        if (count > Tiling.MAX) {
+            throw new IllegalArgumentException("bad tile count " + count);
+        }
+        List<Tiling> out = new ArrayList<>();
+        for (int t = 0; t < count; t++) {
+            String marks = buf.readUtf(MAX_MARKS);
+            String texture = buf.readUtf(Tiling.MAX_TEXTURE);
+            int[] colours = readColours(buf);
+            int quarters = buf.readUnsignedByte();
+            out.add(new Tiling(marks, texture, readStrip(buf), colours, quarters));
+        }
+        return out;
     }
 
     private static void write(FriendlyByteBuf buf, Timeline timeline) {
@@ -277,7 +442,9 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
             timelines.put(m, readTimeline(buf, m, lit));
         }
         Icon icon = readIcon(buf);
+        List<Shape> shapes = readShapes(buf);
+        List<Tiling> tilings = readTilings(buf);
         return new CustomLookMessage(new CustomLook(look, names, full, side, pixel, anim, material, size, rgb, null,
-                null, inside, glass, new Reactions(lit, timelines), icon), head, far);
+                null, inside, glass, new Reactions(lit, timelines), icon, tilings, shapes), head, far);
     }
 }
