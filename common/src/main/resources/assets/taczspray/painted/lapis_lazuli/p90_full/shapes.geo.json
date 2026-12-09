@@ -1,0 +1,42 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.shapes"
+      },
+      "bones": [
+        {
+          "name": "shape_xp",
+          "parent": "Mag",
+          "cubes": [
+            {
+              "origin": [
+                -0.83,
+                8.8,
+                -1.33
+              ],
+              "size": [
+                1.66,
+                0.13,
+                10.47
+              ]
+            },
+            {
+              "origin": [
+                -0.95,
+                8.93,
+                -1.33
+              ],
+              "size": [
+                1.9,
+                0.33,
+                10.47
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Copper",
+    "zh_cn": "铜"
+  },
+  "gun": "tacz:m870",
+  "layout": "m870_full",
+  "grade": 5,
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 5.0,
+      "width": 2.0,
+      "strength": 0.3
+    },
+    {
+      "type": "pulse",
+      "period": 4.6,
+      "amount": 0.2
+    }
+  ],
+  "material": {
+    "smoothness": 0.55,
+    "metal": true
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Quartz",
+    "zh_cn": "石英"
+  },
+  "gun": "tacz:m107",
+  "layout": "m107_full_12",
+  "grade": 5,
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 5.5,
+      "width": 2.0,
+      "strength": 0.3
+    },
+    {
+      "type": "pulse",
+      "period": 3.9,
+      "amount": 0.25
+    }
+  ],
+  "material": {
+    "smoothness": 0.75,
+    "metal": false
+  },
+  "inside": [
+    {
+      "item": "minecraft:quartz",
+      "at": [
+        0.99,
+        6.4,
+        7.3
+      ],
+      "size": 3.6,
+      "turn": 0,
+      "bone": "magazine"
+    },
+    {
+      "item": "minecraft:quartz",
+      "at": [
+        -0.99,
+        6.4,
+        7.3
+      ],
+      "size": 3.6,
+      "turn": 180,
+      "bone": "magazine"
+    }
+  ]
+}

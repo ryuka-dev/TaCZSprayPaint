@@ -1,0 +1,63 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Lapis Lazuli",
+    "zh_cn": "青金石"
+  },
+  "gun": "tacz:p90",
+  "layout": "p90_full",
+  "grade": 5,
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 6.0,
+      "width": 2.0,
+      "strength": 0.35
+    },
+    {
+      "type": "pulse",
+      "period": 4.2,
+      "amount": 0.3
+    }
+  ],
+  "material": {
+    "smoothness": 0.8,
+    "metal": false
+  },
+  "shapes": {
+    "shape_xp": {
+      "texture": "minecraft:block/lava_still",
+      "scale": 0.5,
+      "light": 15,
+      "colours": [
+        "#167F09",
+        "#1B910B",
+        "#21A40D",
+        "#2AB60F",
+        "#42C413",
+        "#5FD21A",
+        "#7EDE22",
+        "#9CE92C"
+      ]
+    }
+  },
+  "tiles": [
+    {
+      "texture": "minecraft:block/lava_flow",
+      "colours": [
+        "#0C5C04",
+        "#127208",
+        "#18880A",
+        "#1E9E0C",
+        "#28B40E",
+        "#44C614"
+      ],
+      "scale": 1,
+      "marks": "flow_xp_channel.png"
+    }
+  ]
+}

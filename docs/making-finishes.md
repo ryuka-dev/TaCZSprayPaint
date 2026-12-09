@@ -920,7 +920,7 @@ The fields of each item in `shapes` are in the table of [Step 10](#step-10-shape
 
 ### The painted finishes that come with the mod
 
-The mod has five painted finishes of its own. Look at them in the game to see what these features look like (`/taczspray give @s look amethyst`):
+The mod has nine painted finishes of its own. Look at them in the game to see what these features look like (`/taczspray give @s look amethyst`):
 
 | Pattern name | Gun | What it uses |
 |---|---|---|
@@ -929,6 +929,10 @@ The mod has five painted finishes of its own. Look at them in the game to see wh
 | `emerald` (Emerald) | AWP (`tacz:ai_awp`, called AWM in TaCZ) | Items in place of cartridges, `seated` |
 | `gilded` (Gilded Blackstone) | Desert Eagle (`tacz:deagle`, called Deagle 50 in TaCZ) | An item in place of a cartridge |
 | `redstone` (Redstone) | Vector (`tacz:vector45`) | Lamps that are lit, and go out for a moment during the inspection |
+| `ancient_debris` (Ancient Debris) | RPG-7 (`tacz:rpg7`) | Two `tiles`: the ancient debris block's texture over the tube, and lava from the game in a ring |
+| `lapis_lazuli` (Lapis Lazuli) | P90 (`tacz:p90`) | A glass magazine, a `shapes` box in it, and frames drawn for the finish (`tiles`) as a glowing experience liquid that flows |
+| `quartz` (Quartz) | M107 (`tacz:m107`) | Two items, one on each side of the magazine, on the bone all its magazines share |
+| `copper` (Copper) | M870 (`tacz:m870`) | Paint and wear marks only |
 
 ### Gun ids
 

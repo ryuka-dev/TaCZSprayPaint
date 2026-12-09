@@ -4,6 +4,9 @@ English | [中文](CHANGELOG.zh_cn.md)
 
 ## Unreleased
 
+- Four more finishes painted by hand come with the mod, of the unique grade, on TaCZ 1.1.7 and later: Ancient
+  Debris for the RPG-7, Lapis Lazuli for the P90, Quartz for the M107 and Copper for the M870. A series can list them
+  as `ancient_debris`, `lapis_lazuli`, `quartz` and `copper`.
 - A painted finish can lay textures over parts of the gun, edge to edge as on a block (`"tiles"` in `finish.json`, up
   to four): one of the game's own, such as lava, which each player's game reads from its own resources and plays as
   it does on a block, or frames drawn for the finish and played as a `.mcmeta`'s `"animation"` says. A grey picture

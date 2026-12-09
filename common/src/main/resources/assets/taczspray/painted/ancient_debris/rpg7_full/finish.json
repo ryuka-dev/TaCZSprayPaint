@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Ancient Debris",
+    "zh_cn": "远古残骸"
+  },
+  "gun": "tacz:rpg7",
+  "layout": "rpg7_full",
+  "grade": 5,
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 6.5,
+      "width": 1.5,
+      "strength": 0.25
+    },
+    {
+      "type": "pulse",
+      "period": 4.4,
+      "amount": 0.2
+    }
+  ],
+  "material": {
+    "smoothness": 0.4,
+    "metal": false
+  },
+  "tiles": [
+    {
+      "marks": "lava.png",
+      "texture": "minecraft:block/lava_still"
+    },
+    {
+      "marks": "ancient_debris.png",
+      "texture": "minecraft:block/ancient_debris_side",
+      "scale": 1
+    }
+  ]
+}

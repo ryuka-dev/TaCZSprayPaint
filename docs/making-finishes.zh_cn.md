@@ -920,7 +920,7 @@ TaCZ 给每把枪准备了两个模型：一个完整的，一个简单的（TaC
 
 ### 内置的手绘外观
 
-mod 自带五张手绘外观，可以在游戏里对照着看这些功能做出来的样子（`/taczspray give @s look amethyst`）：
+mod 自带九张手绘外观，可以在游戏里对照着看这些功能做出来的样子（`/taczspray give @s look amethyst`）：
 
 | 图案名 | 枪 | 用到的功能 |
 |---|---|---|
@@ -929,6 +929,10 @@ mod 自带五张手绘外观，可以在游戏里对照着看这些功能做出�
 | `emerald`（绿宝石） | AWP（`tacz:ai_awp`，TaCZ 里叫 AWM） | 物品顶替子弹、`seated` |
 | `gilded`（镶金黑石） | 沙漠之鹰（`tacz:deagle`） | 物品顶替子弹 |
 | `redstone`（红石） | Vector（`tacz:vector45`） | 会亮的灯、检视时灯灭一下 |
+| `ancient_debris`（远古残骸） | RPG-7（`tacz:rpg7`） | 两项 `tiles`：筒身铺远古残骸方块的贴图，一圈铺游戏自带的熔岩 |
+| `lapis_lazuli`（青金石） | P90（`tacz:p90`） | 玻璃弹匣、里面另加的 `shapes` 方块、为这张外观画的几帧（`tiles`）做成会流动的发光经验液体 |
+| `quartz`（石英） | M107（`tacz:m107`） | 两个物品，弹匣两侧各一个，挂在所有弹匣共用的骨骼上 |
+| `copper`（铜） | M870（`tacz:m870`） | 只有画和掉漆位置 |
 
 ### 枪的编号
 
