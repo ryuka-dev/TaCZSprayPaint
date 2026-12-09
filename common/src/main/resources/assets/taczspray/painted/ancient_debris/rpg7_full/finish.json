@@ -31,7 +31,15 @@
   "tiles": [
     {
       "marks": "lava.png",
-      "texture": "minecraft:block/lava_still"
+      "texture": "minecraft:block/lava_still",
+      "colours": [
+        "#3A0A02",
+        "#7A1A04",
+        "#B83A06",
+        "#E8700E",
+        "#FFB028",
+        "#FFE070"
+      ]
     },
     {
       "marks": "ancient_debris.png",
