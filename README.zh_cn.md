@@ -57,3 +57,5 @@
 代码：GPL-3.0，与永恒枪械工坊：Zero 相同。
 
 `common/src/main/resources/assets/taczspray/finishes/` 中的外观数据由 TaCZ 默认枪包的模型生成。对每把可喷涂的枪，它以本 mod 自己的格式保存被喷涂的面的角点与贴图坐标，以及需要上色的贴图像素。该枪包由 Serene Wave Studio 与 Timeless Squad 制作（美术：NekoCrane、Receke、Pos_2333），采用 [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/) 许可，因此这些数据以同一许可分享，仅限非商业用途。数据中不包含其贴图的任何像素：外观是在玩家本机上，喷涂到随 TaCZ 安装的贴图上的。
+
+关于这些数据，已在 [MCModderAnchor/TACZ#830](https://github.com/MCModderAnchor/TACZ/issues/830) 询问过 TaCZ 的开发者。一位开发者答复：附属模组在必要时使用默认枪包的资产，或在其基础上制作内容，他们不反对，只要不拿去出售；同时说明这并非正式授权，因为资产由多人完成，无法代表所有作者。如枪包的任何作者希望修改此处的内容，请提交 issue。

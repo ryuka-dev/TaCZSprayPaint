@@ -77,3 +77,9 @@ which texture pixels to paint, in a format of this mod's own. The pack is by Ser
 [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/), so this data is shared under the same license,
 for non-commercial use only. It holds none of their texture pixels: finishes are painted onto the textures already
 installed with TaCZ, on the player's own machine.
+
+The TaCZ developers were asked about this data in
+[MCModderAnchor/TACZ#830](https://github.com/MCModderAnchor/TACZ/issues/830). One of them replied that they don't
+object to addons using the default pack's assets where needed, or making things based on them, as long as none of it
+is sold. They also said this isn't a formal license, since the assets were made by several people and they can't
+speak for all of them. If any of the pack's authors would like something changed here, please open an issue.
