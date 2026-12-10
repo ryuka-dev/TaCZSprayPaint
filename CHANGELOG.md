@@ -19,8 +19,8 @@ English | [中文](CHANGELOG.zh_cn.md)
   in the finish's folder. A glass magazine can so hold a glowing liquid that leaves with the magazine on a reload. As
   with glass and items inside, only the player holding the gun sees them, in first person; the far model has none.
   The guide has a new step for it.
-- The guide to making finishes that 1.2.0 put in `config/taczspray/examples/` is replaced by this release's, unless
-  it was changed since.
+- The guides that 1.2.0 put in `config/taczspray/examples/` are replaced by this release's, unless they were changed
+  since.
 - Server and clients must both be updated: older versions of the mod cannot join.
 
 ## 1.2.0 (2026-12-09)

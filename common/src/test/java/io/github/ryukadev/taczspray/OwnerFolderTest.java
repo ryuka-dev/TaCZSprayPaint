@@ -81,12 +81,14 @@ class OwnerFolderTest {
 
     @Test
     void theHashesAreThoseOfTheGuidesThatWereReleased() {
-        // what 1.0.0 and 1.1.0 wrote, by `git show v1.x.0:docs/server-owners*.md` with line feeds
+        // what 1.0.0, 1.1.0 and 1.2.0 wrote, by `git show v1.x.0:docs/server-owners*.md` with line feeds
         assertEquals(Set.of("0c253744656c65345336cf21300618726068a2a6c1cefc64c440ddfcece36abc",
-                        "305f220daf948d16efc8876ea3c8fbdcb82696874e4bec22f9e7019e51e3d091"),
+                        "305f220daf948d16efc8876ea3c8fbdcb82696874e4bec22f9e7019e51e3d091",
+                        "37f1aeb828886fc241e579228e1596876ec446a6e908fc57dfab641825a8c409"),
                 OwnerFolder.EARLIER.get("server-owners.md"));
         assertEquals(Set.of("2cb82087eb344c509c1d71d051b14ea05290f57c946b7eb55b95b04dcecb6dc4",
-                        "19dbe0ddfa6eda26f96ccde48f2956a54497634909461bdcfc97556c77ce438e"),
+                        "19dbe0ddfa6eda26f96ccde48f2956a54497634909461bdcfc97556c77ce438e",
+                        "9c26fcab76f730198fe475a02c001f88bd62e71cdbcda996c81358b3331b4a13"),
                 OwnerFolder.EARLIER.get("server-owners.zh_cn.md"));
         // what 1.2.0 wrote of the guide to making finishes, by `git show v1.2.0:docs/making-finishes*.md`
         assertEquals(Set.of("e10248973294589cac9425ad3d334e2f01c5189a8df8f811459c1de128508c5d"),
@@ -165,6 +167,30 @@ class OwnerFolderTest {
                 "server-owners.md", Set.of(OwnerFolder.textHash(earlier))));
         assertFalse(Files.exists(examples.resolve("media/guide/first-paint.png")));
         assertEquals("my notes on it", text(examples.resolve("making-finishes.md")));
+    }
+
+    @Test
+    void aGuideToConfigurationFromAReleaseThatWroteBothIsBroughtUpToDateWithoutTheOther(@TempDir Path dir) throws Exception {
+        Path folder = dir.resolve("taczspray");
+        Path examples = folder.resolve("examples");
+        Files.createDirectories(examples);
+        // 1.2.0 wrote both guides; the owner deleted the one to making finishes
+        byte[] earlier = "1.2.0's guide to configuration\n".getBytes(StandardCharsets.UTF_8);
+        Files.write(examples.resolve("server-owners.md"), earlier);
+
+        OwnerFolder.writeExamples(folder, NEW, Map.of("server-owners.md", Set.of(OwnerFolder.textHash(earlier))),
+                Set.of(OwnerFolder.textHash(earlier)));
+        assertEquals("new server-owners.md", text(examples.resolve("server-owners.md")));
+        assertFalse(Files.exists(examples.resolve("making-finishes.md")), "a guide deleted is not written again");
+        assertFalse(Files.exists(examples.resolve("media/guide/first-paint.png")), "nor the pictures that went with it");
+    }
+
+    @Test
+    void theGuidesThatWereSplitAreAmongTheEarlierOnes() {
+        for (String hash : OwnerFolder.SPLIT_BY) {
+            assertTrue(OwnerFolder.EARLIER.get("server-owners.md").contains(hash)
+                    || OwnerFolder.EARLIER.get("server-owners.zh_cn.md").contains(hash), hash);
+        }
     }
 
     @Test

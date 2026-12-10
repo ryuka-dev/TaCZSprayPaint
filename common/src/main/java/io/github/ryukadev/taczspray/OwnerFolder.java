@@ -46,22 +46,31 @@ final class OwnerFolder {
             "first-paint.png", "glass-item.png", "others-see.png", "tilt.png", "wear-marks.png");
     /**
      * The guides as earlier releases wrote them, by the SHA-256 of their text with line ends as line feeds: the one
-     * guide of 1.0.0 and 1.1.0, before it was split, and 1.2.0's guide to making finishes. A file that is still one
+     * guide of 1.0.0 and 1.1.0, before it was split, and 1.2.0's two. A file that is still one
      * of these is the mod's, unchanged, and out of date. A guide a release left as it was has no entry for it.
      */
     static final Map<String, Set<String>> EARLIER = Map.of(
             "server-owners.md", Set.of(
                     "0c253744656c65345336cf21300618726068a2a6c1cefc64c440ddfcece36abc",
-                    "305f220daf948d16efc8876ea3c8fbdcb82696874e4bec22f9e7019e51e3d091"),
+                    "305f220daf948d16efc8876ea3c8fbdcb82696874e4bec22f9e7019e51e3d091",
+                    "37f1aeb828886fc241e579228e1596876ec446a6e908fc57dfab641825a8c409"),
             "server-owners.zh_cn.md", Set.of(
                     "2cb82087eb344c509c1d71d051b14ea05290f57c946b7eb55b95b04dcecb6dc4",
-                    "19dbe0ddfa6eda26f96ccde48f2956a54497634909461bdcfc97556c77ce438e"),
+                    "19dbe0ddfa6eda26f96ccde48f2956a54497634909461bdcfc97556c77ce438e",
+                    "9c26fcab76f730198fe475a02c001f88bd62e71cdbcda996c81358b3331b4a13"),
             MAKING + ".md", Set.of(
                     "e10248973294589cac9425ad3d334e2f01c5189a8df8f811459c1de128508c5d"),
             MAKING + ".zh_cn.md", Set.of(
                     "e639c17e808b6cc9365e9ce60b5e95e9f792b47c5ae846710c5d1ecc325f0e32"));
     /** The guide releases before 1.2.0 wrote, in each language: where it is out of date, the other is not there yet. */
     private static final String SPLIT = "server-owners";
+    /**
+     * Of {@link #EARLIER}'s, the guides to configuration written by releases that also wrote the guide to making
+     * finishes: one of these out of date says nothing of the other, which an owner who deleted it does not get back.
+     */
+    static final Set<String> SPLIT_BY = Set.of(
+            "37f1aeb828886fc241e579228e1596876ec446a6e908fc57dfab641825a8c409",
+            "9c26fcab76f730198fe475a02c001f88bd62e71cdbcda996c81358b3331b4a13");
     /** A guide larger than this was not written by the mod: it is not read to find out. */
     private static final long LARGEST_GUIDE = 1 << 20;
 
@@ -84,6 +93,15 @@ final class OwnerFolder {
      * @param earlier for each guide an earlier release wrote, the {@link #textHash hashes} it is known by
      */
     static void writeExamples(Path folder, Function<String, InputStream> source, Map<String, Set<String>> earlier) {
+        writeExamples(folder, source, earlier, SPLIT_BY);
+    }
+
+    /**
+     * @param splitBy of those hashes, the guides to configuration of releases that wrote the guide to making finishes
+     *                as well ({@link #SPLIT_BY})
+     */
+    static void writeExamples(Path folder, Function<String, InputStream> source, Map<String, Set<String>> earlier,
+                              Set<String> splitBy) {
         Path to = folder.resolve("examples");
         try {
             if (!Files.exists(folder)) {
@@ -100,24 +118,31 @@ final class OwnerFolder {
                 return;
             }
             List<String> stale = new ArrayList<>();
+            List<String> unsplit = new ArrayList<>();
             for (Map.Entry<String, Set<String>> known : earlier.entrySet()) {
                 Path guide = to.resolve(known.getKey());
-                if (Files.isRegularFile(guide) && Files.size(guide) <= LARGEST_GUIDE
-                        && known.getValue().contains(textHash(Files.readAllBytes(guide)))) {
-                    stale.add(known.getKey());
+                if (Files.isRegularFile(guide) && Files.size(guide) <= LARGEST_GUIDE) {
+                    String hash = textHash(Files.readAllBytes(guide));
+                    if (known.getValue().contains(hash)) {
+                        stale.add(known.getKey());
+                        if (!splitBy.contains(hash)) {
+                            unsplit.add(known.getKey());
+                        }
+                    }
                 }
             }
             if (stale.isEmpty()) {
                 return;
             }
             // what is new first and the earlier guides last: they are what says there is anything to do, so a start
-            // that fails half way is taken up again by the next
-            for (String picture : PICTURE_FILES) {
+            // that fails half way is taken up again by the next. The pictures came with the guide to making finishes:
+            // a release that wrote that guide wrote them too, and one an owner deleted is not written again
+            for (String picture : unsplit.isEmpty() ? List.<String>of() : PICTURE_FILES) {
                 if (!Files.exists(to.resolve(PICTURES + picture))) {
                     put(source, PICTURES + picture, to.resolve(PICTURES + picture));
                 }
             }
-            for (String guide : stale) {
+            for (String guide : unsplit) {
                 if (guide.startsWith(SPLIT)) {
                     String making = MAKING + guide.substring(SPLIT.length());
                     if (!Files.exists(to.resolve(making))) {
