@@ -11,6 +11,7 @@ import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.Inside;
 import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.Picture;
+import io.github.ryukadev.taczspray.PlayerSettings;
 import io.github.ryukadev.taczspray.Reactions;
 import io.github.ryukadev.taczspray.Shape;
 import io.github.ryukadev.taczspray.Tiling;
@@ -72,8 +73,9 @@ import java.util.Set;
  *
  * <p>A finish may make parts of a gun glass, or leave them out. Its texture is then two: one with those texels
  * see-through, which TaCZ draws as ever, and one with only the glass, which is drawn over the gun afterwards
- * ({@link GunExtras}). The low-detail model is always solid, and so is everything while a shader pack is on, which
- * draws a held gun in a pass where blending is that pack's affair: glass is then the paint it is of.
+ * ({@link GunExtras}). The low-detail model is always solid. Under a shader pack glass is drawn as without one,
+ * unless the player has turned that off ({@code PlayerSettings}): glass is then the paint it is of, as it is once
+ * drawing glass has failed ({@link Layers#asPaint}).
  *
  * <p>Textures are kept for the {@value #KEPT} guns drawn last and released after; a full-detail one is as large as the
  * gun's texture drawn up (4 MB for a 1024 square). Anything missing or wrong (no data, a texture of another size, a
@@ -89,8 +91,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private static final String DATA = "finishes/";
 
     /**
-     * @param solid whether glass is drawn as solid paint: a shader pack is on, or drawing glass has failed. Never
-     *              set for the low-detail model, which is solid anyway
+     * @param solid whether glass is drawn as solid paint ({@link Layers#asPaint}): drawing glass has failed, or a
+     *              shader pack is on and the player has see-through glass turned off there. Never set for the
+     *              low-detail model, which is solid anyway
      */
     private record Key(String finish, String look, ResourceLocation original, boolean lod, long wear, int pattern,
                        int wearNo, boolean solid) {
@@ -382,7 +385,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             forget();
         }
         Key key = new Key(finish.id(), finish.look(), original, lod, Double.doubleToLongBits(finish.wear()),
-                finish.patternNo(), finish.wearNo(), !lod && (Shaders.inUse() || GunExtras.broken()));
+                finish.patternNo(), finish.wearNo(),
+                Layers.asPaint(lod, Shaders.inUse(), PlayerSettings.seeThroughGlass(), GunExtras.broken()));
         Made found = made.get(key);
         long now = Util.getMillis();
         if (found == null) {
@@ -461,7 +465,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 key.pattern(), key.wearNo(), d.side());
         int[] argb = SkinAlgo.drawUp(base.get()[0], width, height, n);
         SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, argb);
-        // the low-detail model is solid, and so is everything under a shader pack
+        // the low-detail model is solid, and so is everything when glass is paint (Layers.asPaint)
         byte[] see = d.glass() == Layers.SOLID || key.lod() || key.solid() ? null
                 : Layers.see(prepared, d.glass(), width * n, height * n);
         return register(key, d, prepared, argb, width * n, height * n, n, paintShowing(prepared), see, null);

@@ -11,6 +11,7 @@
 ```
 config/taczspray/
   settings.toml          设置：合成开关、概率、普通喷漆罐的抽取范围
+  client.toml            玩家自己的设置，只在有画面的游戏里（见“玩家自己的设置”）
   series/<编号>.json     系列（类似武器箱）
   finishes/<编号>/       自定义外观，每个外观一个文件夹，做法见《外观制作说明》
   studio/<名字>/         手绘外观的工作文件夹（不会被加载）
@@ -21,7 +22,7 @@ config/taczspray/
 
 ## 生效方式
 
-修改后执行 `/reload` 或重启即可生效。某个文件有错误时只跳过该文件，日志中会写明文件名和错误原因，其他文件照常加载。
+修改后执行 `/reload` 或重启即可生效（玩家自己的 `client.toml` 除外，见[玩家自己的设置](#玩家自己的设置clienttoml)）。某个文件有错误时只跳过该文件，日志中会写明文件名和错误原因，其他文件照常加载。
 
 ## 示例
 
@@ -30,7 +31,7 @@ config/taczspray/
 - `examples/series/metal.json` 复制到 `config/taczspray/series/metal.json`
 - `examples/finishes/example_copper/` 整个文件夹复制到 `config/taczspray/finishes/example_copper/`
 
-删除 `examples/` 后不会再次生成。这个文件夹在 `config/taczspray/` 还不存在时写入。从旧版本升级上来的游戏里，旧的那份说明如果没被改过，会被换成新的，《外观制作说明》也会放到它旁边；文件夹里别的东西都不动。两份说明也可以在 <https://github.com/ryuka-dev/TaCZSprayPaint/tree/main/docs> 看到。
+删除 `examples/` 后不会再次生成。这个文件夹在 `config/taczspray/` 还不存在时写入。从旧版本升级上来的游戏里，旧的说明如果没被改过，会被换成这一版的。1.2.0 以前的版本只写一份说明，在它旁边还会放上《外观制作说明》。删掉的说明不会再写，文件夹里别的东西都不动。两份说明也可以在 <https://github.com/ryuka-dev/TaCZSprayPaint/tree/main/docs> 看到。
 
 ## 等级、磨损和概率
 
@@ -101,6 +102,16 @@ Minecraft 1.21.1 上染料标签是 `c:dyes`，产物写作 `"result": {"id": "t
 喷漆箱的配方文件是 `spray_case.json`，去漆剂的是 `paint_remover.json`。替换后的配方不再受上面的合成开关控制；如需保留开关，在配方中加上这一行：
 `"conditions": [{"type": "taczspray:craftable", "item": "spray_can"}],`（1.20.1），或
 `"neoforge:conditions": [{"type": "taczspray:craftable", "item": "spray_can"}],`（1.21.1）。也可以使用 KubeJS、CraftTweaker 修改配方。
+
+## 玩家自己的设置（`client.toml`）
+
+每个玩家的游戏目录里有一份自己的 `config/taczspray/client.toml`，有画面的游戏装上这一版 mod 后第一次启动时生成，每项都带注释。专用服务端没有这个文件，服务端的设置也不会改它。这里的设置只影响这个玩家自己的游戏，不影响别的玩家看到什么。
+
+| 设置项 | 默认值 | 说明 |
+|---|---|---|
+| `[shaders] see_through_glass` | `true` | 开着光影包时上了漆的枪上的玻璃怎么显示。`true` 是透明的，和不开光影时一样；`false` 按实心的漆显示。不开光影包时不起作用。 |
+
+实测 Complementary Reimagined、BSL、MakeUp 能正确显示这些玻璃，Photon 1.4 会把它画成不透明的，看起来和 `false` 差不多。别的光影包没有试过。如果玩家开着光影包时，枪上的玻璃显示成一个洞、一片黑色或者闪烁，就把这个玩家的 `see_through_glass` 改成 `false`。文件改动后游戏会重新读取；枪没有变化时，重启游戏。
 
 ## 指令
 

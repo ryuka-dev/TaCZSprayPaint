@@ -32,6 +32,8 @@ public final class TaczSpray {
         // before NeoForge writes settings.toml there: the folder not being there yet is how a first start shows
         OwnerFolder.writeExamples(FinishTables.folder());
         container.registerConfig(ModConfig.Type.COMMON, Settings.SPEC, Settings.FILE);
+        // the player's own, client.toml: only a game with a screen reads or writes it
+        container.registerConfig(ModConfig.Type.CLIENT, PlayerSettings.SPEC, PlayerSettings.FILE);
         ItemData.register(modBus);
         ModItems.register(modBus);
         modBus.addListener(Network::register);

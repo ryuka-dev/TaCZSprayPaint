@@ -31,6 +31,8 @@
 - **系列**：一组外观及其概率，类似武器箱。
 - **指定外观的喷漆罐**，以及用于商店、开箱、奖励的 `/taczspray give` 指令。
 - **设置**：合成开关、等级与磨损的概率、普通喷漆罐的抽取范围。
+- **玩家自己的设置**：开着光影包时，如果上了漆的枪上的玻璃显示成一个洞、一片黑色或者闪烁，在这个玩家游戏目录的
+  `config/taczspray/client.toml` 里把 `see_through_glass` 改成 `false`。
 
 怎样做自己的外观，见[外观制作说明](docs/making-finishes.zh_cn.md)（[English](docs/making-finishes.md)），里面是一步一步的做法。设置、系列和指令见[配置说明](docs/server-owners.zh_cn.md)（[English](docs/server-owners.md)）。首次启动时，mod 也会把这两份说明和几个示例写入 `config/taczspray/examples/`。
 

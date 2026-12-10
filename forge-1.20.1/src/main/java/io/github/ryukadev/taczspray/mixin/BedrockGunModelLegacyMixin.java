@@ -14,7 +14,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * TaCZ 1.1.6 to 1.1.8: the same as {@link BedrockGunModelMixin}, for the method those releases draw a gun by. They
- * draw into the game's shared buffers whatever buffers they are handed, so those are what the glass goes into.
+ * draw into the game's shared buffers whatever buffers they are handed, and have drawn the gun from them by the time
+ * this runs. The glass of a gun in the world goes into them too; that of the gun in the hand into buffers of this mod's
+ * own, drawn at once: a shader pack draws the hand from buffers of its own, and glass left in the shared ones would
+ * not be drawn there (a hole where it should be).
  */
 @Mixin(value = BedrockGunModel.class, remap = false)
 public abstract class BedrockGunModelLegacyMixin {
@@ -26,7 +29,7 @@ public abstract class BedrockGunModelLegacyMixin {
                             + "Lnet/minecraft/client/renderer/RenderType;II)V"))
     private void taczspray$extras(PoseStack pose, ItemStack stack, ItemDisplayContext context, RenderType type,
                                   int light, int overlay, CallbackInfo ci) {
-        GunExtras.after(this, pose, context, light, overlay, 1f,
-                Minecraft.getInstance().renderBuffers().bufferSource());
+        GunExtras.after(this, pose, context, light, overlay, 1f, context.firstPerson() ? GunExtras.ownBuffers()
+                : Minecraft.getInstance().renderBuffers().bufferSource());
     }
 }

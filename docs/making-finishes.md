@@ -314,7 +314,7 @@ After you save, the line above the hotbar becomes `Painting updated: N pixels pa
 - Parts that use the same place on the texture turn to glass together, or disappear together.
 - On a worn gun, glass whose paint has come off shows the gun's own solid surface.
 - **Only the player holding the gun sees these effects, in first person.** Other players see a solid gun. The reason and the exceptions are under [What other players see](#what-other-players-see).
-- With a shader pack on, glass is drawn solid. Hidden parts stay hidden.
+- With a shader pack on, glass is drawn as it is without one. Some packs draw it opaque instead: Photon 1.4 does, in testing. A player who sees a hole, black, or flickering where the glass should be can turn see-through glass off in their own `client.toml` (see [Player settings](server-owners.md#player-settings-clienttoml)); glass is then drawn solid under a shader pack. Hidden parts stay hidden either way.
 - With Accelerated Rendering installed, guns with glass or items are drawn without its speed-up.
 
 #### An item inside the gun
@@ -686,7 +686,7 @@ A finish can add plain boxes of its own to the gun, covered with a texture: liqu
 
 This fills a P90's magazine with glowing experience liquid. The magazine is marked as glass first, so the liquid can be seen:
 
-1. Mark the magazine light grey (`#c0c0c0`) on `glass.png`, as in [Step 6](#step-6-glass-and-hidden-parts). On `gun.png`, paint the magazine the liquid's green. With a shader pack on, and on the far model, the glass is solid and the shape cannot be seen, so the magazine then shows as a solid green bar. On `wear.png`, leave the glass black. Glass cannot wear through the way paint does.
+1. Mark the magazine light grey (`#c0c0c0`) on `glass.png`, as in [Step 6](#step-6-glass-and-hidden-parts). On `gun.png`, paint the magazine the liquid's green. Wherever the glass is drawn solid, the shape cannot be seen, and the magazine shows as a solid green bar: on the far model, under a shader pack that draws glass opaque, and for a player who turned see-through glass off. On `wear.png`, leave the glass black. Glass cannot wear through the way paint does.
 2. In Blockbench, switch to **Edit** mode and click, in the Outliner, the folder of the part the shape goes with. For the P90's magazine that is `Mag`. Click **Add Group** at the top of the Outliner and name the new group `shape_xp`: `shape_`, then lower-case letters, digits and `_`. If the group does not land inside `Mag`, drag it there. The shape moves with that part, so during a reload the liquid leaves the gun with the magazine.
 3. With `shape_xp` selected, click **Add Cube**. The cube goes into the group.
 4. Give the cube its place and size. The P90's magazine has many cubes, but its body is two long ones that cross: a wider one (Size about `2, 0.75, 10.56`) and a taller one (about `1.75, 1, 10.56`). Click the wider one in `Mag` and read its **Position** and **Size** in the **Transform** panel (see [An item inside the gun](#an-item-inside-the-gun)). Click your cube and type those numbers in, rounded to two decimals. Then set **Inflate**, the fourth box of **Size**, to `-0.05`: the cube gets that much smaller on each side, and a thin wall of glass is left around the liquid. Add a second cube to `shape_xp` for the taller one in the same way.
@@ -737,7 +737,7 @@ The fields of each shape:
 - Frame pictures of shapes count toward the same 65,536 pixels as those of `tiles`.
 - Only painted finishes can use `shapes`.
 
-**Who sees them.** As with glass and items inside, only the player holding the gun sees the shapes, in first person, in the inspection, and in the reveal on TaCZ 1.2.0. They are not on the far model. Under a shader pack glass is drawn solid, so a shape behind glass is out of sight, and `light` does not make it glow or light up its surroundings. This is why the glass is painted in the liquid's colour in step 1.
+**Who sees them.** As with glass and items inside, only the player holding the gun sees the shapes, in first person, in the inspection, and in the reveal on TaCZ 1.2.0. They are not on the far model. Where glass is drawn solid (see step 1), a shape behind it is out of sight; this is why the glass is painted in the liquid's colour. Under a shader pack, `light` does not make a shape glow or light up its surroundings.
 
 ### What other players see
 
@@ -760,7 +760,7 @@ The picture shows one gun twice. On the left is the far model, which is what oth
 | Shapes (`shapes`) | Shown | Not there |
 
 - A player who raises `GunLodRenderDistance` in `config/tacz-client.toml` (0 by default) sees the full model within that many blocks, with everything in the table except the inspection animation.
-- With a shader pack on, items inside are still drawn. Glass is drawn solid, so an item behind glass is out of sight.
+- With a shader pack on, items inside are still drawn, and glass is drawn as without one. Under a pack that draws glass opaque, or for a player who turned see-through glass off, an item behind glass is out of sight.
 - In the reveal and in the screen where you pick from a case, TaCZ 1.2.0 draws the full model and TaCZ 1.1.6 to 1.1.8 draw the far model.
 - The far model is a separate, simpler model. It often has parts the full model lacks (the stock on the left in the picture). It only ever has the standard magazine, and it has no cartridges. What you paint on an extended magazine does not reach it: its magazine follows the standard one.
 

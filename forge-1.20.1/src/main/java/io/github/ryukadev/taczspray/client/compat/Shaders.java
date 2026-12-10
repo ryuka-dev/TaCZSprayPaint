@@ -6,7 +6,8 @@ import net.minecraftforge.fml.ModList;
 
 /**
  * Whether a shader pack is drawing the game (through Oculus). A shader pack draws a held gun in a pass of its own
- * where blending is whatever that pack makes of it, so glass on a gun is drawn as solid paint while one is on.
+ * where blending is whatever that pack makes of it: most draw a gun's glass as without one, some opaque. The player
+ * can have glass drawn as solid paint while one is on ({@code PlayerSettings}).
  *
  * <p>Only Oculus's public API is touched, and only once Oculus is known to be there.
  */
@@ -31,7 +32,7 @@ public final class Shaders {
         } catch (LinkageError | RuntimeException e) {
             there = false;
             TaczSpray.LOG.warn("Could not ask Oculus whether a shader pack is on; glass on guns is drawn as without "
-                    + "one", e);
+                    + "one, and the see_through_glass setting does nothing", e);
             return false;
         }
     }

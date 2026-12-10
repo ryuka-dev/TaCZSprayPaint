@@ -14,6 +14,22 @@ class LayersTest {
     private static final int RED = 0xFFC81E1E;
 
     @Test
+    void glassIsPaintOnlyOnceItFailedOrWhenThePlayerTurnedItOffUnderAShaderPack() {
+        for (boolean shaders : new boolean[]{false, true}) {
+            for (boolean seeThrough : new boolean[]{false, true}) {
+                for (boolean failed : new boolean[]{false, true}) {
+                    assertEquals(false, Layers.asPaint(true, shaders, seeThrough, failed),
+                            "the far model is solid anyway: it has no glass to make paint");
+                    assertEquals(failed || shaders && !seeThrough, Layers.asPaint(false, shaders, seeThrough, failed),
+                            "shaders " + shaders + ", see-through " + seeThrough + ", failed " + failed);
+                }
+            }
+        }
+        assertEquals(false, Layers.asPaint(false, true, true, false), "by default glass is glass under a shader pack");
+        assertEquals(false, Layers.asPaint(false, false, false, false), "the setting does nothing without a pack");
+    }
+
+    @Test
     void whatIsSolidStaysAsItWas() {
         int[] composed = {RED, 0x80112233, 0};
         assertSame(composed, Layers.solid(composed, null), "nothing see-through: the texture itself");

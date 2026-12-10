@@ -29,6 +29,20 @@ public final class Layers {
     private Layers() {
     }
 
+    /**
+     * Whether a gun's glass is composed as solid paint instead ({@link #withoutGlass}): on the far model, which is
+     * always solid; once drawing a gun's glass has failed, so that it is no hole; and under a shader pack when the
+     * player has turned see-through glass off there.
+     *
+     * @param far            the texture is the far model's
+     * @param shaderPack     a shader pack draws the game now
+     * @param seeThrough     the player's setting: glass under a shader pack is drawn as without one
+     * @param failed         drawing a gun's glass has failed since the game started
+     */
+    public static boolean asPaint(boolean far, boolean shaderPack, boolean seeThrough, boolean failed) {
+        return !far && (failed || shaderPack && !seeThrough);
+    }
+
     /** The alpha a texel has on the glass layer: 0 when it is not glass, or glass too thin to show. */
     public static int glassAlpha(int ownAlpha, int see) {
         if (see == SOLID || see >= GONE) {
@@ -146,7 +160,7 @@ public final class Layers {
         return see;
     }
 
-    /** With a shader pack on, glass is drawn as the paint it is of: solid. What is gone stays gone. */
+    /** Glass drawn as the paint it is of, solid ({@link #asPaint}). What is gone stays gone. */
     @Nullable
     public static byte[] withoutGlass(@Nullable byte[] see) {
         if (see == null) {

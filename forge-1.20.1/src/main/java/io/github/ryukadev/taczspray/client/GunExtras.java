@@ -288,6 +288,15 @@ public final class GunExtras {
         });
     }
 
+    /**
+     * Buffers of this mod's own, drawn from at once and whole, without ending anything of anyone else's: for TaCZ
+     * releases that draw a gun into the game's shared buffers, the glass of the gun in the hand goes into these. A
+     * shader pack draws the hand from buffers of its own, where the shared ones' glass would not be drawn.
+     */
+    public static MultiBufferSource ownBuffers() {
+        return itemBuffers();
+    }
+
     private static MultiBufferSource.BufferSource itemBuffers() {
         if (itemBuffers == null) {
             // an item with a glint is drawn into two buffers at once, which then cannot be the same one

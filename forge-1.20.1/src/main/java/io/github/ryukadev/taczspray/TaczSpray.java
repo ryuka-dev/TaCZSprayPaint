@@ -37,6 +37,8 @@ public final class TaczSpray {
         // before Forge writes settings.toml there: the folder not being there yet is how a first start shows
         OwnerFolder.writeExamples(FinishTables.folder());
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, Settings.SPEC, Settings.FILE);
+        // the player's own, client.toml: only a game with a screen reads or writes it
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, PlayerSettings.SPEC, PlayerSettings.FILE);
         ModItems.register(modBus);
         modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(Network::register));
         if (DevKit.enabled()) {

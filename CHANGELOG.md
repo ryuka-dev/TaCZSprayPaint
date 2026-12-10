@@ -19,6 +19,14 @@ English | [中文](CHANGELOG.zh_cn.md)
   in the finish's folder. A glass magazine can so hold a glowing liquid that leaves with the magazine on a reload. As
   with glass and items inside, only the player holding the gun sees them, in first person; the far model has none.
   The guide has a new step for it.
+- Under a shader pack, glass on painted guns (painted finishes' `glass.png`, patterns' `"glass"`) is now drawn as
+  without one, where it used to be drawn as solid paint. Tested with Complementary Reimagined, BSL and MakeUp, on
+  Oculus and on Iris: the glass shows as it does without a pack. Photon 1.4 draws it opaque. On TaCZ 1.1.6 to 1.1.8
+  the glass of the gun in the hand is drawn on its own for this, with or without a shader pack. A player whose shader
+  pack shows the glass as a hole, black, or flickering can set `see_through_glass = false` in their own
+  `config/taczspray/client.toml`, which brings back solid glass under a shader pack. The file is new: a game with a
+  screen writes it on its first start with this version, and a server has none. The configuration guide has a
+  section on it.
 - The guides that 1.2.0 put in `config/taczspray/examples/` are replaced by this release's, unless they were changed
   since.
 - Server and clients must both be updated: older versions of the mod cannot join.

@@ -11,6 +11,7 @@ The files are in `config/taczspray/`: under the server's folder on a dedicated s
 ```
 config/taczspray/
   settings.toml          settings: crafting switches, odds, what plain spray cans draw from
+  client.toml            a player's own settings, only in a game with a screen (see Player settings)
   series/<id>.json       series (like weapon cases)
   finishes/<id>/         custom finishes, one folder each (see Making your own finishes)
   studio/<name>/         work folders of finishes being painted by hand (not loaded)
@@ -21,7 +22,7 @@ When a player joins, the server sends them the series names and the names and pi
 
 ## Applying changes
 
-Run `/reload` or restart after a change. A file with an error is skipped, and the log gives the file and the reason. The other files load as normal.
+Run `/reload` or restart after a change (a player's `client.toml` is the exception, see [Player settings](#player-settings-clienttoml)). A file with an error is skipped, and the log gives the file and the reason. The other files load as normal.
 
 ## Examples
 
@@ -30,7 +31,7 @@ On the first start the mod writes this document, the guide to making finishes wi
 - `examples/series/metal.json` to `config/taczspray/series/metal.json`
 - the whole folder `examples/finishes/example_copper/` to `config/taczspray/finishes/example_copper/`
 
-Once `examples/` is deleted, it is not written again. The folder is written when `config/taczspray/` does not exist yet. On an installation updated from an earlier version, the mod replaces the old copy of this document with the new one if you have not changed it, and puts the guide to making finishes beside it. Nothing else in the folder is touched. Both guides are also at <https://github.com/ryuka-dev/TaCZSprayPaint/tree/main/docs>.
+Once `examples/` is deleted, it is not written again. The folder is written when `config/taczspray/` does not exist yet. On an installation updated from an earlier version, the mod replaces the old copies of the guides with this version's, where you have not changed them. Versions before 1.2.0 wrote a single guide; beside that one, the guide to making finishes is put as well. A guide you deleted is not written again, and nothing else in the folder is touched. Both guides are also at <https://github.com/ryuka-dev/TaCZSprayPaint/tree/main/docs>.
 
 ## Grades, wear and odds
 
@@ -105,6 +106,16 @@ is no longer controlled by the crafting switches above; to keep the switch, add 
 `"conditions": [{"type": "taczspray:craftable", "item": "spray_can"}],` on 1.20.1, or
 `"neoforge:conditions": [{"type": "taczspray:craftable", "item": "spray_can"}],` on 1.21.1. KubeJS and CraftTweaker
 can also change recipes.
+
+## Player settings (`client.toml`)
+
+Each player has a `config/taczspray/client.toml` of their own, in their game folder. A game with a screen creates it on its first start with this version of the mod, with a comment on each setting. A dedicated server has none, and the server's settings do not change it. A setting only affects that player's own game, not what other players see.
+
+| Setting | Default | Description |
+|---|---|---|
+| `[shaders] see_through_glass` | `true` | Glass on painted guns while a shader pack is on. `true` draws it see-through, as without a shader pack. `false` draws it as solid paint. Without a shader pack it does nothing. |
+
+In testing, Complementary Reimagined, BSL and MakeUp draw the glass correctly, and Photon 1.4 draws it opaque, which looks much like `false`. Other packs have not been tried. If the glass on a gun shows as a hole, comes out black, or flickers with a player's shader pack, that player sets `see_through_glass = false`. The game reads the file again when it changes; if the guns do not change, restart the game.
 
 ## Commands
 
