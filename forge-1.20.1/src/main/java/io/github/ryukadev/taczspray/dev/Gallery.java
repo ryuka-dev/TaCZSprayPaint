@@ -19,6 +19,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -73,8 +75,16 @@ public final class Gallery {
      * ({@code -reload-} in the file's name).
      */
     private static final boolean RELOAD = Boolean.getBoolean("taczspray.gallery.reload");
-    private static final int PER_GUN = 90
+    /**
+     * {@code -Dtaczspray.gallery.third=true}: then the gun is shot in third person too ({@link #third}); with TaCZ's
+     * GunLodRenderDistance raised it is the full model.
+     */
+    private static final boolean THIRD = Boolean.getBoolean("taczspray.gallery.third");
+    /** {@code -Dtaczspray.gallery.aim=true}: the gun in the hand is aimed for its shot ({@code -aim}). */
+    private static final boolean AIM = Boolean.getBoolean("taczspray.gallery.aim");
+    private static final int THIRD_AT = 90
             + (INSPECT_SHOTS.isEmpty() ? 0 : INSPECT_SHOTS.get(INSPECT_SHOTS.size() - 1) + 5);
+    private static final int PER_GUN = THIRD_AT + (THIRD ? 40 : 0);
     private static final ResourceLocation DISPLAY_CASE = ResourceLocation.tryBuild("tacz", "gun_display_case");
 
     private final List<Gun> guns = new ArrayList<>();
@@ -133,14 +143,28 @@ public final class Gallery {
                     mc.options.hideGui = false;
                     CleanHud.hide(true);
                 }
+                case HAND_AT - 20 -> {
+                    if (AIM) {
+                        com.tacz.guns.client.input.AimKey.AIM_KEY.setDown(true);
+                    }
+                }
                 case HAND_AT -> {
-                    shot(mc, name + "-hand");
+                    shot(mc, name + (AIM ? "-aim" : "-hand"));
+                    if (AIM) {
+                        com.tacz.guns.client.input.AimKey.AIM_KEY.setDown(false);
+                    }
                     if (PbrProbe.enabled()) {
                         PbrProbe.probe(mc.player.getMainHandItem());
                     }
                 }
                 default -> {
-                    if (at == HAND_AT + 1 && !INSPECT_SHOTS.isEmpty()) {
+                    if (AIM && at > HAND_AT - 20 && at < HAND_AT) {
+                        // TaCZ's aim key handler lets go of the aim each tick the key is up: hold the key down
+                        com.tacz.guns.client.input.AimKey.AIM_KEY.setDown(true);
+                    }
+                    if (THIRD && at >= THIRD_AT) {
+                        third(mc, name, gun, at - THIRD_AT);
+                    } else if (at == HAND_AT + 1 && !INSPECT_SHOTS.isEmpty()) {
                         com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator operator =
                                 com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator.fromLocalPlayer(mc.player);
                         if (RELOAD) {
@@ -171,6 +195,76 @@ public final class Gallery {
             mc.options.hideGui = false;
             mc.stop();
         }
+    }
+
+    /**
+     * The gun in third person, in the world: first the player from the front, zoomed in ({@code -third-front}; the
+     * gun is seen end on), then an invisible armor stand holding it side on a block ahead ({@code -third-stand}).
+     */
+    private void third(Minecraft mc, String name, Gun gun, int t) {
+        switch (t) {
+            case 0 -> {
+                fov = mc.options.fov().get();
+                mc.options.fov().set(30);
+                // facing away from the wall, so the camera in front of the player is out in the open
+                onServer(mc, player -> {
+                    Vec3 at = player.position();
+                    player.connection.teleport(at.x, at.y, at.z, facing.getOpposite().toYRot(), 0f);
+                });
+                mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+            }
+            case 14 -> shot(mc, name + "-third-front");
+            case 16 -> {
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                mc.options.fov().set(fov);
+                // no hand of the player's own in the way; zoomed in on the stand's
+                mc.options.hideGui = true;
+                mc.options.fov().set(40);
+                onServer(mc, player -> standWith(player, gun));
+            }
+            case 34 -> shot(mc, name + "-third-stand");
+            case 36 -> {
+                mc.options.hideGui = false;
+                mc.options.fov().set(fov);
+                onServer(mc, player -> {
+                    clearFrames(player.serverLevel());
+                    player.setItemInHand(InteractionHand.MAIN_HAND, painted(gun.id(), gun.high()));
+                });
+            }
+            default -> {
+            }
+        }
+    }
+
+    private int fov = 70;
+
+    private void standWith(ServerPlayer player, Gun gun) {
+        ServerLevel level = player.serverLevel();
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        Vec3 at = Vec3.atBottomCenterOf(stand.relative(facing, 1));
+        ArmorStand holder = new ArmorStand(level, at.x, at.y, at.z);
+        CompoundTag tag = new CompoundTag();
+        holder.addAdditionalSaveData(tag);
+        tag.putBoolean("ShowArms", true);
+        tag.putBoolean("NoGravity", true);
+        tag.putBoolean("Invisible", true);
+        // the arm held out ahead, the gun level: side on to the camera
+        CompoundTag pose = new CompoundTag();
+        net.minecraft.nbt.ListTag arm = new net.minecraft.nbt.ListTag();
+        for (float a : new float[]{-90f, 0f, 0f}) {
+            arm.add(net.minecraft.nbt.FloatTag.valueOf(a));
+        }
+        pose.put("RightArm", arm);
+        tag.put("Pose", pose);
+        holder.readAdditionalSaveData(tag);
+        holder.setYRot(facing.getClockWise().toYRot());
+        holder.setYBodyRot(facing.getClockWise().toYRot());
+        holder.setYHeadRot(facing.getClockWise().toYRot());
+        holder.setItemInHand(InteractionHand.MAIN_HAND, painted(gun.id(), gun.high()));
+        boolean added = level.addFreshEntity(holder);
+        Vec3 eye = Vec3.atBottomCenterOf(stand).add(Vec3.atLowerCornerOf(facing.getNormal()).scale(-0.6));
+        player.connection.teleport(eye.x, eye.y, eye.z, facing.toYRot() + 14f, 6f);
+        TaczSpray.LOG.info("[gallery] armor stand at {} holding {}: {}", at, gun.id(), added);
     }
 
     private void setUp(ServerPlayer player) {
@@ -206,6 +300,8 @@ public final class Gallery {
         level.getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(32)).forEach(Entity::discard);
         clearFrames(level);
         level.setDayTime(6000);
+        // the same scene each run: rain falls past the camera and darkens the light
+        level.setWeatherParameters(24000, 0, false, false);
         player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 20 * 60 * 30, 0, false, false));
         player.getInventory().clearContent();
 
@@ -251,6 +347,7 @@ public final class Gallery {
     private void clearFrames(ServerLevel level) {
         if (stand != null) {
             level.getEntitiesOfClass(ItemFrame.class, new AABB(stand).inflate(4)).forEach(Entity::discard);
+            level.getEntitiesOfClass(ArmorStand.class, new AABB(stand).inflate(4)).forEach(Entity::discard);
         }
     }
 
