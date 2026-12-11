@@ -13,6 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.tuple.Pair;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Painted guns on TaCZ's gun pegboards and display cases (TaCZ 1.2.0 and later). TaCZ draws the guns on those from
@@ -37,8 +38,11 @@ public final class PaintedDisplays {
      * Whether TaCZ is to leave this slot's gun to be drawn the regular way this frame: it is painted, among the
      * nearest, and its texture is ready. Never throws into TaCZ's drawing: on a failure the display blocks are left
      * to TaCZ until restart.
+     *
+     * @param centre where the block is drawn, when it is on something that moves (TaCZ's moving displays, NeoForge);
+     *               null for a block drawn where it stands
      */
-    public static boolean drawnRegularly(GunDisplayBlockEntity owner, int index, int overlay) {
+    public static boolean drawnRegularly(GunDisplayBlockEntity owner, int index, int overlay, @Nullable Vec3 centre) {
         if (!DisplayFrames.on() || failed || overlay != OverlayTexture.NO_OVERLAY) {
             return false;
         }
@@ -47,15 +51,24 @@ public final class PaintedDisplays {
                 // TaCZ draws every gun the regular way itself
                 return false;
             }
+            Minecraft mc = Minecraft.getInstance();
+            // as TaCZ: a block of another level (a preview of one, say) is TaCZ's to draw, and not counted
+            if (owner.getBlockEntity().getLevel() != mc.level) {
+                return false;
+            }
             ItemStack stack = owner.getItem(index);
             if (stack.isEmpty() || !GunTextures.paints(stack)) {
                 return false;
             }
-            Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-            double distanceSq = owner.getBlockEntity().getBlockPos().distToCenterSqr(camera);
+            Vec3 camera = mc.gameRenderer.getMainCamera().getPosition();
+            // measured as TaCZ measures it to choose the model
+            double distanceSq = centre == null ? owner.getBlockEntity().getBlockPos().distToCenterSqr(camera)
+                    : centre.distanceToSqr(camera);
             DisplayGunSlot slot = owner.getDisplaySlot(index);
-            return DisplayFrames.admission().draws(slot, distanceSq, () -> ready(stack, distanceSq));
-        } catch (RuntimeException e) {
+            long order = owner.getBlockEntity().getBlockPos().asLong() * 31 + index;
+            return DisplayFrames.admission().draws(slot, distanceSq, order, () -> ready(stack, distanceSq));
+        } catch (RuntimeException | LinkageError e) {
+            // a LinkageError too: a TaCZ that kept tryRender but changed what is used here
             failed = true;
             TaczSpray.LOG.error("Painted guns on display blocks failed; they are drawn plain until restart", e);
             return false;

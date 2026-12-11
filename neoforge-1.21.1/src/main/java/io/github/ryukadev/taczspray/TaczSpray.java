@@ -49,7 +49,7 @@ public final class TaczSpray {
             SelfTest.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && Gallery.enabled()) {
             Gallery.start();
-        } else if (FMLEnvironment.dist == Dist.CLIENT && BoardBench.enabled()) {
+        } else if (FMLEnvironment.dist == Dist.CLIENT && Integer.getInteger(BoardBench.PROPERTY, 0) > 0) {
             BoardBench.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && StudioCheck.enabled()) {
             StudioCheck.start();

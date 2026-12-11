@@ -18,7 +18,7 @@ public abstract class DisplayGunMeshGroupMixin {
     @Inject(method = "tryRender", at = @At("HEAD"), cancellable = true)
     private static void taczspray$paintedDrawnRegularly(GunDisplayBlockEntity owner, int index, int overlay,
                                                         CallbackInfoReturnable<Boolean> cir) {
-        if (PaintedDisplays.drawnRegularly(owner, index, overlay)) {
+        if (PaintedDisplays.drawnRegularly(owner, index, overlay, null)) {
             cir.setReturnValue(false);
         }
     }

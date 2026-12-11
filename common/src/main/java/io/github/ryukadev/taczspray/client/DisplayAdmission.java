@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.client;
 
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
@@ -10,12 +11,13 @@ import java.util.function.BooleanSupplier;
  * paint, rather than from TaCZ's cached meshes without it. Drawing a gun the regular way costs ten to fifty times what
  * a cached mesh does, so it goes to the {@code limit} nearest the camera; the rest are drawn as TaCZ draws them.
  *
- * <p>Each frame the distances of the painted guns asked about are noted, and the next frame takes its bounds from
- * them: a gun comes in within the {@code limit}-th nearest distance and goes out only beyond the {@code reach}-th
- * ({@code limit} and a quarter), so that guns near the bound do not change from frame to frame as the player moves.
- * The guns of one block are as far as each other, and come in and go out together. However many guns come into view
- * at once (the player turns round), no more than {@code limit} come in in one frame, nor more than {@code reach} are
- * drawn the regular way.
+ * <p>Each frame the painted guns asked about are put in order of their distance then, ties broken by a key the caller
+ * gives (the block's position and the slot), and the next frame goes by that order: the {@code limit} first are drawn
+ * the regular way, and one that was drawn so stays until it falls beyond the {@code reach}-th ({@code limit} and a
+ * quarter), so that guns near the bound do not change from frame to frame as the player moves. A gun not asked about
+ * last frame (it has just come into view) comes in if it is as near as the {@code limit}-th was, into the places the
+ * ordered ones leave: no more than {@code limit} so in one frame, and never more than {@code reach} drawn the regular
+ * way in all. Which guns come in does not depend on the order they are asked in, after the first frame they are seen.
  *
  * <p>A gun is drawn the regular way only when its texture is ready ({@code ready}), and asking is what has it
  * composed, so the guns that come in are the ones composed first. Each slot is decided once a frame: a shader pack's
@@ -28,18 +30,24 @@ public final class DisplayAdmission<S> {
         long frame = Long.MIN_VALUE;
         boolean admitted;
         boolean drawn;
+        /** Where it was when last asked about: its distance and the caller's key, then its place in that frame. */
+        double distance;
+        long order;
+        int rank;
     }
 
+    private static final Comparator<State> NEAREST = Comparator.<State>comparingDouble(s -> s.distance)
+            .thenComparingLong(s -> s.order);
+
     private final Map<S, State> states = new WeakHashMap<>();
-    private double[] distances = new double[64];
-    private double[] sorted = new double[64];
+    private State[] asked = new State[64];
     private int count;
     private long frame;
     private int limit;
     private int reach;
     private double inside = Double.POSITIVE_INFINITY;
-    private double outside = Double.POSITIVE_INFINITY;
-    private int admittedNow;
+    /** How many guns not asked about last frame may still come in this one. */
+    private int newcomers;
     private int drawnNow;
     private int drawnLast;
 
@@ -49,7 +57,7 @@ public final class DisplayAdmission<S> {
     }
 
     /**
-     * A new frame: the bounds are taken from the distances noted in the last one.
+     * A new frame, going by the order of the guns asked about in the last one.
      *
      * @param limit how many painted guns are drawn the regular way, at least 1
      */
@@ -57,38 +65,41 @@ public final class DisplayAdmission<S> {
         if (limit < 1) {
             throw new IllegalArgumentException("limit " + limit);
         }
-        // a new limit applies to the distances of the frame just ended, as the old one would have
+        // a new limit applies to the order of the frame just ended, as the old one would have
         this.limit = limit;
         this.reach = reach(limit);
-        inside = bound(limit);
-        outside = bound(reach);
+        Arrays.sort(asked, 0, count, NEAREST);
+        int kept = 0;
+        for (int i = 0; i < count; i++) {
+            State s = asked[i];
+            s.rank = i + 1;
+            if (stays(s)) {
+                kept++;
+            }
+        }
+        inside = count < limit ? Double.POSITIVE_INFINITY : asked[limit - 1].distance;
+        newcomers = Math.min(limit, reach - kept);
+        Arrays.fill(asked, 0, count, null);
         count = 0;
-        admittedNow = 0;
         drawnLast = drawnNow;
         drawnNow = 0;
         frame++;
     }
 
-    /** The {@code rank}-th nearest distance noted in the last frame; any distance when fewer were noted. */
-    private double bound(int rank) {
-        if (count <= rank) {
-            return Double.POSITIVE_INFINITY;
-        }
-        if (sorted.length < count) {
-            sorted = new double[distances.length];
-        }
-        System.arraycopy(distances, 0, sorted, 0, count);
-        Arrays.sort(sorted, 0, count);
-        return sorted[rank - 1];
+    /** Whether a gun asked about last frame, its rank set and {@code admitted} still last frame's, is in this one. */
+    private boolean stays(State s) {
+        return s.rank <= limit || s.admitted && s.rank <= reach;
     }
 
     /**
      * Whether this painted gun is drawn the regular way this frame; the same answer for the rest of the frame.
      *
      * @param distanceSq its squared distance from the camera
+     * @param order      for guns as far as each other, which comes first: the same for the slot from frame to frame,
+     *                   and different from other slots'
      * @param ready      whether its texture is ready; asked only of a gun that came in
      */
-    public boolean draws(S slot, double distanceSq, BooleanSupplier ready) {
+    public boolean draws(S slot, double distanceSq, long order, BooleanSupplier ready) {
         if (limit < 1) {
             return false;
         }
@@ -96,15 +107,18 @@ public final class DisplayAdmission<S> {
         if (state.frame == frame) {
             return state.drawn;
         }
-        boolean wasIn = state.frame == frame - 1 && state.admitted;
-        state.frame = frame;
-        note(distanceSq);
-        // one already in may stay to the reach; one new only comes in within the limit, however many came into view
-        state.admitted = wasIn ? distanceSq <= outside && admittedNow < reach
-                : distanceSq <= inside && admittedNow < limit;
-        if (state.admitted) {
-            admittedNow++;
+        if (state.frame == frame - 1) {
+            state.admitted = stays(state);
+        } else {
+            state.admitted = distanceSq <= inside && newcomers > 0;
+            if (state.admitted) {
+                newcomers--;
+            }
         }
+        state.frame = frame;
+        state.distance = distanceSq;
+        state.order = order;
+        note(state);
         state.drawn = state.admitted && ready.getAsBoolean();
         if (state.drawn) {
             drawnNow++;
@@ -112,11 +126,11 @@ public final class DisplayAdmission<S> {
         return state.drawn;
     }
 
-    private void note(double distanceSq) {
-        if (count == distances.length) {
-            distances = Arrays.copyOf(distances, count * 2);
+    private void note(State state) {
+        if (count == asked.length) {
+            asked = Arrays.copyOf(asked, count * 2);
         }
-        distances[count++] = distanceSq;
+        asked[count++] = state;
     }
 
     /** How many guns the last frame drew the regular way. For a diagnostic. */

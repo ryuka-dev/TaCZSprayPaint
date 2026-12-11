@@ -91,6 +91,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     static final long BUSY_MS = 1000;
     /** How much the kept textures may take together, in memory and on the graphics card, before new ones wait. */
     static final long BUDGET_MB = 512;
+    /**
+     * How much of it the guns on display blocks may have composed for them, so that a wall of them leaves room for the
+     * gun in the hand and the reveal.
+     */
+    static final long DISPLAYS_MB = 384;
     static final long FRAME_MS = Repainting.FRAME_MS;
     /** At most one new texture composed in this many milliseconds (about a frame at 60 fps). */
     static final long COMPOSE_GAP_MS = 15;
@@ -305,6 +310,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     private final Map<Key, Made> made = new HashMap<>();
     private final TextureBudget<Key> budget = new TextureBudget<>(BUDGET_MB << 20, KEPT, BUSY_MS);
+    /** Below how many bytes the textures being drawn are kept, for the texture asked for now. */
+    private long ceiling = BUDGET_MB << 20;
     private final Map<String, Optional<FinishData>> data = new HashMap<>();
     /** The texels that many finishes share (one gun's region, every pattern on it), by directory. */
     private final Map<String, SkinTexels[]> shared = new HashMap<>();
@@ -420,7 +427,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             // one new texture a frame at most: many guns seen at once are composed over the next frames instead of
             // all in one; until its turn, and while the textures kept are all being drawn and take all the bytes
             // there are, a gun is drawn with its own texture
-            if (now - composedAt < COMPOSE_GAP_MS || !budget.roomFor(now)) {
+            if (now - composedAt < COMPOSE_GAP_MS || !budget.roomFor(now, ceiling)) {
                 return null;
             }
             long started = System.nanoTime();
@@ -762,6 +769,22 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             }
         }
         return out;
+    }
+
+    /** Whether the texture for a gun on a display block is ready, composing it if it may be; see {@link #DISPLAYS_MB}. */
+    @Override
+    public boolean ready(ItemStack gun, ResourceLocation original, boolean lod) {
+        ceiling = DISPLAYS_MB << 20;
+        try {
+            return drawn(gun, original, lod) != null;
+        } finally {
+            ceiling = BUDGET_MB << 20;
+        }
+    }
+
+    /** Between frames: lets go of the textures over what is kept that have gone idle since one was last composed. */
+    public void tidy() {
+        evict(Util.getMillis());
     }
 
     private void evict(long now) {

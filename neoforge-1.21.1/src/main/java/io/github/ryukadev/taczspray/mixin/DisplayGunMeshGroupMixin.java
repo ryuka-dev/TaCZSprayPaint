@@ -21,7 +21,7 @@ public abstract class DisplayGunMeshGroupMixin {
     private static void taczspray$paintedDrawnRegularly(GunDisplayBlockEntity owner, int index, int overlay,
                                                         @Nullable DisplayGunMeshGroup.MovingDisplay display,
                                                         CallbackInfoReturnable<Boolean> cir) {
-        if (PaintedDisplays.drawnRegularly(owner, index, overlay)) {
+        if (PaintedDisplays.drawnRegularly(owner, index, overlay, display == null ? null : display.pose().center())) {
             cir.setReturnValue(false);
         }
     }

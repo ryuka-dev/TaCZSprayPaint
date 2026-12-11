@@ -55,6 +55,11 @@ public final class GunTextures {
         /** How this gun is drawn, or null to keep TaCZ's own texture. Only asked when {@link #paints} said yes. */
         @Nullable
         Drawn drawn(ItemStack gun, ResourceLocation original, boolean lod);
+
+        /** Whether {@link #drawn} would draw it now, for a gun on a display block, which may wait longer. */
+        default boolean ready(ItemStack gun, ResourceLocation original, boolean lod) {
+            return drawn(gun, original, lod) != null;
+        }
     }
 
     private static final Source NONE = new Source() {
@@ -191,7 +196,7 @@ public final class GunTextures {
             return false;
         }
         try {
-            return source.drawn(gun, original, lod) != null;
+            return source.ready(gun, original, lod);
         } catch (RuntimeException e) {
             disable(e);
             return false;

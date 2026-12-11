@@ -57,17 +57,27 @@ public final class TextureBudget<K> {
         }
     }
 
-    /** Whether another texture may be made: the bytes are not all spent, or some texture is idle and can go. */
+    /** Whether another texture may be made: {@link #roomFor(long, long)} within all the bytes there are. */
     public boolean roomFor(long now) {
-        if (total < maxBytes) {
+        return roomFor(now, maxBytes);
+    }
+
+    /**
+     * Whether another texture may be made, the textures being drawn kept below {@code ceiling} bytes (no more than
+     * all there are): those being drawn take less, once the idle ones go. One may go over by the one texture made.
+     */
+    public boolean roomFor(long now, long ceiling) {
+        long cap = Math.min(ceiling, maxBytes);
+        long busy = total;
+        if (busy < cap) {
             return true;
         }
         for (Entry entry : entries.values()) {
             if (now - entry.used >= busyMs) {
-                return true;
+                busy -= entry.bytes;
             }
         }
-        return false;
+        return busy < cap;
     }
 
     /** A texture made now, of this many bytes; then {@link #overflow} says what goes to make room. */

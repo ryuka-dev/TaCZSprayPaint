@@ -77,6 +77,26 @@ class TextureBudgetTest {
     }
 
     @Test
+    void aSmallIdleTextureMakesNoRoomWhenTheBusyOnesAreOverOnTheirOwn() {
+        TextureBudget<Integer> budget = new TextureBudget<>(100, 24, BUSY);
+        budget.add(1, 0, 0);
+        budget.add(2, 5, 0);
+        budget.add(3, 120, 2000);
+        assertFalse(budget.roomFor(2000), "letting the two idle ones go would still leave 120 being drawn");
+    }
+
+    @Test
+    void aLowerCeilingLeavesTheRestForOthers() {
+        TextureBudget<Integer> budget = new TextureBudget<>(100, 24, BUSY);
+        budget.add(1, 70, 0);
+        assertFalse(budget.roomFor(0, 60), "70 being drawn is over a ceiling of 60");
+        assertTrue(budget.roomFor(0), "but under all the bytes there are");
+        assertTrue(budget.roomFor(0, 1000), "a ceiling above all the bytes is all the bytes");
+        budget.add(2, 40, 0);
+        assertFalse(budget.roomFor(0, 1000));
+    }
+
+    @Test
     void replacingOrRemovingKeepsTheBytesRight() {
         TextureBudget<String> budget = new TextureBudget<>(1000, 24, BUSY);
         budget.add("a", 100, 0);

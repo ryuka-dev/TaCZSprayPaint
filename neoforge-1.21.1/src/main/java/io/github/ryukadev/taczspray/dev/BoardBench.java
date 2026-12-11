@@ -40,6 +40,7 @@ import java.util.function.Consumer;
  * of each, and one close up; then it quits. Lines start {@code [boards]}. Not part of the mod's behaviour.
  */
 public final class BoardBench {
+    /** A constant, so that reading it does not load this class, whose TaCZ 1.2 classes TaCZ 1.1 has not. */
     public static final String PROPERTY = "taczspray.boards";
     private static final int SETTLE = 60;
     private static final int MOVE = 60;
@@ -62,10 +63,6 @@ public final class BoardBench {
     private int fpsBefore = 120;
 
     private BoardBench() {
-    }
-
-    public static boolean enabled() {
-        return Integer.getInteger(PROPERTY, 0) > 0;
     }
 
     public static void start() {
