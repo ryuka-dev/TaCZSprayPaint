@@ -5,7 +5,7 @@ English | [中文](CHANGELOG.zh_cn.md)
 ## 1.3.0 (2026-12-12)
 
 - Every gun in TaCZ's own gun pack can now be sprayed: 33 more, 70 in all on TaCZ 1.2.0 (42 on TaCZ 1.1.6, 47 on
-  1.1.7, 54 on 1.1.8). Each has five Standard, five Modified, four Custom and three Collector's patterns. The new guns'
+  1.1.7, 54 on 1.1.8). Each of the new guns has five Standard, five Modified, four Custom and three Collector's patterns. The new guns'
   ids are under Gun ids in the guide to making finishes, and a server owner's own finishes that do not list their
   `guns` are sprayed on them too.
 - Ten new patterns: Walnut, Carbon Fiber and Malachite (Standard), Argyle, Hexgrid, Fret and Tiger (Modified),
@@ -16,13 +16,13 @@ English | [中文](CHANGELOG.zh_cn.md)
 - On seven guns that had finishes, the paint up close now covers what it should, and guns already sprayed with a shell
   finish change with it: the AUG's barrel is left bare; the SPAS-12's folded stock is painted; the Desert Eagle's and
   the CZ 75's grips are painted, and as the grip is the magazine, so is the magazine; the M16A4's carry handle is
-  painted; the M320's grenade is left bare, also by finishes that paint the whole gun; the minigun's handles are
+  painted; the M320's grenade is left bare, even by finishes that paint the whole gun; the minigun's handles are
   painted. A server owner's own finishes with `"cover": "shell"` change on these guns too.
-- The far model (in item frames, on pegboards, in third person and in other players' hands) had its paint shifted
-  from where it is up close on eight guns: the AK-47, HK G3, RPK and M249 on TaCZ 1.2, the SCAR-H on TaCZ 1.1.8 and
-  1.2, and the M107, the Vector and the SCAR-L on every release. It now matches; the AK-47's grip, for example, was
+- On eight guns the paint on the far model (in item frames, on pegboards, in third person and in other players' hands)
+  didn't line up with the paint up close: the AK-47, HK G3, RPK and M249 on TaCZ 1.2, the SCAR-H on TaCZ 1.1.8 and
+  1.2, and the M107, the Vector and the SCAR-L on every release. It lines up now; the AK-47's grip, for example, was
   bare and its magazine painted. The whole-gun finishes and finishes painted by hand are not affected.
-- Four more finishes painted by hand come with the mod, of the unique grade, on TaCZ 1.1.7 and later: Ancient
+- The mod comes with four more finishes painted by hand, of the Unique grade, for TaCZ 1.1.7 and later: Ancient
   Debris for the RPG-7, Lapis Lazuli for the P90, Quartz for the M107 and Copper for the M870. A series can list them
   as `ancient_debris`, `lapis_lazuli`, `quartz` and `copper`.
 - A painted finish can lay textures over parts of the gun, edge to edge as on a block (`"tiles"` in `finish.json`, up
