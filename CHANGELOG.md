@@ -19,9 +19,9 @@ English | [中文](CHANGELOG.zh_cn.md)
   painted; the M320's grenade is left bare, also by finishes that paint the whole gun; the minigun's handles are
   painted. A server owner's own finishes with `"cover": "shell"` change on these guns too.
 - The far model (in item frames, on pegboards, in third person and in other players' hands) had its paint shifted
-  from where it is up close on six guns: the AK-47, HK G3, RPK and M107 on TaCZ 1.2, the Vector on every release and
-  the SCAR-L on TaCZ 1.1.6 to 1.1.8. It now matches; the AK-47's grip, for example, was bare and its magazine painted.
-  The whole-gun finishes and finishes painted by hand are not affected.
+  from where it is up close on eight guns: the AK-47, HK G3, RPK and M249 on TaCZ 1.2, the SCAR-H on TaCZ 1.1.8 and
+  1.2, and the M107, the Vector and the SCAR-L on every release. It now matches; the AK-47's grip, for example, was
+  bare and its magazine painted. The whole-gun finishes and finishes painted by hand are not affected.
 - Four more finishes painted by hand come with the mod, of the unique grade, on TaCZ 1.1.7 and later: Ancient
   Debris for the RPG-7, Lapis Lazuli for the P90, Quartz for the M107 and Copper for the M870. A series can list them
   as `ancient_debris`, `lapis_lazuli`, `quartz` and `copper`.

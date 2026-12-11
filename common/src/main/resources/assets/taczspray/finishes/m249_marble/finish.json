@@ -3,5 +3,10 @@
   "pattern": "marble",
   "pixel": 0.25,
   "lod_pixel": 0.25,
-  "texels": "m249_shell"
+  "texels": {
+    "1.1.6": "m249_shell_116",
+    "1.1.7": "m249_shell_116",
+    "1.1.8": "m249_shell_116",
+    "1.2": "m249_shell_12"
+  }
 }

@@ -370,6 +370,9 @@
         "muzzle_flash",
         "trigger"
       ]
+    },
+    "lod": {
+      "facing": 0.6
     }
   },
   "deagle": {
@@ -407,7 +410,6 @@
       ],
       "exclude": [
         "additional_magazine",
-        "barrel",
         "bullet_in_barrel",
         "chamber",
         "hammer",
@@ -582,6 +584,9 @@
         "sight_illuminated",
         "trigger"
       ]
+    },
+    "lod": {
+      "scale": "none"
     }
   },
   "hcar": {
@@ -895,6 +900,9 @@
         "sight",
         "trigger"
       ]
+    },
+    "lod": {
+      "scale": "none"
     }
   },
   "m1014": {
@@ -949,6 +957,9 @@
     "note": "按骨骼名自动提的，2026-10-12 看过检查图",
     "lod@1.2.0": {
       "scale": "none",
+      "facing": 0.6
+    },
+    "lod": {
       "facing": 0.6
     }
   },
@@ -1086,6 +1097,9 @@
         "scope_pos",
         "trigger"
       ]
+    },
+    "lod": {
+      "scale": "none"
     }
   },
   "m1897": {
@@ -1153,7 +1167,10 @@
         "trigger"
       ]
     },
-    "note": "按骨骼名自动提的，2026-10-12 看过检查图"
+    "note": "按骨骼名自动提的，2026-10-12 看过检查图",
+    "lod@1.2.0": {
+      "facing": 0.6
+    }
   },
   "m320": {
     "shell": {
@@ -1393,6 +1410,9 @@
         "safety",
         "trigger"
       ]
+    },
+    "lod": {
+      "scale": "none"
     }
   },
   "mcx_spear_lt": {
@@ -1858,6 +1878,12 @@
         "sight_base",
         "trigger"
       ]
+    },
+    "lod@1.1.8": {
+      "scale": "none"
+    },
+    "lod@1.2.0": {
+      "scale": "none"
     }
   },
   "scar_l": {
@@ -1889,13 +1915,7 @@
       ]
     },
     "note": "按骨骼名自动提的，2026-10-12 看过检查图",
-    "lod@1.1.6": {
-      "scale": "none"
-    },
-    "lod@1.1.7": {
-      "scale": "none"
-    },
-    "lod@1.1.8": {
+    "lod": {
       "scale": "none"
     }
   },
