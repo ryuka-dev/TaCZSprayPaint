@@ -3965,6 +3965,6182 @@
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
+  },
+  {
+   "id": "aa12_carbon",
+   "gun": "tacz:aa12",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "aa12_hexgrid",
+   "gun": "tacz:aa12",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ai_awp_carbon",
+   "gun": "tacz:ai_awp",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ai_awp_hexgrid",
+   "gun": "tacz:ai_awp",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ai_awp_chrome",
+   "gun": "tacz:ai_awp",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ai_awp_flames",
+   "gun": "tacz:ai_awp",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ai_awp_damascus",
+   "gun": "tacz:ai_awp",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ai_awp_sunset",
+   "gun": "tacz:ai_awp",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ai_awp_violetscale",
+   "gun": "tacz:ai_awp",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_brass",
+   "gun": "tacz:ak12",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_carbon",
+   "gun": "tacz:ak12",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_malachite",
+   "gun": "tacz:ak12",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "ak12_rust",
+   "gun": "tacz:ak12",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_walnut",
+   "gun": "tacz:ak12",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_argyle",
+   "gun": "tacz:ak12",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_brushed",
+   "gun": "tacz:ak12",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_fret",
+   "gun": "tacz:ak12",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_hexgrid",
+   "gun": "tacz:ak12",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_tiger",
+   "gun": "tacz:ak12",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_anodized",
+   "gun": "tacz:ak12",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_flames",
+   "gun": "tacz:ak12",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_hazard",
+   "gun": "tacz:ak12",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_waves",
+   "gun": "tacz:ak12",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_gold",
+   "gun": "tacz:ak12",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_sunset",
+   "gun": "tacz:ak12",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak12_violetscale",
+   "gun": "tacz:ak12",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak47_carbon",
+   "gun": "tacz:ak47",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak47_hexgrid",
+   "gun": "tacz:ak47",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak47_flames",
+   "gun": "tacz:ak47",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak47_hazard",
+   "gun": "tacz:ak47",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak47_neon",
+   "gun": "tacz:ak47",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_brass",
+   "gun": "tacz:ak74m",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_carbon",
+   "gun": "tacz:ak74m",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_malachite",
+   "gun": "tacz:ak74m",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "ak74m_tartan",
+   "gun": "tacz:ak74m",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_walnut",
+   "gun": "tacz:ak74m",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_argyle",
+   "gun": "tacz:ak74m",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_brushed",
+   "gun": "tacz:ak74m",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_fret",
+   "gun": "tacz:ak74m",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_hexgrid",
+   "gun": "tacz:ak74m",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_tiger",
+   "gun": "tacz:ak74m",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_anodized",
+   "gun": "tacz:ak74m",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_flames",
+   "gun": "tacz:ak74m",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_neon",
+   "gun": "tacz:ak74m",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_waves",
+   "gun": "tacz:ak74m",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_damascus",
+   "gun": "tacz:ak74m",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_gold",
+   "gun": "tacz:ak74m",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_sunset",
+   "gun": "tacz:ak74m",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "aug_carbon",
+   "gun": "tacz:aug",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "aug_hexgrid",
+   "gun": "tacz:aug",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "aug_chrome",
+   "gun": "tacz:aug",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "aug_flames",
+   "gun": "tacz:aug",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "aug_waves",
+   "gun": "tacz:aug",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "aug_damascus",
+   "gun": "tacz:aug",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "aug_violetscale",
+   "gun": "tacz:aug",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_brass",
+   "gun": "tacz:b93r",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_carbon",
+   "gun": "tacz:b93r",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_malachite",
+   "gun": "tacz:b93r",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "b93r_tartan",
+   "gun": "tacz:b93r",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_walnut",
+   "gun": "tacz:b93r",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_argyle",
+   "gun": "tacz:b93r",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_brushed",
+   "gun": "tacz:b93r",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_fret",
+   "gun": "tacz:b93r",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_hexgrid",
+   "gun": "tacz:b93r",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_tiger",
+   "gun": "tacz:b93r",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_anodized",
+   "gun": "tacz:b93r",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_chrome",
+   "gun": "tacz:b93r",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_flames",
+   "gun": "tacz:b93r",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_hazard",
+   "gun": "tacz:b93r",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_damascus",
+   "gun": "tacz:b93r",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_gold",
+   "gun": "tacz:b93r",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "b93r_violetscale",
+   "gun": "tacz:b93r",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "cz75_carbon",
+   "gun": "tacz:cz75",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "cz75_hexgrid",
+   "gun": "tacz:cz75",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "cz75_anodized",
+   "gun": "tacz:cz75",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "cz75_flames",
+   "gun": "tacz:cz75",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "cz75_damascus",
+   "gun": "tacz:cz75",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "cz75_violetscale",
+   "gun": "tacz:cz75",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_brass",
+   "gun": "tacz:db_long",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_malachite",
+   "gun": "tacz:db_long",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "db_long_rust",
+   "gun": "tacz:db_long",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_tartan",
+   "gun": "tacz:db_long",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_walnut",
+   "gun": "tacz:db_long",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_argyle",
+   "gun": "tacz:db_long",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_brushed",
+   "gun": "tacz:db_long",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_candy",
+   "gun": "tacz:db_long",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_fret",
+   "gun": "tacz:db_long",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_tiger",
+   "gun": "tacz:db_long",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_chrome",
+   "gun": "tacz:db_long",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_flames",
+   "gun": "tacz:db_long",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_hazard",
+   "gun": "tacz:db_long",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_waves",
+   "gun": "tacz:db_long",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_damascus",
+   "gun": "tacz:db_long",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_sunset",
+   "gun": "tacz:db_long",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_long_violetscale",
+   "gun": "tacz:db_long",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_brass",
+   "gun": "tacz:db_short",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_malachite",
+   "gun": "tacz:db_short",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "db_short_rust",
+   "gun": "tacz:db_short",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_tartan",
+   "gun": "tacz:db_short",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_walnut",
+   "gun": "tacz:db_short",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_argyle",
+   "gun": "tacz:db_short",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_brushed",
+   "gun": "tacz:db_short",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_candy",
+   "gun": "tacz:db_short",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_fret",
+   "gun": "tacz:db_short",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_tiger",
+   "gun": "tacz:db_short",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_flames",
+   "gun": "tacz:db_short",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_hazard",
+   "gun": "tacz:db_short",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_neon",
+   "gun": "tacz:db_short",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_waves",
+   "gun": "tacz:db_short",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_gold",
+   "gun": "tacz:db_short",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_sunset",
+   "gun": "tacz:db_short",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "db_short_violetscale",
+   "gun": "tacz:db_short",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_carbon",
+   "gun": "tacz:deagle",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_hexgrid",
+   "gun": "tacz:deagle",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_carbon",
+   "gun": "tacz:deagle_golden",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_malachite",
+   "gun": "tacz:deagle_golden",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "deagle_golden_rust",
+   "gun": "tacz:deagle_golden",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_tartan",
+   "gun": "tacz:deagle_golden",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_walnut",
+   "gun": "tacz:deagle_golden",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_argyle",
+   "gun": "tacz:deagle_golden",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_brushed",
+   "gun": "tacz:deagle_golden",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_fret",
+   "gun": "tacz:deagle_golden",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_hexgrid",
+   "gun": "tacz:deagle_golden",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_tiger",
+   "gun": "tacz:deagle_golden",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_chrome",
+   "gun": "tacz:deagle_golden",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_flames",
+   "gun": "tacz:deagle_golden",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_hazard",
+   "gun": "tacz:deagle_golden",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_neon",
+   "gun": "tacz:deagle_golden",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_damascus",
+   "gun": "tacz:deagle_golden",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_titanium",
+   "gun": "tacz:deagle_golden",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "deagle_golden_violetscale",
+   "gun": "tacz:deagle_golden",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "fn_evolys_malachite",
+   "gun": "tacz:fn_evolys",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "fn_evolys_fret",
+   "gun": "tacz:fn_evolys",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "fn_evolys_damascus",
+   "gun": "tacz:fn_evolys",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "fn_evolys_gold",
+   "gun": "tacz:fn_evolys",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "fn_evolys_sunset",
+   "gun": "tacz:fn_evolys",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "fn_fal_walnut",
+   "gun": "tacz:fn_fal",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "fn_fal_tiger",
+   "gun": "tacz:fn_fal",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "fn_fal_flames",
+   "gun": "tacz:fn_fal",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "fn_fal_damascus",
+   "gun": "tacz:fn_fal",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "fn_fal_gold",
+   "gun": "tacz:fn_fal",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "fn_fal_sunset",
+   "gun": "tacz:fn_fal",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "g36k_carbon",
+   "gun": "tacz:g36k",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "g36k_hexgrid",
+   "gun": "tacz:g36k",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "g36k_anodized",
+   "gun": "tacz:g36k",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "g36k_flames",
+   "gun": "tacz:g36k",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "g36k_damascus",
+   "gun": "tacz:g36k",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "g36k_sunset",
+   "gun": "tacz:g36k",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "g36k_violetscale",
+   "gun": "tacz:g36k",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_brass",
+   "gun": "tacz:glock_17",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_carbon",
+   "gun": "tacz:glock_17",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_malachite",
+   "gun": "tacz:glock_17",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "glock_17_rust",
+   "gun": "tacz:glock_17",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_walnut",
+   "gun": "tacz:glock_17",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_argyle",
+   "gun": "tacz:glock_17",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_candy",
+   "gun": "tacz:glock_17",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_fret",
+   "gun": "tacz:glock_17",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_hexgrid",
+   "gun": "tacz:glock_17",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_tiger",
+   "gun": "tacz:glock_17",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_anodized",
+   "gun": "tacz:glock_17",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_flames",
+   "gun": "tacz:glock_17",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_hazard",
+   "gun": "tacz:glock_17",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_neon",
+   "gun": "tacz:glock_17",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_damascus",
+   "gun": "tacz:glock_17",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_gold",
+   "gun": "tacz:glock_17",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "glock_17_violetscale",
+   "gun": "tacz:glock_17",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_carbon",
+   "gun": "tacz:hcar",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_malachite",
+   "gun": "tacz:hcar",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "hcar_rust",
+   "gun": "tacz:hcar",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_tartan",
+   "gun": "tacz:hcar",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_walnut",
+   "gun": "tacz:hcar",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_argyle",
+   "gun": "tacz:hcar",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_brushed",
+   "gun": "tacz:hcar",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_fret",
+   "gun": "tacz:hcar",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_hexgrid",
+   "gun": "tacz:hcar",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_tiger",
+   "gun": "tacz:hcar",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_chrome",
+   "gun": "tacz:hcar",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_flames",
+   "gun": "tacz:hcar",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_neon",
+   "gun": "tacz:hcar",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_waves",
+   "gun": "tacz:hcar",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_gold",
+   "gun": "tacz:hcar",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_sunset",
+   "gun": "tacz:hcar",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hcar_violetscale",
+   "gun": "tacz:hcar",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk416d_malachite",
+   "gun": "tacz:hk416d",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "hk416d_argyle",
+   "gun": "tacz:hk416d",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk416d_anodized",
+   "gun": "tacz:hk416d",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk416d_flames",
+   "gun": "tacz:hk416d",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk416d_waves",
+   "gun": "tacz:hk416d",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk416d_gold",
+   "gun": "tacz:hk416d",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk416d_titanium",
+   "gun": "tacz:hk416d",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk416d_violetscale",
+   "gun": "tacz:hk416d",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_g3_walnut",
+   "gun": "tacz:hk_g3",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_g3_tiger",
+   "gun": "tacz:hk_g3",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_g3_flames",
+   "gun": "tacz:hk_g3",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_g3_damascus",
+   "gun": "tacz:hk_g3",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_g3_gold",
+   "gun": "tacz:hk_g3",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_g3_sunset",
+   "gun": "tacz:hk_g3",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_carbon",
+   "gun": "tacz:hk_mk23",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_malachite",
+   "gun": "tacz:hk_mk23",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "hk_mk23_rust",
+   "gun": "tacz:hk_mk23",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_tartan",
+   "gun": "tacz:hk_mk23",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_walnut",
+   "gun": "tacz:hk_mk23",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_argyle",
+   "gun": "tacz:hk_mk23",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_candy",
+   "gun": "tacz:hk_mk23",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_fret",
+   "gun": "tacz:hk_mk23",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_hexgrid",
+   "gun": "tacz:hk_mk23",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_tiger",
+   "gun": "tacz:hk_mk23",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_anodized",
+   "gun": "tacz:hk_mk23",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_chrome",
+   "gun": "tacz:hk_mk23",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_flames",
+   "gun": "tacz:hk_mk23",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_neon",
+   "gun": "tacz:hk_mk23",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_damascus",
+   "gun": "tacz:hk_mk23",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_titanium",
+   "gun": "tacz:hk_mk23",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mk23_violetscale",
+   "gun": "tacz:hk_mk23",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp5a5_carbon",
+   "gun": "tacz:hk_mp5a5",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp5a5_argyle",
+   "gun": "tacz:hk_mp5a5",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp5a5_flames",
+   "gun": "tacz:hk_mp5a5",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp5a5_hazard",
+   "gun": "tacz:hk_mp5a5",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp5a5_damascus",
+   "gun": "tacz:hk_mp5a5",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp5a5_violetscale",
+   "gun": "tacz:hk_mp5a5",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_brass",
+   "gun": "tacz:hk_mp7a1",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_carbon",
+   "gun": "tacz:hk_mp7a1",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_malachite",
+   "gun": "tacz:hk_mp7a1",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "hk_mp7a1_rust",
+   "gun": "tacz:hk_mp7a1",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_walnut",
+   "gun": "tacz:hk_mp7a1",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_argyle",
+   "gun": "tacz:hk_mp7a1",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_candy",
+   "gun": "tacz:hk_mp7a1",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_fret",
+   "gun": "tacz:hk_mp7a1",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_hexgrid",
+   "gun": "tacz:hk_mp7a1",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_tiger",
+   "gun": "tacz:hk_mp7a1",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_chrome",
+   "gun": "tacz:hk_mp7a1",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_flames",
+   "gun": "tacz:hk_mp7a1",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_neon",
+   "gun": "tacz:hk_mp7a1",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_waves",
+   "gun": "tacz:hk_mp7a1",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_damascus",
+   "gun": "tacz:hk_mp7a1",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_titanium",
+   "gun": "tacz:hk_mp7a1",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hk_mp7a1_violetscale",
+   "gun": "tacz:hk_mp7a1",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_brass",
+   "gun": "tacz:hm50b",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_carbon",
+   "gun": "tacz:hm50b",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_malachite",
+   "gun": "tacz:hm50b",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "hm50b_tartan",
+   "gun": "tacz:hm50b",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_walnut",
+   "gun": "tacz:hm50b",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_argyle",
+   "gun": "tacz:hm50b",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_brushed",
+   "gun": "tacz:hm50b",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_fret",
+   "gun": "tacz:hm50b",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_hexgrid",
+   "gun": "tacz:hm50b",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_tiger",
+   "gun": "tacz:hm50b",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_chrome",
+   "gun": "tacz:hm50b",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_flames",
+   "gun": "tacz:hm50b",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_hazard",
+   "gun": "tacz:hm50b",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_waves",
+   "gun": "tacz:hm50b",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_damascus",
+   "gun": "tacz:hm50b",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_sunset",
+   "gun": "tacz:hm50b",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "hm50b_violetscale",
+   "gun": "tacz:hm50b",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_brass",
+   "gun": "tacz:kar98",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_malachite",
+   "gun": "tacz:kar98",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "kar98_rust",
+   "gun": "tacz:kar98",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_tartan",
+   "gun": "tacz:kar98",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_walnut",
+   "gun": "tacz:kar98",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_argyle",
+   "gun": "tacz:kar98",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_brushed",
+   "gun": "tacz:kar98",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_candy",
+   "gun": "tacz:kar98",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_fret",
+   "gun": "tacz:kar98",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_tiger",
+   "gun": "tacz:kar98",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_anodized",
+   "gun": "tacz:kar98",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_flames",
+   "gun": "tacz:kar98",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_neon",
+   "gun": "tacz:kar98",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_waves",
+   "gun": "tacz:kar98",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_gold",
+   "gun": "tacz:kar98",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_sunset",
+   "gun": "tacz:kar98",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "kar98_violetscale",
+   "gun": "tacz:kar98",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_carbon",
+   "gun": "tacz:lonetrail",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_malachite",
+   "gun": "tacz:lonetrail",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "lonetrail_rust",
+   "gun": "tacz:lonetrail",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_tartan",
+   "gun": "tacz:lonetrail",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_walnut",
+   "gun": "tacz:lonetrail",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_argyle",
+   "gun": "tacz:lonetrail",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_brushed",
+   "gun": "tacz:lonetrail",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_fret",
+   "gun": "tacz:lonetrail",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_hexgrid",
+   "gun": "tacz:lonetrail",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_tiger",
+   "gun": "tacz:lonetrail",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_anodized",
+   "gun": "tacz:lonetrail",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_chrome",
+   "gun": "tacz:lonetrail",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_flames",
+   "gun": "tacz:lonetrail",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_hazard",
+   "gun": "tacz:lonetrail",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_damascus",
+   "gun": "tacz:lonetrail",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_gold",
+   "gun": "tacz:lonetrail",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "lonetrail_violetscale",
+   "gun": "tacz:lonetrail",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1014_malachite",
+   "gun": "tacz:m1014",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "m1014_fret",
+   "gun": "tacz:m1014",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1014_damascus",
+   "gun": "tacz:m1014",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1014_gold",
+   "gun": "tacz:m1014",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1014_titanium",
+   "gun": "tacz:m1014",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m107_carbon",
+   "gun": "tacz:m107",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m107_hexgrid",
+   "gun": "tacz:m107",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m107_waves",
+   "gun": "tacz:m107",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a1_walnut",
+   "gun": "tacz:m16a1",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a1_argyle",
+   "gun": "tacz:m16a1",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a1_flames",
+   "gun": "tacz:m16a1",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a1_damascus",
+   "gun": "tacz:m16a1",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a1_gold",
+   "gun": "tacz:m16a1",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a1_titanium",
+   "gun": "tacz:m16a1",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a4_walnut",
+   "gun": "tacz:m16a4",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a4_fret",
+   "gun": "tacz:m16a4",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a4_anodized",
+   "gun": "tacz:m16a4",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a4_flames",
+   "gun": "tacz:m16a4",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a4_neon",
+   "gun": "tacz:m16a4",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a4_gold",
+   "gun": "tacz:m16a4",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a4_sunset",
+   "gun": "tacz:m16a4",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m16a4_violetscale",
+   "gun": "tacz:m16a4",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_brass",
+   "gun": "tacz:m1866",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_malachite",
+   "gun": "tacz:m1866",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "m1866_rust",
+   "gun": "tacz:m1866",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_tartan",
+   "gun": "tacz:m1866",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_walnut",
+   "gun": "tacz:m1866",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_argyle",
+   "gun": "tacz:m1866",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_brushed",
+   "gun": "tacz:m1866",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_candy",
+   "gun": "tacz:m1866",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_fret",
+   "gun": "tacz:m1866",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_tiger",
+   "gun": "tacz:m1866",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_chrome",
+   "gun": "tacz:m1866",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_flames",
+   "gun": "tacz:m1866",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_hazard",
+   "gun": "tacz:m1866",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_waves",
+   "gun": "tacz:m1866",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_damascus",
+   "gun": "tacz:m1866",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_sunset",
+   "gun": "tacz:m1866",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1866_violetscale",
+   "gun": "tacz:m1866",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_brass",
+   "gun": "tacz:m1897",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_malachite",
+   "gun": "tacz:m1897",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "m1897_rust",
+   "gun": "tacz:m1897",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_tartan",
+   "gun": "tacz:m1897",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_walnut",
+   "gun": "tacz:m1897",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_argyle",
+   "gun": "tacz:m1897",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_brushed",
+   "gun": "tacz:m1897",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_candy",
+   "gun": "tacz:m1897",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_fret",
+   "gun": "tacz:m1897",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_tiger",
+   "gun": "tacz:m1897",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_chrome",
+   "gun": "tacz:m1897",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_flames",
+   "gun": "tacz:m1897",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_neon",
+   "gun": "tacz:m1897",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_waves",
+   "gun": "tacz:m1897",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_gold",
+   "gun": "tacz:m1897",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_titanium",
+   "gun": "tacz:m1897",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1897_violetscale",
+   "gun": "tacz:m1897",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_brass",
+   "gun": "tacz:m1911",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_carbon",
+   "gun": "tacz:m1911",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_malachite",
+   "gun": "tacz:m1911",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "m1911_rust",
+   "gun": "tacz:m1911",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_walnut",
+   "gun": "tacz:m1911",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_argyle",
+   "gun": "tacz:m1911",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_candy",
+   "gun": "tacz:m1911",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_fret",
+   "gun": "tacz:m1911",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_hexgrid",
+   "gun": "tacz:m1911",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_tiger",
+   "gun": "tacz:m1911",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_anodized",
+   "gun": "tacz:m1911",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_flames",
+   "gun": "tacz:m1911",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_hazard",
+   "gun": "tacz:m1911",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_neon",
+   "gun": "tacz:m1911",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_damascus",
+   "gun": "tacz:m1911",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_titanium",
+   "gun": "tacz:m1911",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m1911_violetscale",
+   "gun": "tacz:m1911",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m249_malachite",
+   "gun": "tacz:m249",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "m249_tiger",
+   "gun": "tacz:m249",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m249_waves",
+   "gun": "tacz:m249",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m320_carbon",
+   "gun": "tacz:m320",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m320_hexgrid",
+   "gun": "tacz:m320",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m320_waves",
+   "gun": "tacz:m320",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m320_damascus",
+   "gun": "tacz:m320",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m320_titanium",
+   "gun": "tacz:m320",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m320_violetscale",
+   "gun": "tacz:m320",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m4a1_malachite",
+   "gun": "tacz:m4a1",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "m4a1_fret",
+   "gun": "tacz:m4a1",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m4a1_anodized",
+   "gun": "tacz:m4a1",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m4a1_flames",
+   "gun": "tacz:m4a1",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m4a1_damascus",
+   "gun": "tacz:m4a1",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m4a1_violetscale",
+   "gun": "tacz:m4a1",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m700_carbon",
+   "gun": "tacz:m700",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m700_tiger",
+   "gun": "tacz:m700",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m700_anodized",
+   "gun": "tacz:m700",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m700_flames",
+   "gun": "tacz:m700",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m700_hazard",
+   "gun": "tacz:m700",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m700_damascus",
+   "gun": "tacz:m700",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m700_violetscale",
+   "gun": "tacz:m700",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m870_walnut",
+   "gun": "tacz:m870",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m870_hexgrid",
+   "gun": "tacz:m870",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m870_damascus",
+   "gun": "tacz:m870",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m870_gold",
+   "gun": "tacz:m870",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m870_sunset",
+   "gun": "tacz:m870",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m95_malachite",
+   "gun": "tacz:m95",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "m95_argyle",
+   "gun": "tacz:m95",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m95_waves",
+   "gun": "tacz:m95",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m95_gold",
+   "gun": "tacz:m95",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m95_titanium",
+   "gun": "tacz:m95",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m95_violetscale",
+   "gun": "tacz:m95",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_brass",
+   "gun": "tacz:m9a4",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_carbon",
+   "gun": "tacz:m9a4",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_malachite",
+   "gun": "tacz:m9a4",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "m9a4_tartan",
+   "gun": "tacz:m9a4",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_walnut",
+   "gun": "tacz:m9a4",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_argyle",
+   "gun": "tacz:m9a4",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_brushed",
+   "gun": "tacz:m9a4",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_fret",
+   "gun": "tacz:m9a4",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_hexgrid",
+   "gun": "tacz:m9a4",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_tiger",
+   "gun": "tacz:m9a4",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_anodized",
+   "gun": "tacz:m9a4",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_chrome",
+   "gun": "tacz:m9a4",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_flames",
+   "gun": "tacz:m9a4",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_neon",
+   "gun": "tacz:m9a4",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_gold",
+   "gun": "tacz:m9a4",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_titanium",
+   "gun": "tacz:m9a4",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_violetscale",
+   "gun": "tacz:m9a4",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_brass",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_carbon",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_malachite",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "mcx_spear_lt_rust",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_walnut",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_argyle",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_candy",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_fret",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_hexgrid",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_tiger",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_chrome",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_flames",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_neon",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_waves",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_damascus",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_sunset",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mcx_spear_lt_violetscale",
+   "gun": "tacz:mcx_spear_lt",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "minigun_carbon",
+   "gun": "tacz:minigun",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "minigun_argyle",
+   "gun": "tacz:minigun",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "minigun_waves",
+   "gun": "tacz:minigun",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk14_walnut",
+   "gun": "tacz:mk14",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk14_fret",
+   "gun": "tacz:mk14",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk14_anodized",
+   "gun": "tacz:mk14",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk14_hazard",
+   "gun": "tacz:mk14",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk14_damascus",
+   "gun": "tacz:mk14",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk14_gold",
+   "gun": "tacz:mk14",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk14_sunset",
+   "gun": "tacz:mk14",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_brass",
+   "gun": "tacz:mk18",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_carbon",
+   "gun": "tacz:mk18",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_malachite",
+   "gun": "tacz:mk18",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "mk18_tartan",
+   "gun": "tacz:mk18",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_walnut",
+   "gun": "tacz:mk18",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_argyle",
+   "gun": "tacz:mk18",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_brushed",
+   "gun": "tacz:mk18",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_fret",
+   "gun": "tacz:mk18",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_hexgrid",
+   "gun": "tacz:mk18",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_tiger",
+   "gun": "tacz:mk18",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_flames",
+   "gun": "tacz:mk18",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_hazard",
+   "gun": "tacz:mk18",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_neon",
+   "gun": "tacz:mk18",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_waves",
+   "gun": "tacz:mk18",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_damascus",
+   "gun": "tacz:mk18",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_gold",
+   "gun": "tacz:mk18",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_titanium",
+   "gun": "tacz:mk18",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_carbon",
+   "gun": "tacz:mrad",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_malachite",
+   "gun": "tacz:mrad",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "mrad_rust",
+   "gun": "tacz:mrad",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_tartan",
+   "gun": "tacz:mrad",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_walnut",
+   "gun": "tacz:mrad",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_argyle",
+   "gun": "tacz:mrad",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_candy",
+   "gun": "tacz:mrad",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_fret",
+   "gun": "tacz:mrad",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_hexgrid",
+   "gun": "tacz:mrad",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_tiger",
+   "gun": "tacz:mrad",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_chrome",
+   "gun": "tacz:mrad",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_flames",
+   "gun": "tacz:mrad",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_neon",
+   "gun": "tacz:mrad",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_waves",
+   "gun": "tacz:mrad",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_gold",
+   "gun": "tacz:mrad",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_sunset",
+   "gun": "tacz:mrad",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mrad_violetscale",
+   "gun": "tacz:mrad",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_brass",
+   "gun": "tacz:p320",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_carbon",
+   "gun": "tacz:p320",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_malachite",
+   "gun": "tacz:p320",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "p320_rust",
+   "gun": "tacz:p320",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_walnut",
+   "gun": "tacz:p320",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_argyle",
+   "gun": "tacz:p320",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_brushed",
+   "gun": "tacz:p320",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_fret",
+   "gun": "tacz:p320",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_hexgrid",
+   "gun": "tacz:p320",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_tiger",
+   "gun": "tacz:p320",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_chrome",
+   "gun": "tacz:p320",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_flames",
+   "gun": "tacz:p320",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_hazard",
+   "gun": "tacz:p320",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_neon",
+   "gun": "tacz:p320",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_damascus",
+   "gun": "tacz:p320",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_titanium",
+   "gun": "tacz:p320",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p320_violetscale",
+   "gun": "tacz:p320",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p90_carbon",
+   "gun": "tacz:p90",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p90_hexgrid",
+   "gun": "tacz:p90",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p90_anodized",
+   "gun": "tacz:p90",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p90_chrome",
+   "gun": "tacz:p90",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p90_hazard",
+   "gun": "tacz:p90",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p90_damascus",
+   "gun": "tacz:p90",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p90_gold",
+   "gun": "tacz:p90",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_brass",
+   "gun": "tacz:pkm",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_carbon",
+   "gun": "tacz:pkm",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_malachite",
+   "gun": "tacz:pkm",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "pkm_tartan",
+   "gun": "tacz:pkm",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_walnut",
+   "gun": "tacz:pkm",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_argyle",
+   "gun": "tacz:pkm",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_candy",
+   "gun": "tacz:pkm",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_fret",
+   "gun": "tacz:pkm",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_hexgrid",
+   "gun": "tacz:pkm",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_tiger",
+   "gun": "tacz:pkm",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_chrome",
+   "gun": "tacz:pkm",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_flames",
+   "gun": "tacz:pkm",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_hazard",
+   "gun": "tacz:pkm",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_waves",
+   "gun": "tacz:pkm",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_damascus",
+   "gun": "tacz:pkm",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_titanium",
+   "gun": "tacz:pkm",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "pkm_violetscale",
+   "gun": "tacz:pkm",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_191_malachite",
+   "gun": "tacz:qbz_191",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "qbz_191_tiger",
+   "gun": "tacz:qbz_191",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_191_anodized",
+   "gun": "tacz:qbz_191",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_191_chrome",
+   "gun": "tacz:qbz_191",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_191_flames",
+   "gun": "tacz:qbz_191",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_191_gold",
+   "gun": "tacz:qbz_191",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_191_sunset",
+   "gun": "tacz:qbz_191",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_191_violetscale",
+   "gun": "tacz:qbz_191",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_95_walnut",
+   "gun": "tacz:qbz_95",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_95_tiger",
+   "gun": "tacz:qbz_95",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_95_anodized",
+   "gun": "tacz:qbz_95",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_95_hazard",
+   "gun": "tacz:qbz_95",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_95_damascus",
+   "gun": "tacz:qbz_95",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_95_gold",
+   "gun": "tacz:qbz_95",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qbz_95_titanium",
+   "gun": "tacz:qbz_95",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_carbon",
+   "gun": "tacz:qr_24",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_malachite",
+   "gun": "tacz:qr_24",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "qr_24_rust",
+   "gun": "tacz:qr_24",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_tartan",
+   "gun": "tacz:qr_24",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_walnut",
+   "gun": "tacz:qr_24",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_argyle",
+   "gun": "tacz:qr_24",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_candy",
+   "gun": "tacz:qr_24",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_fret",
+   "gun": "tacz:qr_24",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_hexgrid",
+   "gun": "tacz:qr_24",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_tiger",
+   "gun": "tacz:qr_24",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_anodized",
+   "gun": "tacz:qr_24",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_chrome",
+   "gun": "tacz:qr_24",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_neon",
+   "gun": "tacz:qr_24",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_waves",
+   "gun": "tacz:qr_24",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_damascus",
+   "gun": "tacz:qr_24",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_sunset",
+   "gun": "tacz:qr_24",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_violetscale",
+   "gun": "tacz:qr_24",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_brass",
+   "gun": "tacz:rhino357",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_carbon",
+   "gun": "tacz:rhino357",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_malachite",
+   "gun": "tacz:rhino357",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "rhino357_tartan",
+   "gun": "tacz:rhino357",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_walnut",
+   "gun": "tacz:rhino357",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_argyle",
+   "gun": "tacz:rhino357",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_candy",
+   "gun": "tacz:rhino357",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_fret",
+   "gun": "tacz:rhino357",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_hexgrid",
+   "gun": "tacz:rhino357",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_tiger",
+   "gun": "tacz:rhino357",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_anodized",
+   "gun": "tacz:rhino357",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_flames",
+   "gun": "tacz:rhino357",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_hazard",
+   "gun": "tacz:rhino357",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_neon",
+   "gun": "tacz:rhino357",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_gold",
+   "gun": "tacz:rhino357",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_titanium",
+   "gun": "tacz:rhino357",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rhino357_violetscale",
+   "gun": "tacz:rhino357",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rpg7_carbon",
+   "gun": "tacz:rpg7",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rpg7_fret",
+   "gun": "tacz:rpg7",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rpg7_neon",
+   "gun": "tacz:rpg7",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rpk_walnut",
+   "gun": "tacz:rpk",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rpk_hexgrid",
+   "gun": "tacz:rpk",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "rpk_waves",
+   "gun": "tacz:rpk",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_h_malachite",
+   "gun": "tacz:scar_h",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "scar_h_argyle",
+   "gun": "tacz:scar_h",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_h_chrome",
+   "gun": "tacz:scar_h",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_h_flames",
+   "gun": "tacz:scar_h",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_h_hazard",
+   "gun": "tacz:scar_h",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_h_damascus",
+   "gun": "tacz:scar_h",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_h_titanium",
+   "gun": "tacz:scar_h",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_h_violetscale",
+   "gun": "tacz:scar_h",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_l_carbon",
+   "gun": "tacz:scar_l",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_l_argyle",
+   "gun": "tacz:scar_l",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_l_flames",
+   "gun": "tacz:scar_l",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_l_hazard",
+   "gun": "tacz:scar_l",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_l_damascus",
+   "gun": "tacz:scar_l",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_l_gold",
+   "gun": "tacz:scar_l",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_carbon",
+   "gun": "tacz:scar_mk20",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_malachite",
+   "gun": "tacz:scar_mk20",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "scar_mk20_rust",
+   "gun": "tacz:scar_mk20",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_tartan",
+   "gun": "tacz:scar_mk20",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_walnut",
+   "gun": "tacz:scar_mk20",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_argyle",
+   "gun": "tacz:scar_mk20",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_brushed",
+   "gun": "tacz:scar_mk20",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_fret",
+   "gun": "tacz:scar_mk20",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_hexgrid",
+   "gun": "tacz:scar_mk20",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_tiger",
+   "gun": "tacz:scar_mk20",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_anodized",
+   "gun": "tacz:scar_mk20",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_hazard",
+   "gun": "tacz:scar_mk20",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_neon",
+   "gun": "tacz:scar_mk20",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_waves",
+   "gun": "tacz:scar_mk20",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_damascus",
+   "gun": "tacz:scar_mk20",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_gold",
+   "gun": "tacz:scar_mk20",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_sunset",
+   "gun": "tacz:scar_mk20",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_brass",
+   "gun": "tacz:sks_tactical",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_carbon",
+   "gun": "tacz:sks_tactical",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_malachite",
+   "gun": "tacz:sks_tactical",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "sks_tactical_rust",
+   "gun": "tacz:sks_tactical",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_walnut",
+   "gun": "tacz:sks_tactical",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_argyle",
+   "gun": "tacz:sks_tactical",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_candy",
+   "gun": "tacz:sks_tactical",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_fret",
+   "gun": "tacz:sks_tactical",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_hexgrid",
+   "gun": "tacz:sks_tactical",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_tiger",
+   "gun": "tacz:sks_tactical",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_anodized",
+   "gun": "tacz:sks_tactical",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_flames",
+   "gun": "tacz:sks_tactical",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_neon",
+   "gun": "tacz:sks_tactical",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_waves",
+   "gun": "tacz:sks_tactical",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_gold",
+   "gun": "tacz:sks_tactical",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_titanium",
+   "gun": "tacz:sks_tactical",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "sks_tactical_violetscale",
+   "gun": "tacz:sks_tactical",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "spas_12_walnut",
+   "gun": "tacz:spas_12",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "spas_12_tiger",
+   "gun": "tacz:spas_12",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "spas_12_gold",
+   "gun": "tacz:spas_12",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "spas_12_sunset",
+   "gun": "tacz:spas_12",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "spas_12_violetscale",
+   "gun": "tacz:spas_12",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "spr15hb_malachite",
+   "gun": "tacz:spr15hb",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "spr15hb_fret",
+   "gun": "tacz:spr15hb",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "spr15hb_anodized",
+   "gun": "tacz:spr15hb",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "spr15hb_chrome",
+   "gun": "tacz:spr15hb",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "spr15hb_hazard",
+   "gun": "tacz:spr15hb",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "spr15hb_damascus",
+   "gun": "tacz:spr15hb",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "spr15hb_titanium",
+   "gun": "tacz:spr15hb",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "spr15hb_violetscale",
+   "gun": "tacz:spr15hb",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_brass",
+   "gun": "tacz:springfield1873",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_malachite",
+   "gun": "tacz:springfield1873",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "springfield1873_rust",
+   "gun": "tacz:springfield1873",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_tartan",
+   "gun": "tacz:springfield1873",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_walnut",
+   "gun": "tacz:springfield1873",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_argyle",
+   "gun": "tacz:springfield1873",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_brushed",
+   "gun": "tacz:springfield1873",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_candy",
+   "gun": "tacz:springfield1873",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_fret",
+   "gun": "tacz:springfield1873",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_tiger",
+   "gun": "tacz:springfield1873",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_chrome",
+   "gun": "tacz:springfield1873",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_flames",
+   "gun": "tacz:springfield1873",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_neon",
+   "gun": "tacz:springfield1873",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_waves",
+   "gun": "tacz:springfield1873",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_damascus",
+   "gun": "tacz:springfield1873",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_gold",
+   "gun": "tacz:springfield1873",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "springfield1873_sunset",
+   "gun": "tacz:springfield1873",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_carbon",
+   "gun": "tacz:svd",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_malachite",
+   "gun": "tacz:svd",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "svd_rust",
+   "gun": "tacz:svd",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_tartan",
+   "gun": "tacz:svd",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_walnut",
+   "gun": "tacz:svd",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_argyle",
+   "gun": "tacz:svd",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_brushed",
+   "gun": "tacz:svd",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_fret",
+   "gun": "tacz:svd",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_hexgrid",
+   "gun": "tacz:svd",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_tiger",
+   "gun": "tacz:svd",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_flames",
+   "gun": "tacz:svd",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_hazard",
+   "gun": "tacz:svd",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_neon",
+   "gun": "tacz:svd",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_waves",
+   "gun": "tacz:svd",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_damascus",
+   "gun": "tacz:svd",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_titanium",
+   "gun": "tacz:svd",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "svd_violetscale",
+   "gun": "tacz:svd",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus500_carbon",
+   "gun": "tacz:taurus500",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus500_hexgrid",
+   "gun": "tacz:taurus500",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus500_damascus",
+   "gun": "tacz:taurus500",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus500_titanium",
+   "gun": "tacz:taurus500",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus500_violetscale",
+   "gun": "tacz:taurus500",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_brass",
+   "gun": "tacz:taurus943",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_carbon",
+   "gun": "tacz:taurus943",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_malachite",
+   "gun": "tacz:taurus943",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "taurus943_tartan",
+   "gun": "tacz:taurus943",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_walnut",
+   "gun": "tacz:taurus943",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_argyle",
+   "gun": "tacz:taurus943",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_candy",
+   "gun": "tacz:taurus943",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_fret",
+   "gun": "tacz:taurus943",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_hexgrid",
+   "gun": "tacz:taurus943",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_tiger",
+   "gun": "tacz:taurus943",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_anodized",
+   "gun": "tacz:taurus943",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_chrome",
+   "gun": "tacz:taurus943",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_flames",
+   "gun": "tacz:taurus943",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_neon",
+   "gun": "tacz:taurus943",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_damascus",
+   "gun": "tacz:taurus943",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_titanium",
+   "gun": "tacz:taurus943",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "taurus943_violetscale",
+   "gun": "tacz:taurus943",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_brass",
+   "gun": "tacz:tec_9",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_carbon",
+   "gun": "tacz:tec_9",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_malachite",
+   "gun": "tacz:tec_9",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "tec_9_rust",
+   "gun": "tacz:tec_9",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_walnut",
+   "gun": "tacz:tec_9",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_argyle",
+   "gun": "tacz:tec_9",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_candy",
+   "gun": "tacz:tec_9",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_fret",
+   "gun": "tacz:tec_9",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_hexgrid",
+   "gun": "tacz:tec_9",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_tiger",
+   "gun": "tacz:tec_9",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_chrome",
+   "gun": "tacz:tec_9",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_flames",
+   "gun": "tacz:tec_9",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_hazard",
+   "gun": "tacz:tec_9",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_neon",
+   "gun": "tacz:tec_9",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_gold",
+   "gun": "tacz:tec_9",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_titanium",
+   "gun": "tacz:tec_9",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "tec_9_violetscale",
+   "gun": "tacz:tec_9",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_brass",
+   "gun": "tacz:timeless50",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_carbon",
+   "gun": "tacz:timeless50",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_malachite",
+   "gun": "tacz:timeless50",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "timeless50_tartan",
+   "gun": "tacz:timeless50",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_walnut",
+   "gun": "tacz:timeless50",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_argyle",
+   "gun": "tacz:timeless50",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_candy",
+   "gun": "tacz:timeless50",
+   "look": "candy",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_fret",
+   "gun": "tacz:timeless50",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_hexgrid",
+   "gun": "tacz:timeless50",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_tiger",
+   "gun": "tacz:timeless50",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_anodized",
+   "gun": "tacz:timeless50",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_chrome",
+   "gun": "tacz:timeless50",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_flames",
+   "gun": "tacz:timeless50",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_hazard",
+   "gun": "tacz:timeless50",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_damascus",
+   "gun": "tacz:timeless50",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_gold",
+   "gun": "tacz:timeless50",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "timeless50_violetscale",
+   "gun": "tacz:timeless50",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "type_81_walnut",
+   "gun": "tacz:type_81",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "type_81_argyle",
+   "gun": "tacz:type_81",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "type_81_gold",
+   "gun": "tacz:type_81",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "type_81_sunset",
+   "gun": "tacz:type_81",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "type_81_violetscale",
+   "gun": "tacz:type_81",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ump45_malachite",
+   "gun": "tacz:ump45",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "ump45_fret",
+   "gun": "tacz:ump45",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ump45_anodized",
+   "gun": "tacz:ump45",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ump45_chrome",
+   "gun": "tacz:ump45",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ump45_damascus",
+   "gun": "tacz:ump45",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ump45_gold",
+   "gun": "tacz:ump45",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ump45_titanium",
+   "gun": "tacz:ump45",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_carbon",
+   "gun": "tacz:urgi",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_malachite",
+   "gun": "tacz:urgi",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "urgi_rust",
+   "gun": "tacz:urgi",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_tartan",
+   "gun": "tacz:urgi",
+   "look": "tartan",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_walnut",
+   "gun": "tacz:urgi",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_argyle",
+   "gun": "tacz:urgi",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_brushed",
+   "gun": "tacz:urgi",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_fret",
+   "gun": "tacz:urgi",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_hexgrid",
+   "gun": "tacz:urgi",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_tiger",
+   "gun": "tacz:urgi",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_chrome",
+   "gun": "tacz:urgi",
+   "look": "chrome",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_flames",
+   "gun": "tacz:urgi",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_hazard",
+   "gun": "tacz:urgi",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_neon",
+   "gun": "tacz:urgi",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_gold",
+   "gun": "tacz:urgi",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_sunset",
+   "gun": "tacz:urgi",
+   "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_violetscale",
+   "gun": "tacz:urgi",
+   "look": "violetscale",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_brass",
+   "gun": "tacz:uzi",
+   "look": "brass",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_carbon",
+   "gun": "tacz:uzi",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_malachite",
+   "gun": "tacz:uzi",
+   "look": "malachite",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 0.45
+  },
+  {
+   "id": "uzi_rust",
+   "gun": "tacz:uzi",
+   "look": "rust",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_walnut",
+   "gun": "tacz:uzi",
+   "look": "walnut",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_argyle",
+   "gun": "tacz:uzi",
+   "look": "argyle",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_brushed",
+   "gun": "tacz:uzi",
+   "look": "brushed",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_fret",
+   "gun": "tacz:uzi",
+   "look": "fret",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_hexgrid",
+   "gun": "tacz:uzi",
+   "look": "hexgrid",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_tiger",
+   "gun": "tacz:uzi",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_anodized",
+   "gun": "tacz:uzi",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_hazard",
+   "gun": "tacz:uzi",
+   "look": "hazard",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_neon",
+   "gun": "tacz:uzi",
+   "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_waves",
+   "gun": "tacz:uzi",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_damascus",
+   "gun": "tacz:uzi",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_gold",
+   "gun": "tacz:uzi",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "uzi_titanium",
+   "gun": "tacz:uzi",
+   "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "vector45_carbon",
+   "gun": "tacz:vector45",
+   "look": "carbon",
+   "grade": 1,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "vector45_tiger",
+   "gun": "tacz:vector45",
+   "look": "tiger",
+   "grade": 2,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "vector45_anodized",
+   "gun": "tacz:vector45",
+   "look": "anodized",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "vector45_flames",
+   "gun": "tacz:vector45",
+   "look": "flames",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "vector45_waves",
+   "gun": "tacz:vector45",
+   "look": "waves",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "vector45_damascus",
+   "gun": "tacz:vector45",
+   "look": "damascus",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "vector45_gold",
+   "gun": "tacz:vector45",
+   "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
   }
  ]
 }

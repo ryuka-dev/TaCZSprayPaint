@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "pattern": "fret",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": {
+    "1.1.6": "uzi_shell_116",
+    "1.1.7": "uzi_shell_116",
+    "1.1.8": "uzi_shell_116",
+    "1.2": "uzi_shell_12"
+  },
+  "projection": "side"
+}

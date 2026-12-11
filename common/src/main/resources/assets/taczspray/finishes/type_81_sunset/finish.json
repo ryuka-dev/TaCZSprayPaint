@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "pattern": "sunset",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": {
+    "1.1.6": "type_81_full_116",
+    "1.1.7": "type_81_full_116",
+    "1.1.8": "type_81_full_116",
+    "1.2": "type_81_full_12"
+  },
+  "anim": [
+    {
+      "type": "hue",
+      "period": 8.0,
+      "degrees": 30
+    }
+  ],
+  "projection": "side"
+}

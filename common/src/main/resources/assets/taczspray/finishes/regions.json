@@ -17,6 +17,10 @@
    "1.2": "ai_awp_shell_12"
   }
  },
+ "ak12": {
+  "full": "ak12_full",
+  "shell": "ak12_shell"
+ },
  "ak47": {
   "full": {
    "1.1.6": "ak47_full_116",
@@ -31,6 +35,10 @@
    "1.2": "ak47_shell_12"
   }
  },
+ "ak74m": {
+  "full": "ak74m_full",
+  "shell": "ak74m_shell"
+ },
  "aug": {
   "full": {
    "1.1.6": "aug_full_116",
@@ -43,6 +51,20 @@
    "1.1.7": "aug_shell_117",
    "1.1.8": "aug_shell_117",
    "1.2": "aug_shell_117"
+  }
+ },
+ "b93r": {
+  "full": {
+   "1.1.6": "b93r_full_116",
+   "1.1.7": "b93r_full_117",
+   "1.1.8": "b93r_full_117",
+   "1.2": "b93r_full_117"
+  },
+  "shell": {
+   "1.1.6": "b93r_shell_116",
+   "1.1.7": "b93r_shell_117",
+   "1.1.8": "b93r_shell_117",
+   "1.2": "b93r_shell_117"
   }
  },
  "cz75": {
@@ -59,9 +81,21 @@
    "1.2": "cz75_shell_117"
   }
  },
+ "db_long": {
+  "full": "db_long_full",
+  "shell": "db_long_shell"
+ },
+ "db_short": {
+  "full": "db_short_full",
+  "shell": "db_short_shell"
+ },
  "deagle": {
   "full": "deagle_full",
   "shell": "deagle_shell"
+ },
+ "deagle_golden": {
+  "full": "deagle_golden_full",
+  "shell": "deagle_golden_shell"
  },
  "fn_evolys": {
   "full": "fn_evolys_full",
@@ -78,6 +112,14 @@
  "g36k": {
   "full": "g36k_full",
   "shell": "g36k_shell"
+ },
+ "glock_17": {
+  "full": "glock_17_full",
+  "shell": "glock_17_shell"
+ },
+ "hcar": {
+  "full": "hcar_full",
+  "shell": "hcar_shell"
  },
  "hk416d": {
   "full": {
@@ -107,6 +149,10 @@
    "1.2": "hk_g3_shell_12"
   }
  },
+ "hk_mk23": {
+  "full": "hk_mk23_full",
+  "shell": "hk_mk23_shell"
+ },
  "hk_mp5a5": {
   "full": {
    "1.1.6": "hk_mp5a5_full_116",
@@ -120,6 +166,25 @@
    "1.1.8": "hk_mp5a5_shell_118",
    "1.2": "hk_mp5a5_shell_118"
   }
+ },
+ "hk_mp7a1": {
+  "full": "hk_mp7a1_full",
+  "shell": "hk_mp7a1_shell"
+ },
+ "hm50b": {
+  "full": "hm50b_full",
+  "shell": "hm50b_shell"
+ },
+ "kar98": {
+  "full": {
+   "1.1.8": "kar98_full_118",
+   "1.2": "kar98_full_12"
+  },
+  "shell": "kar98_shell"
+ },
+ "lonetrail": {
+  "full": "lonetrail_full",
+  "shell": "lonetrail_shell"
  },
  "m1014": {
   "full": "m1014_full",
@@ -167,6 +232,18 @@
    "1.2": "m16a4_shell_118"
   }
  },
+ "m1866": {
+  "full": "m1866_full",
+  "shell": "m1866_shell"
+ },
+ "m1897": {
+  "full": "m1897_full",
+  "shell": "m1897_shell"
+ },
+ "m1911": {
+  "full": "m1911_full",
+  "shell": "m1911_shell"
+ },
  "m249": {
   "full": "m249_full",
   "shell": "m249_shell"
@@ -206,6 +283,14 @@
   },
   "shell": "m95_shell"
  },
+ "m9a4": {
+  "full": "m9a4_full",
+  "shell": "m9a4_shell"
+ },
+ "mcx_spear_lt": {
+  "full": "mcx_spear_lt_full",
+  "shell": "mcx_spear_lt_shell"
+ },
  "minigun": {
   "full": "minigun_full",
   "shell": "minigun_shell"
@@ -224,9 +309,25 @@
    "1.2": "mk14_shell_12"
   }
  },
+ "mk18": {
+  "full": "mk18_full",
+  "shell": "mk18_shell"
+ },
+ "mrad": {
+  "full": "mrad_full",
+  "shell": "mrad_shell"
+ },
+ "p320": {
+  "full": "p320_full",
+  "shell": "p320_shell"
+ },
  "p90": {
   "full": "p90_full",
   "shell": "p90_shell"
+ },
+ "pkm": {
+  "full": "pkm_full",
+  "shell": "pkm_shell"
  },
  "qbz_191": {
   "full": "qbz_191_full",
@@ -235,6 +336,14 @@
  "qbz_95": {
   "full": "qbz_95_full",
   "shell": "qbz_95_shell"
+ },
+ "qr_24": {
+  "full": "qr_24_full",
+  "shell": "qr_24_shell"
+ },
+ "rhino357": {
+  "full": "rhino357_full",
+  "shell": "rhino357_shell"
  },
  "rpg7": {
   "full": "rpg7_full",
@@ -282,6 +391,19 @@
    "1.2": "scar_l_shell_12"
   }
  },
+ "scar_mk20": {
+  "full": "scar_mk20_full",
+  "shell": "scar_mk20_shell"
+ },
+ "sks_tactical": {
+  "full": {
+   "1.1.6": "sks_tactical_full_116",
+   "1.1.7": "sks_tactical_full_116",
+   "1.1.8": "sks_tactical_full_116",
+   "1.2": "sks_tactical_full_12"
+  },
+  "shell": "sks_tactical_shell"
+ },
  "spas_12": {
   "full": "spas_12_full",
   "shell": "spas_12_shell"
@@ -289,6 +411,19 @@
  "spr15hb": {
   "full": "spr15hb_full",
   "shell": "spr15hb_shell"
+ },
+ "springfield1873": {
+  "full": {
+   "1.1.6": "springfield1873_full_116",
+   "1.1.7": "springfield1873_full_116",
+   "1.1.8": "springfield1873_full_116",
+   "1.2": "springfield1873_full_12"
+  },
+  "shell": "springfield1873_shell"
+ },
+ "svd": {
+  "full": "svd_full",
+  "shell": "svd_shell"
  },
  "taurus500": {
   "full": {
@@ -298,6 +433,34 @@
   "shell": {
    "1.1.8": "taurus500_shell_118",
    "1.2": "taurus500_shell_12"
+  }
+ },
+ "taurus943": {
+  "full": {
+   "1.1.8": "taurus943_full_118",
+   "1.2": "taurus943_full_12"
+  },
+  "shell": {
+   "1.1.8": "taurus943_shell_118",
+   "1.2": "taurus943_shell_12"
+  }
+ },
+ "tec_9": {
+  "full": "tec_9_full",
+  "shell": "tec_9_shell"
+ },
+ "timeless50": {
+  "full": {
+   "1.1.6": "timeless50_full_116",
+   "1.1.7": "timeless50_full_117",
+   "1.1.8": "timeless50_full_117",
+   "1.2": "timeless50_full_117"
+  },
+  "shell": {
+   "1.1.6": "timeless50_shell_116",
+   "1.1.7": "timeless50_shell_117",
+   "1.1.8": "timeless50_shell_117",
+   "1.2": "timeless50_shell_117"
   }
  },
  "type_81": {
@@ -312,6 +475,24 @@
  "ump45": {
   "full": "ump45_full",
   "shell": "ump45_shell"
+ },
+ "urgi": {
+  "full": "urgi_full",
+  "shell": "urgi_shell"
+ },
+ "uzi": {
+  "full": {
+   "1.1.6": "uzi_full_116",
+   "1.1.7": "uzi_full_116",
+   "1.1.8": "uzi_full_116",
+   "1.2": "uzi_full_12"
+  },
+  "shell": {
+   "1.1.6": "uzi_shell_116",
+   "1.1.7": "uzi_shell_116",
+   "1.1.8": "uzi_shell_116",
+   "1.2": "uzi_shell_12"
+  }
  },
  "vector45": {
   "full": {

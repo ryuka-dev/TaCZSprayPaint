@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "pattern": "anodized",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": {
+    "1.1.8": "taurus943_full_118",
+    "1.2": "taurus943_full_12"
+  },
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 3.5,
+      "width": 5,
+      "strength": 0.45
+    }
+  ],
+  "projection": "side",
+  "material": {
+    "smoothness": 0.65,
+    "metal": true
+  }
+}

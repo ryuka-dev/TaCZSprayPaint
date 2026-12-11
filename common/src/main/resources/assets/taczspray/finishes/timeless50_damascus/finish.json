@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "pattern": "damascus",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": {
+    "1.1.6": "timeless50_full_116",
+    "1.1.7": "timeless50_full_117",
+    "1.1.8": "timeless50_full_117",
+    "1.2": "timeless50_full_117"
+  },
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 4.5,
+      "width": 4,
+      "strength": 0.4
+    }
+  ],
+  "projection": "side",
+  "material": {
+    "smoothness": 0.75,
+    "metal": true
+  }
+}

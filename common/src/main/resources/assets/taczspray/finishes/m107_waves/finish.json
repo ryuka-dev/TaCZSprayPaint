@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "pattern": "waves",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": {
+    "1.1.6": "m107_full_116",
+    "1.1.7": "m107_full_116",
+    "1.1.8": "m107_full_116",
+    "1.2": "m107_full_12"
+  },
+  "projection": "side"
+}

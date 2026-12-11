@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "pattern": "gold",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": {
+    "1.1.6": "scar_l_full_116",
+    "1.1.7": "scar_l_full_116",
+    "1.1.8": "scar_l_full_116",
+    "1.2": "scar_l_full_12"
+  },
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 3.0,
+      "width": 5,
+      "strength": 0.55
+    }
+  ],
+  "projection": "side",
+  "material": {
+    "smoothness": 0.78,
+    "metal": true
+  }
+}

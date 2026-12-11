@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "pattern": "hazard",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": {
+    "1.1.6": "ak47_full_116",
+    "1.1.7": "ak47_full_117",
+    "1.1.8": "ak47_full_117",
+    "1.2": "ak47_full_12"
+  },
+  "projection": "side"
+}

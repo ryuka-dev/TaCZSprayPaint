@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "pattern": "chrome",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": {
+    "1.1.6": "springfield1873_full_116",
+    "1.1.7": "springfield1873_full_116",
+    "1.1.8": "springfield1873_full_116",
+    "1.2": "springfield1873_full_12"
+  },
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 3.0,
+      "width": 4,
+      "strength": 0.6
+    }
+  ],
+  "projection": "side",
+  "material": {
+    "smoothness": 0.92,
+    "metal": true
+  }
+}

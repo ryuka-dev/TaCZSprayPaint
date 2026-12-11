@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "pattern": "violetscale",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": "svd_full",
+  "anim": [
+    {
+      "type": "sweep",
+      "period": 3.5,
+      "width": 4,
+      "strength": 0.5
+    }
+  ],
+  "projection": "side",
+  "material": {
+    "smoothness": 0.8,
+    "metal": true
+  }
+}

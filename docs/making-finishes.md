@@ -20,7 +20,7 @@ There are two kinds of finish. Pick one first:
 - **A text editor.** Notepad is enough to edit `finish.json`.
 - **Cheats.** Trying a finish out takes `/reload` and `/taczspray give`. In single player the world has to allow cheats (set when the world is created, or under Open to LAN). On a server you need operator rights. `/taczpaint`, the command for painted finishes, needs no rights.
 - **Using a spray can.** Hold the can in your main hand and a gun in your off hand, then press and hold right-click.
-- Finishes can be made for the 37 guns in TaCZ's own gun pack. Their ids are under [Gun ids](#gun-ids).
+- Finishes can be made for the 70 guns in TaCZ's own gun pack. Their ids are under [Gun ids](#gun-ids).
 
 ### Words this guide uses
 
@@ -936,44 +936,77 @@ The mod has nine painted finishes of its own. Look at them in the game to see wh
 
 ### Gun ids
 
-These are the ids to write in `guns` and `gun`, and the guns `/taczpaint` can paint. "Texture" is the side of the gun's whole texture, which decides how far it can be enlarged. "Inspection" is the length of the inspection animation in seconds, with the standard magazine and rounds in the gun. The numbers are from the gun pack of TaCZ 1.2.0. TaCZ 1.1.6 has no finishes for the FN FAL, and releases before TaCZ 1.1.8 have none for the Taurus. The M4A1's texture is 512 on TaCZ 1.1.6 to 1.1.8.
+These are the ids to write in `guns` and `gun`, and the guns `/taczpaint` can paint. "Texture" is the side of the gun's whole texture, which decides how far it can be enlarged. "Inspection" is the length of the inspection animation in seconds, with the standard magazine and rounds in the gun. The numbers are from the gun pack of TaCZ 1.2.0. Older versions of TaCZ have fewer of these guns, 42 on TaCZ 1.1.6, 47 on 1.1.7 and 54 on 1.1.8, and a gun a version does not have takes no finishes there. The M4A1's texture is 512 on TaCZ 1.1.6 to 1.1.8.
 
 | Gun (its name in TaCZ) | Id | Texture | Inspection (seconds) |
 |---|---|---|---|
 | AA12 Shotgun | `tacz:aa12` | 512 | 5.5 |
 | Accuracy International AWM | `tacz:ai_awp` | 256 | 12.8 |
+| AK-12 Assault Rifle | `tacz:ak12` | 512 | 10.3 |
 | AKM | `tacz:ak47` | 256 | 7.7 |
+| AK-74M | `tacz:ak74m` | 256 | 9.7 |
 | AUG | `tacz:aug` | 256 | 5.1 |
+| B93R | `tacz:b93r` | 512 | 8.4 |
 | CZ 75 | `tacz:cz75` | 256 | 6.7 |
+| DB-4 Ursus | `tacz:db_long` | 256 | 7.9 |
+| DB-2 Durin | `tacz:db_short` | 256 | 7.9 |
 | Deagle 50 | `tacz:deagle` | 512 | 9.0 |
+| Golden Deagle 357 | `tacz:deagle_golden` | 512 | 9.0 |
 | FN EVOLYS Machine Gun | `tacz:fn_evolys` | 512 | 7.8 |
 | FN FAL Battle Rifle | `tacz:fn_fal` | 512 | 8.1 |
 | G36K | `tacz:g36k` | 512 | 5.9 |
+| Glock 17 | `tacz:glock_17` | 1024 | 11.2 |
+| H.C.A.R "Heavy Counter-Assault Rifle" | `tacz:hcar` | 512 | 7.3 |
 | HK-416A5 | `tacz:hk416d` | 512 | 7.9 |
 | HK G3 Battle rifle | `tacz:hk_g3` | 512 | 6.8 |
+| MK23 Offensive Pistol | `tacz:hk_mk23` | 1024 | 5.7 |
 | HK-MP5A5 | `tacz:hk_mp5a5` | 512 | 7.0 |
+| MP7A1 PDW | `tacz:hk_mp7a1` | 512 | 5.1 |
+| HM50B .50 Cal Antimaterial | `tacz:hm50b` | 512 | 6.4 |
+| Mauser Kar98k Rifle | `tacz:kar98` | 256 | 7.6 |
+| .30-06 Lonetrail Hand Cannon | `tacz:lonetrail` | 512 | 13.8 |
 | M1014 Battle Shotgun | `tacz:m1014` | 256 | 10.3 |
 | M107 Sniper Rifle | `tacz:m107` | 512 | 6.3 |
 | M16A1 Service Rifle | `tacz:m16a1` | 256 | 6.2 |
 | M16A4 Service Rifle | `tacz:m16a4` | 512 | 6.2 |
+| Winchester 1866 Rifle | `tacz:m1866` | 256 | 6.3 |
+| M1897 “Trench Gun” | `tacz:m1897` | 256 | 10.8 |
+| M1911 | `tacz:m1911` | 512 | 4.5 |
 | M249 Machine Gun | `tacz:m249` | 256 | 9.1 |
 | M320 Grenade Launcher | `tacz:m320` | 256 | 5.9 |
 | M4A1 Carbine | `tacz:m4a1` | 256 | 8.9 |
 | M700 Sniper Rifle | `tacz:m700` | 256 | 5.7 |
 | M870 | `tacz:m870` | 256 | 11.5 |
 | M95 .50 Cal Antimaterial | `tacz:m95` | 512 | 7.2 |
+| M9A4 | `tacz:m9a4` | 256 | 8.4 |
+| MCX Spear LT | `tacz:mcx_spear_lt` | 256 | 4.3 |
 | M134 Minigun | `tacz:minigun` | 512 | 13.8 |
 | MK14 EBR | `tacz:mk14` | 512 | 7.3 |
+| MK18 MOD 1 | `tacz:mk18` | 512 | 8.9 |
+| MRAD Sniper Rifle | `tacz:mrad` | 512 | 7.0 |
+| P320 | `tacz:p320` | 512 | 6.0 |
 | P90 PDW | `tacz:p90` | 256 | 7.7 |
+| PKM GPMG | `tacz:pkm` | 512 | 8.1 |
 | QBZ-191 Assault Rifle | `tacz:qbz_191` | 512 | 11.3 |
 | QBZ-95 "Longbow" | `tacz:qbz_95` | 512 | 9.3 |
+| QR-24 "Prototype" Assault Rifle | `tacz:qr_24` | 512 | 7.0 |
+| .357 Rhino Revolver | `tacz:rhino357` | 512 | 13.5 |
 | RPG-7 | `tacz:rpg7` | 256 | 5.9 |
 | RPK | `tacz:rpk` | 512 | 8.5 |
 | SCAR-H Battle Rifle | `tacz:scar_h` | 256 | 6.7 |
 | SCAR-L Assault Rifle | `tacz:scar_l` | 512 | 6.7 |
+| SCAR-MK20 DMR | `tacz:scar_mk20` | 512 | 6.7 |
+| Sks Tactical Rifle | `tacz:sks_tactical` | 512 | 5.9 |
 | SPAS-12 Multi-purpose Shotgun | `tacz:spas_12` | 256 | 9.5 |
 | SPR-15 HB "Sagittarius" | `tacz:spr15hb` | 512 | 7.6 |
+| Springfield 1873 Trapdoor Rifle | `tacz:springfield1873` | 256 | 11.3 |
+| SVD | `tacz:svd` | 256 | 6.7 |
 | Taurus "Raging Hunter" Hand Cannon | `tacz:taurus500` | 512 | 9.5 |
+| .22 Modle 943 Revolver | `tacz:taurus943` | 512 | 8.1 |
+| TEC-9 | `tacz:tec_9` | 128 | 6.9 |
+| §6Timeless .50 Z-Type | `tacz:timeless50` | 512 | 7.4 |
 | Type 81-1 Service Rifle | `tacz:type_81` | 256 | 8.8 |
 | UMP45 SMG | `tacz:ump45` | 256 | 4.7 |
+| URGI Assault Rifle | `tacz:urgi` | 256 | 8.9 |
+| UZI | `tacz:uzi` | 256 | 5.1 |
 | Vector SMG | `tacz:vector45` | 256 | 8.1 |

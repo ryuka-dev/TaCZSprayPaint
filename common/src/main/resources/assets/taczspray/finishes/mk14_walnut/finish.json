@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "pattern": "walnut",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": {
+    "1.1.6": "mk14_shell_116",
+    "1.1.7": "mk14_shell_116",
+    "1.1.8": "mk14_shell_116",
+    "1.2": "mk14_shell_12"
+  },
+  "projection": "side"
+}

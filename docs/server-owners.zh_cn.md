@@ -51,7 +51,7 @@ config/taczspray/
 | 4 | 珍藏 | 0.64 |
 | 5 | 孤品 | 0.26 |
 
-**只有这把枪有图案的等级才参加抽取。** 某个等级在这把枪上一个图案都没有时，它的机会按比例分给其余等级，不会喷空。例如内置图案里，有 21 把枪没有珍藏级的图案，这些枪上普通喷漆罐不会喷出珍藏级。
+**只有这把枪有图案的等级才参加抽取。** 某个等级在这把枪上一个图案都没有时，它的机会按比例分给其余等级，不会喷空。例如内置外观里，只有九把枪有孤品级的外观（下面说的手绘外观），别的枪上普通喷漆罐不会喷出孤品级。
 
 磨损按“成色”分成五档，喷漆罐先按权重抽一档，再在这一档里取一个数：
 
@@ -149,52 +149,87 @@ TaCZ 画挂板和展示柜上没上漆的枪用的是一种很省的办法，带
 
 | 等级 | 图案名 |
 |---|---|
-| 1 制式 | `brass`、`celadon`、`dots`、`rust`、`tartan` |
-| 2 改型 | `brushed`、`candy`、`ice`、`marble`、`sakura` |
-| 3 定制 | `anodized`、`chrome`、`hazard`、`neon`、`waves` |
-| 4 珍藏 | `gold`、`lava`、`sunset`、`titanium` |
+| 1 制式 | `brass`、`carbon`、`celadon`、`dots`、`malachite`、`rust`、`tartan`、`walnut` |
+| 2 改型 | `argyle`、`brushed`、`candy`、`fret`、`hexgrid`、`ice`、`marble`、`sakura`、`tiger` |
+| 3 定制 | `anodized`、`chrome`、`flames`、`hazard`、`neon`、`waves` |
+| 4 珍藏 | `damascus`、`gold`、`lava`、`sunset`、`titanium`、`violetscale` |
 
-制式和改型的十个图案每把枪都有。定制和珍藏的图案每把枪只有其中几个：
+每把枪只有其中一部分：
 
-| 枪 | 定制 | 珍藏 |
-|---|---|---|
-| `tacz:aa12` | `anodized`、`chrome`、`hazard`、`neon` | `gold`、`lava`、`titanium` |
-| `tacz:ai_awp` | `neon`、`waves` | 无 |
-| `tacz:ak47` | `waves` | `gold`、`lava`、`titanium` |
-| `tacz:aug` | `neon` | `sunset` |
-| `tacz:cz75` | `neon`、`waves` | `sunset` |
-| `tacz:deagle` | `anodized`、`chrome`、`hazard`、`waves` | `gold`、`lava`、`titanium` |
-| `tacz:fn_evolys` | `anodized`、`chrome`、`hazard`、`neon` | 无 |
-| `tacz:fn_fal` | `anodized`、`chrome`、`hazard` | 无 |
-| `tacz:g36k` | `neon`、`waves` | 无 |
-| `tacz:hk416d` | `neon` | 无 |
-| `tacz:hk_g3` | `anodized`、`chrome`、`hazard` | 无 |
-| `tacz:hk_mp5a5` | `neon`、`waves` | `sunset` |
-| `tacz:m1014` | `anodized`、`chrome`、`hazard`、`waves` | 无 |
-| `tacz:m107` | `anodized`、`chrome`、`hazard` | `gold`、`lava`、`titanium` |
-| `tacz:m16a1` | `anodized`、`chrome`、`hazard` | 无 |
-| `tacz:m16a4` | `waves` | 无 |
-| `tacz:m249` | `anodized`、`chrome`、`hazard` | `gold`、`lava`、`titanium` |
-| `tacz:m320` | `anodized`、`chrome`、`hazard` | 无 |
-| `tacz:m4a1` | `neon`、`waves` | `sunset` |
-| `tacz:m700` | `waves` | `sunset` |
-| `tacz:m870` | `anodized`、`chrome`、`hazard`、`waves` | 无 |
-| `tacz:m95` | `anodized`、`chrome`、`hazard` | 无 |
-| `tacz:minigun` | `anodized`、`chrome`、`hazard` | `gold`、`lava`、`titanium` |
-| `tacz:mk14` | `neon`、`waves` | 无 |
-| `tacz:p90` | `neon` | `sunset` |
-| `tacz:qbz_191` | `neon` | 无 |
-| `tacz:qbz_95` | `neon`、`waves` | 无 |
-| `tacz:rpg7` | `anodized`、`chrome`、`hazard` | `gold`、`lava`、`titanium` |
-| `tacz:rpk` | `anodized`、`chrome`、`hazard` | `gold`、`lava`、`titanium` |
-| `tacz:scar_h` | `neon` | 无 |
-| `tacz:scar_l` | `neon`、`waves` | `sunset` |
-| `tacz:spas_12` | `anodized`、`chrome`、`hazard`、`waves` | 无 |
-| `tacz:spr15hb` | `neon` | 无 |
-| `tacz:taurus500` | `anodized`、`chrome`、`hazard`、`waves` | 无 |
-| `tacz:type_81` | `anodized`、`chrome`、`hazard`、`waves` | 无 |
-| `tacz:ump45` | `neon`、`waves` | 无 |
-| `tacz:vector45` | `neon` | `sunset` |
+| 枪 | 制式 | 改型 | 定制 | 珍藏 |
+|---|---|---|---|---|
+| `tacz:aa12` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`hexgrid`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`neon` | `gold`、`lava`、`titanium` |
+| `tacz:ai_awp` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`hexgrid`、`ice`、`marble`、`sakura` | `chrome`、`flames`、`neon`、`waves` | `damascus`、`sunset`、`violetscale` |
+| `tacz:ak12` | `brass`、`carbon`、`malachite`、`rust`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `anodized`、`flames`、`hazard`、`waves` | `gold`、`sunset`、`violetscale` |
+| `tacz:ak47` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`hexgrid`、`ice`、`marble`、`sakura` | `flames`、`hazard`、`neon`、`waves` | `gold`、`lava`、`titanium` |
+| `tacz:ak74m` | `brass`、`carbon`、`malachite`、`tartan`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `anodized`、`flames`、`neon`、`waves` | `damascus`、`gold`、`sunset` |
+| `tacz:aug` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`hexgrid`、`ice`、`marble`、`sakura` | `chrome`、`flames`、`neon`、`waves` | `damascus`、`sunset`、`violetscale` |
+| `tacz:b93r` | `brass`、`carbon`、`malachite`、`tartan`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `anodized`、`chrome`、`flames`、`hazard` | `damascus`、`gold`、`violetscale` |
+| `tacz:cz75` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`hexgrid`、`ice`、`marble`、`sakura` | `anodized`、`flames`、`neon`、`waves` | `damascus`、`sunset`、`violetscale` |
+| `tacz:db_long` | `brass`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`candy`、`fret`、`tiger` | `chrome`、`flames`、`hazard`、`waves` | `damascus`、`sunset`、`violetscale` |
+| `tacz:db_short` | `brass`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`candy`、`fret`、`tiger` | `flames`、`hazard`、`neon`、`waves` | `gold`、`sunset`、`violetscale` |
+| `tacz:deagle` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`hexgrid`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`waves` | `gold`、`lava`、`titanium` |
+| `tacz:deagle_golden` | `carbon`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `chrome`、`flames`、`hazard`、`neon` | `damascus`、`titanium`、`violetscale` |
+| `tacz:fn_evolys` | `brass`、`celadon`、`dots`、`malachite`、`rust`、`tartan` | `brushed`、`candy`、`fret`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`neon` | `damascus`、`gold`、`sunset` |
+| `tacz:fn_fal` | `brass`、`celadon`、`dots`、`rust`、`tartan`、`walnut` | `brushed`、`candy`、`ice`、`marble`、`sakura`、`tiger` | `anodized`、`chrome`、`flames`、`hazard` | `damascus`、`gold`、`sunset` |
+| `tacz:g36k` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`hexgrid`、`ice`、`marble`、`sakura` | `anodized`、`flames`、`neon`、`waves` | `damascus`、`sunset`、`violetscale` |
+| `tacz:glock_17` | `brass`、`carbon`、`malachite`、`rust`、`walnut` | `argyle`、`candy`、`fret`、`hexgrid`、`tiger` | `anodized`、`flames`、`hazard`、`neon` | `damascus`、`gold`、`violetscale` |
+| `tacz:hcar` | `carbon`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `chrome`、`flames`、`neon`、`waves` | `gold`、`sunset`、`violetscale` |
+| `tacz:hk416d` | `brass`、`celadon`、`dots`、`malachite`、`rust`、`tartan` | `argyle`、`brushed`、`candy`、`ice`、`marble`、`sakura` | `anodized`、`flames`、`neon`、`waves` | `gold`、`titanium`、`violetscale` |
+| `tacz:hk_g3` | `brass`、`celadon`、`dots`、`rust`、`tartan`、`walnut` | `brushed`、`candy`、`ice`、`marble`、`sakura`、`tiger` | `anodized`、`chrome`、`flames`、`hazard` | `damascus`、`gold`、`sunset` |
+| `tacz:hk_mk23` | `carbon`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`candy`、`fret`、`hexgrid`、`tiger` | `anodized`、`chrome`、`flames`、`neon` | `damascus`、`titanium`、`violetscale` |
+| `tacz:hk_mp5a5` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `argyle`、`brushed`、`candy`、`ice`、`marble`、`sakura` | `flames`、`hazard`、`neon`、`waves` | `damascus`、`sunset`、`violetscale` |
+| `tacz:hk_mp7a1` | `brass`、`carbon`、`malachite`、`rust`、`walnut` | `argyle`、`candy`、`fret`、`hexgrid`、`tiger` | `chrome`、`flames`、`neon`、`waves` | `damascus`、`titanium`、`violetscale` |
+| `tacz:hm50b` | `brass`、`carbon`、`malachite`、`tartan`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `chrome`、`flames`、`hazard`、`waves` | `damascus`、`sunset`、`violetscale` |
+| `tacz:kar98` | `brass`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`candy`、`fret`、`tiger` | `anodized`、`flames`、`neon`、`waves` | `gold`、`sunset`、`violetscale` |
+| `tacz:lonetrail` | `carbon`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `anodized`、`chrome`、`flames`、`hazard` | `damascus`、`gold`、`violetscale` |
+| `tacz:m1014` | `brass`、`celadon`、`dots`、`malachite`、`rust`、`tartan` | `brushed`、`candy`、`fret`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`waves` | `damascus`、`gold`、`titanium` |
+| `tacz:m107` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`hexgrid`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`waves` | `gold`、`lava`、`titanium` |
+| `tacz:m16a1` | `brass`、`celadon`、`dots`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`candy`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`flames`、`hazard` | `damascus`、`gold`、`titanium` |
+| `tacz:m16a4` | `brass`、`celadon`、`dots`、`rust`、`tartan`、`walnut` | `brushed`、`candy`、`fret`、`ice`、`marble`、`sakura` | `anodized`、`flames`、`neon`、`waves` | `gold`、`sunset`、`violetscale` |
+| `tacz:m1866` | `brass`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`candy`、`fret`、`tiger` | `chrome`、`flames`、`hazard`、`waves` | `damascus`、`sunset`、`violetscale` |
+| `tacz:m1897` | `brass`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`candy`、`fret`、`tiger` | `chrome`、`flames`、`neon`、`waves` | `gold`、`titanium`、`violetscale` |
+| `tacz:m1911` | `brass`、`carbon`、`malachite`、`rust`、`walnut` | `argyle`、`candy`、`fret`、`hexgrid`、`tiger` | `anodized`、`flames`、`hazard`、`neon` | `damascus`、`titanium`、`violetscale` |
+| `tacz:m249` | `brass`、`celadon`、`dots`、`malachite`、`rust`、`tartan` | `brushed`、`candy`、`ice`、`marble`、`sakura`、`tiger` | `anodized`、`chrome`、`hazard`、`waves` | `gold`、`lava`、`titanium` |
+| `tacz:m320` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`hexgrid`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`waves` | `damascus`、`titanium`、`violetscale` |
+| `tacz:m4a1` | `brass`、`celadon`、`dots`、`malachite`、`rust`、`tartan` | `brushed`、`candy`、`fret`、`ice`、`marble`、`sakura` | `anodized`、`flames`、`neon`、`waves` | `damascus`、`sunset`、`violetscale` |
+| `tacz:m700` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`ice`、`marble`、`sakura`、`tiger` | `anodized`、`flames`、`hazard`、`waves` | `damascus`、`sunset`、`violetscale` |
+| `tacz:m870` | `brass`、`celadon`、`dots`、`rust`、`tartan`、`walnut` | `brushed`、`candy`、`hexgrid`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`waves` | `damascus`、`gold`、`sunset` |
+| `tacz:m95` | `brass`、`celadon`、`dots`、`malachite`、`rust`、`tartan` | `argyle`、`brushed`、`candy`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`waves` | `gold`、`titanium`、`violetscale` |
+| `tacz:m9a4` | `brass`、`carbon`、`malachite`、`tartan`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `anodized`、`chrome`、`flames`、`neon` | `gold`、`titanium`、`violetscale` |
+| `tacz:mcx_spear_lt` | `brass`、`carbon`、`malachite`、`rust`、`walnut` | `argyle`、`candy`、`fret`、`hexgrid`、`tiger` | `chrome`、`flames`、`neon`、`waves` | `damascus`、`sunset`、`violetscale` |
+| `tacz:minigun` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `argyle`、`brushed`、`candy`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`waves` | `gold`、`lava`、`titanium` |
+| `tacz:mk14` | `brass`、`celadon`、`dots`、`rust`、`tartan`、`walnut` | `brushed`、`candy`、`fret`、`ice`、`marble`、`sakura` | `anodized`、`hazard`、`neon`、`waves` | `damascus`、`gold`、`sunset` |
+| `tacz:mk18` | `brass`、`carbon`、`malachite`、`tartan`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `flames`、`hazard`、`neon`、`waves` | `damascus`、`gold`、`titanium` |
+| `tacz:mrad` | `carbon`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`candy`、`fret`、`hexgrid`、`tiger` | `chrome`、`flames`、`neon`、`waves` | `gold`、`sunset`、`violetscale` |
+| `tacz:p320` | `brass`、`carbon`、`malachite`、`rust`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `chrome`、`flames`、`hazard`、`neon` | `damascus`、`titanium`、`violetscale` |
+| `tacz:p90` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`hexgrid`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`neon` | `damascus`、`gold`、`sunset` |
+| `tacz:pkm` | `brass`、`carbon`、`malachite`、`tartan`、`walnut` | `argyle`、`candy`、`fret`、`hexgrid`、`tiger` | `chrome`、`flames`、`hazard`、`waves` | `damascus`、`titanium`、`violetscale` |
+| `tacz:qbz_191` | `brass`、`celadon`、`dots`、`malachite`、`rust`、`tartan` | `brushed`、`candy`、`ice`、`marble`、`sakura`、`tiger` | `anodized`、`chrome`、`flames`、`neon` | `gold`、`sunset`、`violetscale` |
+| `tacz:qbz_95` | `brass`、`celadon`、`dots`、`rust`、`tartan`、`walnut` | `brushed`、`candy`、`ice`、`marble`、`sakura`、`tiger` | `anodized`、`hazard`、`neon`、`waves` | `damascus`、`gold`、`titanium` |
+| `tacz:qr_24` | `carbon`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`candy`、`fret`、`hexgrid`、`tiger` | `anodized`、`chrome`、`neon`、`waves` | `damascus`、`sunset`、`violetscale` |
+| `tacz:rhino357` | `brass`、`carbon`、`malachite`、`tartan`、`walnut` | `argyle`、`candy`、`fret`、`hexgrid`、`tiger` | `anodized`、`flames`、`hazard`、`neon` | `gold`、`titanium`、`violetscale` |
+| `tacz:rpg7` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`fret`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`neon` | `gold`、`lava`、`titanium` |
+| `tacz:rpk` | `brass`、`celadon`、`dots`、`rust`、`tartan`、`walnut` | `brushed`、`candy`、`hexgrid`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`waves` | `gold`、`lava`、`titanium` |
+| `tacz:scar_h` | `brass`、`celadon`、`dots`、`malachite`、`rust`、`tartan` | `argyle`、`brushed`、`candy`、`ice`、`marble`、`sakura` | `chrome`、`flames`、`hazard`、`neon` | `damascus`、`titanium`、`violetscale` |
+| `tacz:scar_l` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `argyle`、`brushed`、`candy`、`ice`、`marble`、`sakura` | `flames`、`hazard`、`neon`、`waves` | `damascus`、`gold`、`sunset` |
+| `tacz:scar_mk20` | `carbon`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `anodized`、`hazard`、`neon`、`waves` | `damascus`、`gold`、`sunset` |
+| `tacz:sks_tactical` | `brass`、`carbon`、`malachite`、`rust`、`walnut` | `argyle`、`candy`、`fret`、`hexgrid`、`tiger` | `anodized`、`flames`、`neon`、`waves` | `gold`、`titanium`、`violetscale` |
+| `tacz:spas_12` | `brass`、`celadon`、`dots`、`rust`、`tartan`、`walnut` | `brushed`、`candy`、`ice`、`marble`、`sakura`、`tiger` | `anodized`、`chrome`、`hazard`、`waves` | `gold`、`sunset`、`violetscale` |
+| `tacz:spr15hb` | `brass`、`celadon`、`dots`、`malachite`、`rust`、`tartan` | `brushed`、`candy`、`fret`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`neon` | `damascus`、`titanium`、`violetscale` |
+| `tacz:springfield1873` | `brass`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`candy`、`fret`、`tiger` | `chrome`、`flames`、`neon`、`waves` | `damascus`、`gold`、`sunset` |
+| `tacz:svd` | `carbon`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `flames`、`hazard`、`neon`、`waves` | `damascus`、`titanium`、`violetscale` |
+| `tacz:taurus500` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`hexgrid`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`waves` | `damascus`、`titanium`、`violetscale` |
+| `tacz:taurus943` | `brass`、`carbon`、`malachite`、`tartan`、`walnut` | `argyle`、`candy`、`fret`、`hexgrid`、`tiger` | `anodized`、`chrome`、`flames`、`neon` | `damascus`、`titanium`、`violetscale` |
+| `tacz:tec_9` | `brass`、`carbon`、`malachite`、`rust`、`walnut` | `argyle`、`candy`、`fret`、`hexgrid`、`tiger` | `chrome`、`flames`、`hazard`、`neon` | `gold`、`titanium`、`violetscale` |
+| `tacz:timeless50` | `brass`、`carbon`、`malachite`、`tartan`、`walnut` | `argyle`、`candy`、`fret`、`hexgrid`、`tiger` | `anodized`、`chrome`、`flames`、`hazard` | `damascus`、`gold`、`violetscale` |
+| `tacz:type_81` | `brass`、`celadon`、`dots`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`candy`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`hazard`、`waves` | `gold`、`sunset`、`violetscale` |
+| `tacz:ump45` | `brass`、`celadon`、`dots`、`malachite`、`rust`、`tartan` | `brushed`、`candy`、`fret`、`ice`、`marble`、`sakura` | `anodized`、`chrome`、`neon`、`waves` | `damascus`、`gold`、`titanium` |
+| `tacz:urgi` | `carbon`、`malachite`、`rust`、`tartan`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `chrome`、`flames`、`hazard`、`neon` | `gold`、`sunset`、`violetscale` |
+| `tacz:uzi` | `brass`、`carbon`、`malachite`、`rust`、`walnut` | `argyle`、`brushed`、`fret`、`hexgrid`、`tiger` | `anodized`、`hazard`、`neon`、`waves` | `damascus`、`gold`、`titanium` |
+| `tacz:vector45` | `brass`、`carbon`、`celadon`、`dots`、`rust`、`tartan` | `brushed`、`candy`、`ice`、`marble`、`sakura`、`tiger` | `anodized`、`flames`、`neon`、`waves` | `damascus`、`gold`、`sunset` |
+
+`malachite` 的磨损最多到 0.45。表里是 TaCZ 1.2.0 自带枪包的全部枪，更早的 TaCZ 没有这么多：1.1.6 上 42 把，1.1.7 上 47 把，1.1.8 上 54 把。
 
 自定义外观的图案名是 `custom_<文件夹名>`。
 

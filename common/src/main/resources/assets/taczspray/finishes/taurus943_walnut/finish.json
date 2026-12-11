@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "pattern": "walnut",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": {
+    "1.1.8": "taurus943_shell_118",
+    "1.2": "taurus943_shell_12"
+  },
+  "projection": "side"
+}

@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "pattern": "walnut",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": "urgi_shell",
+  "projection": "side"
+}

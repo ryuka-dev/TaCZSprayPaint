@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "pattern": "carbon",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": {
+    "1.1.8": "taurus943_shell_118",
+    "1.2": "taurus943_shell_12"
+  },
+  "material": {
+    "smoothness": 0.6,
+    "metal": false
+  }
+}

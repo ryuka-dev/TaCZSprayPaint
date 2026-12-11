@@ -4,6 +4,24 @@ English | [中文](CHANGELOG.zh_cn.md)
 
 ## Unreleased
 
+- Every gun in TaCZ's own gun pack can now be sprayed: 33 more, 70 in all on TaCZ 1.2.0 (42 on TaCZ 1.1.6, 47 on
+  1.1.7, 54 on 1.1.8). Each has five Standard, five Modified, four Custom and three Collector's patterns. The new guns'
+  ids are under Gun ids in the guide to making finishes, and a server owner's own finishes that do not list their
+  `guns` are sprayed on them too.
+- Ten new patterns: Walnut, Carbon Fiber and Malachite (Standard), Argyle, Hexgrid, Fret and Tiger (Modified), Flames
+  (Custom, moving), Damascus and Violet Scale (Collector's, with a moving highlight). Malachite is never worn past
+  0.45. The 37 guns that had finishes each get one new Standard and one new Modified pattern, and Custom and
+  Collector's ones up to four and three, so the odds of the patterns they had go down. A gun already sprayed keeps
+  its finish.
+- On seven guns that had finishes, the paint up close now covers what it should, and guns already sprayed with a shell
+  finish change with it: the AUG's barrel is left bare; the SPAS-12's folded stock is painted; the Desert Eagle's and
+  the CZ 75's grips are painted, and as the grip is the magazine, so is the magazine; the M16A4's carry handle is
+  painted; the M320's grenade is left bare, also by finishes that paint the whole gun; the minigun's handles are
+  painted. A server owner's own finishes with `"cover": "shell"` change on these guns too.
+- The far model (in item frames, on pegboards, in third person and in other players' hands) had its paint shifted
+  from where it is up close on six guns: the AK-47, HK G3, RPK and M107 on TaCZ 1.2, the Vector on every release and
+  the SCAR-L on TaCZ 1.1.6 to 1.1.8. It now matches; the AK-47's grip, for example, was bare and its magazine painted.
+  The whole-gun finishes and finishes painted by hand are not affected.
 - Four more finishes painted by hand come with the mod, of the unique grade, on TaCZ 1.1.7 and later: Ancient
   Debris for the RPG-7, Lapis Lazuli for the P90, Quartz for the M107 and Copper for the M870. A series can list them
   as `ancient_debris`, `lapis_lazuli`, `quartz` and `copper`.

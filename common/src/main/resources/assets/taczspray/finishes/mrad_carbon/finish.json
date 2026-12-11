@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "pattern": "carbon",
+  "pixel": 0.25,
+  "lod_pixel": 0.25,
+  "texels": "mrad_shell",
+  "material": {
+    "smoothness": 0.6,
+    "metal": false
+  }
+}
