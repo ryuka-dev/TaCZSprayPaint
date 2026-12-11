@@ -488,6 +488,228 @@
         "smoothness": 0.72,
         "metal": true
       }
+    },
+    {
+      "id": "walnut",
+      "name": "胡桃木",
+      "cover": "shell",
+      "pattern": {
+        "kind": "grain",
+        "size": 32,
+        "spacing": 4,
+        "warp": 1.6,
+        "colours": [
+          "4a2616",
+          "6b3a22",
+          "8a4f2c",
+          "a8683a",
+          "c48a52"
+        ]
+      },
+      "projection": "side"
+    },
+    {
+      "id": "carbon",
+      "name": "碳纤维",
+      "cover": "shell",
+      "pattern": {
+        "kind": "twill",
+        "size": 16,
+        "block": 4,
+        "shades": [
+          "343b48",
+          "434c5c",
+          "566173",
+          "6d798d",
+          "93a0b5"
+        ]
+      },
+      "material": {
+        "smoothness": 0.6,
+        "metal": false
+      }
+    },
+    {
+      "id": "malachite",
+      "name": "孔雀石",
+      "cover": "shell",
+      "pattern": {
+        "kind": "agate",
+        "size": 32,
+        "cells": 2,
+        "ring": 5.0,
+        "colours": [
+          "0f4a32",
+          "17694a",
+          "21885e",
+          "3fae7c"
+        ]
+      }
+    },
+    {
+      "id": "argyle",
+      "name": "菱格",
+      "cover": "shell",
+      "projection": "side",
+      "pattern": {
+        "kind": "argyle",
+        "size": 32,
+        "step": 16,
+        "diamonds": [
+          "7a1f34",
+          "b8495e"
+        ],
+        "line": "f0dcb0"
+      }
+    },
+    {
+      "id": "hexgrid",
+      "name": "蜂巢",
+      "cover": "shell",
+      "pattern": {
+        "kind": "hexcells",
+        "size": 64,
+        "cols": 7,
+        "rows": 8,
+        "fill": [
+          "1f6b6a",
+          "2a8582",
+          "3aa29a",
+          "6cc8b8"
+        ],
+        "seam": "123e44"
+      }
+    },
+    {
+      "id": "fret",
+      "name": "回纹",
+      "cover": "shell",
+      "pattern": {
+        "kind": "fret",
+        "size": 32,
+        "unit": 2,
+        "base": "d8a73e",
+        "line": "9c2a22"
+      },
+      "projection": "side"
+    },
+    {
+      "id": "tiger",
+      "name": "虎纹",
+      "cover": "shell",
+      "pattern": {
+        "kind": "veins",
+        "size": 32,
+        "base": [
+          "d8681a",
+          "f0902c"
+        ],
+        "vein": [
+          "6a3a18",
+          "3e2414",
+          "2e1c12"
+        ],
+        "freq": 4,
+        "warp": 1.6,
+        "thin": 0.5
+      }
+    },
+    {
+      "id": "flames",
+      "name": "烈焰",
+      "cover": "full",
+      "projection": "side",
+      "pattern": {
+        "kind": "flames",
+        "size": 32,
+        "tongues": 2,
+        "length": 0.55,
+        "base": [
+          "2a2350",
+          "352c66",
+          "41367a"
+        ],
+        "fire": [
+          "b8241c",
+          "e2541c",
+          "f79a2a",
+          "ffd451"
+        ],
+        "edge": "fff0b0"
+      },
+      "anim": [
+        {
+          "type": "flow",
+          "speed": 1.0
+        }
+      ]
+    },
+    {
+      "id": "damascus",
+      "name": "大马士革",
+      "cover": "full",
+      "projection": "side",
+      "pattern": {
+        "kind": "damascus",
+        "size": 64,
+        "layers": 10,
+        "warp": 3.0,
+        "wave": 0.25,
+        "cells": 3,
+        "shades": [
+          "1a1c2a",
+          "2c3044",
+          "4a5068",
+          "7c849e",
+          "c4cad8"
+        ],
+        "floor": 0.05,
+        "span": 0.72
+      },
+      "anim": [
+        {
+          "type": "sweep",
+          "period": 4.5,
+          "width": 4,
+          "strength": 0.4
+        }
+      ],
+      "material": {
+        "smoothness": 0.75,
+        "metal": true
+      }
+    },
+    {
+      "id": "violetscale",
+      "name": "紫鳞",
+      "cover": "full",
+      "pattern": {
+        "kind": "scales",
+        "size": 32,
+        "width": 16,
+        "step": 8,
+        "rim_w": 1.6,
+        "rim": "c99a3a",
+        "colours": [
+          "2a1240",
+          "45205f",
+          "64308a",
+          "7a44a8"
+        ]
+      },
+      "anim": [
+        {
+          "type": "sweep",
+          "period": 3.5,
+          "width": 4,
+          "strength": 0.5
+        }
+      ],
+      "projection": "side",
+      "material": {
+        "smoothness": 0.8,
+        "metal": true
+      }
     }
   ]
 }

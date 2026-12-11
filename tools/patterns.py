@@ -249,8 +249,226 @@ def draw(size, f):
     return tile
 
 
+# ---- 2026-12：补上 33 把枪时加的画法（胡桃木、碳纤维、孔雀石、菱格、蜂巢、回纹、烈焰、大马士革、紫鳞；虎纹用 veins） ----
+
+
+def _cells(seed, x, y, size, cols, rows):
+    """六角格点（cols 列、rows 行，隔行错半格，行数为偶数）上最近与次近的点：返回 (d1, d2, dx, dy)，
+    dx dy 是到最近点的位移（格）。列距 size/cols 可以不是整数，周期仍是 size。"""
+    best = []
+    step = size / cols
+    h = size / rows
+    for j in range(-1, rows + 2):
+        for i in range(-1, cols + 2):
+            cx = i * step + (step / 2 if j % 2 else 0)
+            cy = j * h
+            dx = x + 0.5 - cx
+            dy = y + 0.5 - cy
+            if abs(dx) > step * 1.6 or abs(dy) > step * 1.6:
+                continue
+            best.append((math.hypot(dx, dy), dx, dy))
+    best.sort()
+    return best[0][0], best[1][0], best[0][1], best[0][2]
+
+
+def _need(size, step, name):
+    if size % step:
+        raise SystemExit(f"{name}：周期 {step} 不整除边长 {size}")
+
+
+def twill(spec, seed, size):
+    """碳纤维：2/2 斜纹编织。每束 block 格宽，横束竖束按斜纹交替；一束中间亮、两边暗（圆的纤维束），
+    顺着束的方向有一点明暗起伏。"""
+    shades = rgb(spec["shades"])
+    b = spec.get("block", 4)
+    if size % (4 * b):
+        raise SystemExit(f"twill：4×{b} 不整除边长 {size}")
+
+    def f(x, y):
+        u, v = x // b, y // b
+        across = ((u + v) % 4) < 2
+        a = (y % b) if across else (x % b)        # 横过束的位置
+        al = (x % b) if across else (y % b)       # 顺着束的位置
+        prof = 1 - abs(2 * (a + 0.5) / b - 1)     # 0 边 .. 1 中
+        t = 0.18 + 0.62 * prof - 0.12 * abs(2 * (al + 0.5) / b - 1)
+        if not across:
+            t -= 0.08
+        return ramp(shades, t + jitter(seed, x, y, 0.05))
+    return draw(size, f)
+
+
+def grain(spec, seed, size):
+    """木纹：顺着枪身的长纹（侧面投影），纹距 spacing 格，被低频噪声扭弯；年轮中间一道深纹。"""
+    cs = rgb(spec["colours"])
+    spacing = spec.get("spacing", 4)
+    _need(size, spacing, "grain")
+    warp = spec.get("warp", 1.5)
+
+    def f(x, y):
+        w = (fbm(seed, x, y, size, 2) - 0.5) * warp + (pnoise(seed + 9, x, y, size, 4) - 0.5) * 0.6
+        t = (x / spacing + w) % 1.0
+        ring = 0.15 + 0.85 * (1 - abs(t * 2 - 1)) ** 1.5    # 0 深纹 .. 1 浅
+        streak = pnoise(seed + 3, x, y, size, 8) * 0.25
+        return ramp(cs, 0.15 + 0.6 * ring + streak - 0.1 + jitter(seed, x, y, 0.05))
+    return draw(size, f)
+
+
+def agate(spec, seed, size):
+    """孔雀石：一团团同心的色带（围着周期 Voronoi 的格点），带距 rings 格，被噪声扭弯。"""
+    cs = rgb(spec["colours"])
+    cells = spec.get("cells", 3)
+    ring = spec.get("ring", 2.5)
+
+    def f(x, y):
+        d1, d2 = voronoi(seed, x + 0.5, y + 0.5, size, cells)
+        r = d1 * size / cells + (fbm(seed + 7, x, y, size, 4) - 0.5) * 3.0
+        t = (r / ring) % 1.0
+        v = 1 - abs(t * 2 - 1)
+        if d2 - d1 < 0.06:
+            v = 0.0
+        return ramp(cs, 0.1 + 0.85 * v + jitter(seed, x, y, 0.06))
+    return draw(size, f)
+
+
+def argyle(spec, seed, size):
+    """菱格：两色相间的菱形，穿过菱形中心的两组斜线（2 格宽）。侧面投影。"""
+    a, b = rgb(spec["diamonds"])[:2]
+    line = rgb([spec["line"]])[0]
+    d = spec.get("step", 16)
+    if size % d:
+        raise SystemExit(f"argyle：菱形 {d} 不整除边长 {size}")
+    h = d // 2
+
+    def f(x, y):
+        fx, fy = (x % d) + 0.5 - h, (y % d) + 0.5 - h
+        inside = abs(fx) + abs(fy) < h
+        c = a if inside else b
+        on1 = (x + y) % d < 2
+        on2 = (x - y) % d < 2
+        if on1 or on2:
+            return line
+        return mix(c, (0, 0, 0) if jitter(seed, x, y, 1) > 0 else (255, 255, 255), abs(jitter(seed, x, y, 0.08)))
+    return draw(size, f)
+
+
+def hexcells(spec, seed, size):
+    """六角格：错行格点的最近点分区，格与格之间 2 格宽的缝；格面上方亮、下方暗，像一块块微凸的砖。"""
+    fill = rgb(spec["fill"])
+    seam = rgb([spec["seam"]])[0]
+    cols = spec.get("cols", 7)
+    rows = spec.get("rows", 8)
+    if rows % 2:
+        raise SystemExit("hexcells：行数要是偶数")
+    r = size / cols * 0.6
+
+    def f(x, y):
+        # 格点的行沿 x（高度方向）排，所以六角形尖朝上下
+        d1, d2, dy, dx = _cells(seed, y, x, size, cols, rows)
+        if d2 - d1 < spec.get("seam_width", 1.6):
+            return seam
+        t = 0.55 + 0.45 * (dx / r)
+        return ramp(fill, t + jitter(seed, x, y, 0.06))
+    return draw(size, f)
+
+
+def fret(spec, seed, size):
+    """回纹（雷纹）：方形螺旋，一格 unit 格宽的线，周期 8*unit；底色与线色。"""
+    base = rgb([spec["base"]])[0]
+    ink = rgb([spec["line"]])[0]
+    u = spec.get("unit", 2)
+    n = 8
+    _need(size, n * u, "fret")
+    # 8x8 的回纹单元（1 是线）
+    cell = ["11111111",
+            "10000001",
+            "10111101",
+            "10100101",
+            "10101101",
+            "10100001",
+            "10111111",
+            "10000000"]
+
+    def f(x, y):
+        i, j = (x // u) % n, (y // u) % n
+        c = ink if cell[i][j] == "1" else base
+        return mix(c, (0, 0, 0), abs(jitter(seed, x, y, 0.07)))
+    return draw(size, f)
+
+
+def flames(spec, seed, size):
+    """火焰：从枪口往后烧的一排火舌（改装车那种），焰心黄、往外橙、红，外沿一道 2 格宽的亮描边；舌与舌之间是底色。
+    侧面投影：火舌顺着枪身（y），一个边长里 tongues 条（高度方向）。"""
+    base = rgb(spec["base"])
+    fire = rgb(spec["fire"])
+    edge = rgb([spec["edge"]])[0]
+    tongues = spec.get("tongues", 2)
+    length = spec.get("length", 0.55)
+
+    def front(x):
+        # 高度方向上的火舌轮廓：尖的波峰（舌尖）、圆的波谷
+        p = (x / size * tongues) % 1.0
+        return (1 - abs(2 * p - 1)) ** 1.6
+
+    def f(x, y):
+        # 火舌沿 y 往后（y 小的一侧是枪口方向时火往后烧）
+        u = (y / size + length * front(x + 0.5)) % 1.0
+        if u < 0.5:
+            depth = u / 0.5           # 0 = 火舌外沿 .. 1 = 舌根
+            if depth < 2.0 / (size * 0.5):
+                return edge
+            return ramp(fire, 1 - depth + jitter(seed, x, y, 0.05))
+        return ramp(base, 0.5 + 0.4 * math.cos(2 * math.pi * x / size) * 0.5 + jitter(seed, x, y, 0.08))
+    return draw(size, f)
+
+
+def damascus(spec, seed, size):
+    """大马士革钢：一层亮一层暗的锻层（各 2 格上下），被两层噪声和一道慢的正弦推成水波；侧面投影，层顺着枪身。"""
+    shades = rgb(spec["shades"])
+    layers = spec.get("layers", 8)
+    warp = spec.get("warp", 2.5)
+    wave = spec.get("wave", 1.0)
+
+    def f(x, y):
+        n = fbm(seed, x, y, size, spec.get("cells", 3), 3) - 0.5
+        t = x / size * layers + warp * n + wave * math.sin(2 * math.pi * 2 * y / size + 2 * math.pi * x / size)
+        fr = t % 1.0
+        tri = 1 - abs(2 * fr - 1)                  # 层中间亮
+        v = spec.get("floor", 0.12) + spec.get("span", 0.8) * (tri ** 1.3)
+        return ramp(shades, v + jitter(seed, x, y, 0.04))
+    return draw(size, f)
+
+
+def scales(spec, seed, size):
+    """鳞：一排排圆鳞，沿枪身叠压（后一排压在前一排上，露出的是每片的下半月牙）；鳞心亮、近边暗，边上一道 rim 色镶边（宽 rim_w 格）。"""
+    cs = rgb(spec["colours"])
+    rim = rgb([spec["rim"]])[0]
+    w = spec.get("width", 8)        # 鳞宽（高度方向）
+    h = spec.get("step", 4)         # 排距（枪身方向）
+    rw = spec.get("rim_w", 2.0)
+    _need(size, w, "scales")
+    _need(size, 2 * h, "scales")
+    R = w / 2 + 0.3
+
+    def f(x, y):
+        X, Y = x + 0.5, y + 0.5
+        j0 = math.floor(Y / h)
+        for j in (j0 + 2, j0 + 1, j0, j0 - 1, j0 - 2):   # 排号大的压在上面
+            off = (j % 2) * w / 2
+            i = math.floor((X - off) / w + 0.5)
+            for ci in (i * w + off, i * w + off + w, i * w + off - w):
+                d = math.hypot(X - ci, Y - j * h)
+                if d < R:
+                    if d > R - rw:
+                        return mix(rim, (0, 0, 0), abs(jitter(seed, x, y, 0.06)))
+                    t = 0.95 - 0.8 * (d / R)
+                    return ramp(cs, t + jitter(seed, x, y, 0.05))
+        return cs[0]
+    return draw(size, f)
+
+
 KINDS = {"leaves": leaves, "crackle": crackle, "blotches": blotches, "veins": veins, "stripes": stripes,
-         "dots": dots, "bands": bands, "plaid": plaid, "brushed": brushed}
+         "dots": dots, "bands": bands, "plaid": plaid, "brushed": brushed,
+         "twill": twill, "grain": grain, "agate": agate, "argyle": argyle, "hexcells": hexcells, "fret": fret, "flames": flames, "damascus": damascus, "scales": scales}
 
 
 def tile(spec, seed):

@@ -55,7 +55,10 @@ FILES = ("main.bin", "lod.bin", "mags.bin")
 ENGLISH = {"sakura": "Sakura", "celadon": "Celadon", "ice": "Ice Crackle", "rust": "Rust", "lava": "Lava", "neon": "Neon",
            "hazard": "Hazard", "candy": "Candy", "marble": "Marble", "brass": "Brass", "dots": "Polka Dots",
            "sunset": "Sunset", "waves": "Waves", "tartan": "Tartan", "brushed": "Brushed Steel", "chrome": "Chrome",
-           "anodized": "Anodized Blue", "gold": "Gold", "titanium": "Heat-Tinted Titanium"}
+           "anodized": "Anodized Blue", "gold": "Gold", "titanium": "Heat-Tinted Titanium",
+           "walnut": "Walnut", "carbon": "Carbon Fiber", "malachite": "Malachite", "argyle": "Argyle",
+           "hexgrid": "Hexgrid", "fret": "Fret", "tiger": "Tiger", "flames": "Flames", "damascus": "Damascus",
+           "violetscale": "Violet Scale"}
 
 
 def rows():
