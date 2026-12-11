@@ -51,7 +51,7 @@ A spray first draws a grade by weight, then picks evenly among the patterns this
 | 4 | Collector's | 0.64 |
 | 5 | Unique | 0.26 |
 
-**Only grades the gun has a pattern in take part in the draw.** When a gun has no pattern in some grade, that grade's share is split among the others in proportion, and the spray never comes up empty. Among the built-in finishes, for example, only nine guns have one of the Unique grade (the finishes painted by hand, below), so on every other gun a plain spray can never gives that grade.
+**Only grades the gun has a pattern in take part in the draw.** When a gun has no pattern in some grade, that grade's share is split among the others in proportion, and the spray never comes up empty. Among the built-in finishes, for example, only nine guns have one of the Unique grade (the finishes painted by hand, below), so on every other gun plain spray cans never give that grade.
 
 Wear is divided into five levels. A spray draws a level by weight, then takes a number inside it:
 

@@ -1004,7 +1004,7 @@ These are the ids to write in `guns` and `gun`, and the guns `/taczpaint` can pa
 | Taurus "Raging Hunter" Hand Cannon | `tacz:taurus500` | 512 | 9.5 |
 | .22 Modle 943 Revolver | `tacz:taurus943` | 512 | 8.1 |
 | TEC-9 | `tacz:tec_9` | 128 | 6.9 |
-| §6Timeless .50 Z-Type | `tacz:timeless50` | 512 | 7.4 |
+| Timeless .50 Z-Type | `tacz:timeless50` | 512 | 7.4 |
 | Type 81-1 Service Rifle | `tacz:type_81` | 256 | 8.8 |
 | UMP45 SMG | `tacz:ump45` | 256 | 4.7 |
 | URGI Assault Rifle | `tacz:urgi` | 256 | 8.9 |
