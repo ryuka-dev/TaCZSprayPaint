@@ -6,8 +6,8 @@
   "texels": {
     "1.1.6": "m16a4_shell_116",
     "1.1.7": "m16a4_shell_117",
-    "1.1.8": "m16a4_shell_117",
-    "1.2": "m16a4_shell_117"
+    "1.1.8": "m16a4_shell_118",
+    "1.2": "m16a4_shell_118"
   },
   "material": {
     "smoothness": 0.5,

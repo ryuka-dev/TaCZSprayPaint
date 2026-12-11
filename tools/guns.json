@@ -118,6 +118,7 @@
         "aug_bolt",
         "aug_charge",
         "boltcover",
+        "group2",
         "iron_view",
         "laser_pos",
         "mag_and_lefthand",
@@ -145,6 +146,7 @@
         "aug_bolt",
         "aug_charge",
         "boltcover",
+        "group2",
         "iron_view",
         "laser_pos",
         "mag_and_lefthand",
@@ -170,6 +172,7 @@
         "aug_bolt",
         "aug_charge",
         "boltcover",
+        "group2",
         "iron_view",
         "laser_pos",
         "mag_and_lefthand",
@@ -200,7 +203,6 @@
         "frontsight_illuminated",
         "hammer",
         "iron_view",
-        "mag_and_lefthand",
         "mag_standard2",
         "refit_extended_mag_view",
         "refit_muzzle_view",
@@ -226,7 +228,6 @@
         "hammer",
         "iron_view",
         "laser_pos",
-        "mag_and_lefthand",
         "muzzle_flash",
         "muzzle_pos",
         "rear_sight",
@@ -574,6 +575,9 @@
         "root"
       ],
       "exclude": [
+        "fore_sight3",
+        "fore_sights",
+        "group30",
         "iron_view",
         "laser_pos",
         "mag_and_lefthand",
@@ -581,15 +585,17 @@
         "muzzle_default",
         "muzzle_flash",
         "muzzle_pos",
+        "octagon32",
         "pull2",
         "refit_extended_mag_view",
         "refit_laser_view",
         "refit_muzzle_view",
         "refit_scope_view",
         "scope_pos",
+        "screw2",
         "screw3",
         "sight2",
-        "sights"
+        "sight3"
       ]
     },
     "note": "按骨骼名自动提的，2026-10-12 看过检查图",
@@ -598,6 +604,7 @@
         "root"
       ],
       "exclude": [
+        "group30",
         "iron_view",
         "laser_pos",
         "mag_and_lefthand",
@@ -605,13 +612,15 @@
         "muzzle_default",
         "muzzle_flash",
         "muzzle_pos",
+        "octagon32",
         "pull2",
         "refit_extended_mag_view",
         "refit_laser_view",
         "refit_muzzle_view",
         "refit_scope_view",
         "scope_pos",
-        "sight",
+        "screw2",
+        "sight3",
         "sight_illuminated"
       ]
     },
@@ -620,6 +629,9 @@
         "root"
       ],
       "exclude": [
+        "fore_sight3",
+        "fore_sights",
+        "group30",
         "iron_view",
         "laser_pos",
         "mag_and_lefthand",
@@ -627,13 +639,15 @@
         "muzzle_default",
         "muzzle_flash",
         "muzzle_pos",
+        "octagon32",
         "pull2",
         "refit_extended_mag_view",
         "refit_laser_view",
         "refit_muzzle_view",
         "refit_scope_view",
         "scope_pos",
-        "sights"
+        "screw2",
+        "sight3"
       ]
     }
   },
@@ -671,11 +685,17 @@
       "exclude": [
         "iron_view",
         "mag_release",
+        "round",
         "safety",
         "sight"
       ]
     },
-    "note": "M320 主要就是那根发射管（chamber），算外壳"
+    "note": "M320 主要就是那根发射管（chamber），算外壳",
+    "full": {
+      "exclude": [
+        "round"
+      ]
+    }
   },
   "m4a1": {
     "shell": {
@@ -882,7 +902,6 @@
         "iron_view",
         "laser_beam",
         "mag2",
-        "mounts",
         "muzzle_flash",
         "refit_muzzle_view"
       ]
@@ -1208,7 +1227,6 @@
         "safety2",
         "scope_pos",
         "shootingmodeselector",
-        "sight",
         "sight_f",
         "sight_folded",
         "trigger"
