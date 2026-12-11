@@ -27,6 +27,15 @@ English | [中文](CHANGELOG.zh_cn.md)
   `config/taczspray/client.toml`, which brings back solid glass under a shader pack. The file is new: a game with a
   screen writes it on its first start with this version, and a server has none. The configuration guide has a
   section on it.
+- Painted guns on TaCZ's gun pegboards and in its display cases (TaCZ 1.2.0) now show their finish; they used to
+  show plain. As in an item frame, they show the far model, which does not move, unless TaCZ's
+  `GunLodRenderDistance` is raised. A gun drawn with its finish costs the game more than a plain one, so each
+  player's game draws the 32 nearest with their finishes and the rest plain; `painted_display_guns` in
+  `config/taczspray/client.toml` sets how many, and `0` draws them all plain. When a wall of painted guns first comes
+  into view, the finishes come on one gun at a time over a few seconds.
+- Many different painted guns in view at once, in item frames or on display blocks, no longer make the game stutter
+  every frame. Above 24 they used to: the mod kept only 24 textures and made them again each frame.
+- Finishes are made a little faster the first time a gun is seen.
 - The guides that 1.2.0 put in `config/taczspray/examples/` are replaced by this release's, unless they were changed
   since.
 - Server and clients must both be updated: older versions of the mod cannot join.

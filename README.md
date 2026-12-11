@@ -38,8 +38,10 @@ installed: the server sends custom finishes to players when they join.
 - **Series**: groups of finishes with their own odds, like weapon cases.
 - **Cans for one specific finish**, and the `/taczspray give` command for shops, crates and rewards.
 - **Settings**: crafting switches, grade and wear odds, and what plain spray cans draw from.
-- **Each player's own setting**: if glass on a painted gun shows as a hole, black, or flickers with a shader pack,
-  set `see_through_glass = false` in `config/taczspray/client.toml` in that player's game folder.
+- **Each player's own settings**, in `config/taczspray/client.toml` in that player's game folder: if glass on a
+  painted gun shows as a hole, black, or flickers with a shader pack, set `see_through_glass = false`; and
+  `painted_display_guns` sets how many painted guns on TaCZ's pegboards and display cases show their finishes (the
+  32 nearest by default).
 
 Making a finish of your own is covered step by step in [Making your own finishes](docs/making-finishes.md)
 ([中文](docs/making-finishes.zh_cn.md)). Settings, series and commands are in the
