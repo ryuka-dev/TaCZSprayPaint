@@ -4007,17 +4007,17 @@
    "wear_max": 1.0
   },
   {
-   "id": "ai_awp_flames",
+   "id": "ai_awp_damascus",
    "gun": "tacz:ai_awp",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "ai_awp_damascus",
+   "id": "ai_awp_flames",
    "gun": "tacz:ai_awp",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4127,9 +4127,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "ak12_flames",
+   "id": "ak12_damascus",
    "gun": "tacz:ak12",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4151,6 +4151,14 @@
    "wear_max": 1.0
   },
   {
+   "id": "ak12_flames",
+   "gun": "tacz:ak12",
+   "look": "flames",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
    "id": "ak12_gold",
    "gun": "tacz:ak12",
    "look": "gold",
@@ -4162,14 +4170,6 @@
    "id": "ak12_sunset",
    "gun": "tacz:ak12",
    "look": "sunset",
-   "grade": 4,
-   "wear_min": 0.0,
-   "wear_max": 1.0
-  },
-  {
-   "id": "ak12_violetscale",
-   "gun": "tacz:ak12",
-   "look": "violetscale",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4191,9 +4191,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "ak47_flames",
+   "id": "ak47_damascus",
    "gun": "tacz:ak47",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4303,9 +4303,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "ak74m_flames",
+   "id": "ak74m_damascus",
    "gun": "tacz:ak74m",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4327,14 +4327,6 @@
    "wear_max": 1.0
   },
   {
-   "id": "ak74m_damascus",
-   "gun": "tacz:ak74m",
-   "look": "damascus",
-   "grade": 4,
-   "wear_min": 0.0,
-   "wear_max": 1.0
-  },
-  {
    "id": "ak74m_gold",
    "gun": "tacz:ak74m",
    "look": "gold",
@@ -4346,6 +4338,14 @@
    "id": "ak74m_sunset",
    "gun": "tacz:ak74m",
    "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "ak74m_violetscale",
+   "gun": "tacz:ak74m",
+   "look": "violetscale",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4375,9 +4375,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "aug_flames",
+   "id": "aug_damascus",
    "gun": "tacz:aug",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4391,9 +4391,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "aug_damascus",
+   "id": "aug_flames",
    "gun": "tacz:aug",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4503,9 +4503,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "b93r_flames",
+   "id": "b93r_damascus",
    "gun": "tacz:b93r",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4519,9 +4519,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "b93r_damascus",
+   "id": "b93r_flames",
    "gun": "tacz:b93r",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4567,17 +4567,17 @@
    "wear_max": 1.0
   },
   {
-   "id": "cz75_flames",
+   "id": "cz75_damascus",
    "gun": "tacz:cz75",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "cz75_damascus",
+   "id": "cz75_flames",
    "gun": "tacz:cz75",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4679,9 +4679,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "db_long_flames",
+   "id": "db_long_damascus",
    "gun": "tacz:db_long",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4703,9 +4703,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "db_long_damascus",
+   "id": "db_long_flames",
    "gun": "tacz:db_long",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4807,9 +4807,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "db_short_flames",
+   "id": "db_short_damascus",
    "gun": "tacz:db_short",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4967,9 +4967,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "deagle_golden_flames",
+   "id": "deagle_golden_damascus",
    "gun": "tacz:deagle_golden",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -4991,9 +4991,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "deagle_golden_damascus",
+   "id": "deagle_golden_flames",
    "gun": "tacz:deagle_golden",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5031,9 +5031,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "fn_evolys_damascus",
+   "id": "fn_evolys_flames",
    "gun": "tacz:fn_evolys",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5071,17 +5071,17 @@
    "wear_max": 1.0
   },
   {
-   "id": "fn_fal_flames",
+   "id": "fn_fal_damascus",
    "gun": "tacz:fn_fal",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "fn_fal_damascus",
+   "id": "fn_fal_flames",
    "gun": "tacz:fn_fal",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5127,17 +5127,17 @@
    "wear_max": 1.0
   },
   {
-   "id": "g36k_flames",
+   "id": "g36k_damascus",
    "gun": "tacz:g36k",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "g36k_damascus",
+   "id": "g36k_flames",
    "gun": "tacz:g36k",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5247,9 +5247,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "glock_17_flames",
+   "id": "glock_17_damascus",
    "gun": "tacz:glock_17",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5271,9 +5271,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "glock_17_damascus",
+   "id": "glock_17_flames",
    "gun": "tacz:glock_17",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5383,9 +5383,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "hcar_flames",
+   "id": "hcar_damascus",
    "gun": "tacz:hcar",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5455,9 +5455,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "hk416d_flames",
+   "id": "hk416d_damascus",
    "gun": "tacz:hk416d",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5511,17 +5511,17 @@
    "wear_max": 1.0
   },
   {
-   "id": "hk_g3_flames",
+   "id": "hk_g3_damascus",
    "gun": "tacz:hk_g3",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "hk_g3_damascus",
+   "id": "hk_g3_flames",
    "gun": "tacz:hk_g3",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5639,9 +5639,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "hk_mk23_flames",
+   "id": "hk_mk23_damascus",
    "gun": "tacz:hk_mk23",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5655,9 +5655,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "hk_mk23_damascus",
+   "id": "hk_mk23_flames",
    "gun": "tacz:hk_mk23",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5695,9 +5695,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "hk_mp5a5_flames",
+   "id": "hk_mp5a5_damascus",
    "gun": "tacz:hk_mp5a5",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5711,9 +5711,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "hk_mp5a5_damascus",
+   "id": "hk_mp5a5_flames",
    "gun": "tacz:hk_mp5a5",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5815,9 +5815,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "hk_mp7a1_flames",
+   "id": "hk_mp7a1_damascus",
    "gun": "tacz:hk_mp7a1",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5839,9 +5839,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "hk_mp7a1_damascus",
+   "id": "hk_mp7a1_flames",
    "gun": "tacz:hk_mp7a1",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5951,9 +5951,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "hm50b_flames",
+   "id": "hm50b_damascus",
    "gun": "tacz:hm50b",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -5975,9 +5975,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "hm50b_damascus",
+   "id": "hm50b_gold",
    "gun": "tacz:hm50b",
-   "look": "damascus",
+   "look": "gold",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6087,9 +6087,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "kar98_flames",
+   "id": "kar98_damascus",
    "gun": "tacz:kar98",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6111,9 +6111,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "kar98_gold",
+   "id": "kar98_flames",
    "gun": "tacz:kar98",
-   "look": "gold",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6231,9 +6231,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "lonetrail_flames",
+   "id": "lonetrail_damascus",
    "gun": "tacz:lonetrail",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6247,9 +6247,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "lonetrail_damascus",
+   "id": "lonetrail_flames",
    "gun": "tacz:lonetrail",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6287,9 +6287,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "m1014_damascus",
+   "id": "m1014_flames",
    "gun": "tacz:m1014",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6351,17 +6351,17 @@
    "wear_max": 1.0
   },
   {
-   "id": "m16a1_flames",
+   "id": "m16a1_damascus",
    "gun": "tacz:m16a1",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "m16a1_damascus",
+   "id": "m16a1_flames",
    "gun": "tacz:m16a1",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6407,9 +6407,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "m16a4_flames",
+   "id": "m16a4_damascus",
    "gun": "tacz:m16a4",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6423,9 +6423,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "m16a4_gold",
+   "id": "m16a4_flames",
    "gun": "tacz:m16a4",
-   "look": "gold",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6535,9 +6535,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "m1866_flames",
+   "id": "m1866_damascus",
    "gun": "tacz:m1866",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6559,9 +6559,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "m1866_damascus",
+   "id": "m1866_gold",
    "gun": "tacz:m1866",
-   "look": "damascus",
+   "look": "gold",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6671,9 +6671,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "m1897_flames",
+   "id": "m1897_damascus",
    "gun": "tacz:m1897",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6807,9 +6807,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "m1911_flames",
+   "id": "m1911_damascus",
    "gun": "tacz:m1911",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6831,9 +6831,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "m1911_damascus",
+   "id": "m1911_flames",
    "gun": "tacz:m1911",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6903,9 +6903,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "m320_damascus",
+   "id": "m320_flames",
    "gun": "tacz:m320",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6951,17 +6951,17 @@
    "wear_max": 1.0
   },
   {
-   "id": "m4a1_flames",
+   "id": "m4a1_damascus",
    "gun": "tacz:m4a1",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "m4a1_damascus",
+   "id": "m4a1_flames",
    "gun": "tacz:m4a1",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -6999,9 +6999,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "m700_flames",
+   "id": "m700_damascus",
    "gun": "tacz:m700",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7015,9 +7015,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "m700_damascus",
+   "id": "m700_flames",
    "gun": "tacz:m700",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7047,9 +7047,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "m870_damascus",
+   "id": "m870_flames",
    "gun": "tacz:m870",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7095,6 +7095,14 @@
    "wear_max": 1.0
   },
   {
+   "id": "m95_flames",
+   "gun": "tacz:m95",
+   "look": "flames",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
    "id": "m95_gold",
    "gun": "tacz:m95",
    "look": "gold",
@@ -7106,14 +7114,6 @@
    "id": "m95_titanium",
    "gun": "tacz:m95",
    "look": "titanium",
-   "grade": 4,
-   "wear_min": 0.0,
-   "wear_max": 1.0
-  },
-  {
-   "id": "m95_violetscale",
-   "gun": "tacz:m95",
-   "look": "violetscale",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7215,9 +7215,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "m9a4_flames",
+   "id": "m9a4_damascus",
    "gun": "tacz:m9a4",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7227,6 +7227,14 @@
    "gun": "tacz:m9a4",
    "look": "neon",
    "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "m9a4_flames",
+   "gun": "tacz:m9a4",
+   "look": "flames",
+   "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
@@ -7242,14 +7250,6 @@
    "id": "m9a4_titanium",
    "gun": "tacz:m9a4",
    "look": "titanium",
-   "grade": 4,
-   "wear_min": 0.0,
-   "wear_max": 1.0
-  },
-  {
-   "id": "m9a4_violetscale",
-   "gun": "tacz:m9a4",
-   "look": "violetscale",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7343,9 +7343,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "mcx_spear_lt_flames",
+   "id": "mcx_spear_lt_damascus",
    "gun": "tacz:mcx_spear_lt",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7367,9 +7367,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "mcx_spear_lt_damascus",
+   "id": "mcx_spear_lt_flames",
    "gun": "tacz:mcx_spear_lt",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7447,14 +7447,6 @@
    "wear_max": 1.0
   },
   {
-   "id": "mk14_damascus",
-   "gun": "tacz:mk14",
-   "look": "damascus",
-   "grade": 4,
-   "wear_min": 0.0,
-   "wear_max": 1.0
-  },
-  {
    "id": "mk14_gold",
    "gun": "tacz:mk14",
    "look": "gold",
@@ -7466,6 +7458,14 @@
    "id": "mk14_sunset",
    "gun": "tacz:mk14",
    "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk14_violetscale",
+   "gun": "tacz:mk14",
+   "look": "violetscale",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7551,9 +7551,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "mk18_flames",
+   "id": "mk18_damascus",
    "gun": "tacz:mk18",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7583,14 +7583,6 @@
    "wear_max": 1.0
   },
   {
-   "id": "mk18_damascus",
-   "gun": "tacz:mk18",
-   "look": "damascus",
-   "grade": 4,
-   "wear_min": 0.0,
-   "wear_max": 1.0
-  },
-  {
    "id": "mk18_gold",
    "gun": "tacz:mk18",
    "look": "gold",
@@ -7602,6 +7594,14 @@
    "id": "mk18_titanium",
    "gun": "tacz:mk18",
    "look": "titanium",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "mk18_violetscale",
+   "gun": "tacz:mk18",
+   "look": "violetscale",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7695,9 +7695,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "mrad_flames",
+   "id": "mrad_hazard",
    "gun": "tacz:mrad",
-   "look": "flames",
+   "look": "hazard",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7719,6 +7719,14 @@
    "wear_max": 1.0
   },
   {
+   "id": "mrad_flames",
+   "gun": "tacz:mrad",
+   "look": "flames",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
    "id": "mrad_gold",
    "gun": "tacz:mrad",
    "look": "gold",
@@ -7730,14 +7738,6 @@
    "id": "mrad_sunset",
    "gun": "tacz:mrad",
    "look": "sunset",
-   "grade": 4,
-   "wear_min": 0.0,
-   "wear_max": 1.0
-  },
-  {
-   "id": "mrad_violetscale",
-   "gun": "tacz:mrad",
-   "look": "violetscale",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7831,9 +7831,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "p320_flames",
+   "id": "p320_damascus",
    "gun": "tacz:p320",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7855,9 +7855,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "p320_damascus",
+   "id": "p320_flames",
    "gun": "tacz:p320",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -7911,18 +7911,10 @@
    "wear_max": 1.0
   },
   {
-   "id": "p90_hazard",
-   "gun": "tacz:p90",
-   "look": "hazard",
-   "grade": 3,
-   "wear_min": 0.0,
-   "wear_max": 1.0
-  },
-  {
    "id": "p90_damascus",
    "gun": "tacz:p90",
    "look": "damascus",
-   "grade": 4,
+   "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
@@ -7930,6 +7922,14 @@
    "id": "p90_gold",
    "gun": "tacz:p90",
    "look": "gold",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "p90_violetscale",
+   "gun": "tacz:p90",
+   "look": "violetscale",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8023,9 +8023,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "pkm_flames",
+   "id": "pkm_damascus",
    "gun": "tacz:pkm",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8047,9 +8047,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "pkm_damascus",
+   "id": "pkm_flames",
    "gun": "tacz:pkm",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8103,17 +8103,17 @@
    "wear_max": 1.0
   },
   {
-   "id": "qbz_191_flames",
+   "id": "qbz_191_waves",
    "gun": "tacz:qbz_191",
-   "look": "flames",
+   "look": "waves",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "qbz_191_gold",
+   "id": "qbz_191_flames",
    "gun": "tacz:qbz_191",
-   "look": "gold",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8159,17 +8159,17 @@
    "wear_max": 1.0
   },
   {
-   "id": "qbz_95_hazard",
+   "id": "qbz_95_damascus",
    "gun": "tacz:qbz_95",
-   "look": "hazard",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "qbz_95_damascus",
+   "id": "qbz_95_flames",
    "gun": "tacz:qbz_95",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8271,17 +8271,25 @@
    "wear_max": 1.0
   },
   {
-   "id": "qr_24_anodized",
+   "id": "qr_24_chrome",
    "gun": "tacz:qr_24",
-   "look": "anodized",
+   "look": "chrome",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "qr_24_chrome",
+   "id": "qr_24_damascus",
    "gun": "tacz:qr_24",
-   "look": "chrome",
+   "look": "damascus",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "qr_24_hazard",
+   "gun": "tacz:qr_24",
+   "look": "hazard",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8295,17 +8303,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "qr_24_waves",
+   "id": "qr_24_gold",
    "gun": "tacz:qr_24",
-   "look": "waves",
-   "grade": 3,
-   "wear_min": 0.0,
-   "wear_max": 1.0
-  },
-  {
-   "id": "qr_24_damascus",
-   "gun": "tacz:qr_24",
-   "look": "damascus",
+   "look": "gold",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8415,9 +8415,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "rhino357_flames",
+   "id": "rhino357_damascus",
    "gun": "tacz:rhino357",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8527,17 +8527,17 @@
    "wear_max": 1.0
   },
   {
-   "id": "scar_h_chrome",
+   "id": "scar_h_anodized",
    "gun": "tacz:scar_h",
-   "look": "chrome",
+   "look": "anodized",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "scar_h_flames",
+   "id": "scar_h_damascus",
    "gun": "tacz:scar_h",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8551,9 +8551,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "scar_h_damascus",
+   "id": "scar_h_flames",
    "gun": "tacz:scar_h",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8591,9 +8591,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "scar_l_flames",
+   "id": "scar_l_chrome",
    "gun": "tacz:scar_l",
-   "look": "flames",
+   "look": "chrome",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8607,9 +8607,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "scar_l_damascus",
+   "id": "scar_l_flames",
    "gun": "tacz:scar_l",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8711,9 +8711,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "scar_mk20_hazard",
+   "id": "scar_mk20_damascus",
    "gun": "tacz:scar_mk20",
-   "look": "hazard",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8735,14 +8735,6 @@
    "wear_max": 1.0
   },
   {
-   "id": "scar_mk20_damascus",
-   "gun": "tacz:scar_mk20",
-   "look": "damascus",
-   "grade": 4,
-   "wear_min": 0.0,
-   "wear_max": 1.0
-  },
-  {
    "id": "scar_mk20_gold",
    "gun": "tacz:scar_mk20",
    "look": "gold",
@@ -8754,6 +8746,14 @@
    "id": "scar_mk20_sunset",
    "gun": "tacz:scar_mk20",
    "look": "sunset",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "scar_mk20_violetscale",
+   "gun": "tacz:scar_mk20",
+   "look": "violetscale",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8847,9 +8847,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "sks_tactical_flames",
+   "id": "sks_tactical_hazard",
    "gun": "tacz:sks_tactical",
-   "look": "flames",
+   "look": "hazard",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8871,6 +8871,14 @@
    "wear_max": 1.0
   },
   {
+   "id": "sks_tactical_flames",
+   "gun": "tacz:sks_tactical",
+   "look": "flames",
+   "grade": 4,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
    "id": "sks_tactical_gold",
    "gun": "tacz:sks_tactical",
    "look": "gold",
@@ -8882,14 +8890,6 @@
    "id": "sks_tactical_titanium",
    "gun": "tacz:sks_tactical",
    "look": "titanium",
-   "grade": 4,
-   "wear_min": 0.0,
-   "wear_max": 1.0
-  },
-  {
-   "id": "sks_tactical_violetscale",
-   "gun": "tacz:sks_tactical",
-   "look": "violetscale",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -8967,17 +8967,17 @@
    "wear_max": 1.0
   },
   {
-   "id": "spr15hb_hazard",
+   "id": "spr15hb_damascus",
    "gun": "tacz:spr15hb",
-   "look": "hazard",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "spr15hb_damascus",
+   "id": "spr15hb_flames",
    "gun": "tacz:spr15hb",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -9087,9 +9087,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "springfield1873_flames",
+   "id": "springfield1873_hazard",
    "gun": "tacz:springfield1873",
-   "look": "flames",
+   "look": "hazard",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -9111,9 +9111,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "springfield1873_damascus",
+   "id": "springfield1873_flames",
    "gun": "tacz:springfield1873",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -9215,9 +9215,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "svd_flames",
+   "id": "svd_damascus",
    "gun": "tacz:svd",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -9247,9 +9247,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "svd_damascus",
+   "id": "svd_flames",
    "gun": "tacz:svd",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -9287,9 +9287,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "taurus500_damascus",
+   "id": "taurus500_flames",
    "gun": "tacz:taurus500",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -9407,9 +9407,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "taurus943_flames",
+   "id": "taurus943_damascus",
    "gun": "tacz:taurus943",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -9423,9 +9423,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "taurus943_damascus",
+   "id": "taurus943_flames",
    "gun": "tacz:taurus943",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -9535,9 +9535,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "tec_9_flames",
+   "id": "tec_9_damascus",
    "gun": "tacz:tec_9",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -9559,17 +9559,17 @@
    "wear_max": 1.0
   },
   {
-   "id": "tec_9_gold",
+   "id": "tec_9_flames",
    "gun": "tacz:tec_9",
-   "look": "gold",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "tec_9_titanium",
+   "id": "tec_9_gold",
    "gun": "tacz:tec_9",
-   "look": "titanium",
+   "look": "gold",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -9679,9 +9679,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "timeless50_flames",
+   "id": "timeless50_damascus",
    "gun": "tacz:timeless50",
-   "look": "flames",
+   "look": "damascus",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -9695,17 +9695,17 @@
    "wear_max": 1.0
   },
   {
-   "id": "timeless50_damascus",
+   "id": "timeless50_gold",
    "gun": "tacz:timeless50",
-   "look": "damascus",
+   "look": "gold",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
   },
   {
-   "id": "timeless50_gold",
+   "id": "timeless50_titanium",
    "gun": "tacz:timeless50",
-   "look": "gold",
+   "look": "titanium",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -9791,9 +9791,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "ump45_damascus",
+   "id": "ump45_flames",
    "gun": "tacz:ump45",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -9903,14 +9903,6 @@
    "wear_max": 1.0
   },
   {
-   "id": "urgi_flames",
-   "gun": "tacz:urgi",
-   "look": "flames",
-   "grade": 3,
-   "wear_min": 0.0,
-   "wear_max": 1.0
-  },
-  {
    "id": "urgi_hazard",
    "gun": "tacz:urgi",
    "look": "hazard",
@@ -9922,6 +9914,14 @@
    "id": "urgi_neon",
    "gun": "tacz:urgi",
    "look": "neon",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
+   "id": "urgi_waves",
+   "gun": "tacz:urgi",
+   "look": "waves",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -10039,6 +10039,14 @@
    "wear_max": 1.0
   },
   {
+   "id": "uzi_damascus",
+   "gun": "tacz:uzi",
+   "look": "damascus",
+   "grade": 3,
+   "wear_min": 0.0,
+   "wear_max": 1.0
+  },
+  {
    "id": "uzi_hazard",
    "gun": "tacz:uzi",
    "look": "hazard",
@@ -10055,17 +10063,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "uzi_waves",
+   "id": "uzi_flames",
    "gun": "tacz:uzi",
-   "look": "waves",
-   "grade": 3,
-   "wear_min": 0.0,
-   "wear_max": 1.0
-  },
-  {
-   "id": "uzi_damascus",
-   "gun": "tacz:uzi",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -10111,9 +10111,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "vector45_flames",
+   "id": "vector45_chrome",
    "gun": "tacz:vector45",
-   "look": "flames",
+   "look": "chrome",
    "grade": 3,
    "wear_min": 0.0,
    "wear_max": 1.0
@@ -10127,9 +10127,9 @@
    "wear_max": 1.0
   },
   {
-   "id": "vector45_damascus",
+   "id": "vector45_flames",
    "gun": "tacz:vector45",
-   "look": "damascus",
+   "look": "flames",
    "grade": 4,
    "wear_min": 0.0,
    "wear_max": 1.0
