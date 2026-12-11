@@ -11,6 +11,7 @@
     "BedrockGunModelMixin",
     "BedrockModelAccess",
     "BedrockModelMixin",
+    "DisplayGunMeshGroupMixin",
     "ExternalGunItemVboRendererMixin",
     "GunDisplayInstanceMixin",
     "GunItemRendererWrapperMixin",

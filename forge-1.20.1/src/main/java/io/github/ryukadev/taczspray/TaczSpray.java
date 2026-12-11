@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray;
 
+import io.github.ryukadev.taczspray.dev.BoardBench;
 import io.github.ryukadev.taczspray.dev.CleanHud;
 import io.github.ryukadev.taczspray.dev.DevKit;
 import io.github.ryukadev.taczspray.dev.Gallery;
@@ -52,6 +53,8 @@ public final class TaczSpray {
             SelfTest.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && Gallery.enabled()) {
             Gallery.start();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && BoardBench.enabled()) {
+            BoardBench.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && StudioCheck.enabled()) {
             StudioCheck.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && MultiplayerWatch.enabled()) {

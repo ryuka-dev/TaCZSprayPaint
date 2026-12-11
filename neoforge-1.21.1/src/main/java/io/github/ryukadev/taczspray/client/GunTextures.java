@@ -180,6 +180,24 @@ public final class GunTextures {
         }
     }
 
+    /**
+     * Whether this gun's texture for that model of it is composed and kept, asking for it to be composed when not:
+     * TaCZ's display blocks draw a gun the regular way only once its texture is ready ({@link PaintedDisplays}).
+     *
+     * @param original TaCZ's own texture for that model
+     */
+    public static boolean ready(ItemStack gun, @Nullable ResourceLocation original, boolean lod) {
+        if (original == null || !paints(gun)) {
+            return false;
+        }
+        try {
+            return source.drawn(gun, original, lod) != null;
+        } catch (RuntimeException e) {
+            disable(e);
+            return false;
+        }
+    }
+
     private static boolean layered(ItemStack gun) {
         try {
             return source.layered(gun);

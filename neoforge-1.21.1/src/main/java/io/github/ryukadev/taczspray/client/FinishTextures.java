@@ -336,6 +336,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     }
     private int next;
     private long composedAt;
+    /** For a diagnostic only: how many textures were composed, and how long that took in all and at most. */
+    private long composed;
+    private long composeNanos;
+    private long composeMaxNanos;
     /** The server's finishes changed: forget everything before the next texture (once for a batch of messages). */
     private boolean stale;
 
@@ -344,6 +348,20 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     public static FinishTextures instance() {
         return INSTANCE;
+    }
+
+    /**
+     * How many composed textures are kept and how many bytes they take, and how many were composed since the last
+     * call and how long that took. For a diagnostic.
+     */
+    public String kept() {
+        String line = budget.size() + " textures, " + (budget.bytes() >> 20) + " MB; composed " + composed
+                + (composed == 0 ? "" : String.format(", mean %.1f ms, max %.1f ms", composeNanos / 1e6 / composed,
+                composeMaxNanos / 1e6));
+        composed = 0;
+        composeNanos = 0;
+        composeMaxNanos = 0;
+        return line;
     }
 
     @Override
@@ -405,7 +423,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             if (now - composedAt < COMPOSE_GAP_MS || !budget.roomFor(now)) {
                 return null;
             }
+            long started = System.nanoTime();
             found = make(key, finish.wear());
+            long took = System.nanoTime() - started;
+            composed++;
+            composeNanos += took;
+            composeMaxNanos = Math.max(composeMaxNanos, took);
             // counted from the end: one that took longer than the gap does not let the next one into the same frame
             composedAt = Util.getMillis();
             made.put(key, found);

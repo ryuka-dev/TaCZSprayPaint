@@ -49,7 +49,7 @@ import java.util.function.Consumer;
  * Development check, off unless the game is started with {@code -Dtaczspray.gallery=true}: in a singleplayer world,
  * with no input, photographs every gun the finish table paints. For each gun, the commonest and the rarest grade it
  * has, each at its least wear, hung in an item frame in front of a stone wall; then the rarest one in hand. On TaCZ
- * releases with the gun display case, one painted gun in a case last (finishes are not drawn there yet). Screenshots
+ * releases with the gun display case, one painted gun in a case last. Screenshots
  * are {@code taczspray-gallery-<n>-<gun>-<shot>.png}; then it quits. {@code -Dtaczspray.gallery.guns=<id>,<id>} shoots only
  * those guns; {@code -Dtaczspray.gallery.plain=true} leaves them unpainted, to tell the mod's doing from TaCZ's own;
  * {@code -Dtaczspray.gallery.looks=<a>,<b>,...} hangs, on each gun, the first two of those patterns it has (guns with
