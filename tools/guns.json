@@ -77,6 +77,37 @@
     },
     "note@1.2.0": "TaCZ 1.2.0 改了模型：按骨骼名重新提的外壳"
   },
+  "ak12": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel2",
+        "bolt",
+        "iron_view",
+        "laser_pos",
+        "mag_and_lefthand",
+        "mag_release",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "rail4",
+        "rail5",
+        "rail6",
+        "rail7",
+        "rail8",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "selector",
+        "sight"
+      ]
+    }
+  },
   "ak47": {
     "shell": {
       "include": [
@@ -107,6 +138,32 @@
     "note": "按骨骼名自动提的，2026-10-12 看过检查图",
     "lod@1.2.0": {
       "scale": "none"
+    }
+  },
+  "ak74m": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "bolt",
+        "iron_view",
+        "laser_pos",
+        "mag_and_lefthand",
+        "mag_release",
+        "mount",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "selector"
+      ]
     }
   },
   "aug": {
@@ -191,6 +248,55 @@
       ]
     }
   },
+  "b93r": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "fire_selector",
+        "hammer2",
+        "iron_sight",
+        "iron_view",
+        "mag_release",
+        "mount",
+        "muzzle_flash",
+        "muzzle_pos",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "safety",
+        "scope_pos",
+        "trigger"
+      ]
+    },
+    "shell@1.1.6": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "fire_selector",
+        "hammer2",
+        "iron_sight",
+        "iron_view",
+        "mag_release",
+        "mount",
+        "muzzle_flash",
+        "muzzle_pos",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "trigger"
+      ]
+    }
+  },
   "cz75": {
     "shell": {
       "include": [
@@ -214,6 +320,57 @@
       ]
     },
     "note": "按骨骼名自动提的，2026-10-12 看过检查图"
+  },
+  "db_long": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "barrel",
+        "bullet_1",
+        "bullet_2",
+        "ejector",
+        "iron_view",
+        "lever",
+        "muzzle_flash",
+        "refit_extended_mag_view",
+        "trigger2"
+      ]
+    }
+  },
+  "db_short": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "barrel",
+        "bullet_1",
+        "bullet_2",
+        "ejector",
+        "iron_view",
+        "lever",
+        "muzzle_flash",
+        "refit_extended_mag_view",
+        "trigger"
+      ]
+    },
+    "shell@1.1.6": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "barrel",
+        "bullet_1",
+        "bullet_2",
+        "ejector",
+        "iron_view",
+        "lever",
+        "muzzle_flash",
+        "trigger"
+      ]
+    }
   },
   "deagle": {
     "shell": {
@@ -242,6 +399,35 @@
       ]
     },
     "note": "沙鹰的 barrel 是套筒上方前段一长条，留着会剩一道灰，算外壳"
+  },
+  "deagle_golden": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "bullet_in_barrel",
+        "chamber",
+        "hammer",
+        "iron_view",
+        "laser_pos",
+        "muzzle_flash",
+        "muzzle_pos",
+        "rear_sight",
+        "rear_sight_illuminated",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "safety",
+        "scope_pos",
+        "sights",
+        "tactical_rail",
+        "trigger"
+      ]
+    }
   },
   "fn_evolys": {
     "shell": {
@@ -335,6 +521,102 @@
       ]
     },
     "note": "按骨骼名自动提的，2026-10-12 看过检查图"
+  },
+  "glock_17": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "iron_sight",
+        "iron_view",
+        "laser_pos",
+        "mag_and_left",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "sight_illuminated",
+        "trigger"
+      ]
+    },
+    "shell@1.1.6": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "iron_sight",
+        "iron_view",
+        "laser_pos",
+        "mag_and_bullet",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "sight_illuminated",
+        "trigger"
+      ]
+    },
+    "shell@1.1.7": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "iron_sight",
+        "iron_view",
+        "laser_pos",
+        "mag_and_bullet",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "sight_illuminated",
+        "trigger"
+      ]
+    }
+  },
+  "hcar": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "barrel",
+        "bipod",
+        "bolt",
+        "iron_view",
+        "laser_pos",
+        "mag_and_lefthand",
+        "mag_release",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "pulls",
+        "rails",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "safety",
+        "scope_pos",
+        "sight",
+        "sight_base",
+        "sight_folded",
+        "trigger"
+      ]
+    },
+    "lod": {
+      "scale": "none"
+    }
   },
   "hk416d": {
     "shell": {
@@ -456,6 +738,32 @@
       "scale": "none"
     }
   },
+  "hk_mk23": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "bullet_in_barrel",
+        "bullet_in_shell",
+        "fore_sight_illuminated",
+        "hammer",
+        "iron_view",
+        "laser_pos",
+        "muzzle_flash",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "safety_illuminated",
+        "scope_pos",
+        "sight",
+        "trigger"
+      ]
+    }
+  },
   "hk_mp5a5": {
     "shell": {
       "include": [
@@ -487,6 +795,107 @@
       ]
     },
     "note": "barrel_default 下面是护木（handguard、group2）加枪管、拉机柄、稳定环：只扣后三个"
+  },
+  "hk_mp7a1": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "bolt_pull",
+        "bolt_release",
+        "iron_view",
+        "laser_pos",
+        "laser_pos2",
+        "mag_release",
+        "mp7_sight",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "selector"
+      ]
+    }
+  },
+  "hm50b": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "barrel",
+        "bipod",
+        "bolt",
+        "fire_selector",
+        "iron_view",
+        "mag_and_lefthand",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "rails",
+        "refit_extended_mag_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "shell_ejection",
+        "sights",
+        "trigger"
+      ]
+    }
+  },
+  "kar98": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "GunFront",
+        "Sight",
+        "Trigger",
+        "bolt",
+        "bullet_in_barrel",
+        "bullet_in_gunbody",
+        "bullet_in_mag",
+        "iron_view",
+        "muzzle_flash",
+        "refit_extended_mag_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "right_and_magzine",
+        "scope_pos"
+      ]
+    }
+  },
+  "lonetrail": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "barrel",
+        "chamber",
+        "iron_view",
+        "laser_pos",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "rail",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "rh_and_bullet_inspect",
+        "scope_pos",
+        "sight",
+        "trigger"
+      ]
+    }
   },
   "m1014": {
     "shell": {
@@ -648,6 +1057,75 @@
         "scope_pos",
         "screw2",
         "sight3"
+      ]
+    }
+  },
+  "m1866": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "barrel_extended2",
+        "bolt",
+        "bullet_in_barrel",
+        "bullet_in_mag",
+        "bullet_in_mag2",
+        "hammer",
+        "iron_view",
+        "mag_and_lefthand",
+        "mag_extended_1",
+        "mag_extended_2",
+        "mag_extended_3",
+        "muzzle_default",
+        "muzzle_flash",
+        "oem_barrel_cannon",
+        "refit_extended_mag_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "trigger"
+      ]
+    }
+  },
+  "m1897": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "barrel",
+        "bolt",
+        "bullet_and_righthand",
+        "hammer",
+        "iron_view",
+        "magazine",
+        "muzzle_flash",
+        "muzzle_pos",
+        "refit_extended_mag_view",
+        "refit_muzzle_view",
+        "screw",
+        "trigger"
+      ]
+    }
+  },
+  "m1911": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "barrel",
+        "bullet_in_barrel",
+        "hammer",
+        "iron_view",
+        "muzzle_flash",
+        "refit_extended_mag_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "safety",
+        "sight",
+        "trigger"
       ]
     }
   },
@@ -892,6 +1370,59 @@
     },
     "note@1.2.0": "TaCZ 1.2.0 去掉了 shell_ejection"
   },
+  "m9a4": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "bullet_in_barrel",
+        "hammer",
+        "iron_sight",
+        "iron_view",
+        "laser_pos",
+        "mag_release",
+        "mount",
+        "muzzle_flash",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "safety",
+        "trigger"
+      ]
+    }
+  },
+  "mcx_spear_lt": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel2",
+        "body_rail",
+        "bolt_pull",
+        "bolt_release",
+        "iron_view",
+        "laser_pos",
+        "mag_and_lefthand",
+        "mag_release",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "selector",
+        "sight_base"
+      ]
+    }
+  },
   "minigun": {
     "shell": {
       "include": [
@@ -945,6 +1476,91 @@
     },
     "note": "按骨骼名自动提的，2026-10-12 看过检查图"
   },
+  "mk18": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "bolt_release",
+        "iron_view",
+        "laser_pos",
+        "mag_and_lefthand",
+        "mag_release",
+        "mk18_pull",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "selector",
+        "sight",
+        "sight_base",
+        "sight_folded"
+      ]
+    },
+    "lod": {
+      "scale": "none"
+    }
+  },
+  "mrad": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "barrel",
+        "bipod",
+        "body_rail",
+        "bolt_fix",
+        "iron_view",
+        "laser_pos",
+        "mag_and_lefthand",
+        "mag_release",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "rail2",
+        "rail3",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "selector",
+        "sights"
+      ]
+    }
+  },
+  "p320": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "bullet_in_barrel",
+        "fore_sight",
+        "iron_view",
+        "laser_pos",
+        "mag_release",
+        "muzzle_flash",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "sight_illuminated",
+        "trigger"
+      ]
+    }
+  },
   "p90": {
     "shell": {
       "include": [
@@ -971,6 +1587,30 @@
       ]
     },
     "note": "按骨骼名自动提的，2026-10-12 看过检查图"
+  },
+  "pkm": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "barrel",
+        "barrel_grip",
+        "bipod",
+        "iron_view",
+        "mag_and_lefthand",
+        "mounts",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "pull_handle",
+        "refit_extended_mag_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "safety",
+        "sights"
+      ]
+    }
   },
   "qbz_191": {
     "shell": {
@@ -1032,6 +1672,63 @@
       ]
     },
     "note": "按骨骼名自动提的，2026-10-12 看过检查图"
+  },
+  "qr_24": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel_group",
+        "bolt_group",
+        "bolt_release",
+        "charging_handle",
+        "iron_view",
+        "laser_adapter",
+        "laser_pos",
+        "mag_and_lefthand",
+        "mag_release",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "selector",
+        "sight_base",
+        "sights",
+        "trigger"
+      ]
+    }
+  },
+  "rhino357": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "cylinder_release",
+        "hammer",
+        "iron_view",
+        "muzzle_flash",
+        "rear_sight",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "righthand_bullet",
+        "round_group2",
+        "trigger"
+      ]
+    },
+    "full": {
+      "exclude": [
+        "round_group2"
+      ]
+    }
   },
   "rpg7": {
     "shell": {
@@ -1202,6 +1899,70 @@
       "scale": "none"
     }
   },
+  "scar_mk20": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "bipod",
+        "bolt",
+        "boltcatch",
+        "iron_view",
+        "laser_pos",
+        "mag_and_lefthand",
+        "magrelease",
+        "magwell",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "rail",
+        "rails",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "screws",
+        "sight",
+        "sight_base",
+        "sight_folded",
+        "trigger"
+      ]
+    }
+  },
+  "sks_tactical": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "bolt",
+        "iron_view",
+        "laser_pos",
+        "mag_and_lefthand",
+        "magazinecatch",
+        "mount",
+        "muzzle_flash",
+        "muzzle_pos",
+        "rail",
+        "rearsight",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "safety",
+        "scope_pos",
+        "sight",
+        "sight_illuminated",
+        "trigger"
+      ]
+    }
+  },
   "spas_12": {
     "shell": {
       "include": [
@@ -1266,6 +2027,48 @@
     },
     "note": "按骨骼名自动提的，2026-10-12 看过检查图"
   },
+  "springfield1873": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "bullet",
+        "door_cap",
+        "hammer",
+        "iron_view",
+        "refit_extended_mag_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "steels",
+        "trigger"
+      ]
+    }
+  },
+  "svd": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "barrel",
+        "bolt_bullet",
+        "iron_sight",
+        "iron_view",
+        "mag_and_lefthand",
+        "magrelease",
+        "mount",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "refit_extended_mag_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "safety",
+        "scope_pos"
+      ]
+    }
+  },
   "taurus500": {
     "shell": {
       "include": [
@@ -1287,6 +2090,86 @@
       ]
     },
     "note": "左轮的枪管与转轮占了枪的一大半，算外壳"
+  },
+  "taurus943": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "hammer",
+        "iron_view",
+        "muzzle_flash",
+        "refit_extended_mag_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "rounds",
+        "trigger"
+      ]
+    },
+    "full": {
+      "exclude": [
+        "rounds"
+      ]
+    }
+  },
+  "tec_9": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "bolt",
+        "iron_view",
+        "laser_pos",
+        "mag_and_lefthand",
+        "mag_release",
+        "mount",
+        "muzzle_flash",
+        "muzzle_pos",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "sight",
+        "trigger"
+      ]
+    }
+  },
+  "timeless50": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "bolt_release",
+        "bullet_in_barrel",
+        "grip_safety",
+        "hammer",
+        "iron_view",
+        "laser_pos",
+        "mag_release",
+        "mount",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "rail3",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "safety",
+        "scope_pos",
+        "sight",
+        "sight_illuminated",
+        "trigger"
+      ]
+    }
   },
   "type_81": {
     "shell": {
@@ -1338,6 +2221,58 @@
       ]
     },
     "note": "按骨骼名自动提的，2026-10-12 看过检查图"
+  },
+  "urgi": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "bolt_release",
+        "iron_view",
+        "laser_pos",
+        "mag_and_lefthand",
+        "mag_release",
+        "mk18_pull",
+        "muzzle_default",
+        "muzzle_flash",
+        "muzzle_pos",
+        "refit_extended_mag_view",
+        "refit_laser_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "selector",
+        "sight_base"
+      ]
+    }
+  },
+  "uzi": {
+    "shell": {
+      "include": [
+        "root"
+      ],
+      "exclude": [
+        "additional_magazine",
+        "barrel",
+        "bolt",
+        "iron_view",
+        "mag_and_lefthand",
+        "mag_release",
+        "mount",
+        "muzzle_flash",
+        "muzzle_pos",
+        "pull",
+        "rearsight",
+        "refit_extended_mag_view",
+        "refit_muzzle_view",
+        "refit_scope_view",
+        "scope_pos",
+        "screw"
+      ]
+    }
   },
   "vector45": {
     "shell": {
