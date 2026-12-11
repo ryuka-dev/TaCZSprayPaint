@@ -15,5 +15,6 @@ public final class BetweenFrames {
     @SubscribeEvent
     public static void tick(ClientTickEvent.Pre event) {
         GunTextures.settle();
+        LaterReleases.settle();
     }
 }

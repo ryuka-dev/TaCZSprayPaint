@@ -64,8 +64,8 @@ import java.util.Set;
  * {@value #FRAME_MS} ms and only on the full-detail model, uploading the box they lie in. When nothing moves but its
  * tiles ({@link Tiling}), only the texels of those whose frame changed are painted, and each one's box uploaded. The
  * low-detail model shows each tile at its first frame. New textures are composed one
- * at a time, at most one every {@value #COMPOSE_GAP_MS} ms, so that many guns coming into view together do not all
- * cost the same frame.
+ * at a time, {@value #COMPOSE_GAP_MS} ms apart at least from the end of the last, so that many guns coming into view
+ * together do not all cost the same frame.
  *
  * <p>Each texture is a {@link FinishTexture}, which also knows where the paint shows and the finish's
  * {@code material}, so that under an Iris shader pack painted guns keep the gun pack's LabPBR maps ({@code
@@ -77,12 +77,20 @@ import java.util.Set;
  * unless the player has turned that off ({@code PlayerSettings}): glass is then the paint it is of, as it is once
  * drawing glass has failed ({@link Layers#asPaint}).
  *
- * <p>Textures are kept for the {@value #KEPT} guns drawn last and released after; a full-detail one is as large as the
- * gun's texture drawn up (4 MB for a 1024 square). Anything missing or wrong (no data, a texture of another size, a
- * newer format) draws the gun's own texture and is logged once. Render thread only.
+ * <p>Which textures are kept is {@link TextureBudget}'s: every one drawn in the last {@value #BUSY_MS} ms, and of the
+ * others the {@value #KEPT} drawn last, within {@value #BUDGET_MB} MB together. A full-detail one is as large as the
+ * gun's texture drawn up (4 MB for a 1024 square, as much again kept in memory). When the bytes are spent on guns
+ * all being drawn, a gun coming into view is drawn with its own texture until one of theirs goes. Textures let go of
+ * are given back to the game between frames ({@link LaterReleases}). Anything missing or wrong (no data, a texture of
+ * another size, a newer format) draws the gun's own texture and is logged once. Render thread only.
  */
 public final class FinishTextures implements GunTextures.Source, ResourceManagerReloadListener {
+    /** How many textures not drawn of late are kept anyway, so that a gun put away and taken out again is not composed again. */
     static final int KEPT = 24;
+    /** How long after it was last drawn a texture counts as being drawn, and is not let go of. */
+    static final long BUSY_MS = 1000;
+    /** How much the kept textures may take together, in memory and on the graphics card, before new ones wait. */
+    static final long BUDGET_MB = 512;
     static final long FRAME_MS = Repainting.FRAME_MS;
     /** At most one new texture composed in this many milliseconds (about a frame at 60 fps). */
     static final long COMPOSE_GAP_MS = 15;
@@ -151,7 +159,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      *
      * @param drawn how the gun is drawn with it; null for {@link #NOTHING}
      */
-    private record Made(ResourceLocation id, @Nullable Moving moving, @Nullable GunTextures.Drawn drawn) {
+    private record Made(ResourceLocation id, @Nullable Moving moving, @Nullable GunTextures.Drawn drawn, long bytes) {
     }
 
     /** A moving finish's texture: the prepared texels, the image to paint into, and the box they lie in. */
@@ -293,9 +301,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     private static final FinishTextures INSTANCE = new FinishTextures();
     private static final ResourceLocation NONE = TaczSpray.id("finish/none");
-    private static final Made NOTHING = new Made(NONE, null, null);
+    private static final Made NOTHING = new Made(NONE, null, null, 0);
 
-    private final Map<Key, Made> made = new LinkedHashMap<>(32, 0.75f, true);
+    private final Map<Key, Made> made = new HashMap<>();
+    private final TextureBudget<Key> budget = new TextureBudget<>(BUDGET_MB << 20, KEPT, BUSY_MS);
     private final Map<String, Optional<FinishData>> data = new HashMap<>();
     /** The texels that many finishes share (one gun's region, every pattern on it), by directory. */
     private final Map<String, SkinTexels[]> shared = new HashMap<>();
@@ -391,14 +400,19 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         long now = Util.getMillis();
         if (found == null) {
             // one new texture a frame at most: many guns seen at once are composed over the next frames instead of
-            // all in one; until its turn a gun is drawn with its own texture
-            if (now - composedAt < COMPOSE_GAP_MS) {
+            // all in one; until its turn, and while the textures kept are all being drawn and take all the bytes
+            // there are, a gun is drawn with its own texture
+            if (now - composedAt < COMPOSE_GAP_MS || !budget.roomFor(now)) {
                 return null;
             }
-            composedAt = now;
             found = make(key, finish.wear());
+            // counted from the end: one that took longer than the gap does not let the next one into the same frame
+            composedAt = Util.getMillis();
             made.put(key, found);
-            evict();
+            budget.add(key, found.bytes(), composedAt);
+            evict(composedAt);
+        } else {
+            budget.used(key, now);
         }
         // a moving finish moves on the full-detail model only: at a distance the low-detail one stays still
         if (found.moving() != null && !lod) {
@@ -408,7 +422,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             } catch (RuntimeException e) {
                 // it stays as it was last painted, and stops moving; nothing else is touched
                 report(key.finish() + " (moving)", e.toString());
-                found = new Made(found.id(), null, found.drawn());
+                found = new Made(found.id(), null, found.drawn(), found.bytes());
                 made.put(key, found);
             }
         }
@@ -659,7 +673,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         Moving moving = d.anim().isEmpty() && !reactions.lights() && !tilesMove ? null : new Moving(prepared,
                 d.tile(), d.tileSize(), d.anim(), texture, glassTexture, see, argb, width, reactions, tiles,
                 tilesMove);
-        return new Made(id, moving, new GunTextures.Drawn(id, glass, inside, reactions, added));
+        return new Made(id, moving, new GunTextures.Drawn(id, glass, inside, reactions, added),
+                bytes(width, height, glass != null, moving != null));
     }
 
     /** A finish's shapes made ready to draw, the first time any of its textures asks for them. */
@@ -693,15 +708,25 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return image;
     }
 
-    /** Gives a composed texture's textures back to the game. */
+    /**
+     * About how much a composed texture takes: the image kept in memory and its copy on the graphics card, as much
+     * again for the glass, under a shader pack the specular and normal maps made for it, and a moving one's colours.
+     */
+    private static long bytes(int width, int height, boolean glass, boolean moving) {
+        long one = 4L * width * height;
+        long copies = 2 + (glass ? 2 : 0) + (Shaders.inUse() ? 3 : 0) + (moving ? 1 : 0);
+        return one * copies;
+    }
+
+    /** Gives a composed texture's textures back to the game, once this frame is drawn. */
     private static void release(Made made) {
         GunTextures.Drawn drawn = made.drawn();
         if (drawn == null) {
             return;
         }
-        Minecraft.getInstance().getTextureManager().release(drawn.texture());
+        LaterReleases.release(drawn.texture());
         if (drawn.glass() != null) {
-            Minecraft.getInstance().getTextureManager().release(drawn.glass().texture());
+            LaterReleases.release(drawn.glass().texture());
         }
     }
 
@@ -716,11 +741,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return out;
     }
 
-    private void evict() {
-        while (made.size() > KEPT) {
-            Map.Entry<Key, Made> eldest = made.entrySet().iterator().next();
-            made.remove(eldest.getKey());
-            release(eldest.getValue());
+    private void evict(long now) {
+        for (Key key : budget.overflow(now)) {
+            Made gone = made.remove(key);
+            if (gone != null) {
+                release(gone);
+            }
         }
     }
 
@@ -1058,6 +1084,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             release(e.getValue());
             return true;
         });
+        budget.removeIf(key -> key.look().equals(look));
         layered.removeIf(finish -> finish.endsWith(suffix));
         shapes.values().removeIf(ready -> {
             if (!ready.look().equals(look)) {
@@ -1080,6 +1107,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         regions = null;
         made.values().forEach(FinishTextures::release);
         made.clear();
+        budget.clear();
         layered.clear();
         shapes.values().forEach(ready -> ready.shapes().ifPresent(GunShapes::release));
         shapes.clear();

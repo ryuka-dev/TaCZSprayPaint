@@ -275,7 +275,7 @@ public final class GunShapes {
 
     private static void release(List<Surface> surfaces) {
         for (Surface s : surfaces) {
-            Minecraft.getInstance().getTextureManager().release(s.id);
+            LaterReleases.release(s.id);
         }
     }
 }
