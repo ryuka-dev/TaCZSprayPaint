@@ -2,7 +2,7 @@
 
 English | [中文](CHANGELOG.zh_cn.md)
 
-## Unreleased
+## 1.3.0 (2026-12-12)
 
 - Every gun in TaCZ's own gun pack can now be sprayed: 33 more, 70 in all on TaCZ 1.2.0 (42 on TaCZ 1.1.6, 47 on
   1.1.7, 54 on 1.1.8). Each has five Standard, five Modified, four Custom and three Collector's patterns. The new guns'
@@ -34,11 +34,11 @@ English | [中文](CHANGELOG.zh_cn.md)
 - A painted finish can add plain boxes of its own to the gun (`"shapes"` in `finish.json`, up to four): made as
   groups named `shape_...` in the gun's model in Blockbench, under the part they move with, and covered with a texture
   as `"tiles"` are, with `"scale"` and a `"light"` level of their own. The workbench writes them to `shapes.geo.json`
-  in the finish's folder. A glass magazine can so hold a glowing liquid that leaves with the magazine on a reload. As
+  in the finish's folder. That is how a glass magazine can hold a glowing liquid that leaves with the magazine on a reload. As
   with glass and items inside, only the player holding the gun sees them, in first person; the far model has none.
   The guide has a new step for it.
-- Under a shader pack, glass on painted guns (painted finishes' `glass.png`, patterns' `"glass"`) is now drawn as
-  without one, where it used to be drawn as solid paint. Tested with Complementary Reimagined, BSL and MakeUp, on
+- Under a shader pack, glass on painted guns (painted finishes' `glass.png`, patterns' `"glass"`) is now see-through,
+  as it is without one. It used to be drawn as solid paint. Tested with Complementary Reimagined, BSL and MakeUp, on
   Oculus and on Iris: the glass shows as it does without a pack. Photon 1.4 draws it opaque. On TaCZ 1.1.6 to 1.1.8
   the glass of the gun in the hand is drawn on its own for this, with or without a shader pack. A player whose shader
   pack shows the glass as a hole, black, or flickering can set `see_through_glass = false` in their own
@@ -46,7 +46,7 @@ English | [中文](CHANGELOG.zh_cn.md)
   screen writes it on its first start with this version, and a server has none. The configuration guide has a
   section on it.
 - Painted guns on TaCZ's gun pegboards and in its display cases (TaCZ 1.2.0) now show their finish; they used to
-  show plain. As in an item frame, they show the far model, which does not move, unless TaCZ's
+  show plain (suggested by snoweii). As in an item frame, they show the far model, which does not move, unless TaCZ's
   `GunLodRenderDistance` is raised. A gun drawn with its finish costs the game more than a plain one, so each
   player's game draws the 32 nearest with their finishes and the rest plain; `painted_display_guns` in
   `config/taczspray/client.toml` sets how many, and `0` draws them all plain. When a wall of painted guns first comes
