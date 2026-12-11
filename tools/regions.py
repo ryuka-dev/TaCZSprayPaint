@@ -6,10 +6,13 @@
     python tools/regions.py sheet --all      # 全部枪
 
 区域写在 tools/guns.json（提交）：{"<枪>": {"shell": {"include": [...], "exclude": [...]}, "note": "..."}}。
-整把是根骨骼扣掉看不见与不上漆的（skingen.HIDDEN、UNPAINTED），不用写。外壳先由 propose 按名字提，再逐把看图改。
+整把是根骨骼扣掉看不见与不上漆的（skingen.HIDDEN、UNPAINTED），不用写；只有弹药露在外面的枪写
+"full": {"exclude": [...]}（m320 的榴弹、左轮转轮里的子弹）。外壳先由 propose 按名字提，再逐把看图改。
+某个 TaCZ 版本模型不同时写 "shell@<版本>"（版本是 build/tacz-pack 下的目录名，如 1.1.6）。
 
 远处模型的骨骼另起名字、位置也和近处的对不齐（ak47 差好几个单位），所以不另选：把两个模型按可见面的包围盒对齐，
-远处的每个面看它中心离近处哪个面最近，那个面上不上漆，它就上不上漆。
+远处的每个面看它中心离近处哪个面最近，那个面上不上漆，它就上不上漆。包围盒对不齐的枪，外壳写 "lod" 或
+"lod@<版本>"（见 lod_paint）；整把的远处一律按包围盒。
 """
 import argparse
 import json
@@ -40,6 +43,56 @@ def guns():
 
 def load_spec():
     return json.loads(SPEC.read_text(encoding="utf-8")) if SPEC.exists() else {}
+
+
+def for_release(entry, key, release):
+    """A gun's "<key>@<release>" when the models differ in that release, else its "<key>" (None without either)."""
+    return entry.get(f"{key}@{release}", entry.get(key))
+
+
+def check_spec(spec, releases):
+    """Exits on a key or value guns.json does not know: a misspelt one would silently change nothing."""
+    for gun, entry in spec.items():
+        for key, value in entry.items():
+            base, _, release = key.partition("@")
+            if base not in ("shell", "note", "lod", "full") or (release and release not in releases) \
+                    or (base == "full" and release):
+                raise SystemExit(f"guns.json {gun}: unknown key {key}")
+            if base == "shell" and not (isinstance(value, dict) and set(value) <= {"include", "exclude"}
+                                        and "include" in value):
+                raise SystemExit(f"guns.json {gun}.{key}: want {{\"include\": [...], \"exclude\": [...]}}")
+            if base == "lod":
+                lod_fit(gun, value)
+            if base == "full" and not (isinstance(value, dict) and set(value) == {"exclude"}
+                                       and isinstance(value["exclude"], list)
+                                       and all(isinstance(b, str) for b in value["exclude"])):
+                raise SystemExit(f"guns.json {gun}.full: want {{\"exclude\": [bone, ...]}}")
+        if "shell" not in entry:
+            raise SystemExit(f"guns.json {gun}: no shell")
+
+
+def lod_fit(gun, value):
+    """guns.json's "lod" for the shell's far model, checked: {"scale": "none"} takes the near and far models to be in
+    one space (no moving, no scaling), {"facing": f} looks only at near faces whose normal is within acos(f) of the
+    far face's. None (not written) is the bounding-box fit every gun had before."""
+    if value is None:
+        return None
+    if not (isinstance(value, dict) and value and set(value) <= {"scale", "facing"}):
+        raise SystemExit(f"guns.json {gun}: lod takes only \"scale\" and \"facing\": {value}")
+    if "scale" in value and value["scale"] != "none":
+        raise SystemExit(f"guns.json {gun}: lod's scale can only be \"none\": {value}")
+    f = value.get("facing")
+    if "facing" in value and not (isinstance(f, (int, float)) and not isinstance(f, bool) and 0 <= f <= 1):
+        raise SystemExit(f"guns.json {gun}: lod's facing is a number from 0 to 1: {value}")
+    return value
+
+
+def full_region(geo, entry):
+    """The whole-gun region: the root, less what guns.json's "full": {"exclude": [...]} takes off (ammunition only)."""
+    reg = {"include": root_of(geo)}
+    if entry and entry.get("full"):
+        reg["exclude"] = entry["full"]["exclude"]
+    return reg
 
 
 def save_spec(spec):
@@ -88,12 +141,17 @@ def visible_faces(geo):
     return [f for f in skingen.load_faces(geo) if f.bone not in hide]
 
 
-def lod_paint(main_geo, lod_geo, region):
+def lod_paint(main_geo, lod_geo, region, fit=None):
     """远处模型上该上漆的面，从近处模型的区域按位置映射过来。返回（序号集合，面表）：序号是 skingen.load_faces(lod_geo)
     里的位置（skingen.paint_region 的 only 收它），面表就是那份 load_faces。
 
     两个模型的可见面按包围盒对齐；远处每个面上取 5×5 个点，各找离它最近的近处面（点到矩形的距离），一半以上落在
-    上漆的面上就上漆。"""
+    上漆的面上就上漆。
+
+    fit 是 guns.json 的 "lod"（lod_fit 查过的；只给外壳用）：不写就是上面的包围盒对齐。包围盒在有的枪上对不齐
+    （TaCZ 1.2 的 ak47 把原厂枪托挪进了默认配件，vector45 远处的弹匣比近处长），这些枪逐把写：
+    "scale": "none" 把两个模型当成同一个坐标系，不移不缩；"facing": f 只找法线和远处这个面夹角在 acos(f) 以内的
+    近处面（一个也没有时照旧找全部），斜面、薄边就不会落到旁边的导轨上。"""
     chosen = painted_bones(main_geo, region)
     main = visible_faces(main_geo)
     lod = skingen.load_faces(lod_geo)
@@ -103,6 +161,10 @@ def lod_paint(main_geo, lod_geo, region):
     lp = np.array([v for f in shown for v in f.v])
     lo_m, hi_m, lo_l, hi_l = mp.min(0), mp.max(0), lp.min(0), lp.max(0)
     scale = (hi_m - lo_m) / np.maximum(1e-6, hi_l - lo_l)
+    if fit and fit.get("scale") == "none":
+        scale, lo_m, lo_l = np.ones(3), np.zeros(3), np.zeros(3)
+    facing = fit.get("facing") if fit else None
+    normals = np.array([f.n for f in main]) if facing is not None else None
     v1 = np.array([f.v[1] for f in main])
     ea = np.array([f.ea for f in main])
     eb = np.array([f.eb for f in main])
@@ -114,6 +176,11 @@ def lod_paint(main_geo, lod_geo, region):
     for i, f in enumerate(lod):
         if f.bone in hide:
             continue
+        toward = None
+        if facing is not None:
+            toward = (normals @ f.n) >= facing
+            if not toward.any():
+                toward = None
         votes = 0
         for ga in grid:
             for gb in grid:
@@ -122,17 +189,21 @@ def lod_paint(main_geo, lod_geo, region):
                 a = np.clip((d * ea).sum(1) / la2, 0, 1)
                 b = np.clip((d * eb).sum(1) / lb2, 0, 1)
                 q = v1 + a[:, None] * ea + b[:, None] * eb
-                votes += bool(painted[int(np.argmin(((c - q) ** 2).sum(1)))])
+                dist = ((c - q) ** 2).sum(1)
+                if toward is not None:
+                    dist = np.where(toward, dist, np.inf)
+                votes += bool(painted[int(np.argmin(dist))])
         if votes * 2 >= len(grid) ** 2:
             out.add(i)
     return out, lod
 
 
 def sheet(gun, spec):
-    region = spec[gun].get(f"shell@{skingen.TACZ_PACK.name}", spec[gun]["shell"])
-    full = {"include": None}
+    release = skingen.TACZ_PACK.name
+    region = for_release(spec[gun], "shell", release)
+    fit = lod_fit(gun, for_release(spec[gun], "lod", release))
     main_geo, main_tex = render.load(gun)
-    full["include"] = root_of(main_geo)
+    full = full_region(main_geo, spec[gun])
     imgs, labels = [], []
     for name, reg in (("外壳", region), ("整把", full)):
         chosen = painted_bones(main_geo, reg)
@@ -146,8 +217,8 @@ def sheet(gun, spec):
     except (KeyError, FileNotFoundError, SystemExit):
         lod_geo = None
     if lod_geo is not None:
-        for name, reg in (("外壳", region), ("整把", full)):
-            idx, lod_faces = lod_paint(main_geo, lod_geo, reg)
+        for name, reg, f in (("外壳", region, fit), ("整把", full, None)):
+            idx, lod_faces = lod_paint(main_geo, lod_geo, reg, f)
             imgs.append(render_faces(lod_geo, lod_tex, lod_faces, {id(lod_faces[i]) for i in idx}))
             labels.append(f"{gun} 远处 · {name}（右，按位置从近处映射）")
     out = render.sheet(imgs, labels)
@@ -177,15 +248,16 @@ def review(names, per=6):
     rows = []
     for gun in names:
         main_geo, main_tex = render.load(gun)
-        shell = spec[gun]["shell"]
+        release = skingen.TACZ_PACK.name
+        shell = for_release(spec[gun], "shell", release)
         cells = []
-        for reg in (shell, {"include": root_of(main_geo)}):
+        for reg in (shell, full_region(main_geo, spec[gun])):
             chosen = painted_bones(main_geo, reg)
             cells.append(render.render(main_geo, main_tex, "right", 5,
                                        (lambda c: (lambda bone: (255, 40, 200) if bone in c else None))(chosen)))
         try:
             lod_geo, lod_tex = render.load(gun, lod=True)
-            idx, faces = lod_paint(main_geo, lod_geo, shell)
+            idx, faces = lod_paint(main_geo, lod_geo, shell, lod_fit(gun, for_release(spec[gun], "lod", release)))
             cells.append(render_faces(lod_geo, lod_tex, faces, {id(faces[i]) for i in idx})
                          .resize((cells[0].width, cells[0].height)))
         except (KeyError, FileNotFoundError, SystemExit):

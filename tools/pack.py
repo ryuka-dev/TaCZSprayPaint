@@ -79,6 +79,17 @@ def shell_for(shells, gun, release):
     return entry.get(f"shell@{release}", entry["shell"])
 
 
+def extra_for(shells, gun, cover, release):
+    """What a region has beyond its shell, as guns.json writes it: the shell's far-model fit ("lod", "lod@<release>",
+    see regions.lod_paint) or the ammunition the whole gun leaves bare ("full": {"exclude": [...]}). {} for most."""
+    import regions
+    entry = shells[gun]
+    if cover == "shell":
+        fit = regions.lod_fit(gun, regions.for_release(entry, "lod", release))
+        return {"lod": fit} if fit else {}
+    return {"full": entry["full"]["exclude"]} if entry.get("full") else {}
+
+
 # ---- step 1, in a process of its own per release (skingen reads TACZ_PACK when it is imported) ----
 
 def _model_files(gun):
@@ -97,11 +108,13 @@ def _model_files(gun):
     return files
 
 
-def _cache_path(gun, cover, shell):
+def _cache_path(gun, cover, shell, extra):
     """Keyed by the model and texture files' contents, so releases that ship the same gun share the computation."""
     import skingen
-    h = hashlib.sha1(json.dumps([REGION_VERSION, gun, cover, shell, skingen.HIDDEN.pattern,
-                                 skingen.UNPAINTED.pattern], sort_keys=True).encode())
+    key = [REGION_VERSION, gun, cover, shell, skingen.HIDDEN.pattern, skingen.UNPAINTED.pattern]
+    if extra:
+        key.append(extra)   # only when written, so that the regions cached before it existed still count
+    h = hashlib.sha1(json.dumps(key, sort_keys=True).encode())
     for f in _model_files(gun):
         h.update(f.read_bytes() if f.exists() else b"-")
     return CACHE / f"{gun}_{cover}_{h.hexdigest()[:16]}.pkl"
@@ -137,23 +150,25 @@ def _mags(gun, main):
 
 
 def _region(job):
-    gun, cover, shell_json = job
+    gun, cover = job[:2]
     sys.path.insert(0, str(TOOLS))
     main, lod = _main_and_lod(job)
     return job, (main, lod, _mags(gun, main) if cover == "full" else None)
 
 
 def _main_and_lod(job):
-    gun, cover, shell_json = job
+    gun, cover, shell_json, extra_json = job
     import regions
     import render
     import skingen
     shell = json.loads(shell_json)
-    path = _cache_path(gun, cover, shell)
+    extra = json.loads(extra_json)
+    path = _cache_path(gun, cover, shell, extra)
     if path.exists():
         return pickle.loads(path.read_bytes())
     geo, tex = render.load(gun)
-    reg = shell if cover == "shell" else {"include": regions.root_of(geo)}
+    reg = shell if cover == "shell" else regions.full_region(geo, {"full": {"exclude": extra["full"]}}
+                                                             if "full" in extra else None)
     moving = skingen.animated_bones(gun)
     texels, size, rep = skingen.paint_region(tex, geo, reg["include"], reg.get("exclude", ()), moving=moving)
     main = skingen.pack(texels, tex.size, size, tex.size[0] / geo["description"]["texture_width"])
@@ -163,7 +178,7 @@ def _main_and_lod(job):
     except (KeyError, FileNotFoundError, SystemExit):
         lgeo = None
     if lgeo is not None:
-        idx, _ = regions.lod_paint(geo, lgeo, reg)
+        idx, _ = regions.lod_paint(geo, lgeo, reg, extra.get("lod"))
         lt, lsize, _ = skingen.paint_region(ltex, lgeo, [], only=idx, moving=moving)
         lod = skingen.pack(lt, ltex.size, lsize, ltex.size[0] / lgeo["description"]["texture_width"])
     result = (skingen.texels_bytes(main), skingen.texels_bytes(lod) if lod else None)
@@ -180,6 +195,7 @@ def regions_for(release):
     spec = json.loads((TOOLS / "skins.json").read_text(encoding="utf-8"))
     covers = {p["id"]: p["cover"] for p in spec["patterns"]}
     shells = regions.load_spec()
+    regions.check_spec(shells, RELEASES)
     displays = ROOT / "build/tacz-pack" / release / "pack/display/guns"
     jobs = set()
     absent = set()
@@ -191,12 +207,14 @@ def regions_for(release):
         if not (displays / f"{r['short']}_display.json").exists():
             absent.add(r["short"])
             continue
-        jobs.add((r["short"], covers[r["pattern"]], json.dumps(shell_for(shells, r["short"], release), sort_keys=True)))
+        cover = covers[r["pattern"]]
+        jobs.add((r["short"], cover, json.dumps(shell_for(shells, r["short"], release), sort_keys=True),
+                  json.dumps(extra_for(shells, r["short"], cover, release), sort_keys=True)))
     out = STAGE / release
     shutil.rmtree(out, ignore_errors=True)
     workers = max(1, min(len(jobs), (os.cpu_count() or 2) - 1))
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        for (gun, cover, _), blobs in pool.map(_region, sorted(jobs)):
+        for (gun, cover, _, _), blobs in pool.map(_region, sorted(jobs)):
             d = out / f"{gun}_{cover}"
             d.mkdir(parents=True, exist_ok=True)
             for f, b in zip(FILES, blobs):
@@ -215,19 +233,30 @@ def run_release(release):
     subprocess.run([sys.executable, __file__, "--regions", release], check=True, env=env)
 
 
+def frozen(mapping):
+    """Exits when a whole-gun region directory the last run wrote would change for a family that had one: a finish
+    painted by hand names that directory as its "layout". regions.json is the last run's {gun: {cover: texels}}."""
+    path = ASSETS / "finishes" / "regions.json"
+    if not path.exists():
+        return
+    for gun, covers in json.loads(path.read_text(encoding="utf-8")).items():
+        old = covers["full"]
+        new = mapping.get(f"{gun}_full")
+        if new is None:
+            raise SystemExit(f"{gun}: the whole-gun region is gone; finishes painted for {old} would have no layout")
+        moved = ({f: d for f, d in new.items() if d != old} if isinstance(old, str)
+                 else {f: new.get(f) for f, d in old.items() if new.get(f) != d})
+        if moved:
+            raise SystemExit(f"{gun}: whole-gun region directory {old} would become {moved}; finishes painted by hand "
+                             "name it as their layout. Its texels changed between releases differently than before")
+
+
 def merge():
     """Region directories, shared when every release computed the same bytes. {region: {family: directory}}."""
-    # the licence notice for this data is written by hand; keep it
-    notice = ASSETS / "finishes" / "NOTICE.txt"
-    kept = notice.read_bytes() if notice.exists() else None
-    shutil.rmtree(ASSETS / "finishes", ignore_errors=True)
-    if kept is not None:
-        notice.parent.mkdir(parents=True)
-        notice.write_bytes(kept)
     regions_all = sorted({d.name for rel in RELEASES for d in (STAGE / rel).iterdir()})
     mapping = {}
     used = set()
-    total = 0
+    out = []
     for region in regions_all:
         blobs = {}
         for rel, family in RELEASES.items():
@@ -251,14 +280,25 @@ def merge():
             if name in used:
                 raise SystemExit(f"region directory {name} would hold two releases' texels: rename the family keys")
             used.add(name)
-            d = ASSETS / "finishes" / name
-            d.mkdir(parents=True, exist_ok=True)
-            for f, b in zip(FILES, blob):
-                if b is not None:
-                    (d / f).write_bytes(b)
-                    total += len(b)
+            out.append((name, blob))
             for family in families:
                 mapping[region][family] = name
+    frozen(mapping)
+    # the licence notice for this data is written by hand; keep it
+    notice = ASSETS / "finishes" / "NOTICE.txt"
+    kept = notice.read_bytes() if notice.exists() else None
+    shutil.rmtree(ASSETS / "finishes", ignore_errors=True)
+    if kept is not None:
+        notice.parent.mkdir(parents=True)
+        notice.write_bytes(kept)
+    total = 0
+    for name, blob in out:
+        d = ASSETS / "finishes" / name
+        d.mkdir(parents=True, exist_ok=True)
+        for f, b in zip(FILES, blob):
+            if b is not None:
+                (d / f).write_bytes(b)
+                total += len(b)
     split = sum(1 for m in mapping.values() if len(set(m.values())) > 1)
     print(f"{len(mapping)} regions, {split} differ between releases, {total / 1e6:.1f} MB of texels")
     return mapping
@@ -279,6 +319,9 @@ def write(mapping):
     for pid in patterns:
         if pid.startswith(CUSTOM):
             raise SystemExit(f"skins.json: {pid}: {CUSTOM}* is kept for server owners' own finishes")
+    unnamed = [pid for pid in patterns if pid not in ENGLISH]
+    if unnamed:
+        raise SystemExit(f"skins.json: no English name for {unnamed}: add them to ENGLISH in tools/pack.py")
     tiles = {pid: skingen.pattern_tile(p["pattern"], algo.str_hash(pid)) for pid, p in patterns.items()}
     table = []
     for r in rows():
@@ -324,7 +367,7 @@ def write(mapping):
     if clash:
         raise SystemExit(f"patterns {sorted(clash)} are named as finishes in assets/taczspray/painted are")
     for lang, names in (("zh_cn", {p: patterns[p]["name"] for p in patterns}),
-                        ("en_us", {p: ENGLISH.get(p, patterns[p]["name"]) for p in patterns})):
+                        ("en_us", {p: ENGLISH[p] for p in patterns})):
         path = ASSETS / "lang" / f"{lang}.json"
         cur = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         # the names of the finishes painted by hand (assets/taczspray/painted/<look>/, not made here) are kept
@@ -341,6 +384,9 @@ def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--regions":
         regions_for(sys.argv[2])
         return 0
+    sys.path.insert(0, str(TOOLS))
+    import regions
+    regions.check_spec(regions.load_spec(), RELEASES)
     for release in RELEASES:
         run_release(release)
     write(merge())
