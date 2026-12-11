@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.client;
 
+import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -59,7 +60,8 @@ public final class SkinTexels {
 
     /** Reads up to the texture's size: the magic and the version, which must be the ones this mod reads. */
     private static DataInputStream opened(InputStream in) throws IOException {
-        DataInputStream data = new DataInputStream(in);
+        // read in blocks: the file is read a few bytes at a time, and each read of a file outside a jar goes to the disk
+        DataInputStream data = new DataInputStream(new BufferedInputStream(in, 1 << 16));
         byte[] magic = new byte[4];
         data.readFully(magic);
         if (magic[0] != 'D' || magic[1] != 'S' || magic[2] != 'K' || magic[3] != '1') {

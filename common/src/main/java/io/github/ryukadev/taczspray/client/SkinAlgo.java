@@ -120,7 +120,9 @@ public final class SkinAlgo {
         }
 
         private double[][] cell(int axis, int i, int j, Double along) {
-            long key = ((long) axis << 62) | (((long) i & 0x7FFFFFFFL) << 31) | ((long) j & 0x7FFFFFFFL);
+            // mixed (a one-to-one map, so no two cells share a key): Long's own hash folds nearby cells together
+            long key = (((long) axis << 62) | (((long) i & 0x7FFFFFFFL) << 31) | ((long) j & 0x7FFFFFFFL))
+                    * 0x9E3779B97F4A7C15L;
             double[][] lines = cache.get(key);
             if (lines == null) {
                 int base = h32(skin, TAG_CELL, wearNo, axis, i, j);
