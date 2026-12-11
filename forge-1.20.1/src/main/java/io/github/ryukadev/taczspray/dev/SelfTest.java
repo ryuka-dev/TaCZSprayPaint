@@ -47,7 +47,8 @@ import java.util.function.Consumer;
  */
 public final class SelfTest {
     public static final String PROPERTY = "taczspray.selftest";
-    private static final String NO_FINISHES = "tacz:glock_17";
+    /** Not a gun of TaCZ's: every gun of its own pack has finishes, so a gun with none is one no pack has. */
+    private static final String NO_FINISHES = "tacz:taczspray_no_gun";
     private static final String SERIES = "selftest_metal";
     /** The self-test script's own finishes: one for a can, one kept out of plain cans. */
     private static final String CUSTOM = "custom_selftest_stripes";

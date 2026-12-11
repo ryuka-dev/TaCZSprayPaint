@@ -23,8 +23,9 @@ import java.util.function.DoubleSupplier;
 /**
  * Development help, off unless the game is started with {@code -Dtaczspray.devkit=true}: a player who joins gets a
  * stack of spray cans, one of paint remover and a few guns to try them on, one of them a gun with no finishes (to see
- * the refusal). For filming a reveal, {@code /taczspray_dev rig <pattern>} makes every single spray from then on land
- * on that pattern (when the gun has it), the reel still drawn from the can's own pool so it scrolls as usual;
+ * the refusal; it is no gun of TaCZ's, as every gun of TaCZ's own pack has finishes). For filming a reveal,
+ * {@code /taczspray_dev rig <pattern>} makes every single spray from then on land on that pattern (when the gun has
+ * it), the reel still drawn from the can's own pool so it scrolls as usual;
  * {@code /taczspray_dev rig off} ends it. With {@code -Dtaczspray.devkit.painted=tacz:ak47=amethyst,tacz:m4a1=diamond}
  * the player also gets those guns already painted, each with a finish of its pattern rolled as a can for it would
  * roll it, in the first slots of the hotbar; what was in those slots moves to a free one; with
@@ -35,7 +36,8 @@ public final class DevKit {
     public static final String PROPERTY = "taczspray.devkit";
     private static final String PAINTED = "taczspray.devkit.painted";
     private static final String PAINTED_NEW = "taczspray.devkit.painted.new";
-    private static final String[] GUNS = {"tacz:ak47", "tacz:m4a1", "tacz:ai_awp", "tacz:deagle", "tacz:glock_17"};
+    private static final String[] GUNS = {"tacz:ak47", "tacz:m4a1", "tacz:ai_awp", "tacz:deagle",
+            "tacz:taczspray_no_gun"};
 
     /** The pattern every single spray lands on while filming, or null. Server side, dev kit only. */
     private static volatile String rigged;
