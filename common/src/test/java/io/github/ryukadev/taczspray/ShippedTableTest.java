@@ -72,6 +72,11 @@ class ShippedTableTest {
         assertTrue(n > 0, "no malachite finishes");
     }
 
+    /**
+     * Every gun in the table has a shell and a whole-gun region, and each names directories that hold the data: one
+     * directory for every release, or one per release family that includes "1.2" (without it, TaCZ 1.2 would take
+     * the layout of an older family and paint in the wrong places).
+     */
     @Test
     void everyGunInTheTableHasBothRegions() throws IOException {
         JsonObject regions = json("assets/taczspray/finishes/regions.json");
@@ -79,17 +84,53 @@ class ShippedTableTest {
         for (JsonObject f : table().values()) {
             guns.add(f.get("gun").getAsString());
         }
-        List<String> missing = new ArrayList<>();
+        List<String> wrong = new ArrayList<>();
         for (String gun : guns) {
             JsonObject r = regions.getAsJsonObject(gun.substring(gun.indexOf(':') + 1));
             for (String cover : new String[]{"shell", "full"}) {
-                if (r == null || !r.has(cover)) {
-                    missing.add(gun + " " + cover);
+                JsonElement e = r == null ? null : r.get(cover);
+                List<String> dirs = new ArrayList<>();
+                if (e == null) {
+                    wrong.add(gun + " " + cover + ": none");
+                } else if (e.isJsonPrimitive()) {
+                    dirs.add(e.getAsString());
+                } else if (!e.getAsJsonObject().has("1.2")) {
+                    wrong.add(gun + " " + cover + ": no \"1.2\" in " + e);
+                } else {
+                    e.getAsJsonObject().entrySet().forEach(f -> dirs.add(f.getValue().getAsString()));
+                }
+                for (String dir : dirs) {
+                    if (!Files.isRegularFile(RESOURCES.resolve("assets/taczspray/finishes").resolve(dir)
+                            .resolve("main.bin"))) {
+                        wrong.add(gun + " " + cover + ": " + dir + " has no main.bin");
+                    }
                 }
             }
         }
-        assertEquals(List.of(), missing);
+        assertEquals(List.of(), wrong);
         assertEquals(70, guns.size(), "TaCZ 1.2.0's default gun pack has 70 guns");
+    }
+
+    /** Every gun has 5 to 6 Standard, 5 to 6 Modified, 3 to 4 Custom and 2 to 3 Collector's patterns. */
+    @Test
+    void everyGunHasItsShareOfEachGrade() throws IOException {
+        int[][] range = {{5, 6}, {5, 6}, {3, 4}, {2, 3}};
+        Map<String, int[]> counts = new HashMap<>();
+        for (JsonObject f : table().values()) {
+            int grade = f.get("grade").getAsInt();
+            assertTrue(grade >= 1 && grade <= 4, "a pattern finish of grade " + grade + ": " + f);
+            counts.computeIfAbsent(f.get("gun").getAsString(), g -> new int[4])[grade - 1]++;
+        }
+        List<String> wrong = new ArrayList<>();
+        counts.forEach((gun, n) -> {
+            for (int g = 0; g < 4; g++) {
+                if (n[g] < range[g][0] || n[g] > range[g][1]) {
+                    wrong.add(gun + " has " + n[g] + " of grade " + (g + 1));
+                }
+            }
+        });
+        wrong.sort(null);
+        assertEquals(List.of(), wrong);
     }
 
     @Test

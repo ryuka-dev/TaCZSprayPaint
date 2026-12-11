@@ -62,6 +62,8 @@ def check_spec(spec, releases):
                                         and "include" in value):
                 raise SystemExit(f"guns.json {gun}.{key}: want {{\"include\": [...], \"exclude\": [...]}}")
             if base == "lod":
+                if value is None:
+                    raise SystemExit(f"guns.json {gun}.{key}: null; leave the key out for the bounding-box fit")
                 lod_fit(gun, value)
             if base == "full" and not (isinstance(value, dict) and set(value) == {"exclude"}
                                        and isinstance(value["exclude"], list)

@@ -238,7 +238,9 @@ def run_release(release):
 
 def frozen(mapping):
     """Exits when a whole-gun region directory the last run wrote would change for a family that had one: a finish
-    painted by hand names that directory as its "layout". regions.json is the last run's {gun: {cover: texels}}."""
+    painted by hand names that directory as its "layout". regions.json is the last run's {gun: {cover: texels}}.
+    An entry that is one directory for every family does not say which families had the gun; those are taken to be
+    the families whose unpacked gun pack has it, so a family that has the gun and lost its region is caught too."""
     path = ASSETS / "finishes" / "regions.json"
     if not path.exists():
         return
@@ -247,6 +249,12 @@ def frozen(mapping):
         new = mapping.get(f"{gun}_full")
         if new is None:
             raise SystemExit(f"{gun}: the whole-gun region is gone; finishes painted for {old} would have no layout")
+        if isinstance(old, str):
+            had = {family for rel, family in RELEASES.items()
+                   if (ROOT / "build/tacz-pack" / rel / "pack/display/guns" / f"{gun}_display.json").exists()}
+            lost = sorted(had - set(new))
+            if lost:
+                raise SystemExit(f"{gun}: the whole-gun region {old} is gone for {lost}, whose gun pack has the gun")
         moved = ({f: d for f, d in new.items() if d != old} if isinstance(old, str)
                  else {f: new.get(f) for f, d in old.items() if new.get(f) != d})
         if moved:
