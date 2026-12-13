@@ -6,6 +6,8 @@ package io.github.ryukadev.taczspray;
  */
 public final class ModeFile {
     public static final String NAME = "mode.toml";
+    /** A mode file is a few lines; one longer than this is not read. */
+    public static final int MAX_BYTES = 64 << 10;
 
     private ModeFile() {
     }
@@ -17,6 +19,9 @@ public final class ModeFile {
      * @throws IllegalArgumentException saying what is wrong, when it is not such a file
      */
     public static Mode read(String text) {
+        if (text.length() > MAX_BYTES) {
+            throw new IllegalArgumentException("longer than a mode file can be");
+        }
         Mode found = null;
         int number = 0;
         for (String raw : text.split("\r?\n", -1)) {
@@ -29,7 +34,8 @@ public final class ModeFile {
                 continue;
             }
             int eq = line.indexOf('=');
-            if (eq < 0 || !line.substring(0, eq).strip().equals("mode")) {
+            String key = eq < 0 ? "" : line.substring(0, eq).strip();
+            if (!key.equals("mode") && !key.equals("\"mode\"") && !key.equals("'mode'")) {
                 throw new IllegalArgumentException("line " + number + " is not mode = \"spray\" or mode = \"unlock\"");
             }
             if (found != null) {

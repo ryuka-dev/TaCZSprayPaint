@@ -3,10 +3,15 @@ package io.github.ryukadev.taczspray;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.google.gson.Gson;
+import com.google.gson.TypeAdapter;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
 import com.google.gson.JsonPrimitive;
 
 import javax.annotation.Nullable;
+import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -28,6 +33,16 @@ public final class RecordCodec {
     /** Larger than any record the limits allow, by far; a file over this is not read. */
     public static final int MAX_BYTES = 4 << 20;
     private static final java.util.regex.Pattern WHOLE = java.util.regex.Pattern.compile("-?[0-9]{1,19}");
+    private static final TypeAdapter<JsonElement> JSON = new Gson().getAdapter(JsonElement.class);
+
+    /**
+     * A record as a file holds it, with the file's stamp: the count of the saves that changed the record while its
+     * player was on, which Minecraft's player file carries too, so the two can be matched after a crash.
+     *
+     * @param dropped favourites and choices left out because the look they name is not unlocked (an edited file)
+     */
+    public record Stamped(UnlockRecord record, long stamp, int dropped) {
+    }
 
     private RecordCodec() {
     }
@@ -44,8 +59,16 @@ public final class RecordCodec {
     }
 
     public static byte[] encode(UnlockRecord r) {
+        return encode(r, 0);
+    }
+
+    public static byte[] encode(UnlockRecord r, long stamp) {
+        if (stamp < 0) {
+            throw new IllegalArgumentException("stamp " + stamp);
+        }
         JsonObject o = new JsonObject();
         o.addProperty("v", VERSION);
+        o.addProperty("stamp", stamp);
         o.addProperty("player", r.player().toString());
         o.addProperty("name", r.name());
         o.add("unlocked", strings(r.unlocked()));
@@ -69,19 +92,34 @@ public final class RecordCodec {
      * @throws IllegalArgumentException saying what is wrong, for anything else that is not a record
      */
     public static UnlockRecord decode(byte[] bytes, UUID expected) {
+        return decodeStamped(bytes, expected).record();
+    }
+
+    /** As {@link #decode}, with the file's stamp. */
+    public static Stamped decodeStamped(byte[] bytes, UUID expected) {
         if (bytes.length > MAX_BYTES) {
             throw new IllegalArgumentException(bytes.length + " bytes, more than a record can be");
         }
         JsonObject o;
         try {
-            JsonElement e = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8));
-            if (!e.isJsonObject()) {
+            // strict JSON: no comments, no unquoted text, nothing after the object
+            JsonReader reader = new JsonReader(new StringReader(new String(bytes, StandardCharsets.UTF_8)));
+            reader.setLenient(false);
+            JsonElement e = JSON.read(reader);
+            if (reader.peek() != JsonToken.END_DOCUMENT) {
+                throw new IllegalArgumentException("more after the record");
+            }
+            if (e == null || !e.isJsonObject()) {
                 throw new IllegalArgumentException("not a JSON object");
             }
             o = e.getAsJsonObject();
-        } catch (RuntimeException e) {
-            throw e instanceof IllegalArgumentException iae ? iae
-                    : new IllegalArgumentException("not JSON: " + e.getMessage(), e);
+        } catch (IOException | RuntimeException e) {
+            if (e instanceof IllegalArgumentException iae) {
+                throw iae;
+            }
+            // the parser's message carries a path into the file, which can be long
+            String why = String.valueOf(e.getMessage());
+            throw new IllegalArgumentException("not JSON: " + (why.length() > 120 ? why.substring(0, 120) + "..." : why));
         }
         int version = (int) whole(o, "v", 1, Integer.MAX_VALUE);
         if (version > VERSION) {
@@ -96,9 +134,30 @@ public final class RecordCodec {
         if (!player.equals(expected)) {
             throw new IllegalArgumentException("the record is for " + player + ", not " + expected);
         }
+        long stamp = o.has("stamp") ? whole(o, "stamp", 0, Long.MAX_VALUE) : 0;
         try {
-            return new UnlockRecord(player, string(o, "name"),
-                    new LinkedHashSet<>(stringList(o, "unlocked", UnlockRecord.MAX_UNLOCKED)),
+            Set<String> unlocked = new LinkedHashSet<>(stringList(o, "unlocked", UnlockRecord.MAX_UNLOCKED));
+            int[] dropped = {0};
+            // a favourite or a choice of a look not unlocked (a hand edit) is left out, not the whole record
+            List<String> favorites = new ArrayList<>(stringList(o, "favorites", UnlockRecord.MAX_FAVORITES));
+            int before = favorites.size();
+            favorites.removeIf(f -> !unlocked.contains(f));
+            dropped[0] += before - favorites.size();
+            Function<UnlockRecord.Choice, Boolean> dangling = c -> c instanceof UnlockRecord.Look l
+                    && !unlocked.contains(l.look());
+            Map<String, UnlockRecord.Choice> guns = choiceMap(o, "guns", UnlockRecord.MAX_GUNS);
+            Map<String, UnlockRecord.Choice> types = choiceMap(o, "types", UnlockRecord.MAX_TYPES);
+            for (Map<String, UnlockRecord.Choice> m : List.of(guns, types)) {
+                int n = m.size();
+                m.values().removeIf(dangling::apply);
+                dropped[0] += n - m.size();
+            }
+            UnlockRecord.Choice fallback = o.has("default") ? choiceOf(o.get("default"), "default") : null;
+            if (fallback != null && dangling.apply(fallback)) {
+                fallback = null;
+                dropped[0]++;
+            }
+            UnlockRecord r = new UnlockRecord(player, UnlockRecord.cleanName(string(o, "name")), unlocked,
                     numberMap(o, "balances", n -> n),
                     numberMap(o, "pity", n -> {
                         if (n > Integer.MAX_VALUE) {
@@ -107,12 +166,9 @@ public final class RecordCodec {
                         return (int) (long) n;
                     }),
                     numberMap(o, "batches", n -> n),
-                    string(o, "prices"),
-                    stringList(o, "favorites", UnlockRecord.MAX_FAVORITES),
-                    choiceMap(o, "guns", UnlockRecord.MAX_GUNS),
-                    choiceMap(o, "types", UnlockRecord.MAX_TYPES),
-                    o.has("default") ? choiceOf(o.get("default"), "default") : null,
+                    string(o, "prices"), favorites, guns, types, fallback,
                     (int) whole(o, "round", 0, Integer.MAX_VALUE));
+            return new Stamped(r, stamp, dropped[0]);
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new IllegalArgumentException(e.getMessage(), e);
         }
@@ -208,7 +264,8 @@ public final class RecordCodec {
                 throw new IllegalArgumentException("\"" + key + "\" has an entry that is not text");
             }
             if (!seen.add(p.getAsString())) {
-                throw new IllegalArgumentException("\"" + key + "\" has " + p.getAsString() + " twice");
+                throw new IllegalArgumentException("\"" + key + "\" has " + UnlockRecord.quote(p.getAsString())
+                        + " twice");
             }
             out.add(p.getAsString());
         }
@@ -230,7 +287,8 @@ public final class RecordCodec {
     private static <N extends Number> Map<String, N> numberMap(JsonObject o, String key, Function<Long, N> convert) {
         Map<String, N> out = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> e : object(o, key, UnlockRecord.MAX_KEYS).entrySet()) {
-            out.put(e.getKey(), convert.apply(whole(e.getValue(), "\"" + key + "\"." + e.getKey(), 0, Long.MAX_VALUE)));
+            out.put(e.getKey(), convert.apply(whole(e.getValue(), "\"" + key + "\"." + UnlockRecord.quote(e.getKey()), 0,
+                    Long.MAX_VALUE)));
         }
         return out;
     }
@@ -238,7 +296,7 @@ public final class RecordCodec {
     private static Map<String, UnlockRecord.Choice> choiceMap(JsonObject o, String key, int most) {
         Map<String, UnlockRecord.Choice> out = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> e : object(o, key, most).entrySet()) {
-            out.put(e.getKey(), choiceOf(e.getValue(), "\"" + key + "\"." + e.getKey()));
+            out.put(e.getKey(), choiceOf(e.getValue(), "\"" + key + "\"." + UnlockRecord.quote(e.getKey())));
         }
         return out;
     }

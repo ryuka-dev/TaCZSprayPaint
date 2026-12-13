@@ -60,13 +60,14 @@ public final class WorldMode {
     }
 
     private static Mode read(Path file) {
-        if (!Files.exists(file)) {
+        // only a file known not to be there is written: one that cannot be looked at now is not overwritten
+        if (Files.notExists(file)) {
             Mode mode = Settings.defaultMode();
             try {
                 Files.createDirectories(file.getParent());
                 Path temp = file.resolveSibling(ModeFile.NAME + ".tmp");
                 Files.writeString(temp, ModeFile.text(mode), StandardCharsets.UTF_8);
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE);
             } catch (IOException e) {
                 TaczSpray.LOG.error("Could not write {} (the world starts in {} mode this time): {}", file, mode.key(),
                         e.toString());
@@ -74,6 +75,9 @@ public final class WorldMode {
             return mode;
         }
         try {
+            if (Files.size(file) > ModeFile.MAX_BYTES) {
+                throw new IllegalArgumentException("longer than a mode file can be");
+            }
             return ModeFile.read(Files.readString(file, StandardCharsets.UTF_8));
         } catch (IOException | IllegalArgumentException e) {
             TaczSpray.LOG.error("Could not read {}: {}. The world starts in spray mode this time; the file is left as it "

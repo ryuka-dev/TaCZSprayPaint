@@ -30,7 +30,8 @@ class UnlockRulesTest {
         assertEquals(new UnlockRules.Pity(true, 4, 90), d.pity());
         assertEquals(List.of(1L, 3L, 10L, 40L, 100L), d.pigment());
         assertEquals(10, d.creditsPercent());
-        assertEquals(List.of(20L, 50L, 150L, 600L), d.patternPrices());
+        assertEquals(List.of(20L, 50L, 150L, 600L, 0L), d.patternPrices());
+        assertEquals(0, d.patternPrice(5));
         assertTrue(d.creditsExchange() && d.patternExchange() && d.duplicates());
     }
 
@@ -48,13 +49,13 @@ class UnlockRulesTest {
         v.put("exchange.credits", false);
         v.put("exchange.credits_percent", 0);
         v.put("exchange.patterns", false);
-        v.put("exchange.pattern_prices", List.of(10, 25, 75.0, 300));
+        v.put("exchange.pattern_prices", List.of(10, 25, 75.0, 300, 900));
         v.put("names.credits", List.of("*=Coins", "zh_cn=金币"));
         v.put("names.pigment", List.of());
         UnlockRules r = read(v);
         assertEquals(List.of(), problems);
         assertEquals(new UnlockRules(true, false, 50, 450, new UnlockRules.Pity(false, 5, 200),
-                List.of(0L, 0L, 5L, 20L, 80L), false, 0, false, List.of(10L, 25L, 75L, 300L),
+                List.of(0L, 0L, 5L, 20L, 80L), false, 0, false, List.of(10L, 25L, 75L, 300L, 900L),
                 Map.of("*", "Coins", "zh_cn", "金币"), Map.of()), r);
         assertEquals("金币", UnlockRules.nameFor(r.creditsNames(), "zh_cn"));
         assertEquals("Coins", UnlockRules.nameFor(r.creditsNames(), "de_de"));
@@ -70,7 +71,7 @@ class UnlockRulesTest {
         v.put("pity.grade", 6);
         v.put("pity.draws", 90);
         v.put("pigment.per_grade", List.of(1, 2, 3));
-        v.put("exchange.pattern_prices", List.of(1, 2, -3, 4));
+        v.put("exchange.pattern_prices", List.of(1, 2, -3, 4, 5));
         v.put("exchange.credits_percent", 5_000);
         UnlockRules r = read(v);
         UnlockRules d = UnlockRules.DEFAULT;
@@ -92,10 +93,29 @@ class UnlockRulesTest {
     void badNamesAreLeftOutOneByOne() {
         UnlockRules r = read(Map.of("names.pigment", List.of("en_us=Paint", "nope", "EN=Caps", "fr_fr=", "de_de=§cRed",
                 "ja_jp=" + "長".repeat(33), "en_us=Again", 7, "ko_kr=물감")));
-        assertEquals(Map.of("en_us", "Paint", "ko_kr", "물감"), r.pigmentNames());
-        assertEquals(7, problems.size(), problems.toString());
+        // a language code in capitals is read in small letters
+        assertEquals(Map.of("en_us", "Paint", "en", "Caps", "ko_kr", "물감"), r.pigmentNames());
+        assertEquals(6, problems.size(), problems.toString());
         read(Map.of("names.credits", "Coins"));
         assertEquals(1, problems.size());
+    }
+
+    @Test
+    void valuesThatAreFineAloneButOddTogetherAreToldOf() {
+        read(Map.of("price", 100, "ten_price", 1500));
+        assertEquals(1, problems.size(), problems.toString());
+        problems.clear();
+        read(Map.of("price", 100, "ten_price", 50));
+        assertEquals(1, problems.size(), problems.toString());
+        problems.clear();
+        read(Map.of("exchange.credits_percent", 0));
+        assertEquals(1, problems.size(), problems.toString());
+        assertThrows(IllegalArgumentException.class, () -> new UnlockRules(false, true, 0, 1000,
+                UnlockRules.DEFAULT.pity(), UnlockRules.DEFAULT.pigment(), true, 10, true, UnlockRules.DEFAULT
+                .patternPrices(), Map.of(), Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockRules(false, true, 100, 1000,
+                UnlockRules.DEFAULT.pity(), List.of(1L, 2L), true, 10, true, UnlockRules.DEFAULT.patternPrices(),
+                Map.of(), Map.of()));
     }
 
     @Test

@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -63,11 +64,12 @@ class RecordCodecTest {
                 Map.entry("pity", "{\"plain\": 1.5}"),
                 Map.entry("prices", "12"),
                 Map.entry("unlocked", "[\"gold\", \"gold\"]"),
-                Map.entry("favorites", "[\"Not A Look\"]"),
+                Map.entry("favorites", "[5]"),
                 Map.entry("guns", "{\"ak47\": {\"look\": \"gold\"}}"),
                 Map.entry("types", "{\"rifle\": {\"random\": \"all\"}}"),
                 Map.entry("round", "-1"),
-                Map.entry("name", "\"a name with spaces\""),
+                Map.entry("name", "7"),
+                Map.entry("stamp", "-3"),
                 Map.entry("batches", "{\"x\": 1e999999999}"));
         breaks.forEach((key, value) -> {
             JsonObject o = json(RecordCodec.encode(full()));
@@ -108,13 +110,17 @@ class RecordCodecTest {
         assertThrows(IllegalArgumentException.class, () -> r.withBalance("credits", UnlockRecord.MOST + 1));
         assertThrows(IllegalArgumentException.class, () -> r.unlock("Gold"));
         assertThrows(IllegalArgumentException.class, () -> r.withGun("ak47", UnlockRecord.Random.FAVORITES));
-        assertThrows(IllegalArgumentException.class, () -> r.withName("x".repeat(17)));
+        assertEquals("", r.withName("a name with spaces").name());
+        assertEquals(".Bedrock_Steve", r.withName(".Bedrock_Steve").name());
+        assertThrows(IllegalArgumentException.class, () -> r.withFavorites(List.of("gold")));
+        assertThrows(IllegalArgumentException.class, () -> r.withFallback(new UnlockRecord.Look("gold")));
         UnlockRecord many = r;
         for (int i = 0; i < UnlockRecord.MAX_FAVORITES; i++) {
-            many = many.withFavorites(append(many.favorites(), "f" + i));
+            many = many.unlock("f" + i).withFavorites(append(many.favorites(), "f" + i));
         }
         UnlockRecord full = many;
-        assertThrows(IllegalArgumentException.class, () -> full.withFavorites(append(full.favorites(), "one_more")));
+        assertThrows(IllegalArgumentException.class, () -> full.unlock("one_more")
+                .withFavorites(append(full.favorites(), "one_more")));
         UnlockRecord once = r.unlock("gold");
         assertSame(once, once.unlock("gold"));
     }
@@ -127,6 +133,29 @@ class RecordCodecTest {
         assertEquals(Map.of("otherpack:guns/m9", UnlockRecord.Random.UNLOCKED), r.guns());
         assertEquals(new UnlockRecord.Look("gold"), r.fallback());
         assertEquals(null, r.lock("gold").fallback());
+    }
+
+    @Test
+    void aFileKeepsItsStampAndAnUnkeepableNameIsDropped() {
+        RecordCodec.Stamped st = RecordCodec.decodeStamped(RecordCodec.encode(full(), 42), ME);
+        assertEquals(42, st.stamp());
+        assertEquals(full(), st.record());
+        JsonObject o = json(RecordCodec.encode(full()));
+        o.addProperty("name", "a name with spaces");
+        assertEquals("", decode(o).name());
+    }
+
+    @Test
+    void messagesCarryNoLongOrUnprintableText() {
+        JsonObject o = json(RecordCodec.encode(full()));
+        JsonObject guns = new JsonObject();
+        guns.add("x".repeat(5000) + "\n[Server] fake", new JsonObject());
+        o.add("guns", guns);
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> decode(o));
+        assertTrue(e.getMessage().length() < 300, e.getMessage());
+        assertFalse(e.getMessage().contains("\n"), e.getMessage());
+        String comment = "{\"v\":1 /* hi */}";
+        assertThrows(IllegalArgumentException.class, () -> RecordCodec.decode(comment.getBytes(), ME));
     }
 
     private static List<String> append(List<String> list, String one) {

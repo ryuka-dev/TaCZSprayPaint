@@ -17,8 +17,9 @@ import java.util.List;
  * Whether a crash rolls a player's unlock record back together with their inventory, off unless the game is started
  * with {@code -Dtaczspray.crashcheck=1} or {@code =2} (selftest.sh crash runs both). Run 1, with the first player on:
  * empties their credits and inventory and saves; gives 5 credits and a stick and saves; gives 7 more credits and a
- * diamond and kills the process before any save. Run 2 checks the record has 5 credits, and the inventory the stick and
- * no diamond. Not part of the mod's behaviour.
+ * diamond, saves the players only (their files and records, as the first step of a world save does) and kills the
+ * process: for a single-player host, whose inventory is read from level.dat, that is a crash between the two saves.
+ * Run 2 checks the record has 5 credits, and the inventory the stick and no diamond. Not part of the mod's behaviour.
  */
 public final class CrashCheck {
     public static final String PROPERTY = "taczspray.crashcheck";
@@ -67,7 +68,9 @@ public final class CrashCheck {
                 case SETTLE + 20 -> {
                     UnlockStore.change(player.getUUID(), r -> r.withBalance("credits", r.balance("credits") + 7));
                     player.getInventory().add(new ItemStack(Items.DIAMOND));
-                    TaczSpray.LOG.info("[crash] 7 more credits and a diamond, not saved; killing the process");
+                    server.getPlayerList().saveAll();
+                    TaczSpray.LOG.info("[crash] 7 more credits and a diamond, players saved, level.dat not; killing "
+                            + "the process");
                     Runtime.getRuntime().halt(3);
                 }
                 default -> {

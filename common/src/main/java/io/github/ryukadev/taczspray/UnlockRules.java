@@ -25,7 +25,8 @@ import java.util.regex.Pattern;
  * @param creditsExchange whether pigment can be turned into credits
  * @param creditsPercent  what one pigment is worth, in percent of {@code price}
  * @param patternExchange whether pigment can unlock a chosen pattern
- * @param patternPrices   pigment for a chosen pattern, by grade 1 to 4 (a unique one cannot be chosen)
+ * @param patternPrices   pigment for a chosen pattern, by grade; 0 for a grade that cannot be chosen (unique, by
+ *                        default)
  * @param creditsNames    the credits' name by language ({@code "*"} for every language without its own)
  * @param pigmentNames    the pigment's name, the same way
  */
@@ -46,11 +47,26 @@ public record UnlockRules(boolean craftCans, boolean duplicates, long price, lon
 
     // The defaults. The prices are provisional until the economy step settles them by simulation.
     public static final UnlockRules DEFAULT = new UnlockRules(false, true, 100, 1000, new Pity(true, 4, 90),
-            List.of(1L, 3L, 10L, 40L, 100L), true, 10, true, List.of(20L, 50L, 150L, 600L), Map.of(), Map.of());
+            List.of(1L, 3L, 10L, 40L, 100L), true, 10, true, List.of(20L, 50L, 150L, 600L, 0L), Map.of(), Map.of());
 
     public UnlockRules {
         pigment = List.copyOf(pigment);
         patternPrices = List.copyOf(patternPrices);
+        // what read() allows, so a set of rules built in code cannot be one the file could not give
+        if (price < 1 || price > MOST || tenPrice < 1 || tenPrice > MOST) {
+            throw new IllegalArgumentException("prices " + price + ", " + tenPrice);
+        }
+        if (pity.grade() < 1 || pity.grade() > GRADES || pity.draws() < 1 || pity.draws() > 10_000) {
+            throw new IllegalArgumentException("pity " + pity);
+        }
+        if (pigment.size() != GRADES || patternPrices.size() != GRADES
+                || pigment.stream().anyMatch(n -> n < 0 || n > MOST)
+                || patternPrices.stream().anyMatch(n -> n < 0 || n > MOST)) {
+            throw new IllegalArgumentException("pigment " + pigment + ", pattern prices " + patternPrices);
+        }
+        if (creditsPercent < 0 || creditsPercent > 1000) {
+            throw new IllegalArgumentException("credits percent " + creditsPercent);
+        }
         creditsNames = Collections.unmodifiableMap(new LinkedHashMap<>(creditsNames));
         pigmentNames = Collections.unmodifiableMap(new LinkedHashMap<>(pigmentNames));
     }
@@ -66,7 +82,7 @@ public record UnlockRules(boolean craftCans, boolean duplicates, long price, lon
     public static UnlockRules read(Map<String, ?> values, Consumer<String> problems) {
         Reader r = new Reader(values, problems);
         UnlockRules d = DEFAULT;
-        return new UnlockRules(
+        UnlockRules rules = new UnlockRules(
                 r.bool("craft_cans", d.craftCans),
                 r.bool("duplicates", d.duplicates),
                 r.amount("price", d.price, 1),
@@ -77,9 +93,27 @@ public record UnlockRules(boolean craftCans, boolean duplicates, long price, lon
                 r.bool("exchange.credits", d.creditsExchange),
                 r.whole("exchange.credits_percent", d.creditsPercent, 0, 1000),
                 r.bool("exchange.patterns", d.patternExchange),
-                r.amounts("exchange.pattern_prices", d.patternPrices, GRADES - 1, 1),
+                r.amounts("exchange.pattern_prices", d.patternPrices, GRADES, 0),
                 r.names("names.credits"),
                 r.names("names.pigment"));
+        // each value is fine, but together they may not be what the owner meant
+        if (rules.tenPrice > rules.price * 10) {
+            problems.accept("[unlock] ten_price = " + rules.tenPrice + " is more than ten single draws (" + rules.price * 10
+                    + "): no one would buy ten at once");
+        }
+        if (rules.tenPrice < rules.price) {
+            problems.accept("[unlock] ten_price = " + rules.tenPrice + " is less than one draw (" + rules.price + ")");
+        }
+        if (rules.creditsExchange && rules.creditsPercent == 0) {
+            problems.accept("[unlock] exchange.credits is on but exchange.credits_percent is 0: pigment cannot be turned "
+                    + "into credits (set exchange.credits = false to say so)");
+        }
+        return rules;
+    }
+
+    /** Pigment for a chosen pattern of this grade, or 0 when that grade cannot be chosen. */
+    public long patternPrice(int grade) {
+        return grade >= 1 && grade <= patternPrices.size() ? patternPrices.get(grade - 1) : 0;
     }
 
     /**
@@ -166,7 +200,7 @@ public record UnlockRules(boolean craftCans, boolean duplicates, long price, lon
             for (Object o : list) {
                 String entry = o instanceof String s ? s : String.valueOf(o);
                 int eq = entry.indexOf('=');
-                String language = eq < 0 ? "" : entry.substring(0, eq).strip();
+                String language = eq < 0 ? "" : entry.substring(0, eq).strip().toLowerCase(java.util.Locale.ROOT);
                 String name = eq < 0 ? "" : entry.substring(eq + 1).strip();
                 String why = !(o instanceof String) || eq < 0 ? "is not \"language=name\""
                         : !LANGUAGE.matcher(language).matches() ? "\"" + language + "\" is not a language code like zh_cn, or *"

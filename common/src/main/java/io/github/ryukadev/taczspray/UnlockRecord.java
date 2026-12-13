@@ -50,10 +50,11 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
     public static final Pattern LOOK = Pattern.compile("[a-z0-9_]{1,96}");
     public static final Pattern GUN = Pattern.compile("[a-z0-9_.-]{1,64}:[a-z0-9_./-]{1,128}");
     public static final Pattern TYPE = Pattern.compile("[a-z0-9_.-]{1,64}");
-    public static final Pattern KEY = Pattern.compile("[a-z0-9_]{1,64}");
+    public static final Pattern KEY = Pattern.compile("[a-z0-9_.]{1,72}");
     /** A scoreboard objective's name, as Minecraft allows it (no spaces). */
     public static final Pattern SOURCE = Pattern.compile("[!-~]{1,64}");
-    public static final Pattern NAME = Pattern.compile("[A-Za-z0-9_]{0,16}");
+    /** A player's name as last seen: printable ASCII (Bedrock players through Floodgate start with a prefix). */
+    public static final Pattern NAME = Pattern.compile("[!-~]{0,32}");
     public static final Pattern FINGERPRINT = Pattern.compile("[0-9a-f]{0,64}");
 
     /** What a player chose for a gun, a kind of gun, or every gun. */
@@ -108,9 +109,29 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
         limit(favorites.size(), MAX_FAVORITES, "favourites");
         guns = choices(guns, GUN, "gun", MAX_GUNS);
         types = choices(types, TYPE, "gun type", MAX_TYPES);
+        // a favourite or a chosen look is always one the player has
+        for (String f : favorites) {
+            if (!unlocked.contains(f)) {
+                throw new IllegalArgumentException("favourite " + f + " is not unlocked");
+            }
+        }
+        for (Choice c : chosen(guns, types, fallback)) {
+            if (c instanceof Look l && !unlocked.contains(l.look())) {
+                throw new IllegalArgumentException("chosen look " + l.look() + " is not unlocked");
+            }
+        }
         if (round < 0) {
             throw new IllegalArgumentException("round " + round + " is below 0");
         }
+    }
+
+    private static List<Choice> chosen(Map<String, Choice> guns, Map<String, Choice> types, @Nullable Choice fallback) {
+        List<Choice> all = new ArrayList<>(guns.values());
+        all.addAll(types.values());
+        if (fallback != null) {
+            all.add(fallback);
+        }
+        return all;
     }
 
     /** A player's record before anything happened to it. */
@@ -135,8 +156,9 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
 
     // --- changes; each checks what it is given, and gives a new record
 
+    /** With the player's name as now seen ({@link #cleanName}: one that cannot be kept is kept as nothing). */
     public UnlockRecord withName(String name) {
-        return new UnlockRecord(player, name, unlocked, balances, pity, batches, prices, favorites, guns, types, fallback,
+        return new UnlockRecord(player, cleanName(name), unlocked, balances, pity, batches, prices, favorites, guns, types, fallback,
                 round);
     }
 
@@ -233,8 +255,35 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
 
     static void check(Pattern pattern, String value, String what) {
         if (value == null || !pattern.matcher(value).matches()) {
-            throw new IllegalArgumentException(what + " \"" + value + "\" is not allowed");
+            throw new IllegalArgumentException(what + " " + quote(value) + " is not allowed");
         }
+    }
+
+    /** Text from a file or a player, for a message: cut short, and anything unprintable shown as a code. */
+    static String quote(@Nullable String value) {
+        if (value == null) {
+            return "null";
+        }
+        StringBuilder b = new StringBuilder("\"");
+        int most = 48;
+        for (int i = 0; i < value.length(); i++) {
+            if (i == most) {
+                b.append("...(").append(value.length()).append(" characters)");
+                break;
+            }
+            char c = value.charAt(i);
+            if (c >= ' ' && c <= '~' && c != '\\' && c != '"') {
+                b.append(c);
+            } else {
+                b.append(String.format("\\u%04x", (int) c));
+            }
+        }
+        return b.append('"').toString();
+    }
+
+    /** The name kept for a player: {@code name} when it can be, else nothing (the record does not need it). */
+    public static String cleanName(@Nullable String name) {
+        return name != null && NAME.matcher(name).matches() ? name : "";
     }
 
     private static void limit(int size, int most, String what) {

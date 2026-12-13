@@ -55,44 +55,44 @@ public final class Settings {
                 "applies to every world in unlock mode. Spray mode ignores it.");
         DEFAULT_MODE = b.comment("The mode a world starts in the first time: \"spray\" or \"unlock\". After that the",
                 "world keeps its own (change it in the world's mode.toml and restart).")
-                .define("default_mode", (Object) "spray", Settings::anything);
+                .define("default_mode", (Object) "spray", Settings::present);
         UnlockRules d = UnlockRules.DEFAULT;
         UNLOCK.put("craft_cans", b.comment("Whether spray cans and spray can cases can be crafted in unlock mode (the",
                 "[crafting] switches are for spray mode). Off by default: crafted cans would be free draws.")
-                .define("craft_cans", d.craftCans()));
+                .define("craft_cans", (Object) d.craftCans(), Settings::present));
         UNLOCK.put("duplicates", b.comment("Whether a draw can give a pattern the player already has. When false, a draw",
                 "with fewer new patterns left than it gives is refused and costs nothing.")
-                .define("duplicates", d.duplicates()));
-        UNLOCK.put("price", b.comment("Paint credits for one draw.").define("price", (Object) d.price(), Settings::anything));
+                .define("duplicates", (Object) d.duplicates(), Settings::present));
+        UNLOCK.put("price", b.comment("Paint credits for one draw.").define("price", (Object) d.price(), Settings::present));
         UNLOCK.put("ten_price", b.comment("Paint credits for ten draws at once.")
-                .define("ten_price", (Object) d.tenPrice(), Settings::anything));
+                .define("ten_price", (Object) d.tenPrice(), Settings::present));
         b.push("pity");
         UNLOCK.put("pity.enabled", b.comment("The pity: one of these grades or better within so many draws, counted for",
-                "each pool (plain cans, each series) separately.").define("enabled", d.pity().on()));
+                "each pool (plain cans, each series) separately.").define("enabled", (Object) d.pity().on(), Settings::present));
         UNLOCK.put("pity.grade", b.comment("The lowest grade it guarantees: 1 standard ... 4 collector, 5 unique.")
-                .define("grade", (Object) d.pity().grade(), Settings::anything));
+                .define("grade", (Object) d.pity().grade(), Settings::present));
         UNLOCK.put("pity.draws", b.comment("Within how many draws.")
-                .define("draws", (Object) d.pity().draws(), Settings::anything));
+                .define("draws", (Object) d.pity().draws(), Settings::present));
         b.pop().push("pigment");
         UNLOCK.put("pigment.per_grade", b.comment("Pigment a duplicate gives, by grade (five numbers, standard to unique).",
                 "Only draws paid with credits give pigment; a can's duplicates give nothing.")
                 .<Object>defineList("per_grade", List.of(1, 3, 10, 40, 100), () -> 0, Settings::anything));
         b.pop().push("exchange");
         UNLOCK.put("exchange.credits", b.comment("Whether players can turn pigment into paint credits.")
-                .define("credits", d.creditsExchange()));
+                .define("credits", (Object) d.creditsExchange(), Settings::present));
         UNLOCK.put("exchange.credits_percent", b.comment("What one pigment is worth, in percent of the price of a draw.")
-                .define("credits_percent", (Object) d.creditsPercent(), Settings::anything));
+                .define("credits_percent", (Object) d.creditsPercent(), Settings::present));
         UNLOCK.put("exchange.patterns", b.comment("Whether players can unlock a pattern of their choice with pigment.")
-                .define("patterns", d.patternExchange()));
-        UNLOCK.put("exchange.pattern_prices", b.comment("Pigment for a chosen pattern, by grade (four numbers, standard",
-                "to collector; a unique finish cannot be chosen).")
-                .<Object>defineList("pattern_prices", List.of(20, 50, 150, 600), () -> 0, Settings::anything));
+                .define("patterns", (Object) d.patternExchange(), Settings::present));
+        UNLOCK.put("exchange.pattern_prices", b.comment("Pigment for a chosen pattern, by grade (five numbers, standard",
+                "to unique); 0: that grade cannot be chosen (unique, by default).")
+                .<Object>defineList("pattern_prices", List.of(20, 50, 150, 600, 0), () -> 0, Settings::anything));
         b.pop().push("names");
         UNLOCK.put("names.credits", b.comment("Your own name for paint credits, by language: [\"*=Coins\", \"zh_cn=金币\"]",
                 "(* for every language without its own). Empty: the translations.")
-                .<Object>defineList("credits", List.of(), () -> 0, Settings::anything));
+                .<Object>defineList("credits", List.of(), () -> "", Settings::anything));
         UNLOCK.put("names.pigment", b.comment("Your own name for pigment, the same way.")
-                .<Object>defineList("pigment", List.of(), () -> 0, Settings::anything));
+                .<Object>defineList("pigment", List.of(), () -> "", Settings::anything));
         b.pop().pop();
         SPEC = b.build();
     }
@@ -103,9 +103,18 @@ public final class Settings {
     /**
      * NeoForge's own check would quietly rewrite a bad value (drop a list's bad numbers, empty a bad name) in the file;
      * every value is let through to ours instead, which logs what is wrong and keeps the file as the owner wrote it.
+     * For a list's entries.
      */
     private static boolean anything(Object o) {
         return true;
+    }
+
+    /**
+     * As {@link #anything}, for a single value: any value that is there is let through, but a missing one is not, so
+     * NeoForge writes the key, with its comment, into the file.
+     */
+    private static boolean present(Object o) {
+        return o != null;
     }
 
     /**
