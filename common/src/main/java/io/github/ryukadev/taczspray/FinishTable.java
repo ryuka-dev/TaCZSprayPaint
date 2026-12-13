@@ -94,6 +94,11 @@ public final class FinishTable {
     }
 
     /** Where each wear band ends, factory new first; the last is 1. */
+    /** The five grade weights, commonest first. */
+    public double[] gradeWeights() {
+        return gradeWeights.clone();
+    }
+
     public double[] bandUppers() {
         return bands.stream().mapToDouble(Band::upper).toArray();
     }

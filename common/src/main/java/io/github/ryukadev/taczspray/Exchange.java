@@ -1,0 +1,83 @@
+package io.github.ryukadev.taczspray;
+
+import java.math.BigInteger;
+
+/**
+ * What pigment buys, unlock mode: credits at the owner's rate, or a pattern of the player's choice at its grade's price.
+ * Each checks everything first and gives the record after, or the reason nothing happened. Choosing a pattern does not
+ * touch the pity. Credits never buy pigment or patterns.
+ */
+public final class Exchange {
+    private Exchange() {
+    }
+
+    public enum Refusal {
+        /** The owner turned this exchange off. */
+        OFF,
+        /** Not that much pigment. */
+        PIGMENT,
+        /** The pattern is not in a pool that can be chosen from, or its grade cannot be chosen. */
+        NOT_CHOOSABLE,
+        /** The player has it already. */
+        HAD,
+        /** Nothing to exchange. */
+        NOTHING
+    }
+
+    public sealed interface Result permits Done, Refused {
+    }
+
+    public record Done(UnlockRecord record, long pigment, long credits) implements Result {
+    }
+
+    public record Refused(Refusal why) implements Result {
+    }
+
+    /** Credits for {@code pigment} pigment, rounded down, at most what a balance holds; 0 when the exchange is off. */
+    public static long creditsFor(UnlockRules rules, long pigment) {
+        if (!rules.creditsExchange()) {
+            return 0;
+        }
+        BigInteger exact = BigInteger.valueOf(pigment).multiply(BigInteger.valueOf(rules.price()))
+                .multiply(BigInteger.valueOf(rules.creditsPercent())).divide(BigInteger.valueOf(100));
+        return exact.min(BigInteger.valueOf(UnlockRecord.MOST)).longValueExact();
+    }
+
+    public static Result toCredits(UnlockRecord r, UnlockRules rules, long pigment) {
+        if (!rules.creditsExchange() || rules.creditsPercent() == 0) {
+            return new Refused(Refusal.OFF);
+        }
+        if (pigment <= 0) {
+            return new Refused(Refusal.NOTHING);
+        }
+        UnlockRecord paid = Wallet.take(r, Wallet.PIGMENT, pigment);
+        if (paid == null) {
+            return new Refused(Refusal.PIGMENT);
+        }
+        long credits = creditsFor(rules, pigment);
+        return new Done(Wallet.add(paid, Wallet.CREDITS, credits), pigment, credits);
+    }
+
+    /**
+     * @param pool a pool patterns may be chosen from: the plain pool, or a series whose file allows it (the caller
+     *             decides which)
+     */
+    public static Result toPattern(UnlockRecord r, UnlockRules rules, UnlockPool pool, String look) {
+        if (!rules.patternExchange()) {
+            return new Refused(Refusal.OFF);
+        }
+        int grade = pool.gradeOf(look);
+        long price = rules.patternPrice(grade);
+        if (grade == 0 || price <= 0) {
+            return new Refused(Refusal.NOT_CHOOSABLE);
+        }
+        if (r.has(look)) {
+            return new Refused(Refusal.HAD);
+        }
+        UnlockRecord paid = Wallet.take(r, Wallet.PIGMENT, price);
+        if (paid == null) {
+            return new Refused(Refusal.PIGMENT);
+        }
+        return new Done(UnlockDraw.place(paid.unlock(look), look, pool), price, 0);
+    }
+}
