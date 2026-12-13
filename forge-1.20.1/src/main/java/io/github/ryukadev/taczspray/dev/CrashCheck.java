@@ -83,7 +83,8 @@ public final class CrashCheck {
                     r.balance("credits") == 5 && sticks == 1 && diamonds == 0,
                     "credits " + r.balance("credits") + ", sticks " + sticks + ", diamonds " + diamonds);
             checks.summary();
-            server.halt(false);
+            // the whole game, the client of a single-player world too: nothing is left to save
+            Runtime.getRuntime().halt(0);
         }
     }
 }
