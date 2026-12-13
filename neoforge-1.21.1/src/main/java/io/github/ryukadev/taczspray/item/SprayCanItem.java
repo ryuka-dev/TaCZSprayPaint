@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.item;
 
+import io.github.ryukadev.taczspray.Draws;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishOffer;
 import io.github.ryukadev.taczspray.FinishTable;
@@ -26,7 +27,6 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 
 import javax.annotation.Nullable;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -109,10 +109,8 @@ public final class SprayCanItem extends PaintingItem {
         String id = FinishTables.gunId(gun);
         FinishTable table = FinishTables.current();
         var random = player.getRandom();
-        List<Finish> rolled = new ArrayList<>();
-        for (int i = 0; draw.pool() != null && i < rolls; i++) {
-            table.roll(id, draw.pool(), random::nextDouble).ifPresent(rolled::add);
-        }
+        List<Finish> rolled = draw.pool() == null ? List.of()
+                : Draws.roll(table, id, draw.pool(), rolls, random::nextDouble);
         if (rolled.size() != rolls) {
             player.displayClientMessage(draw.refusal() != null ? draw.refusal()
                     : Component.translatable("taczspray.message.no_finishes"), true);
