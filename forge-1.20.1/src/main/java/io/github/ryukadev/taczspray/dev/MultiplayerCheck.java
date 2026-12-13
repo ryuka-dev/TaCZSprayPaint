@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.dev;
 
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.Checks;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.TenPull;
 import io.github.ryukadev.taczspray.FinishTables;
@@ -64,6 +65,7 @@ public final class MultiplayerCheck {
         ticks++;
         if (players.size() < 2) {
             TaczSpray.LOG.error("[mp] a player left during the check");
+            checks.check("both players stay", false, "a player left at tick " + ticks);
             finish(server);
             return;
         }
@@ -75,7 +77,9 @@ public final class MultiplayerCheck {
             case SETTLE + 20 -> {
                 ItemStack can = a.getMainHandItem();
                 can.getItem().finishUsingItem(can, a.level(), a);
-                TaczSpray.LOG.info("[mp] server: {} sprayed: {}", name(a), FinishTag.of(a.getOffhandItem()));
+                sprayed = FinishTag.of(a.getOffhandItem());
+                TaczSpray.LOG.info("[mp] server: {} sprayed: {}", name(a), sprayed);
+                checks.check("a spray", sprayed != null, sprayed);
             }
             case SETTLE + 200 -> {
                 // the reveal has played on the sprayer's client; now hold the gun up for the other player to see
@@ -84,6 +88,8 @@ public final class MultiplayerCheck {
                 a.setItemInHand(InteractionHand.MAIN_HAND, gun);
                 face(a, b);
                 TaczSpray.LOG.info("[mp] server: {} holds {}", name(a), FinishTag.of(a.getMainHandItem()));
+                checks.check("holds the sprayed gun", sprayed != null && sprayed.equals(FinishTag.of(a.getMainHandItem())),
+                        FinishTag.of(a.getMainHandItem()));
             }
             case SETTLE + 400 -> {
                 ItemStack gun = a.getMainHandItem().copy();
@@ -96,6 +102,7 @@ public final class MultiplayerCheck {
                 a.setItemInHand(InteractionHand.MAIN_HAND, bare);
                 face(a, b);
                 TaczSpray.LOG.info("[mp] server: after the remover {} holds {}", name(a), FinishTag.of(bare));
+                checks.check("the remover", FinishTag.of(bare) == null, FinishTag.of(bare));
             }
             case SETTLE + 440 -> {
                 // a ten-pull: the ten go to the sprayer's client, which keeps the second (MultiplayerWatch)
@@ -106,11 +113,15 @@ public final class MultiplayerCheck {
                 cases.getItem().finishUsingItem(cases, a.level(), a);
                 tenPull = TenPull.of(a.getOffhandItem());
                 TaczSpray.LOG.info("[mp] server: {} ten-pull rolled {}", name(a), tenPull != null);
+                checks.check("a ten-pull", tenPull != null, tenPull != null);
             }
-            case SETTLE + 540 -> TaczSpray.LOG.info("[mp] server: {} kept the second of the ten {}; the ten gone {}"
-                    + " (expect true, true)", name(a), tenPull != null
-                    && tenPull.finishes().get(1).equals(FinishTag.of(a.getOffhandItem())),
-                    TenPull.of(a.getOffhandItem()) == null);
+            case SETTLE + 540 -> {
+                boolean kept = tenPull != null && tenPull.finishes().get(1).equals(FinishTag.of(a.getOffhandItem()));
+                boolean gone = TenPull.of(a.getOffhandItem()) == null;
+                TaczSpray.LOG.info("[mp] server: {} kept the second of the ten {}; the ten gone {}"
+                        + " (expect true, true)", name(a), kept, gone);
+                checks.check("the client kept the second of the ten", kept && gone, kept + ", " + gone);
+            }
             case SETTLE + 560 -> finish(server);
             default -> {
             }
@@ -118,6 +129,10 @@ public final class MultiplayerCheck {
     }
 
     private static TenPull tenPull;
+    /** What the first spray gave, to check the gun held up and seen is that. */
+    private Finish sprayed;
+    /** The verdicts mp.sh reads ({@code [check]} lines in the server's log, then the summary). */
+    private final Checks checks = new Checks(TaczSpray.LOG::info);
 
     private static void setUp(ServerPlayer a, ServerPlayer b) {
         for (ServerPlayer p : List.of(a, b)) {
@@ -180,6 +195,7 @@ public final class MultiplayerCheck {
     private void finish(MinecraftServer server) {
         server.getPlayerList().broadcastSystemMessage(Component.literal(DONE), false);
         TaczSpray.LOG.info("[mp] server: done");
+        checks.summary();
         ticks = Integer.MIN_VALUE / 2;
         server.halt(false);
     }
