@@ -237,7 +237,7 @@ Each gun has some of them:
 
 A custom finish's pattern name is `custom_<folder>`.
 
-The mod also has nine finishes painted by hand, each for one gun: `amethyst` (AK), `diamond` (M4A1), `emerald` (AWP), `gilded` (Desert Eagle), `redstone` (Vector), `ancient_debris` (RPG-7), `lapis_lazuli` (P90), `quartz` (M107) and `copper` (M870). They are of the Unique grade, and nothing else built in is, so a plain can gives one about once in four hundred sprays on that gun. A fifth weight of 0 in `[odds] grades` keeps them out of plain cans. In a series and with `/taczspray give` they work like any pattern, on their own gun only. They need TaCZ 1.1.7 or later.
+The mod also has nine finishes painted by hand, each for one gun: `amethyst` (AKM), `diamond` (M4A1), `emerald` (AWM), `gilded` (Desert Eagle), `redstone` (Vector), `ancient_debris` (RPG-7), `lapis_lazuli` (P90), `quartz` (M107) and `copper` (M870). They are of the Unique grade, and nothing else built in is, so a plain can gives one about once in four hundred sprays on that gun. A fifth weight of 0 in `[odds] grades` keeps them out of plain cans. In a series and with `/taczspray give` they work like any pattern, on their own gun only. They need TaCZ 1.1.7 or later.
 
 ## Series (`series/<id>.json`)
 

@@ -233,7 +233,7 @@ TaCZ 画挂板和展示柜上没上漆的枪用的是一种很省的办法，带
 
 自定义外观的图案名是 `custom_<文件夹名>`。
 
-mod 还自带九张手绘外观，每张只对应一把枪：`amethyst`（AK）、`diamond`（M4A1）、`emerald`（AWP）、`gilded`（沙漠之鹰）、`redstone`（Vector）、`ancient_debris`（RPG-7）、`lapis_lazuli`（P90）、`quartz`（M107）、`copper`（M870）。它们是孤品级，也是仅有的孤品级内置外观，普通喷漆罐在那把枪上大约四百次出一次；
+mod 还自带九张手绘外观，每张只对应一把枪：`amethyst`（AKM）、`diamond`（M4A1）、`emerald`（AWM）、`gilded`（沙漠之鹰）、`redstone`（Vector）、`ancient_debris`（RPG-7）、`lapis_lazuli`（P90）、`quartz`（M107）、`copper`（M870）。它们是孤品级，也是仅有的孤品级内置外观，普通喷漆罐在那把枪上大约四百次出一次；
 把 `[odds] grades` 的第五个权重写成 0，普通喷漆罐就不会喷出它们。在系列里和 `/taczspray give` 里，它们和别的图案一样用，
 只是只能喷在各自那把枪上。需要 TaCZ 1.1.7 或更高版本。
 
