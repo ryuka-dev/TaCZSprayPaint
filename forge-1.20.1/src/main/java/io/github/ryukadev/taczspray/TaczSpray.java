@@ -4,6 +4,7 @@ import io.github.ryukadev.taczspray.dev.BoardBench;
 import io.github.ryukadev.taczspray.dev.CleanHud;
 import io.github.ryukadev.taczspray.dev.DevKit;
 import io.github.ryukadev.taczspray.dev.Gallery;
+import io.github.ryukadev.taczspray.dev.TextureDump;
 import io.github.ryukadev.taczspray.dev.MultiplayerCheck;
 import io.github.ryukadev.taczspray.dev.MultiplayerWatch;
 import io.github.ryukadev.taczspray.dev.SelfTest;
@@ -53,6 +54,8 @@ public final class TaczSpray {
             SelfTest.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && Gallery.enabled()) {
             Gallery.start();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && TextureDump.enabled()) {
+            TextureDump.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && Integer.getInteger(BoardBench.PROPERTY, 0) > 0) {
             BoardBench.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && StudioCheck.enabled()) {

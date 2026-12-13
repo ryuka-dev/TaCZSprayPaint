@@ -236,6 +236,28 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
 
         /**
+         * Development: paints all of it as it stands {@code at} ms on its clock with nothing of its gun's playing,
+         * whatever was painted last ({@link #snapshot}).
+         */
+        void paintAt(long at) {
+            if (x1 < 0) {
+                return;
+            }
+            Reactions.Playing none = Reactions.Playing.NOTHING;
+            SkinAlgo.Frame frame = new SkinAlgo.Frame(anim, at / 1000.0, prepared.zmin, prepared.zmax,
+                    reactions.at(Timeline.Channel.GLOW, none), reactions.at(Timeline.Channel.SWEEP, none));
+            TilingFrames.Frame[] tiles = tilings == null ? null : TilingFrames.at(tilings, at);
+            SkinAlgo.paint(prepared, tile, tileSize, frame, reactions.at(Timeline.Channel.LIT, none), tiles, argb);
+            if (motion != null) {
+                motion.shown(tiles);
+            }
+            NativeImage image = texture.getPixels();
+            if (image != null) {
+                upload(image, glass == null ? null : glass.getPixels(), null, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+            }
+        }
+
+        /**
          * @param playing which of the finish's time lines play for this gun, and how far each is
          */
         void repaint(long now, Reactions.Playing playing) {
@@ -418,9 +440,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (stale) {
             forget();
         }
-        Key key = new Key(finish.id(), finish.look(), original, lod, Double.doubleToLongBits(finish.wear()),
-                finish.patternNo(), finish.wearNo(),
-                Layers.asPaint(lod, Shaders.inUse(), PlayerSettings.seeThroughGlass(), GunExtras.broken()));
+        Key key = keyOf(finish, original, lod);
         Made found = made.get(key);
         long now = Util.getMillis();
         if (found == null) {
@@ -457,6 +477,52 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             }
         }
         return found.drawn();
+    }
+
+    private static Key keyOf(Finish finish, ResourceLocation original, boolean lod) {
+        return new Key(finish.id(), finish.look(), original, lod, Double.doubleToLongBits(finish.wear()),
+                finish.patternNo(), finish.wearNo(),
+                Layers.asPaint(lod, Shaders.inUse(), PlayerSettings.seeThroughGlass(), GunExtras.broken()));
+    }
+
+    /**
+     * Development ({@code dev/TextureDump}): the pixels this gun is drawn with, ARGB by row, the glass layer's too (null
+     * when it has none), with a moving finish painted as it stands {@code at} ms on its clock with nothing of its gun's
+     * playing, so that two runs give the same pixels. Null until the texture has been composed: call again on a later
+     * frame. Render thread only.
+     */
+    @Nullable
+    public int[][] snapshot(ItemStack gun, ResourceLocation original, boolean lod, long at) {
+        if (drawn(gun, original, lod) == null) {
+            return null;
+        }
+        Made found = made.get(keyOf(finishOf(gun), original, lod));
+        if (found == null || found.drawn() == null) {
+            return null;
+        }
+        if (found.moving() != null && !lod) {
+            found.moving().paintAt(at);
+        }
+        GunTextures.Drawn drawn = found.drawn();
+        return new int[][]{pixels(drawn.texture()), drawn.glass() == null ? null : pixels(drawn.glass().texture())};
+    }
+
+    @Nullable
+    private static int[] pixels(ResourceLocation texture) {
+        if (!(Minecraft.getInstance().getTextureManager().getTexture(texture) instanceof DynamicTexture dynamic)
+                || dynamic.getPixels() == null) {
+            return null;
+        }
+        NativeImage image = dynamic.getPixels();
+        int[] out = new int[image.getWidth() * image.getHeight() + 2];
+        out[0] = image.getWidth();
+        out[1] = image.getHeight();
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                out[2 + y * image.getWidth() + x] = abgr(image.getPixelRGBA(x, y));
+            }
+        }
+        return out;
     }
 
     private static int abgr(int argb) {
