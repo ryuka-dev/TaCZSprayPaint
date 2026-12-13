@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.dev;
 
+import io.github.ryukadev.taczspray.Checks;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishOffer;
 import io.github.ryukadev.taczspray.FinishTables;
@@ -47,6 +48,8 @@ import java.util.function.Consumer;
  */
 public final class SelfTest {
     public static final String PROPERTY = "taczspray.selftest";
+    /** The verdicts the self-test script reads ({@code [check]} lines, then the summary). */
+    private static final Checks CHECKS = new Checks(TaczSpray.LOG::info);
     /** Not a gun of TaCZ's: every gun of its own pack has finishes, so a gun with none is one no pack has. */
     private static final String NO_FINISHES = "tacz:taczspray_no_gun";
     private static final String SERIES = "selftest_metal";
@@ -120,6 +123,7 @@ public final class SelfTest {
                 player.setGameMode(mode);
                 TaczSpray.LOG.info("[selftest] after the remover: {}; removers left {} (expect 0)",
                         FinishTag.of(player.getOffhandItem()), player.getMainHandItem().getCount());
+                CHECKS.check("remover", FinishTag.of(player.getOffhandItem()) == null && player.getMainHandItem().getCount() == 0, "removers left " + player.getMainHandItem().getCount());
             });
             case 370 -> onServer(mc, SelfTest::labels);
             case 400 -> {
@@ -148,6 +152,7 @@ public final class SelfTest {
                         recipes.byKey(TaczSpray.id("spray_can")).isPresent(),
                         recipes.byKey(TaczSpray.id("paint_remover")).isPresent(),
                         ModList.get().isLoaded("jei"));
+                CHECKS.check("client recipes", !mc.level.getRecipeManager().byKey(TaczSpray.id("spray_can")).isPresent() && mc.level.getRecipeManager().byKey(TaczSpray.id("paint_remover")).isPresent(), "spray can off, remover on");
                 TaczSpray.LOG.info("[selftest] reveal open for the custom finish: {}", mc.screen != null);
                 shot(mc, "reveal-custom");
             }
@@ -183,6 +188,7 @@ public final class SelfTest {
                 }
                 TaczSpray.LOG.info("[selftest] skip: reveal was open {}, closed after a key {} (expect true, true)",
                         open, mc.screen == null);
+                CHECKS.check("reveal skips on a key", open && mc.screen == null, "open " + open + ", closed " + (mc.screen == null));
             }
             case 576 -> shot(mc, "skipped");
             case 580 -> onServer(mc, SelfTest::sprayOnce);
@@ -195,6 +201,7 @@ public final class SelfTest {
             });
             case 595 -> {
                 TaczSpray.LOG.info("[selftest] hurt during a reveal: closed {} (expect true)", mc.screen == null);
+                CHECKS.check("reveal closes when hurt", mc.screen == null, mc.screen);
                 shot(mc, "hurt");
             }
             // a ten-pull: ten cans gone, the gun keeps its finish until one of the ten is kept; closing leaves them
@@ -205,6 +212,7 @@ public final class SelfTest {
                     mc.screen.keyPressed(GLFW.GLFW_KEY_SPACE, 0, 0);
                 }
                 TaczSpray.LOG.info("[selftest] ten-pull screen open {} (expect true)", open);
+                CHECKS.check("ten-pull screen opens", open, open);
             }
             case 618 -> shot(mc, "pick");
             case 620 -> {
@@ -219,6 +227,7 @@ public final class SelfTest {
                 }
                 TaczSpray.LOG.info("[selftest] closed without keeping: the ten still on the gun {} (expect true)",
                         TenPull.of(mc.player.getOffhandItem()) != null);
+                CHECKS.check("ten stay on the gun when closed", TenPull.of(mc.player.getOffhandItem()) != null, "ten on the gun");
             }
             case 634 -> shot(mc, "pick-later");
             case 636 -> onServer(mc, player -> player.server.getCommands().performPrefixedCommand(
@@ -230,11 +239,13 @@ public final class SelfTest {
                     pick.keep();
                 }
                 TaczSpray.LOG.info("[selftest] /taczspray choose opened it again {} (expect true)", open);
+                CHECKS.check("choose opens it again", open, open);
             }
             case 652 -> onServer(mc, player -> {
                 ItemStack gun = player.getOffhandItem();
                 TaczSpray.LOG.info("[selftest] kept the fourth: {}; the ten gone {} (expect true, true)",
                         tenPull != null && tenPull.finishes().get(3).equals(FinishTag.of(gun)), TenPull.of(gun) == null);
+                CHECKS.check("the kept one is on the gun", tenPull != null && tenPull.finishes().get(3).equals(FinishTag.of(gun)) && TenPull.of(gun) == null, FinishTag.of(gun));
             });
             case 656 -> shot(mc, "kept");
             // cases from the command; then the icons in the hotbar: a plain can, a series can, a one-finish can (those
@@ -247,6 +258,7 @@ public final class SelfTest {
                 TaczSpray.LOG.info("[selftest] /taczspray give @s case series ... 2: {} series cases (expect 2, true)",
                         cases + ", " + CanLabel.of(player.getInventory().getItem(0)).map(l -> SERIES.equals(l.series()))
                                 .orElse(false));
+                CHECKS.check("give case series", cases == 2 && CanLabel.of(player.getInventory().getItem(0)).map(l -> SERIES.equals(l.series())).orElse(false), "cases " + cases);
                 ItemStack seriesCan = new ItemStack(ModItems.SPRAY_CAN.get());
                 CanLabel.ofSeries(SERIES).writeTo(seriesCan);
                 ItemStack look = new ItemStack(ModItems.SPRAY_CAN.get());
@@ -266,11 +278,17 @@ public final class SelfTest {
             case 663 -> onServer(mc, player -> player.getInventory().setItem(6, DevGuns.make("tacz:ak47")));
             case 666 -> mc.player.getInventory().selected = 6;
             case 672 -> shot(mc, "hidehud-before");
-            case 673 -> TaczSpray.LOG.info("[selftest] /hidehud ran: {} (expect true)",
-                    ClientCommandHandler.runCommand("hidehud"));
+            case 673 -> {
+                boolean ran = ClientCommandHandler.runCommand("hidehud");
+                TaczSpray.LOG.info("[selftest] /hidehud ran: {} (expect true)", ran);
+                CHECKS.check("/hidehud", ran, ran);
+            }
             case 676 -> shot(mc, "hidehud");
-            case 677 -> TaczSpray.LOG.info("[selftest] /hidehud again ran: {} (expect true)",
-                    ClientCommandHandler.runCommand("hidehud"));
+            case 677 -> {
+                boolean ran = ClientCommandHandler.runCommand("hidehud");
+                TaczSpray.LOG.info("[selftest] /hidehud again ran: {} (expect true)", ran);
+                CHECKS.check("/hidehud again", ran, ran);
+            }
             case 681 -> shot(mc, "hidehud-off");
             // the filming rig: a plain can lands on the rigged pattern, and its reel still scrolls through others
             case 685 -> onServer(mc, player -> {
@@ -280,6 +298,7 @@ public final class SelfTest {
                 Finish got = FinishTag.of(player.getOffhandItem());
                 TaczSpray.LOG.info("[selftest] rigged to {}, a plain can gave {} (expect the same)", RIGGED,
                         got == null ? null : got.look());
+                CHECKS.check("the rig lands", got != null && RIGGED.equals(got.look()), got);
                 commands.performPrefixedCommand(player.createCommandSourceStack(), "taczspray_dev rig off");
             });
             case 705 -> shot(mc, "rigged-scrolling");
@@ -298,6 +317,7 @@ public final class SelfTest {
             case 915 -> shot(mc, "pick-painted");
             case 920 -> {
                 TaczSpray.LOG.info("[selftest] done");
+                CHECKS.summary();
                 mc.stop();
             }
             default -> {
@@ -360,6 +380,7 @@ public final class SelfTest {
         tenPull = TenPull.of(held);
         TaczSpray.LOG.info("[selftest] ten-pull: cases left {}, ten on the gun {}, its finish unchanged {} "
                 + "(expect 0, true, true)", cases.getCount(), tenPull != null, before.equals(FinishTag.of(held)));
+        CHECKS.check("ten-pull", cases.getCount() == 0 && tenPull != null && before.equals(FinishTag.of(held)), "cases left " + cases.getCount());
         ItemStack one = new ItemStack(ModItems.SPRAY_CAN.get());
         player.getInventory().setItem(0, one);
         one.getItem().finishUsingItem(one, player.level(), player);
@@ -369,6 +390,7 @@ public final class SelfTest {
         TaczSpray.LOG.info("[selftest] while the ten wait: a can kept {}, a remover kept {}, finish still there {} "
                 + "(expect true, true, true)", one.getCount() == 1, remover.getCount() == 1,
                 before.equals(FinishTag.of(held)));
+        CHECKS.check("nothing else while the ten wait", one.getCount() == 1 && remover.getCount() == 1 && before.equals(FinishTag.of(held)), "can " + one.getCount() + ", remover " + remover.getCount());
         player.getInventory().setItem(1, ItemStack.EMPTY);
         player.setGameMode(mode);
     }
@@ -406,6 +428,7 @@ public final class SelfTest {
         TaczSpray.LOG.info("[selftest] sprayed: {}", FinishTag.of(player.getOffhandItem()));
         TaczSpray.LOG.info("[selftest] cans 2 -> {} on a gun with no finishes, {} after a spray, {} after one in "
                 + "creative (expect 2, 1, 1)", refused, sprayed, creative);
+        CHECKS.check("cans taken", refused == 2 && sprayed == 1 && creative == 1, refused + ", " + sprayed + ", " + creative);
     }
 
     /**
@@ -446,6 +469,7 @@ public final class SelfTest {
             }
         }
         TaczSpray.LOG.info("[selftest] /taczspray give ... 20: {} labelled cans in the inventory (expect 20)", given);
+        CHECKS.check("give 20", given == 20, given);
     }
 
     /**
@@ -458,6 +482,7 @@ public final class SelfTest {
         TaczSpray.LOG.info("[selftest] recipes: spray can {}, paint remover {} (expect false, true)",
                 recipes.byKey(TaczSpray.id("spray_can")).isPresent(),
                 recipes.byKey(TaczSpray.id("paint_remover")).isPresent());
+        CHECKS.check("server recipes", !recipes.byKey(TaczSpray.id("spray_can")).isPresent() && recipes.byKey(TaczSpray.id("paint_remover")).isPresent(), "spray can off, remover on");
         TaczSpray.LOG.info("[selftest] custom finishes loaded: {}", FinishTables.custom().keySet());
         FinishOffer.Plain plain = FinishTables.plain();
         int kept = 0;
@@ -470,6 +495,7 @@ public final class SelfTest {
         }
         TaczSpray.LOG.info("[selftest] 500 plain cans: {} gave {} (expect 0); most worn {} (expect under 0.15)", kept,
                 KEPT, worst);
+        CHECKS.check("plain cans by the owner settings", kept == 0 && worst < 0.15, "kept " + kept + ", most worn " + worst);
         GameType mode = player.gameMode.getGameModeForPlayer();
         player.setGameMode(GameType.SURVIVAL);
         TaczSpray.LOG.info("[selftest] custom finish can: {}", sprayWith(player, CanLabel.ofLook(CUSTOM), "tacz:ak47"));
