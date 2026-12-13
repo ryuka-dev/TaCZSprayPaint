@@ -5,6 +5,7 @@ import io.github.ryukadev.taczspray.Reactions;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.compat.Acceleration;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
@@ -84,6 +85,9 @@ public final class GunTextures {
         final ItemStack gun;
         /** Whether TaCZ's accelerated drawing was switched off for this gun, to be switched back on after it. */
         final boolean plain;
+        /** The player holding it as it is drawn; null when nobody is, or it is not known (so far, always). */
+        @Nullable
+        final Entity holder;
         /** What the gun was given when TaCZ last read its texture; null when it kept TaCZ's own. */
         @Nullable
         Drawn last;
@@ -91,6 +95,7 @@ public final class GunTextures {
         Frame(ItemStack gun, boolean plain) {
             this.gun = gun;
             this.plain = plain;
+            this.holder = null;
         }
     }
 
@@ -163,6 +168,13 @@ public final class GunTextures {
     public static ItemStack gun() {
         Frame frame = drawing.peek();
         return frame == null ? ItemStack.EMPTY : frame.gun;
+    }
+
+    /** The player holding the gun being drawn now; null when none is being drawn, or nobody holds it. */
+    @Nullable
+    public static Entity holder() {
+        Frame frame = drawing.peek();
+        return frame == null ? null : frame.holder;
     }
 
     /** How the gun being drawn now was last told to be drawn; null when it keeps TaCZ's own texture. */

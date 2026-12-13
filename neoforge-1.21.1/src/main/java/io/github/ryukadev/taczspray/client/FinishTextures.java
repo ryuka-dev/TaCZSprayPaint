@@ -413,11 +413,13 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return known == null || known.isEmpty() ? Reactions.NONE : known.get().reactions();
     }
 
-    /** The finish a gun is drawn with: a painting open in the studio stands in for whatever its kind of gun carries. */
+    /**
+     * The finish a gun is drawn with ({@link LookResolver}): a painting open in the studio stands in for whatever its
+     * kind of gun carries; the player holding the gun being drawn, if any, is the holder.
+     */
     @Nullable
     static Finish finishOf(ItemStack gun) {
-        Finish finish = Studio.preview(gun);
-        return finish != null ? finish : FinishTag.of(gun);
+        return LookResolver.of(gun, GunTextures.holder());
     }
 
     /** The texture alone, as {@link #drawn} gives it. */
