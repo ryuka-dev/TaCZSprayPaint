@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.LookOrder;
+import io.github.ryukadev.taczspray.Mode;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 
@@ -19,7 +20,7 @@ final class LookResolver {
     /** @param holder the player holding the gun as it is drawn; null when nobody is, or it is not known */
     @Nullable
     static Finish of(ItemStack gun, @Nullable Entity holder) {
-        return LookOrder.resolve(LookOrder.Mode.SPRAY, () -> Studio.preview(gun), () -> FinishTag.of(gun),
+        return LookOrder.resolve(Mode.SPRAY, () -> Studio.preview(gun), () -> FinishTag.of(gun),
                 holder != null, () -> null);
     }
 }

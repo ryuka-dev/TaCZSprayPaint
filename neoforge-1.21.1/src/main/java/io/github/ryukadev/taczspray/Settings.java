@@ -3,7 +3,9 @@ package io.github.ryukadev.taczspray;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 import javax.annotation.Nullable;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The server owner's switches, {@code config/taczspray/settings.toml} (NeoForge writes it, with these comments, on
@@ -18,6 +20,9 @@ public final class Settings {
     private static final ModConfigSpec.ConfigValue<List<?>> GRADES;
     private static final ModConfigSpec.ConfigValue<List<?>> WEAR_BANDS;
     private static final ModConfigSpec.ConfigValue<String> PLAIN_SERIES;
+    private static final ModConfigSpec.ConfigValue<Object> DEFAULT_MODE;
+    /** The {@code [unlock]} values, keyed as {@link UnlockRules#read} takes them. */
+    private static final Map<String, ModConfigSpec.ConfigValue<?>> UNLOCK = new LinkedHashMap<>();
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -44,7 +49,51 @@ public final class Settings {
                 "from: crafted ones and those given without a series or a finish. Empty: every finish, except",
                 "your own finishes marked \"plain_cans\": false.")
                 .define("series", "", o -> o instanceof String);
-        b.pop();
+        b.pop().push("unlock");
+        b.comment("Unlock mode: cans and credits unlock finishes for the player, who picks what their guns show",
+                "(for servers and modpacks). A world's mode is in <world>/taczspray/mode.toml; the rest of this part",
+                "applies to every world in unlock mode. Spray mode ignores it.");
+        DEFAULT_MODE = b.comment("The mode a world starts in the first time: \"spray\" or \"unlock\". After that the",
+                "world keeps its own (change it in the world's mode.toml and restart).")
+                .define("default_mode", (Object) "spray", Settings::anything);
+        UnlockRules d = UnlockRules.DEFAULT;
+        UNLOCK.put("craft_cans", b.comment("Whether spray cans and spray can cases can be crafted in unlock mode (the",
+                "[crafting] switches are for spray mode). Off by default: crafted cans would be free draws.")
+                .define("craft_cans", d.craftCans()));
+        UNLOCK.put("duplicates", b.comment("Whether a draw can give a pattern the player already has. When false, a draw",
+                "with fewer new patterns left than it gives is refused and costs nothing.")
+                .define("duplicates", d.duplicates()));
+        UNLOCK.put("price", b.comment("Paint credits for one draw.").define("price", (Object) d.price(), Settings::anything));
+        UNLOCK.put("ten_price", b.comment("Paint credits for ten draws at once.")
+                .define("ten_price", (Object) d.tenPrice(), Settings::anything));
+        b.push("pity");
+        UNLOCK.put("pity.enabled", b.comment("The pity: one of these grades or better within so many draws, counted for",
+                "each pool (plain cans, each series) separately.").define("enabled", d.pity().on()));
+        UNLOCK.put("pity.grade", b.comment("The lowest grade it guarantees: 1 standard ... 4 collector, 5 unique.")
+                .define("grade", (Object) d.pity().grade(), Settings::anything));
+        UNLOCK.put("pity.draws", b.comment("Within how many draws.")
+                .define("draws", (Object) d.pity().draws(), Settings::anything));
+        b.pop().push("pigment");
+        UNLOCK.put("pigment.per_grade", b.comment("Pigment a duplicate gives, by grade (five numbers, standard to unique).",
+                "Only draws paid with credits give pigment; a can's duplicates give nothing.")
+                .<Object>defineList("per_grade", List.of(1, 3, 10, 40, 100), () -> 0, Settings::anything));
+        b.pop().push("exchange");
+        UNLOCK.put("exchange.credits", b.comment("Whether players can turn pigment into paint credits.")
+                .define("credits", d.creditsExchange()));
+        UNLOCK.put("exchange.credits_percent", b.comment("What one pigment is worth, in percent of the price of a draw.")
+                .define("credits_percent", (Object) d.creditsPercent(), Settings::anything));
+        UNLOCK.put("exchange.patterns", b.comment("Whether players can unlock a pattern of their choice with pigment.")
+                .define("patterns", d.patternExchange()));
+        UNLOCK.put("exchange.pattern_prices", b.comment("Pigment for a chosen pattern, by grade (four numbers, standard",
+                "to collector; a unique finish cannot be chosen).")
+                .<Object>defineList("pattern_prices", List.of(20, 50, 150, 600), () -> 0, Settings::anything));
+        b.pop().push("names");
+        UNLOCK.put("names.credits", b.comment("Your own name for paint credits, by language: [\"*=Coins\", \"zh_cn=金币\"]",
+                "(* for every language without its own). Empty: the translations.")
+                .<Object>defineList("credits", List.of(), () -> 0, Settings::anything));
+        UNLOCK.put("names.pigment", b.comment("Your own name for pigment, the same way.")
+                .<Object>defineList("pigment", List.of(), () -> 0, Settings::anything));
+        b.pop().pop();
         SPEC = b.build();
     }
 
@@ -59,19 +108,54 @@ public final class Settings {
         return true;
     }
 
-    /** Whether {@code item} ("spray_can", "spray_case", "paint_remover") may be crafted; anything else may. */
-    public static boolean craftable(String item) {
+    /**
+     * Whether {@code item} ("spray_can", "spray_case", "paint_remover") may be crafted in a world of {@code mode};
+     * anything else may. In unlock mode cans and cases follow {@code craft_cans}, not the spray-mode switches. A null
+     * mode is the recipes' first load, before the world's mode is read: an item either mode allows loads, and
+     * {@link WorldMode} takes out what this world's does not.
+     */
+    public static boolean craftable(String item, @Nullable Mode mode) {
+        boolean can = item.equals("spray_can") || item.equals("spray_case");
+        if (mode == null) {
+            return can ? craftable(item, Mode.SPRAY) || craftable(item, Mode.UNLOCK) : craftable(item, Mode.SPRAY);
+        }
+        if (mode == Mode.UNLOCK && can) {
+            return !loaded() || unlockCraftCans();
+        }
         return switch (item) {
             case "spray_can" -> loaded() ? CRAFT_SPRAY_CAN.get() : true;
             case "spray_case" -> loaded() ? CRAFT_SPRAY_CASE.get() : true;
             case "paint_remover" -> loaded() ? CRAFT_PAINT_REMOVER.get() : true;
             default -> {
                 TaczSpray.LOG.warn("A recipe asks whether \"{}\" may be crafted; only spray_can, spray_case and "
-                        + "paint_remover "
-                        + "have a switch", item);
+                        + "paint_remover have a switch", item);
                 yield true;
             }
         };
+    }
+
+    private static boolean unlockCraftCans() {
+        return UNLOCK.get("craft_cans").get() instanceof Boolean on ? on : UnlockRules.DEFAULT.craftCans();
+    }
+
+    /** The mode a world starts in the first time; a wrong value is logged and gives spray mode. */
+    public static Mode defaultMode() {
+        Object v = loaded() ? DEFAULT_MODE.get() : "spray";
+        return Mode.parse(v instanceof String s ? s : null).orElseGet(() -> {
+            TaczSpray.LOG.error("settings.toml [unlock] default_mode = {}: should be \"spray\" or \"unlock\"; using "
+                    + "\"spray\"", v);
+            return Mode.SPRAY;
+        });
+    }
+
+    /** The unlock-mode rules as the file has them now, checked; what is wrong is logged. */
+    public static UnlockRules unlockRules() {
+        if (!loaded()) {
+            return UnlockRules.DEFAULT;
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        UNLOCK.forEach((key, value) -> values.put(key, value.get()));
+        return UnlockRules.read(values, problem -> TaczSpray.LOG.error("settings.toml {}", problem));
     }
 
     /** The owner's grade weights, or null for the table's. */

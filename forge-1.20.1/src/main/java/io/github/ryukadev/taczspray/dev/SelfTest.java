@@ -1,6 +1,12 @@
 package io.github.ryukadev.taczspray.dev;
 
 import io.github.ryukadev.taczspray.Checks;
+import java.nio.file.Path;
+import java.nio.file.Files;
+import net.minecraft.world.level.storage.LevelResource;
+import io.github.ryukadev.taczspray.WorldMode;
+import io.github.ryukadev.taczspray.ModeFile;
+import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishOffer;
 import io.github.ryukadev.taczspray.FinishTables;
@@ -483,6 +489,14 @@ public final class SelfTest {
                 recipes.byKey(TaczSpray.id("spray_can")).isPresent(),
                 recipes.byKey(TaczSpray.id("paint_remover")).isPresent());
         CHECKS.check("server recipes", !recipes.byKey(TaczSpray.id("spray_can")).isPresent() && recipes.byKey(TaczSpray.id("paint_remover")).isPresent(), "spray can off, remover on");
+        // the world's mode (selftest.sh WORLD_MODE= sets the world's file first; none: the file is written now)
+        Mode expected = Mode.parse(System.getProperty("taczspray.selftest.mode", "spray")).orElse(Mode.SPRAY);
+        Path modeFile = player.server.getWorldPath(LevelResource.ROOT).resolve(TaczSpray.MOD_ID).resolve(ModeFile.NAME);
+        CHECKS.check("world mode", WorldMode.current() == expected && Files.isRegularFile(modeFile),
+                WorldMode.current() + ", " + modeFile + " there " + Files.isRegularFile(modeFile));
+        boolean caseRecipe = recipes.byKey(TaczSpray.id("spray_case")).isPresent();
+        CHECKS.check("spray can case recipe by mode", caseRecipe == (expected == Mode.SPRAY),
+                "case recipe " + caseRecipe + " in " + expected.key() + " mode");
         TaczSpray.LOG.info("[selftest] custom finishes loaded: {}", FinishTables.custom().keySet());
         FinishOffer.Plain plain = FinishTables.plain();
         int kept = 0;

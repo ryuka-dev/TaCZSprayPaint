@@ -11,14 +11,6 @@ import java.util.function.Supplier;
  * Each step is asked only when the ones before it gave nothing.
  */
 public final class LookOrder {
-    /** The world's mode, as far as the order cares. */
-    public enum Mode {
-        /** Cans paint guns; nobody's choice is ever asked. */
-        SPRAY,
-        /** Players unlock patterns and choose what their guns show. */
-        UNLOCK
-    }
-
     private LookOrder() {
     }
 

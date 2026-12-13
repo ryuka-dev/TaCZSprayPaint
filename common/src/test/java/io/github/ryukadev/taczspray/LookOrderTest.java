@@ -23,7 +23,7 @@ class LookOrderTest {
     void sprayModeNeverAsksThePlayer() {
         for (boolean holder : new boolean[]{false, true}) {
             asked.clear();
-            assertNull(LookOrder.resolve(LookOrder.Mode.SPRAY, step("preview", null), step("gun", null), holder,
+            assertNull(LookOrder.resolve(Mode.SPRAY, step("preview", null), step("gun", null), holder,
                     step("holder", "chosen")));
             assertEquals(List.of("preview", "gun"), asked);
         }
@@ -31,28 +31,28 @@ class LookOrderTest {
 
     @Test
     void thePreviewWinsAndNothingAfterItIsAsked() {
-        assertEquals("painting", LookOrder.resolve(LookOrder.Mode.UNLOCK, step("preview", "painting"),
+        assertEquals("painting", LookOrder.resolve(Mode.UNLOCK, step("preview", "painting"),
                 step("gun", "sprayed"), true, step("holder", "chosen")));
         assertEquals(List.of("preview"), asked);
     }
 
     @Test
     void aSprayedFinishWinsOverThePlayersChoice() {
-        assertEquals("sprayed", LookOrder.resolve(LookOrder.Mode.UNLOCK, step("preview", null),
+        assertEquals("sprayed", LookOrder.resolve(Mode.UNLOCK, step("preview", null),
                 step("gun", "sprayed"), true, step("holder", "chosen")));
         assertEquals(List.of("preview", "gun"), asked);
     }
 
     @Test
     void inUnlockModeTheHolderChoosesForAPlainGun() {
-        assertEquals("chosen", LookOrder.resolve(LookOrder.Mode.UNLOCK, step("preview", null), step("gun", null),
+        assertEquals("chosen", LookOrder.resolve(Mode.UNLOCK, step("preview", null), step("gun", null),
                 true, step("holder", "chosen")));
         assertEquals(List.of("preview", "gun", "holder"), asked);
     }
 
     @Test
     void aGunNobodyHoldsIsDrawnPlainInUnlockMode() {
-        assertNull(LookOrder.resolve(LookOrder.Mode.UNLOCK, step("preview", null), step("gun", null), false,
+        assertNull(LookOrder.resolve(Mode.UNLOCK, step("preview", null), step("gun", null), false,
                 step("holder", "chosen")));
         assertEquals(List.of("preview", "gun"), asked);
     }

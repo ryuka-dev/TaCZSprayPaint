@@ -54,6 +54,8 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     /** The table as the data pack has it, before the owner's odds and finishes. */
     private static volatile FinishTable read = FinishTable.EMPTY;
     private static volatile FinishOffer offer = FinishOffer.EMPTY;
+    /** The owner's unlock-mode rules, read with the rest (whatever the world's mode: they are cheap to read). */
+    private static volatile UnlockRules unlock = UnlockRules.DEFAULT;
     /** The owner's finishes on their way to each player. Server thread only. */
     private static final Outbox<UUID, CustomPacketPayload> OUTBOX = new Outbox<>();
 
@@ -73,6 +75,10 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     /** The server owner's own finishes, by look ({@code custom_<folder>}). */
     public static Map<String, CustomFinish> custom() {
         return offer.custom();
+    }
+
+    public static UnlockRules unlock() {
+        return unlock;
     }
 
     public static FinishOffer.Plain plain() {
@@ -217,5 +223,6 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         });
         offer = FinishOffer.build(read, Settings::grades, Settings::wearBands, Settings.plainSeries(), loaded.custom(),
                 loaded.series(), Paintings.shipped());
+        unlock = Settings.unlockRules();
     }
 }
