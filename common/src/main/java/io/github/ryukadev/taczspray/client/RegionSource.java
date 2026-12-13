@@ -1,0 +1,43 @@
+package io.github.ryukadev.taczspray.client;
+
+import javax.annotation.Nullable;
+import java.io.IOException;
+
+/**
+ * Where the painted texels of a gun region come from. A region is a directory name under {@code finishes/} (for
+ * example {@code ak47_full_12}); every finish on that gun and cover paints it. Today the texels ship with the mod
+ * ({@link ShippedRegions}); a source that works them out from the gun's model may have them only later.
+ */
+public interface RegionSource {
+    /** The texels of one region, or why there are none yet. */
+    Result get(String region);
+
+    /**
+     * One region's models, as {@code finishes/<region>/} holds them.
+     *
+     * @param main    the full-detail model's texels; null when the region has none
+     * @param lod     the low-detail model's; null when it has none
+     * @param painted the full-detail model's with the longer magazines' joined on, which a finish painted by hand
+     *                paints; {@code main} itself when the gun has no longer magazines
+     */
+    record Models(@Nullable SkinTexels main, @Nullable SkinTexels lod, @Nullable SkinTexels painted) {
+        /** In the order the textures index them: full detail, low detail, painted by hand. */
+        public SkinTexels[] array() {
+            return new SkinTexels[]{main, lod, painted};
+        }
+    }
+
+    sealed interface Result permits Ready, Pending, Failed {
+    }
+
+    record Ready(Models models) implements Result {
+    }
+
+    /** Not there yet: being worked out. Ask again later. */
+    record Pending() implements Result {
+    }
+
+    /** Cannot be had: what went wrong, as it was thrown. */
+    record Failed(IOException cause) implements Result {
+    }
+}

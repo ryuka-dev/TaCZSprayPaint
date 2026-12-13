@@ -314,7 +314,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private long ceiling = BUDGET_MB << 20;
     private final Map<String, Optional<FinishData>> data = new HashMap<>();
     /** The texels that many finishes share (one gun's region, every pattern on it), by directory. */
-    private final Map<String, SkinTexels[]> shared = new HashMap<>();
+    private final ShippedRegions shared = new ShippedRegions(FinishTextures::open, DATA);
     private final Map<ResourceLocation, Optional<int[][]>> bases = new LinkedHashMap<>(16, 0.75f, true);
     /** The pictures composed with last, unpacked, by finish: only needed while a texture is made. */
     private final Map<String, Unpacked> unpacked = new LinkedHashMap<>(4, 0.75f, true);
@@ -822,9 +822,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 if (!from.matches("[a-z0-9_]+")) {
                     throw new IOException("bad texels directory " + from);
                 }
-                models = shared(rm, from);
+                models = shared(from);
             } else {
-                models = new SkinTexels[]{texels(rm, dir + "main.bin"), texels(rm, dir + "lod.bin")};
+                models = shared.own(finish).array();
             }
             return Optional.of(new FinishData(models[0], models[1], tile[0], tile[1][0], json.get("pixel").getAsDouble(),
                     json.get("lod_pixel").getAsDouble(), anim(json),
@@ -841,20 +841,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * the full-detail model's with the longer magazines' ({@code mags.bin}, where the gun has any) joined on, which
      * is what a finish painted by hand paints.
      */
-    private SkinTexels[] shared(ResourceManager rm, String from) throws IOException {
-        SkinTexels[] models = shared.get(from);
-        if (models == null) {
-            String dir = DATA + from + "/";
-            SkinTexels main = texels(rm, dir + "main.bin");
-            SkinTexels mags = main == null ? null : texels(rm, dir + "mags.bin");
-            try {
-                models = new SkinTexels[]{main, texels(rm, dir + "lod.bin"), mags == null ? main : main.with(mags)};
-            } catch (IllegalArgumentException e) {
-                throw new IOException(dir + "mags.bin: " + e.getMessage());
-            }
-            shared.put(from, models);
+    private SkinTexels[] shared(String from) throws IOException {
+        RegionSource.Result result = shared.get(from);
+        if (result instanceof RegionSource.Ready ready) {
+            return ready.models().array();
         }
-        return models;
+        if (result instanceof RegionSource.Failed failed) {
+            throw failed.cause();
+        }
+        // the shipped regions are always there; a source that works them out comes later
+        throw new IOException("the region " + from + " is not ready");
     }
 
     /**
@@ -920,7 +916,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                         + "); TaCZ " + TaczRelease.version() + " lays its texture out differently (" + from + ")");
                 return Optional.empty();
             }
-            SkinTexels[] models = shared(rm, from);
+            SkinTexels[] models = shared(from);
             int[] tile = new int[c.size() * c.size()];
             for (int y = 0; y < c.size(); y++) {
                 for (int x = 0; x < c.size(); x++) {
@@ -1045,15 +1041,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return o.has(name) ? o.get(name).getAsDouble() : 0;
     }
 
+    /** One of the mod's files, from the game's resources (so a resource pack may stand in), or null. */
     @Nullable
-    private static SkinTexels texels(ResourceManager rm, String path) throws IOException {
-        Optional<Resource> r = rm.getResource(TaczSpray.id(path));
-        if (r.isEmpty()) {
-            return null;
-        }
-        try (InputStream in = r.get().open()) {
-            return SkinTexels.read(in);
-        }
+    private static InputStream open(String path) throws IOException {
+        Optional<Resource> r = Minecraft.getInstance().getResourceManager().getResource(TaczSpray.id(path));
+        return r.isEmpty() ? null : r.get().open();
     }
 
     /**
@@ -1160,7 +1152,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         GunExtras.forget();
         data.clear();
         unpacked.clear();
-        shared.clear();
+        shared.forget();
         bases.clear();
         reported.clear();
         looseTiles.clear();
