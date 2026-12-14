@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.ryukadev.taczspray.region.BoneRules;
 
 import javax.annotation.Nullable;
 import java.util.HashSet;
@@ -54,12 +55,11 @@ public final class StudioFiles {
      * Bones that are not part of the gun as it is painted, their children with them: the hands, positioning points,
      * bullets, muzzle flash and shells. TaCZ shows them by animation, and no finish paints them. The gun's longer
      * magazines stay, as its stocks do: they are the gun's own parts, and a finish painted by hand paints them. The
-     * names are those of {@code NEVER} in {@code tools/skingen.py}, which the finish data is made by. The model
+     * names are those of {@link BoneRules#NEVER}, which the finish data is made by. The model
      * written for an editor differs from that data in one thing, {@link #carries}: what is under such a bone is in
      * the editor, and paint on it shows without wearing, the data knowing nothing of it.
      */
-    private static final Pattern NOT_THE_GUN = Pattern.compile("^(lefthand|righthand)$|_pos$|^positioning"
-            + "|additional_magazine|^bullet|muzzle_flash|^shell", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NOT_THE_GUN = BoneRules.NEVER;
 
     private StudioFiles() {
     }
