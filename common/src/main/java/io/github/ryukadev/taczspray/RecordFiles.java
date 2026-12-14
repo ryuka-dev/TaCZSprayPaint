@@ -17,7 +17,9 @@ import java.util.function.Consumer;
  * when the file is damaged; a damaged file is never written over, but renamed {@code <uuid>.json.bad-<time>} and left
  * for the owner. A file a later version of the mod wrote is read as nothing and never written: the player's record is
  * read-only until that version runs again. Each file carries a stamp ({@link RecordCodec.Stamped}) so the server can pick
- * the version that goes with the player's own file after a crash ({@link #withStamp}).
+ * the version that goes with the player's own file after a crash ({@link #withStamp}). The version before is always one
+ * with another stamp: writing the stamp the current file has already replaces that file, so a version the player's own
+ * file may still go with is not pushed out by changes that do not change the stamp (made while the player was away).
  */
 public final class RecordFiles {
     private final Path dir;
@@ -29,8 +31,11 @@ public final class RecordFiles {
      *                 read or moved aside this run
      * @param stamp    the file's stamp ({@link RecordCodec.Stamped}); 0 for a new record
      * @param from     which file it came from, for the log ("" for a new record)
+     * @param ceiling  the highest stamp any of the player's files has (the current one, the temporary one, the one
+     *                 before), at least {@code stamp}: a new stamp must be above it, or after a version was taken back
+     *                 a stamp could come again and match the version that was given up
      */
-    public record Read(UnlockRecord record, boolean writable, long stamp, String from) {
+    public record Read(UnlockRecord record, boolean writable, long stamp, String from, long ceiling) {
     }
 
     public RecordFiles(Path dir, Consumer<String> log) {
@@ -57,7 +62,7 @@ public final class RecordFiles {
             return read(first, main);
         }
         if (first.readOnly) {
-            return new Read(UnlockRecord.empty(player), false, 0, "");
+            return new Read(UnlockRecord.empty(player), false, 0, "", 0);
         }
         if (first.missing) {
             // a crash between the two renames of a write: the new version is whole in the temporary file
@@ -69,7 +74,7 @@ public final class RecordFiles {
         }
         if (first.damaged && !quarantine(main)) {
             // left where it is, the next write would push it over the version before: write nothing this run
-            return new Read(UnlockRecord.empty(player), false, 0, "");
+            return new Read(UnlockRecord.empty(player), false, 0, "", 0);
         }
         Outcome before = decode(old(player), player, true);
         if (before.stamped != null) {
@@ -79,12 +84,12 @@ public final class RecordFiles {
             return read(before, old(player));
         }
         if (before.readOnly || before.damaged && !quarantine(old(player))) {
-            return new Read(UnlockRecord.empty(player), false, 0, "");
+            return new Read(UnlockRecord.empty(player), false, 0, "", 0);
         }
         if (first.damaged || before.damaged) {
             log.accept("No readable unlock record for " + player + ": starting a new one (the damaged files are kept)");
         }
-        return new Read(UnlockRecord.empty(player), true, 0, "");
+        return new Read(UnlockRecord.empty(player), true, 0, "", ceiling(player, 0));
     }
 
     /**
@@ -105,19 +110,36 @@ public final class RecordFiles {
         if (o.stamped.dropped() > 0) {
             log.accept(from + ": left out " + o.stamped.dropped() + " favourites or choices of looks not unlocked");
         }
-        return new Read(o.stamped.record(), true, o.stamped.stamp(), from.getFileName().toString());
+        UUID player = o.stamped.record().player();
+        return new Read(o.stamped.record(), true, o.stamped.stamp(), from.getFileName().toString(),
+                ceiling(player, o.stamped.stamp()));
+    }
+
+    /** The highest stamp of the player's readable files, and at least {@code atLeast}. */
+    private long ceiling(UUID player, long atLeast) {
+        long high = atLeast;
+        for (Path f : List.of(file(player), temp(player), old(player))) {
+            Outcome o = decode(f, player, false);
+            if (o.stamped != null) {
+                high = Math.max(high, o.stamped.stamp());
+            }
+        }
+        return high;
     }
 
     /**
      * Writes the record: to a temporary file, then the current file becomes the version before, then the temporary one
-     * the current. A crash part way leaves either the temporary file or the version before readable.
+     * the current. A crash part way leaves either the temporary file or the version before readable. When the current
+     * file has this stamp already, the temporary file replaces it in one step and the version before stays as it is.
      */
     public void write(UnlockRecord record, long stamp) throws IOException {
         Files.createDirectories(dir);
         Path main = file(record.player());
         Path temp = temp(record.player());
         Files.write(temp, RecordCodec.encode(record, stamp));
-        if (Files.exists(main)) {
+        Outcome current = decode(main, record.player(), false);
+        boolean sameStamp = current.stamped != null && current.stamped.stamp() == stamp;
+        if (!sameStamp && Files.exists(main)) {
             Files.move(main, old(record.player()), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         }
         Files.move(temp, main, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

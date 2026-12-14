@@ -1,5 +1,8 @@
 package io.github.ryukadev.taczspray;
 
+import com.mojang.authlib.GameProfile;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -9,6 +12,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
@@ -20,8 +24,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 
@@ -34,13 +40,21 @@ import java.util.function.UnaryOperator;
  * <p>The two files are not written in one step, and a crash can fall between them (a single-player host's inventory is
  * kept in level.dat, written after everything else), so they are matched by a stamp: a change made while the player
  * is on raises the stamp the record's next write gets, and puts it in the player's own data, saved with their
- * inventory. When the player joins, a record whose stamp is not the one their file has is replaced by the version that
- * has it (the one before, or a save cut short), when there is one.
+ * inventory. When a record is first read, a record whose stamp is not the one the player's own data has is replaced by
+ * the version that has it (the one before, or a save cut short), when there is one: before anything changes it, so a
+ * change made while the player is away (a deposit) goes onto that version. The player's own data is the loaded player
+ * when they are on, else what Minecraft will load when they join (a single-player host's from level.dat, anyone else's
+ * from their file); when it cannot be read, the stamps are matched as they join. A raised stamp is above every stamp the
+ * player's files have had, so after a version was taken back no later stamp matches the version given up.
  */
 @EventBusSubscriber(modid = TaczSpray.MOD_ID)
 public final class UnlockStore {
     /** Where the stamp is kept in the player's own data. */
     static final String STAMP = TaczSpray.MOD_ID + ":stamp";
+    /** Where NeoForge saves an entity's persistent data in its tag (Entity.saveWithoutId). */
+    private static final String PERSISTENT = "NeoForgeData";
+    /** The files PlayerDataStorage.load reads a player from, in order. */
+    private static final List<String> PLAYER_FILES = List.of(".dat", ".dat_old");
 
     private static final class Slot {
         UnlockRecord record;
@@ -50,6 +64,11 @@ public final class UnlockStore {
         long written;
         /** The stamp the next write gives: above {@code written} once the player changed it while on. */
         long next;
+        /** The highest stamp any of the player's files has had (a raised stamp goes above it). */
+        long ceiling;
+        /** The stamp of the player's own data the versions were matched against when first read; null when not known. */
+        @Nullable
+        Long checked;
         /** A change of this record is running (a change made from inside it would be lost when it returns). */
         boolean changing;
 
@@ -58,6 +77,7 @@ public final class UnlockStore {
             this.writable = read.writable();
             this.written = read.stamp();
             this.next = read.stamp();
+            this.ceiling = read.ceiling();
         }
     }
 
@@ -110,7 +130,7 @@ public final class UnlockStore {
             ServerPlayer on = server.getPlayerList().getPlayer(player);
             if (on != null) {
                 if (slot.next == slot.written) {
-                    slot.next = slot.written + 1;
+                    slot.next = Math.max(slot.written, slot.ceiling) + 1;
                 }
                 on.getPersistentData().putLong(STAMP, slot.next);
             }
@@ -125,7 +145,81 @@ public final class UnlockStore {
         if (!server.isSameThread()) {
             throw new IllegalStateException("unlock records are the server thread's");
         }
-        return SLOTS.computeIfAbsent(player, p -> new Slot(files.read(p)));
+        return SLOTS.computeIfAbsent(player, UnlockStore::open);
+    }
+
+    /** Reads the player's record and takes the version that goes with their own data, when that is known now. */
+    private static Slot open(UUID player) {
+        Slot slot = new Slot(files.read(player));
+        if (!slot.writable) {
+            return slot;
+        }
+        OptionalLong saved = savedStamp(player);
+        if (saved.isEmpty()) {
+            return slot;
+        }
+        long theirs = saved.getAsLong();
+        slot.checked = theirs;
+        if (slot.next == theirs) {
+            return slot;
+        }
+        Optional<RecordFiles.Read> match = files.withStamp(player, theirs);
+        ServerPlayer on = server.getPlayerList().getPlayer(player);
+        if (match.isPresent()) {
+            TaczSpray.LOG.warn("{}'s unlock record was saved further than their own data (stamp {}, theirs {}): took the "
+                    + "version that goes with it, from {}", player, slot.next, theirs, match.get().from());
+            Slot again = new Slot(match.get());
+            again.checked = theirs;
+            again.ceiling = Math.max(again.ceiling, slot.ceiling);
+            // what was ahead is written over at the next write, as Minecraft writes over its own file
+            again.dirty = true;
+            return again;
+        }
+        TaczSpray.LOG.error("{}'s unlock record (stamp {}) does not go with their own data (stamp {}) and no version of it "
+                + "does: keeping the record as it is", player, slot.next, theirs);
+        if (on != null) {
+            on.getPersistentData().putLong(STAMP, slot.next);
+        }
+        return slot;
+    }
+
+    /** The stamp in the player's own data, as it is loaded or will be; empty when that cannot be read now. */
+    private static OptionalLong savedStamp(UUID player) {
+        ServerPlayer on = server.getPlayerList().getPlayer(player);
+        if (on != null) {
+            return OptionalLong.of(on.getPersistentData().getLong(STAMP));
+        }
+        CompoundTag data = savedData(player);
+        return data == null ? OptionalLong.empty() : OptionalLong.of(data.getCompound(PERSISTENT).getLong(STAMP));
+    }
+
+    /**
+     * The player's data as Minecraft loads it when they join (PlayerList.load): a single-player host's from level.dat
+     * when it has one, anyone else's from their file. Null when there is none or it cannot be read now.
+     */
+    @Nullable
+    private static CompoundTag savedData(UUID player) {
+        GameProfile host = server.getSingleplayerProfile();
+        if (!server.isDedicatedServer() && host != null && player.equals(host.getId())) {
+            CompoundTag tag = server.getWorldData().getLoadedPlayerTag();
+            if (tag != null) {
+                return tag;
+            }
+        }
+        Path dir = server.getWorldPath(LevelResource.PLAYER_DATA_DIR);
+        for (String suffix : PLAYER_FILES) {
+            Path file = dir.resolve(player + suffix);
+            if (!Files.isRegularFile(file)) {
+                continue;
+            }
+            try {
+                return readPlayerFile(file);
+            } catch (IOException | RuntimeException e) {
+                TaczSpray.LOG.warn("Could not read {} to match {}'s unlock record with it (matched as they join): {}",
+                        file, player, e.toString());
+            }
+        }
+        return null;
     }
 
     @SubscribeEvent
@@ -219,7 +313,7 @@ public final class UnlockStore {
      * The player's file is read: when the record's stamp is not the one it has, take the version of the record that
      * has it (a crash fell between the two saves).
      */
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void joined(PlayerEvent.PlayerLoggedInEvent event) {
         if (files == null || !(event.getEntity() instanceof ServerPlayer player)) {
             return;
@@ -228,8 +322,14 @@ public final class UnlockStore {
         if (slot == null) {
             return;
         }
-        if (slot.writable && slot.next != player.getPersistentData().getLong(STAMP)) {
-            matchStamp(player, slot);
+        long theirs = player.getPersistentData().getLong(STAMP);
+        if (slot.writable && slot.next != theirs) {
+            if (slot.checked != null && slot.checked == theirs) {
+                // matched against this stamp when first read, and no version had it (logged then)
+                player.getPersistentData().putLong(STAMP, slot.next);
+            } else {
+                matchStamp(player, slot);
+            }
         }
         if (WorldMode.current() != Mode.UNLOCK) {
             // a spray-mode world keeps no record of who played
@@ -257,6 +357,8 @@ public final class UnlockStore {
                     + "the version that goes with it, from {}{}", id, slot.next, theirs, match.get().from(),
                     slot.dirty ? "; changes made while they were away are dropped with it" : "");
             Slot again = new Slot(match.get());
+            again.checked = theirs;
+            again.ceiling = Math.max(again.ceiling, slot.ceiling);
             // what was ahead is written over at the next save, as Minecraft writes over its own file
             again.dirty = true;
             SLOTS.put(id, again);
@@ -362,6 +464,10 @@ public final class UnlockStore {
         server = null;
     }
 
+    private static CompoundTag readPlayerFile(Path file) throws IOException {
+        return NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+    }
+
     private static void write(Slot slot) {
         if (!slot.dirty || !slot.writable) {
             return;
@@ -369,6 +475,7 @@ public final class UnlockStore {
         try {
             files.write(slot.record, slot.next);
             slot.written = slot.next;
+            slot.ceiling = Math.max(slot.ceiling, slot.next);
             slot.dirty = false;
         } catch (IOException e) {
             TaczSpray.LOG.error("Could not write {}'s unlock record (tried again at the next save): {}",

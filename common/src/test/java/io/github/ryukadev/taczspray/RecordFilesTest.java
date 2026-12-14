@@ -39,7 +39,7 @@ class RecordFilesTest {
         UnlockRecord one = UnlockRecord.empty(ME).withBalance("credits", 1);
         UnlockRecord two = one.withBalance("credits", 2);
         f.write(one, 0);
-        f.write(two, 0);
+        f.write(two, 1);
         assertEquals(two, f.read(ME).record());
         assertEquals(one, RecordCodec.decode(Files.readAllBytes(dir.resolve("players/" + ME + ".json.old")), ME));
         assertFalse(Files.exists(dir.resolve("players/" + ME + ".json.tmp")));
@@ -50,7 +50,7 @@ class RecordFilesTest {
         RecordFiles f = files();
         UnlockRecord one = UnlockRecord.empty(ME).withBalance("credits", 1);
         f.write(one, 0);
-        f.write(one.withBalance("credits", 2), 0);
+        f.write(one.withBalance("credits", 2), 1);
         Files.writeString(f.file(ME), "{\"v\": 1, \"broken");
         RecordFiles.Read r = f.read(ME);
         assertEquals(one, r.record());
@@ -110,6 +110,38 @@ class RecordFilesTest {
         assertEquals(12, f.withStamp(ME, 5).orElseThrow().record().balance("credits"));
         assertTrue(f.withStamp(ME, 6).isEmpty());
         assertEquals(List.of(), log);
+    }
+
+    @Test
+    void writingTheSameStampAgainKeepsTheVersionBefore() throws IOException {
+        RecordFiles f = files();
+        f.write(UnlockRecord.empty(ME).withBalance("credits", 5), 6);
+        f.write(UnlockRecord.empty(ME).withBalance("credits", 12), 7);
+        // changes made while the player is away do not change the stamp: the version with 6 must stay findable
+        f.write(UnlockRecord.empty(ME).withBalance("credits", 112), 7);
+        assertEquals(112, f.read(ME).record().balance("credits"));
+        assertEquals(5, f.withStamp(ME, 6).orElseThrow().record().balance("credits"));
+        assertFalse(Files.exists(dir.resolve("players/" + ME + ".json.tmp")));
+        // going back to 6 and writing it pushes 7 out to the version before, as any other stamp would
+        f.write(UnlockRecord.empty(ME).withBalance("credits", 105), 6);
+        assertEquals(112, f.withStamp(ME, 7).orElseThrow().record().balance("credits"));
+        assertEquals(105, f.withStamp(ME, 6).orElseThrow().record().balance("credits"));
+    }
+
+    @Test
+    void theCeilingIsTheHighestStampOfAnyOfThePlayersFiles() throws IOException {
+        RecordFiles f = files();
+        assertEquals(0, f.read(ME).ceiling());
+        f.write(UnlockRecord.empty(ME).withBalance("credits", 5), 6);
+        f.write(UnlockRecord.empty(ME).withBalance("credits", 12), 7);
+        assertEquals(7, f.read(ME).ceiling());
+        assertEquals(7, f.withStamp(ME, 6).orElseThrow().ceiling());
+        f.write(UnlockRecord.empty(ME).withBalance("credits", 5), 6);
+        assertEquals(6, f.read(ME).stamp());
+        assertEquals(7, f.read(ME).ceiling());
+        Files.write(dir.resolve("players/" + ME + ".json.tmp"),
+                RecordCodec.encode(UnlockRecord.empty(ME).withBalance("credits", 1), 9));
+        assertEquals(9, f.read(ME).ceiling());
     }
 
     @Test

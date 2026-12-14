@@ -19,7 +19,13 @@ import java.util.List;
  * empties their credits and inventory and saves; gives 5 credits and a stick and saves; gives 7 more credits and a
  * diamond, saves the players only (their files and records, as the first step of a world save does) and kills the
  * process: for a single-player host, whose inventory is read from level.dat, that is a crash between the two saves.
- * Run 2 checks the record has 5 credits, and the inventory the stick and no diamond. Not part of the mod's behaviour.
+ * Run 2 checks the record has 5 credits, and the inventory the stick and no diamond. Run 3, in place of run 2 after a
+ * run 1: as the server starts, before the host joins, gives the host 100 credits and writes their record at once, as a
+ * deposit to a player who is not on does; then checks 105 credits, the stick and no diamond (the change made while they
+ * were away goes onto the version of the record that goes with their inventory, and does not push that version out).
+ * Run 4, on its own: a player who is not the host and not on, whose own file (playerdata) goes with the version of their
+ * record before the current one; the record read must be that version, and a change written while they are away must
+ * not push the current one's stamp back into use. Not part of the mod's behaviour.
  */
 public final class CrashCheck {
     public static final String PROPERTY = "taczspray.crashcheck";
@@ -34,7 +40,59 @@ public final class CrashCheck {
     }
 
     public static void start() {
-        NeoForge.EVENT_BUS.addListener(new CrashCheck()::tick);
+        CrashCheck check = new CrashCheck();
+        NeoForge.EVENT_BUS.addListener(check::tick);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent e) ->
+                check.started(e.getServer()));
+    }
+
+    private void started(MinecraftServer server) {
+        if (run() == 4) {
+            playerFile(server);
+            return;
+        }
+        if (run() != 3 || server.getSingleplayerProfile() == null) {
+            return;
+        }
+        java.util.UUID host = server.getSingleplayerProfile().getId();
+        UnlockStore.change(host, r -> r.withBalance("credits", r.balance("credits") + 100));
+        UnlockStore.writeNow(host);
+        TaczSpray.LOG.info("[crash] 100 credits to the host before they joined, written now: {}", UnlockStore.get(host));
+    }
+
+    private static void playerFile(MinecraftServer server) {
+        Checks checks = new Checks(TaczSpray.LOG::info);
+        java.util.UUID away = java.util.UUID.fromString("00000000-0000-4000-8000-00000000c4a5");
+        java.nio.file.Path world = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
+        io.github.ryukadev.taczspray.RecordFiles files = new io.github.ryukadev.taczspray.RecordFiles(
+                world.resolve(TaczSpray.MOD_ID).resolve("players").normalize(), TaczSpray.LOG::error);
+        try {
+            files.write(UnlockRecord.empty(away).withBalance("credits", 5), 6);
+            files.write(UnlockRecord.empty(away).withBalance("credits", 12), 7);
+            net.minecraft.nbt.CompoundTag persistent = new net.minecraft.nbt.CompoundTag();
+            persistent.putLong(TaczSpray.MOD_ID + ":stamp", 6);
+            net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+            tag.put("NeoForgeData", persistent);
+            java.nio.file.Path dat = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR)
+                    .resolve(away + ".dat");
+            java.nio.file.Files.createDirectories(dat.getParent());
+            net.minecraft.nbt.NbtIo.writeCompressed(tag, dat);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        long read = UnlockStore.get(away).balance("credits");
+        checks.check("a player's record read while they are away is the version their own file goes with",
+                read == 5, "credits " + read + " (want 5)");
+        UnlockStore.change(away, r -> r.withBalance("credits", r.balance("credits") + 100));
+        UnlockStore.writeNow(away);
+        io.github.ryukadev.taczspray.RecordFiles.Read now = files.read(away);
+        boolean kept = files.withStamp(away, 7).map(r -> r.record().balance("credits") == 12).orElse(false);
+        checks.check("the change went onto that version, written with its stamp, the version given up kept beside it",
+                now.stamp() == 6 && now.record().balance("credits") == 105 && kept && now.ceiling() == 7,
+                "stamp " + now.stamp() + ", credits " + now.record().balance("credits") + ", ceiling " + now.ceiling()
+                        + ", stamp 7 kept " + kept);
+        checks.summary();
+        Runtime.getRuntime().halt(0);
     }
 
     private void tick(ServerTickEvent.Post event) {
@@ -76,14 +134,17 @@ public final class CrashCheck {
                 default -> {
                 }
             }
-        } else if (run() == 2 && ticks == SETTLE) {
+        } else if ((run() == 2 || run() == 3) && ticks == SETTLE) {
             Checks checks = new Checks(TaczSpray.LOG::info);
             UnlockRecord r = UnlockStore.get(player.getUUID());
             int sticks = player.getInventory().countItem(Items.STICK);
             int diamonds = player.getInventory().countItem(Items.DIAMOND);
-            checks.check("the record rolled back with the inventory",
-                    r.balance("credits") == 5 && sticks == 1 && diamonds == 0,
-                    "credits " + r.balance("credits") + ", sticks " + sticks + ", diamonds " + diamonds);
+            long want = run() == 3 ? 105 : 5;
+            checks.check(run() == 3 ? "the change made before the host joined went onto the version that goes with "
+                            + "their inventory" : "the record rolled back with the inventory",
+                    r.balance("credits") == want && sticks == 1 && diamonds == 0,
+                    "credits " + r.balance("credits") + " (want " + want + "), sticks " + sticks + ", diamonds "
+                            + diamonds);
             checks.summary();
             // the whole game, the client of a single-player world too: nothing is left to save
             Runtime.getRuntime().halt(0);
