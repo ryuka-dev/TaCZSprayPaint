@@ -40,10 +40,13 @@ public final class JoinHints {
             }
             return new Result(hint, r.withSeen(UnlockRecord.SEEN_UNLOCK).withPrices(prices));
         }
-        // only someone who has something from unlock mode is told it is kept
+        // a spray-mode world keeps no record of who played: only one from unlock mode is marked, and only someone who
+        // has something from it is told it is kept
+        if (!UnlockRecord.SEEN_UNLOCK.equals(r.seen())) {
+            return new Result(Hint.NONE, r);
+        }
         boolean has = !r.unlocked().isEmpty() || !r.balances().isEmpty();
-        Hint hint = UnlockRecord.SEEN_UNLOCK.equals(r.seen()) && has ? Hint.NOW_SPRAY : Hint.NONE;
-        return new Result(hint, r.withSeen(UnlockRecord.SEEN_SPRAY));
+        return new Result(has ? Hint.NOW_SPRAY : Hint.NONE, r.withSeen(UnlockRecord.SEEN_SPRAY));
     }
 
     /**

@@ -58,6 +58,7 @@ public final class ClientCatalog {
         series = message.series();
         bands = message.bands();
         mode = message.mode();
+        ClientUnlocks.table(message.table());
         inbox.list(message.custom());
         // one still listed stays as it was until the server sends it again
         List.copyOf(custom.keySet()).stream().filter(look -> !inbox.lists(look)).forEach(ClientCatalog::drop);

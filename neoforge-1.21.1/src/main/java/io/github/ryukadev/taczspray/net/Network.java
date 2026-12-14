@@ -41,6 +41,17 @@ public final class Network {
                 TenPullChoices.choose(player, m.nonce(), m.index());
             }
         });
+        r.playToClient(UnlockBytes.Looks.TYPE, UnlockBytes.Looks.CODEC,
+                (m, context) -> io.github.ryukadev.taczspray.client.ClientUnlocks.looks(m.bytes()));
+        r.playToClient(UnlockBytes.Mine.TYPE, UnlockBytes.Mine.CODEC,
+                (m, context) -> io.github.ryukadev.taczspray.client.ClientUnlocks.mine(m.bytes()));
+        r.playToClient(UnlockBytes.Reply.TYPE, UnlockBytes.Reply.CODEC,
+                (m, context) -> io.github.ryukadev.taczspray.client.ClientUnlocks.reply(m.bytes()));
+        r.playToServer(UnlockBytes.Request.TYPE, UnlockBytes.Request.CODEC, (m, context) -> {
+            if (context.player() instanceof ServerPlayer player) {
+                io.github.ryukadev.taczspray.UnlockSync.request(player, m.bytes());
+            }
+        });
     }
 
     public static void sendToServer(CustomPacketPayload message) {

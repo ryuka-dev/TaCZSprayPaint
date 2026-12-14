@@ -322,6 +322,55 @@ class UnlockSyncTest {
         assertEquals(List.of(), e.config().favorites());
     }
 
+    @Test
+    void aClientThatTookEveryMessageHoldsWhatTheServerSent() {
+        records = new HashMap<>();
+        SyncState s = new SyncState();
+        s.facts(facts);
+        UnlockProjection early = new UnlockProjection();
+        records.put(ME, mine().withFallback(UnlockRecord.Random.UNLOCKED));
+        s.joined(ME).forEach(early::acceptLooks);
+        SyncState.Flush first = flush(s);
+        first.toAll().forEach(early::acceptLooks);
+        early.acceptMine(first.mine().get(ME));
+        records.put(YOU, UnlockRecord.empty(YOU).unlock(pattern));
+        UnlockProjection late = new UnlockProjection();
+        late.acceptLooks(UnlockWire.encode(new UnlockWire.Looks(false, List.of(new UnlockWire.Entry(UUID.randomUUID(),
+                false, 1, null, null)))));
+        s.joined(YOU).forEach(late::acceptLooks);
+        assertEquals(1, late.views().size(), "a snapshot starts over");
+        SyncState.Flush f = flush(s);
+        f.toAll().forEach(early::acceptLooks);
+        f.toAll().forEach(late::acceptLooks);
+        records.put(ME, records.get(ME).nextRound().withGun(paintedGun, new UnlockRecord.Look(painted)));
+        s.changed(ME);
+        f = flush(s);
+        f.toAll().forEach(early::acceptLooks);
+        f.toAll().forEach(late::acceptLooks);
+        assertEquals(s.digest(), early.digest());
+        assertEquals(s.digest(), late.digest());
+        s.left(YOU);
+        flush(s).toAll().forEach(early::acceptLooks);
+        assertNull(early.view(YOU));
+        assertEquals(s.digest(), early.digest());
+        assertEquals(500L, early.mine().balances().get("credits"));
+    }
+
+    @Test
+    void anAnswerSendsTheBalancesItChangedFirstAndTheFlushThenSendsThemNoMore() {
+        records = new HashMap<>();
+        SyncState s = new SyncState();
+        s.facts(facts);
+        records.put(ME, mine());
+        s.joined(ME);
+        flush(s);
+        assertNull(s.own(ME, records.get(ME)), "nothing changed");
+        records.put(ME, records.get(ME).withBalance("credits", 1));
+        s.changed(ME);
+        assertNotNull(s.own(ME, records.get(ME)));
+        assertEquals(Set.of(), flush(s).mine().keySet());
+    }
+
     // --- requests
 
     private static RequestCheck.Outcome ask(UnlockRecord r, UnlockWire.Request q) {
@@ -468,6 +517,9 @@ class UnlockSyncTest {
         assertEquals(JoinHints.Hint.NONE, JoinHints.on(spray.record(), Mode.SPRAY, b).hint());
         // back in unlock mode with other prices: told it is back, not about the prices
         assertEquals(JoinHints.Hint.BACK_TO_UNLOCK, JoinHints.on(spray.record(), Mode.UNLOCK, a).hint());
+        // a spray-mode world keeps no record of who played: one never in unlock mode is left as it is
+        UnlockRecord never = UnlockRecord.empty(ME);
+        assertEquals(never, JoinHints.on(never, Mode.SPRAY, "").record());
         // someone who never had anything from unlock mode is not told it is kept
         assertEquals(JoinHints.Hint.NONE, JoinHints.on(UnlockRecord.empty(ME).withSeen(UnlockRecord.SEEN_UNLOCK),
                 Mode.SPRAY, b).hint());

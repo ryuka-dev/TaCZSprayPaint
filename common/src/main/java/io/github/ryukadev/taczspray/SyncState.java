@@ -137,6 +137,27 @@ public final class SyncState {
         return new Flush(batches(entries, false), Collections.unmodifiableMap(own));
     }
 
+    /**
+     * The player's own data, now, when it differs from what they were last sent (null when it does not, or is too large
+     * to send): for an answer to their request, which should not arrive before the balances it changed.
+     */
+    @Nullable
+    public byte[] own(UUID player, UnlockRecord r) {
+        byte[] m = UnlockWire.encode(new UnlockWire.Mine(r.balances(), r.pity(), looks(r.unlocked())));
+        if (m.length > UnlockWire.BUDGET || Arrays.equals(m, mine.get(player))) {
+            return null;
+        }
+        mine.put(player, m);
+        return m;
+    }
+
+    /** A digest of every view sent, as {@link UnlockProjection#digest} has it on a client that took them all. */
+    public String digest() {
+        Map<UUID, byte[][]> parts = new java.util.TreeMap<>();
+        sent.forEach((p, s) -> parts.put(p, new byte[][] {s.round, s.config, s.unlocked}));
+        return UnlockProjection.digest(parts);
+    }
+
     /** Whether a view has been sent for the player (for checks). */
     public boolean hasSent(UUID player) {
         return sent.containsKey(player);

@@ -146,9 +146,13 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     @SubscribeEvent
     public static void sync(OnDatapackSyncEvent event) {
         FinishOffer now = offer;
+        if (event.getPlayer() == null) {
+            // a reload: after every reload listener, so the gun packs are read again too
+            UnlockSync.reloaded();
+        }
         CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(),
                 now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers(),
-                WorldMode.current());
+                WorldMode.current(), lookTable());
         List<CustomPacketPayload> messages = new ArrayList<>();
         for (CustomFinish c : now.custom().values()) {
             messages.add(CustomLookMessage.of(c.look()));
@@ -166,6 +170,20 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
             Network.sendTo(player, catalog);
             OUTBOX.put(player.getUUID(), messages, FinishTables::bytes);
         }
+    }
+
+    /** In unlock mode, which guns each look can go on, for the client to pick from; empty otherwise. */
+    private static byte[] lookTable() {
+        if (WorldMode.current() != Mode.UNLOCK) {
+            return new byte[0];
+        }
+        byte[] table = UnlockWire.encodeTable(UnlockSync.facts().gunsOfLook());
+        if (table.length > CatalogMessage.MAX_TABLE) {
+            TaczSpray.LOG.error("Unlock mode: the table of which guns each look goes on is {} bytes, more than a "
+                    + "message holds: not sent", table.length);
+            return new byte[0];
+        }
+        return table;
     }
 
     /** About how many bytes a message is on its way. */

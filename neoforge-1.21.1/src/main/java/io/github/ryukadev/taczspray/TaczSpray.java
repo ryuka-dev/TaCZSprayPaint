@@ -40,6 +40,7 @@ public final class TaczSpray {
         container.registerConfig(ModConfig.Type.CLIENT, PlayerSettings.SPEC, PlayerSettings.FILE);
         ItemData.register(modBus);
         ModItems.register(modBus);
+        UnlockStore.listen(UnlockSync::changed);
         modBus.addListener(Network::register);
         if (DevKit.enabled()) {
             DevKit.start();

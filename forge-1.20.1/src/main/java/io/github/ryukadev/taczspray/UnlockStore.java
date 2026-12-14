@@ -96,6 +96,8 @@ public final class UnlockStore {
     private static MinecraftServer server;
     private static RecordFiles files;
     private static final Map<UUID, Slot> SLOTS = new HashMap<>();
+    /** Told the player whose record changed (after the change). Server thread only. */
+    private static final List<java.util.function.Consumer<UUID>> LISTENERS = new java.util.ArrayList<>();
     private static NameIndex names = new NameIndex();
     private static Map<String, Long> sources = new java.util.LinkedHashMap<>();
     private static boolean sourcesDirty;
@@ -115,6 +117,11 @@ public final class UnlockStore {
     }
 
     private UnlockStore() {
+    }
+
+    /** {@code listener} is told the player each time a record changes; for the whole game (register once). */
+    public static void listen(java.util.function.Consumer<UUID> listener) {
+        LISTENERS.add(listener);
     }
 
     /** The player's record (read now if it was not yet); an empty one when no world is running. */
@@ -148,6 +155,7 @@ public final class UnlockStore {
         if (!next.equals(slot.record)) {
             slot.record = next;
             slot.dirty = true;
+            LISTENERS.forEach(l -> l.accept(player));
             ServerPlayer on = server.getPlayerList().getPlayer(player);
             if (on != null) {
                 if (slot.next == slot.written) {
@@ -394,7 +402,8 @@ public final class UnlockStore {
             }
         }
         if (WorldMode.current() != Mode.UNLOCK) {
-            // a spray-mode world keeps no record of who played
+            // a spray-mode world keeps no record of who played (only one from unlock mode is marked as seen)
+            hint(player, SLOTS.get(player.getUUID()), Mode.SPRAY, "");
             return;
         }
         // only now: a change made before the stamps were matched would raise the stamp first
@@ -407,6 +416,27 @@ public final class UnlockStore {
         namesDirty = true;
         if (!UnlockRecord.cleanName(name).equals(get(player.getUUID()).name())) {
             change(player.getUUID(), r -> r.withName(name));
+        }
+        hint(player, SLOTS.get(player.getUUID()), Mode.UNLOCK,
+                JoinHints.fingerprint(FinishTables.unlock(), FinishTables.pools()));
+    }
+
+    /**
+     * Tells a player joining what changed since they last played (the mode, the prices) and keeps what they saw. Not
+     * when the record is read-only this run: it could not keep that they were told, and they would be told each time.
+     */
+    private static void hint(ServerPlayer player, @Nullable Slot slot, Mode mode, String prices) {
+        if (slot == null || !slot.writable) {
+            return;
+        }
+        JoinHints.Hint[] hint = {JoinHints.Hint.NONE};
+        change(player.getUUID(), r -> {
+            JoinHints.Result result = JoinHints.on(r, mode, prices);
+            hint[0] = result.hint();
+            return result.record();
+        });
+        if (hint[0] != JoinHints.Hint.NONE) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(hint[0].key()));
         }
     }
 
