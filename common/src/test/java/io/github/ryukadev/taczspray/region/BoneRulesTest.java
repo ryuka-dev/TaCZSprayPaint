@@ -59,6 +59,11 @@ class BoneRulesTest {
         assertFalse(BoneRules.matches(BoneRules.WITH_ATTACHMENT, "mount_rail"));
         assertTrue(BoneRules.matches(BoneRules.UNPAINTED, "ROCKET_head"));
         assertEquals(3, BoneRules.MAG_LEVELS.size());
+        // $ as Python's: at the end, or before a final "\n" only
+        assertTrue(BoneRules.matches(BoneRules.NEVER, "sight_pos\n"));
+        assertFalse(BoneRules.matches(BoneRules.NEVER, "sight_pos\r"));
+        assertFalse(BoneRules.matches(BoneRules.NEVER, "LeftHand\u0085"));
+        assertFalse(BoneRules.matches(BoneRules.NEVER, "LeftHand\u2028"));
     }
 
     @Test

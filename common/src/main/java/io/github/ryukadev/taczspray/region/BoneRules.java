@@ -19,7 +19,8 @@ import java.util.regex.Pattern;
  * made with matched them (a search, case ignored the way Python's {@code re.I} ignores it).
  */
 public final class BoneRules {
-    private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+    /** Python's {@code re.I} on text: Unicode case folding, and {@code $} before a final "\n" only (not "\r"). */
+    private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNIX_LINES;
     /**
      * Never seen as the gun stands, never painted: the hands, positioning points, the longer magazines, cartridges,
      * muzzle flash, shells. TaCZ shows them by animation and attachment.

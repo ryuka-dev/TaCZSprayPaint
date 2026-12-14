@@ -15,6 +15,7 @@ import javax.imageio.ImageIO;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -110,6 +111,70 @@ class GunInputsTest {
         gun("{\"model\": \"tacz:gun/g\", \"texture\": \"tacz:gun/g\", \"use_default_animation\": \"pistol\"}");
         assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
         assertThrows(BadModelException.class, () -> TextureAlpha.read(new byte[]{1, 2, 3}));
+    }
+
+    /**
+     * A far model the generator passed over is none: no model named, another namespace, no file, a file in an older
+     * format (no {@code minecraft:geometry}), no texture. One that is there and broken is refused.
+     */
+    @Test
+    void farModelsPassedOver() {
+        String lod = "{\"model\": \"tacz:gun/g\", \"texture\": \"tacz:gun/g\", \"lod\": ";
+        pack.put("textures/gun/g_lod.png", png(2, 2, -1));
+        gun(lod + "{\"texture\": \"tacz:gun/g_lod\"}}");
+        assertNull(GunInputs.read("g", files).farModel());
+        gun(lod + "{\"model\": \"other:gun/g_lod\", \"texture\": \"tacz:gun/g_lod\"}}");
+        assertNull(GunInputs.read("g", files).farModel());
+        gun(lod + "{\"model\": \"tacz:gun/g_lod\", \"texture\": \"tacz:gun/g_lod\"}}");
+        assertNull(GunInputs.read("g", files).farModel());
+        put(pack, "geo_models/gun/g_lod.json", "{\"format_version\": \"1.10.0\", \"geometry.g\": {}}");
+        assertNull(GunInputs.read("g", files).farModel());
+        put(pack, "geo_models/gun/g_lod.json", MODEL);
+        assertNotNull(GunInputs.read("g", files).farModel());
+        put(pack, "geo_models/gun/g_lod.json", "{not json");
+        assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
+        gun(lod + "null}");
+        assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
+    }
+
+    @Test
+    void refusedNames() {
+        for (String model : new String[]{"tacz:gun\\\\g", "tacz:Gun/G", "tacz:gun//g", "tacz:./g", "tacz:", "tacz:a:b"}) {
+            gun("{\"model\": \"" + model + "\", \"texture\": \"tacz:gun/g\"}");
+            assertThrows(BadModelException.class, () -> GunInputs.read("g", files), model);
+        }
+        gun("{\"model\": \"tacz:gun/g\", \"texture\": \"tacz:gun/g\", \"use_default_animation\": \"smg\"}");
+        put(internal, "smg_default.animation.json", "{}");
+        assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
+    }
+
+    @Test
+    void sizeLimitsAndEncoding() {
+        gun("{\"model\": \"tacz:gun/g\", \"texture\": \"tacz:gun/g\"}");
+        pack.put("geo_models/gun/g.json", new byte[GunInputs.MAX_MODEL_BYTES + 1]);
+        assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
+        pack.put("display/guns/g_display.json", new byte[GunInputs.MAX_DISPLAY_BYTES + 1]);
+        assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
+        // not UTF-8
+        pack.put("display/guns/g_display.json", new byte[]{'{', (byte) 0xff, '}'});
+        assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
+    }
+
+    /** The key is of the contents: equal for copies, different for any one byte. */
+    @Test
+    void keyedByContent() {
+        gun("{\"model\": \"tacz:gun/g\", \"texture\": \"tacz:gun/g\", \"use_default_animation\": \"pistol\"}");
+        put(internal, "pistol_default.animation.json", "{\"animations\": {}}");
+        GunInputs a = GunInputs.read("g", files);
+        GunInputs b = GunInputs.read("g", files);
+        assertEquals(a.key(), b.key());
+        byte[] texture = pack.get("textures/gun/g.png").clone();
+        texture[40] ^= 1;
+        pack.put("textures/gun/g.png", texture);
+        assertNotEquals(a.key(), GunInputs.read("g", files).key());
+        GunInputs c = new GunInputs("g", a.display(), a.model(), a.texture(), new byte[0], null, a.animations());
+        assertNotEquals(a.key(), c.key());
+        assertEquals(64, a.key().length());
     }
 
     /** Names left empty count as not named, as the generator took them. */

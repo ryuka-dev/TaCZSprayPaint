@@ -30,8 +30,14 @@ public final class ModelFaces {
     private static final String[] POLYGON_UV = {"up", "down", "east", "north", "west", "south"};
     /** A face shorter than this along either edge has no area to paint and is left out. */
     private static final double DEGENERATE = 1e-6;
-    /** How many bones deep a model may nest. */
-    private static final int DEEPEST = 512;
+    /**
+     * How large a model is read: bones, how deep they nest, cubes and faces. The default gun packs' largest has 236
+     * bones, 25 deep, 1772 cubes and 7017 faces.
+     */
+    public static final int MAX_BONES = 4096;
+    public static final int DEEPEST = 512;
+    public static final int MAX_CUBES = 32768;
+    public static final int MAX_FACES = 65536;
 
     private ModelFaces() {
     }
@@ -51,7 +57,6 @@ public final class ModelFaces {
         int index = 0;
         for (JsonObject b : bones) {
             String bone = name(b);
-            double[] bp = vec(b, "pivot", true);
             JsonArray cubes = array(b, "cubes");
             if (cubes == null) {
                 continue;
@@ -59,6 +64,11 @@ public final class ModelFaces {
             for (JsonElement c : cubes) {
                 JsonObject cube = object(c, bone + "'s cube");
                 index++;
+                if (index > MAX_CUBES) {
+                    throw new BadModelException("the model has more than " + MAX_CUBES + " cubes");
+                }
+                // read where the generator first used it: a bone without cubes may have no usable pivot
+                double[] bp = vec(b, "pivot", true);
                 JsonElement uvs = cube.get("uv");
                 if (uvs == null || !uvs.isJsonObject()) {
                     throw new BadModelException(bone + " has box UV, which is not supported");
@@ -102,10 +112,10 @@ public final class ModelFaces {
                         continue;
                     }
                     JsonObject fuv = object(f, bone + "'s face " + POLYGON_UV[p]);
-                    double[] size = pair(fuv, "uv_size");
-                    if (size[0] == 0 || size[1] == 0) {
+                    if (noWidth(fuv, bone)) {
                         continue;
                     }
+                    double[] size = pair(fuv, "uv_size");
                     double[] at = pair(fuv, "uv");
                     double[][] v = new double[4][];
                     for (int i = 0; i < 4; i++) {
@@ -113,6 +123,9 @@ public final class ModelFaces {
                     }
                     Face face = Face.of(faces.size(), bone, v, at[0], at[1], at[0] + size[0], at[1] + size[1]);
                     if (face.la() > DEGENERATE && face.lb() > DEGENERATE) {
+                        if (faces.size() == MAX_FACES) {
+                            throw new BadModelException("the model has more than " + MAX_FACES + " faces");
+                        }
                         faces.add(face);
                     }
                 }
@@ -126,6 +139,9 @@ public final class ModelFaces {
         JsonArray bones = array(geometry, "bones");
         if (bones == null) {
             throw new BadModelException("the model has no bones");
+        }
+        if (bones.size() > MAX_BONES) {
+            throw new BadModelException("the model has " + bones.size() + " bones, past " + MAX_BONES);
         }
         List<JsonObject> out = new ArrayList<>(bones.size());
         for (JsonElement b : bones) {
@@ -250,6 +266,28 @@ public final class ModelFaces {
         }
         JsonArray a = e.getAsJsonArray();
         return new double[]{number(a.get(0), key), number(a.get(1), key), number(a.get(2), key)};
+    }
+
+    /**
+     * Whether the face's texture rectangle has no width or no height, checked as the generator checked it: the first
+     * size, and the second only when the first is not nought, each only as far as it is there.
+     */
+    private static boolean noWidth(JsonObject fuv, String bone) {
+        JsonElement e = fuv.get("uv_size");
+        if (e == null || !e.isJsonArray()) {
+            throw new BadModelException(bone + "'s uv_size is not two numbers");
+        }
+        JsonArray a = e.getAsJsonArray();
+        for (int i = 0; i < 2; i++) {
+            if (a.size() <= i) {
+                throw new BadModelException(bone + "'s uv_size is not two numbers");
+            }
+            JsonElement x = a.get(i);
+            if (x.isJsonPrimitive() && x.getAsJsonPrimitive().isNumber() && x.getAsDouble() == 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Exactly two numbers, as the generator unpacked them. */

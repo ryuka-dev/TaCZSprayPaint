@@ -126,6 +126,63 @@ class ModelFacesTest {
         assertThrows(BadModelException.class, () -> ModelFaces.load(geo("{\"pivot\": [0, 0, 0]}")));
     }
 
+    private static final String CUBE = "\"cubes\": [{\"origin\": [0, 0, 0], \"size\": [1, 1, 1],"
+            + " \"uv\": {\"up\": {\"uv\": [0, 0], \"uv_size\": [1, 1]}}}]";
+
+    /** Bad input of other kinds: each a BadModelException, nothing else. */
+    @Test
+    void refusedBadInput() {
+        // a number past a double's range (Gson reads it as infinity)
+        assertThrows(BadModelException.class, () -> ModelFaces.load(geo(
+                "{\"name\": \"b\", \"cubes\": [{\"origin\": [1e999, 0, 0], \"size\": [1, 1, 1], \"uv\": {}}]}")));
+        // cubes not a list, a cube not an object, a face not an object, a size of two
+        assertThrows(BadModelException.class, () -> ModelFaces.load(geo("{\"name\": \"b\", \"cubes\": {}}")));
+        assertThrows(BadModelException.class, () -> ModelFaces.load(geo("{\"name\": \"b\", \"cubes\": [3]}")));
+        assertThrows(BadModelException.class, () -> ModelFaces.load(geo(
+                "{\"name\": \"b\", \"cubes\": [{\"origin\": [0, 0, 0], \"size\": [1, 1, 1], \"uv\": {\"up\": [1]}}]}")));
+        assertThrows(BadModelException.class, () -> ModelFaces.load(geo(
+                "{\"name\": \"b\", \"cubes\": [{\"origin\": [0, 0, 0], \"size\": [1, 1], \"uv\": {}}]}")));
+        assertThrows(BadModelException.class, () -> ModelFaces.load(geo(
+                "{\"name\": \"b\", \"cubes\": [{\"origin\": [0, 0, 0], \"size\": [1, 1, 1], \"uv\": {\"up\":"
+                        + " {\"uv\": [0, 0], \"uv_size\": [1]}}}]}")));
+        assertThrows(BadModelException.class, () -> ModelFaces.load(geo("{\"name\": 7}")));
+    }
+
+    /** Bones nested deeper than {@link ModelFaces#DEEPEST}. */
+    @Test
+    void tooDeep() {
+        StringBuilder bones = new StringBuilder("{\"name\": \"b0\"}");
+        for (int i = 1; i <= ModelFaces.DEEPEST + 1; i++) {
+            bones.append(", {\"name\": \"b").append(i).append("\", \"parent\": \"b").append(i - 1).append("\"}");
+        }
+        bones.append(", {\"name\": \"leaf\", \"parent\": \"b").append(ModelFaces.DEEPEST + 1).append("\", ")
+                .append(CUBE).append("}");
+        assertThrows(BadModelException.class, () -> ModelFaces.load(geo(bones.toString())));
+    }
+
+    @Test
+    void tooMany() {
+        StringBuilder bones = new StringBuilder("{\"name\": \"b\"}");
+        for (int i = 0; i < ModelFaces.MAX_BONES; i++) {
+            bones.append(", {\"name\": \"b").append(i).append("\"}");
+        }
+        assertThrows(BadModelException.class, () -> ModelFaces.load(geo(bones.toString())));
+    }
+
+    /**
+     * Read where the generator read it: a pivot not used (a bone without cubes, and no child) is not checked, and a
+     * face whose first size is nought is passed over before the rest of it is read.
+     */
+    @Test
+    void readWhereUsed() {
+        assertEquals(1, ModelFaces.load(geo("{\"name\": \"x\", \"pivot\": \"nowhere\"}, {\"name\": \"b\", " + CUBE
+                + "}")).size());
+        assertEquals(0, ModelFaces.load(geo("{\"name\": \"b\", \"cubes\": [{\"origin\": [0, 0, 0], \"size\": [1, 1, 1],"
+                + " \"uv\": {\"up\": {\"uv_size\": [0]}}}]}")).size());
+        assertThrows(BadModelException.class, () -> ModelFaces.load(geo("{\"name\": \"p\", \"pivot\": \"x\"},"
+                + " {\"name\": \"b\", \"parent\": \"p\", " + CUBE + "}")));
+    }
+
     /** No rotation and a rotation of nought place a cube alike. */
     @Test
     void noughtRotation() {
