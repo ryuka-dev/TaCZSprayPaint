@@ -161,15 +161,17 @@ public final class UnlockDraw {
 
     /**
      * A pattern just unlocked ({@code r} has it) is put where it shows, so the first unlock is seen at once: one bound to
-     * a gun in that gun's choice when the gun has none; the player's very first one as the choice for every gun. A
-     * player who chose to see the guns as they are later is not overruled.
+     * a gun in that gun's choice when the gun has none; the player's first one that is not bound as the choice for
+     * every gun (the first unlock, or the first after unlocks that were each bound to a gun). A player who chose to see
+     * the guns as they are later is not overruled.
      */
     static UnlockRecord place(UnlockRecord r, String look, UnlockPool pool) {
         String gun = pool.boundGuns().get(look);
         if (gun != null) {
             return r.guns().containsKey(gun) ? r : r.withGun(gun, new UnlockRecord.Look(look));
         }
-        return r.fallback() != null || r.unlocked().size() != 1 ? r : r.withFallback(new UnlockRecord.Look(look));
+        boolean first = r.unlocked().stream().allMatch(l -> l.equals(look) || pool.boundGuns().containsKey(l));
+        return r.fallback() != null || !first ? r : r.withFallback(new UnlockRecord.Look(look));
     }
 
     /** A random number as a draw takes it: from 0 to just under 1 (NaN as 0). */

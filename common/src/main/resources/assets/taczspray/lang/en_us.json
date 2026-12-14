@@ -39,6 +39,8 @@
   "taczspray.message.nothing_to_unlock": "There's nothing to unlock",
   "taczspray.message.pending": "First pick one of the ten finishes for this gun",
   "taczspray.message.records_unavailable": "Your unlocks can't be changed right now. The server log says why",
+  "taczspray.message.records_full": "Your unlocked finishes are full: nothing more can be added",
+  "taczspray.message.case_of_one": "A case of one finish can't be used in unlock mode: one can of it unlocks the finish",
   "taczspray.message.removed": "Paint removed",
   "taczspray.message.series_no_gun": "The %s series has no finish for this gun",
   "taczspray.message.unlocked": "Unlocked: %s (%s)",

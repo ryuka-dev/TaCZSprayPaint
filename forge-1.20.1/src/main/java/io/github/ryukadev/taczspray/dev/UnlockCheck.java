@@ -39,6 +39,8 @@ public final class UnlockCheck {
     /** The series selftest.sh writes into the owner's folder. */
     private static final String SERIES = "selftest_metal";
     private static final int SETTLE = 100;
+    private static final int WAIT = 600;
+    private static int waited;
     private int ticks = -1;
 
     private UnlockCheck() {
@@ -62,10 +64,19 @@ public final class UnlockCheck {
             return;
         }
         ticks++;
-        if (ticks != SETTLE || players.isEmpty()) {
+        // the client takes the catalog on its own thread, behind whatever it does on joining (TaCZ reloads its gun
+        // packs then): waited for, up to WAIT, and how long it took said
+        boolean clientKnows = !FMLEnvironment.dist.isClient() || ClientSide.mode() == Mode.UNLOCK;
+        waited = ticks;
+        if (ticks < SETTLE || players.isEmpty() || (!clientKnows && ticks < WAIT)) {
             return;
         }
+        if (ticks > WAIT + 1) {
+            return;
+        }
+        ticks = WAIT + 2;
         ServerPlayer player = players.get(0);
+        TaczSpray.LOG.info("[unlock] checking {} ticks after the player came", waited);
         Checks checks = new Checks(TaczSpray.LOG::info);
         try {
             run(player, checks);

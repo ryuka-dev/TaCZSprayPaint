@@ -3,8 +3,10 @@ package io.github.ryukadev.taczspray;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
@@ -48,14 +50,18 @@ public record UnlockPool(String key, Map<Integer, List<String>> looks, double[] 
 
     /**
      * The pool from the finish table: every pattern {@code pool} lets through on any gun, at a grade that weighs more
-     * than nothing. A pattern the table has at two grades (which no shipped or owner's finish does) is told to
+     * than nothing. A pattern {@code pool} lets through on one gun only (at any grade) is bound to that gun. A pattern the table has at two grades (which no shipped or owner's finish does) is told to
      * {@code problems} and taken at its lowest.
      */
     public static UnlockPool of(String key, FinishTable table, FinishTable.Pool pool, Consumer<String> problems) {
         double[] weights = pool.grades() == null ? table.gradeWeights() : pool.grades();
         Map<String, Integer> grade = new TreeMap<>();
-        Map<String, String> bound = new LinkedHashMap<>();
-        Map<String, Integer> guns = new LinkedHashMap<>();
+        Map<String, Set<String>> on = new LinkedHashMap<>();
+        for (FinishTable.Entry e : table.entries()) {
+            if (pool.has(e)) {
+                on.computeIfAbsent(e.look(), x -> new LinkedHashSet<>()).add(e.gun());
+            }
+        }
         for (FinishTable.Entry e : table.entries()) {
             if (!pool.has(e) || !(weights[e.grade() - 1] > 0)) {
                 continue;
@@ -66,15 +72,20 @@ public record UnlockPool(String key, Map<Integer, List<String>> looks, double[] 
                         + Math.min(before, e.grade()));
             }
             grade.merge(e.look(), e.grade(), Math::min);
-            guns.merge(e.look(), 1, Integer::sum);
-            bound.put(e.look(), e.gun());
         }
         Map<Integer, List<String>> looks = new TreeMap<>();
         Map<String, String> boundGuns = new LinkedHashMap<>();
         grade.forEach((look, g) -> {
             looks.computeIfAbsent(g, x -> new ArrayList<>()).add(look);
-            if (guns.get(look) == 1) {
-                boundGuns.put(look, bound.get(look));
+            Set<String> guns = on.get(look);
+            if (guns.size() == 1) {
+                String gun = guns.iterator().next();
+                if (UnlockRecord.GUN.matcher(gun).matches()) {
+                    boundGuns.put(look, gun);
+                } else {
+                    problems.accept("pattern " + look + " is only on gun " + UnlockRecord.quote(gun)
+                            + ", which is not a gun id: it is not put on that gun when unlocked");
+                }
             }
         });
         return new UnlockPool(key, looks, weights, boundGuns);

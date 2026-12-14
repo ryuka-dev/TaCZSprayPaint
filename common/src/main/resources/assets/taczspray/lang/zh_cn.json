@@ -39,6 +39,8 @@
   "taczspray.message.nothing_to_unlock": "没有可以解锁的外观",
   "taczspray.message.pending": "你需要先在上一个十连结果中选择一个以应用",
   "taczspray.message.records_unavailable": "暂时无法更改你的解锁记录，原因见服务器日志",
+  "taczspray.message.records_full": "你解锁的外观已满，不能再添加",
+  "taczspray.message.case_of_one": "解锁模式下用不了指定外观的喷漆箱：一罐就能解锁这款外观",
   "taczspray.message.removed": "喷漆已清除",
   "taczspray.message.series_no_gun": "「%s」系列中没有这把枪的外观",
   "taczspray.message.unlocked": "已解锁：%s（%s）",

@@ -7,6 +7,7 @@ import io.github.ryukadev.taczspray.FinishTable;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.Mode;
+import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.UnlockCan;
 import io.github.ryukadev.taczspray.UnlockDraw;
 import io.github.ryukadev.taczspray.UnlockRecord;
@@ -20,6 +21,7 @@ import io.github.ryukadev.taczspray.dev.DevKit;
 import io.github.ryukadev.taczspray.net.ChoiceMessage;
 import io.github.ryukadev.taczspray.net.Network;
 import io.github.ryukadev.taczspray.net.RevealMessage;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -144,13 +146,24 @@ public final class SprayCanItem extends PaintingItem {
             player.displayClientMessage(Component.translatable("taczspray.message.bad_can"), true);
             return 0;
         }
+        if (player instanceof FakePlayer) {
+            // a machine's player: unlocks are a person's, and it has no record of its own
+            return 0;
+        }
         UnlockCan.Result[] result = new UnlockCan.Result[1];
         var random = player.getRandom();
-        Optional<UnlockRecord> kept = UnlockStore.change(player.getUUID(), r -> {
-            result[0] = UnlockCan.use(r, label.get().look(), label.get().series(), rolls, FinishTables.current(),
-                    FinishTables.pools(), FinishTables.unlock(), random::nextDouble);
-            return result[0] instanceof UnlockCan.Done d ? d.record() : r;
-        });
+        Optional<UnlockRecord> kept;
+        try {
+            kept = UnlockStore.change(player.getUUID(), r -> {
+                result[0] = UnlockCan.use(r, label.get().look(), label.get().series(), rolls, FinishTables.current(),
+                        FinishTables.pools(), FinishTables.unlock(), random::nextDouble);
+                return result[0] instanceof UnlockCan.Done d ? d.record() : r;
+            });
+        } catch (RuntimeException e) {
+            // the record is left as it was (UnlockStore.change keeps it unless the change returns), and so is the can
+            TaczSpray.LOG.error("A spray can could not unlock for {}", player.getGameProfile().getName(), e);
+            kept = Optional.empty();
+        }
         if (kept.isEmpty()) {
             player.displayClientMessage(Component.translatable("taczspray.message.records_unavailable"), true);
             return 0;
@@ -169,13 +182,14 @@ public final class SprayCanItem extends PaintingItem {
 
     private static Component refusal(UnlockCan.Refused no, String language) {
         return switch (no.why()) {
-            case NO_SERIES -> Component.translatable("taczspray.message.no_series",
-                    no.subject() != null ? no.subject() : String.valueOf(FinishTables.plain().missingSeries()));
+            case NO_SERIES -> Component.translatable("taczspray.message.no_series", String.valueOf(no.subject()));
             case EMPTY -> Component.translatable("taczspray.message.nothing_to_unlock");
             case NOTHING_NEW -> Component.translatable("taczspray.message.nothing_new");
             case HAD -> Component.translatable("taczspray.message.had", FinishTables.lookName(no.subject(), language));
             case NO_LOOK -> Component.translatable("taczspray.message.no_look_here",
                     FinishTables.lookName(no.subject(), language));
+            case FULL -> Component.translatable("taczspray.message.records_full");
+            case CASE_OF_ONE -> Component.translatable("taczspray.message.case_of_one");
         };
     }
 

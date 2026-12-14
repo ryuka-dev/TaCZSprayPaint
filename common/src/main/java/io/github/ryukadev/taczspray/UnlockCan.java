@@ -11,6 +11,8 @@ import java.util.function.DoubleSupplier;
  * {@link UnlockDraw.Done}.
  */
 public final class UnlockCan {
+    private static final double[] ANY_GRADE = {1, 1, 1, 1, 1};
+
     private UnlockCan() {
     }
 
@@ -25,7 +27,11 @@ public final class UnlockCan {
         /** A can of one finish, which the player has. */
         HAD,
         /** A can of one finish this server does not have. */
-        NO_LOOK
+        NO_LOOK,
+        /** The player's record holds no more. */
+        FULL,
+        /** A case of one finish: in unlock mode one can unlocks the finish, so a case would only waste nine. */
+        CASE_OF_ONE
     }
 
     public sealed interface Result permits Done, Refused {
@@ -50,6 +56,9 @@ public final class UnlockCan {
     public static Result use(UnlockRecord record, @Nullable String look, @Nullable String series, int rolls,
                              FinishTable table, UnlockPools pools, UnlockRules rules, DoubleSupplier random) {
         if (look != null) {
+            if (rolls != 1) {
+                return new Refused(Refusal.CASE_OF_ONE, look);
+            }
             UnlockPool one = UnlockPool.of("look", table, FinishTable.Pool.of(look), p -> { });
             if (!one.has(look)) {
                 return new Refused(Refusal.NO_LOOK, look);
@@ -57,19 +66,31 @@ public final class UnlockCan {
             if (record.has(look)) {
                 return new Refused(Refusal.HAD, look);
             }
-            UnlockRecord r = UnlockDraw.place(record.unlock(look), look, one);
+            if (record.unlocked().size() >= UnlockRecord.MAX_UNLOCKED) {
+                return new Refused(Refusal.FULL, look);
+            }
+            // placed as a draw from every finish would be: which patterns are bound to one gun is the whole table's
+            UnlockPool every = UnlockPool.of("look", table, new FinishTable.Pool(null, ANY_GRADE), p -> { });
+            UnlockRecord r = UnlockDraw.place(record.unlock(look), look, every);
             return new Done(r, List.of(new UnlockDraw.Pull(look, one.gradeOf(look), true, 0, false)));
         }
         UnlockPools.Entry entry = series != null ? pools.series(series) : pools.plain();
         if (entry == null) {
-            return new Refused(table.size() == 0 ? Refusal.EMPTY : Refusal.NO_SERIES, series);
+            if (series == null) {
+                String missing = pools.missingPlainSeries();
+                return missing != null ? new Refused(Refusal.NO_SERIES, missing) : new Refused(Refusal.EMPTY, null);
+            }
+            return new Refused(pools.empty(UnlockPool.seriesKey(series)) ? Refusal.EMPTY : Refusal.NO_SERIES, series);
         }
         UnlockDraw.Result drawn = UnlockDraw.draw(record, entry.pool(), rules, rolls, UnlockDraw.Payment.ITEM,
                 entry.refunds(), random);
         if (drawn instanceof UnlockDraw.Done d) {
             return new Done(d.record(), d.pulls());
         }
-        UnlockDraw.Refusal why = ((UnlockDraw.Refused) drawn).why();
-        return new Refused(why == UnlockDraw.Refusal.NOTHING_NEW ? Refusal.NOTHING_NEW : Refusal.EMPTY, series);
+        return new Refused(switch (((UnlockDraw.Refused) drawn).why()) {
+            case NOTHING_NEW -> Refusal.NOTHING_NEW;
+            case FULL -> Refusal.FULL;
+            default -> Refusal.EMPTY;
+        }, series);
     }
 }
