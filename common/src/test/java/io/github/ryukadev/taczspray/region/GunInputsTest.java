@@ -6,6 +6,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,15 +27,23 @@ class GunInputsTest {
     private final Map<String, byte[]> internal = new HashMap<>();
     private final GunInputs.Files files = new GunInputs.Files() {
         @Override
-        public byte[] pack(String path) {
-            return pack.get(path);
+        public byte[] pack(String path, int maxBytes) {
+            return limited(pack.get(path), path, maxBytes);
         }
 
         @Override
-        public byte[] internalAnimation(String name) {
-            return internal.get(name);
+        public byte[] internalAnimation(String name, int maxBytes) {
+            return limited(internal.get(name), name, maxBytes);
         }
     };
+
+    /** As a reader that stops past the limit would give it: none, the file, or the refusal. */
+    private static byte[] limited(byte[] bytes, String path, int maxBytes) {
+        if (bytes != null && bytes.length > maxBytes) {
+            throw GunInputs.Files.tooLong(path, maxBytes);
+        }
+        return bytes;
+    }
 
     private void put(Map<String, byte[]> to, String path, String text) {
         to.put(path, text.getBytes(StandardCharsets.UTF_8));
@@ -150,14 +159,102 @@ class GunInputsTest {
 
     @Test
     void sizeLimitsAndEncoding() {
-        gun("{\"model\": \"tacz:gun/g\", \"texture\": \"tacz:gun/g\"}");
-        pack.put("geo_models/gun/g.json", new byte[GunInputs.MAX_MODEL_BYTES + 1]);
-        assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
-        pack.put("display/guns/g_display.json", new byte[GunInputs.MAX_DISPLAY_BYTES + 1]);
-        assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
+        // valid files, padded with spaces (or, for the texture, bytes after its end) to the limit and one past it
+        String display = "{\"model\": \"tacz:gun/g\", \"texture\": \"tacz:gun/g\", \"animation\": \"tacz:g\","
+                + " \"lod\": {\"model\": \"tacz:gun/g_lod\", \"texture\": \"tacz:gun/g_lod\"}}";
+        gun(display);
+        put(pack, "animations/g.animation.json", "{\"animations\": {}}");
+        put(pack, "geo_models/gun/g_lod.json", MODEL);
+        pack.put("textures/gun/g_lod.png", png(2, 2, -1));
+        assertNotNull(GunInputs.read("g", files).farModel());
+        String[][] files = {{"display/guns/g_display.json", display}, {"geo_models/gun/g.json", MODEL},
+                {"animations/g.animation.json", "{\"animations\": {}}"}, {"geo_models/gun/g_lod.json", MODEL}};
+        int[] limits = {GunInputs.MAX_DISPLAY_BYTES, GunInputs.MAX_MODEL_BYTES, GunInputs.MAX_ANIMATION_BYTES,
+                GunInputs.MAX_MODEL_BYTES};
+        for (int i = 0; i < files.length; i++) {
+            byte[] before = pack.get(files[i][0]);
+            pack.put(files[i][0], padded(files[i][1].getBytes(StandardCharsets.UTF_8), limits[i]));
+            assertNotNull(GunInputs.read("g", this.files).farModel(), files[i][0]);
+            pack.put(files[i][0], padded(files[i][1].getBytes(StandardCharsets.UTF_8), limits[i] + 1));
+            assertThrows(BadModelException.class, () -> GunInputs.read("g", this.files), files[i][0]);
+            pack.put(files[i][0], before);
+        }
+        for (String texture : new String[]{"textures/gun/g.png", "textures/gun/g_lod.png"}) {
+            byte[] before = pack.get(texture);
+            pack.put(texture, padded(before, TextureAlpha.MAX_BYTES));
+            assertEquals(4, TextureAlpha.read(GunInputs.read("g", this.files).texture()).width());
+            pack.put(texture, padded(before, TextureAlpha.MAX_BYTES + 1));
+            assertThrows(BadModelException.class, () -> GunInputs.read("g", this.files), texture);
+            pack.put(texture, before);
+        }
+        // an internal animation too
+        gun("{\"model\": \"tacz:gun/g\", \"texture\": \"tacz:gun/g\", \"use_default_animation\": \"rifle\"}");
+        internal.put("rifle_default.animation.json", padded("{}".getBytes(StandardCharsets.UTF_8),
+                GunInputs.MAX_ANIMATION_BYTES + 1));
+        assertThrows(BadModelException.class, () -> GunInputs.read("g", this.files));
         // not UTF-8
         pack.put("display/guns/g_display.json", new byte[]{'{', (byte) 0xff, '}'});
+        assertThrows(BadModelException.class, () -> GunInputs.read("g", this.files));
+    }
+
+    /** The bytes, then spaces (zeros past a PNG's end) to {@code length}. */
+    private static byte[] padded(byte[] bytes, int length) {
+        byte[] out = Arrays.copyOf(bytes, length);
+        if (bytes[0] == '{') {
+            Arrays.fill(out, bytes.length, length, (byte) ' ');
+        }
+        return out;
+    }
+
+    /** Nesting past the limit is refused before parsing, however deep; brackets in strings and comments not counted. */
+    @Test
+    void nesting() {
+        String head = "{\"model\": \"tacz:gun/g\", \"texture\": \"tacz:gun/g\", \"use_default_animation\": ";
+        gun(head + "[".repeat(100_000) + "]".repeat(100_000) + "}");
         assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
+        int inside = GunInputs.MAX_JSON_DEPTH - 1;
+        gun(head + "null, \"x\": " + "[".repeat(inside) + "]".repeat(inside) + "}");
+        assertTrue(GunInputs.read("g", files).animations().isEmpty());
+        gun(head + "null, \"x\": " + "[".repeat(inside + 1) + "]".repeat(inside + 1) + "}");
+        assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
+        gun(head + "null, \"x\": \"" + "[".repeat(1000) + "\" /* " + "{".repeat(1000) + " */}");
+        assertTrue(GunInputs.read("g", files).animations().isEmpty());
+        // a default animation that is no name: the message does not print it
+        gun(head + "[[[[1]]]]}");
+        BadModelException e = assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
+        assertFalse(e.getMessage().contains("[["), e.getMessage());
+    }
+
+    /** A gun's name is one part of a resource path: nothing that climbs out of the display folder. */
+    @Test
+    void gunNames() {
+        for (String gun : new String[]{"../g", "a/b", "G", "", ".", "..", "g\\x"}) {
+            assertThrows(BadModelException.class, () -> GunInputs.read(gun, files), gun);
+        }
+        gun("{\"model\": \"tacz:gun/g\", \"texture\": \"tacz:gun/g\"}");
+        assertNotNull(GunInputs.read("g", files));
+    }
+
+    /**
+     * The far model's geometry as the generator took {@code geo["minecraft:geometry"][0]}: an object is passed over
+     * (none), an empty list, null or a number fail at once, a string goes on and fails when read.
+     */
+    @Test
+    void farGeometryKinds() {
+        gun("{\"model\": \"tacz:gun/g\", \"texture\": \"tacz:gun/g\", \"lod\": {\"model\": \"tacz:gun/g_lod\","
+                + " \"texture\": \"tacz:gun/g_lod\"}}");
+        put(pack, "geo_models/gun/g_lod.json", "{\"minecraft:geometry\": {\"bones\": []}}");
+        assertNull(GunInputs.read("g", files).farModel());
+        for (String bad : new String[]{"[]", "null", "3", "\"\""}) {
+            put(pack, "geo_models/gun/g_lod.json", "{\"minecraft:geometry\": " + bad + "}");
+            assertThrows(BadModelException.class, () -> GunInputs.read("g", files), bad);
+        }
+        put(pack, "geo_models/gun/g_lod.json", "{\"minecraft:geometry\": \"abc\"}");
+        assertNull(GunInputs.read("g", files).farModel());   // no far texture: passed over first
+        pack.put("textures/gun/g_lod.png", png(2, 2, -1));
+        GunInputs in = GunInputs.read("g", files);
+        assertNotNull(in.farModel());
+        assertThrows(BadModelException.class, in::farGeometry);
     }
 
     /** The key is of the contents: equal for copies, different for any one byte. */

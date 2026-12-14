@@ -43,18 +43,21 @@ class ModelFacesParityTest {
         Path pack = root().resolve("build/tacz-pack").resolve(release);
         return new GunInputs.Files() {
             @Override
-            public byte[] pack(String path) {
-                return read(pack.resolve("pack").resolve(path));
+            public byte[] pack(String path, int maxBytes) {
+                return read(pack.resolve("pack").resolve(path), maxBytes);
             }
 
             @Override
-            public byte[] internalAnimation(String name) {
-                return read(pack.resolve("animations").resolve(name));
+            public byte[] internalAnimation(String name, int maxBytes) {
+                return read(pack.resolve("animations").resolve(name), maxBytes);
             }
 
-            private byte[] read(Path p) {
-                try {
-                    return Files.isRegularFile(p) ? Files.readAllBytes(p) : null;
+            private byte[] read(Path p, int maxBytes) {
+                if (!Files.isRegularFile(p)) {
+                    return null;
+                }
+                try (java.io.InputStream in = Files.newInputStream(p)) {
+                    return GunInputs.Files.readAtMost(in, maxBytes, p.toString());
                 } catch (IOException e) {
                     throw new java.io.UncheckedIOException(e);
                 }

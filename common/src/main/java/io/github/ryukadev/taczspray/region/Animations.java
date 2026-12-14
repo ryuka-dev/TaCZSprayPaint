@@ -17,34 +17,33 @@ public final class Animations {
     private Animations() {
     }
 
-    /** @param files the animation files {@link GunInputs#animationPaths} names, read */
-    public static Set<String> moving(Map<String, JsonElement> files) {
+    /** The bones one animation file names, {@code path} only for messages. */
+    public static Set<String> moving(String path, JsonElement file) {
         Set<String> names = new HashSet<>();
-        files.forEach((path, file) -> {
-            if (!file.isJsonObject()) {
-                throw new BadModelException(path + " is not an animation file");
+        if (!file.isJsonObject()) {
+            throw new BadModelException(path + " is not an animation file");
+        }
+        JsonElement animations = file.getAsJsonObject().get("animations");
+        if (animations == null) {
+            return names;
+        }
+        if (!animations.isJsonObject()) {
+            throw new BadModelException(path + ": animations is not an object");
+        }
+        for (Map.Entry<String, JsonElement> a : animations.getAsJsonObject().entrySet()) {
+            if (!a.getValue().isJsonObject()) {
+                throw new BadModelException(path + ": animation " + GunInputs.shown(a.getKey()) + " is not an object");
             }
-            JsonElement animations = file.getAsJsonObject().get("animations");
-            if (animations == null) {
-                return;
+            JsonElement bones = a.getValue().getAsJsonObject().get("bones");
+            if (bones == null) {
+                continue;
             }
-            if (!animations.isJsonObject()) {
-                throw new BadModelException(path + ": animations is not an object");
+            if (!bones.isJsonObject()) {
+                throw new BadModelException(path + ": animation " + GunInputs.shown(a.getKey())
+                        + "'s bones are not an object");
             }
-            for (Map.Entry<String, JsonElement> a : animations.getAsJsonObject().entrySet()) {
-                if (!a.getValue().isJsonObject()) {
-                    throw new BadModelException(path + ": animation " + a.getKey() + " is not an object");
-                }
-                JsonElement bones = a.getValue().getAsJsonObject().get("bones");
-                if (bones == null) {
-                    continue;
-                }
-                if (!bones.isJsonObject()) {
-                    throw new BadModelException(path + ": animation " + a.getKey() + "'s bones are not an object");
-                }
-                names.addAll(((JsonObject) bones).keySet());
-            }
-        });
+            names.addAll(((JsonObject) bones).keySet());
+        }
         return names;
     }
 }

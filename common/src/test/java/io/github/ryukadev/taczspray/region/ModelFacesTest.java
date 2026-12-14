@@ -160,6 +160,22 @@ class ModelFacesTest {
         assertThrows(BadModelException.class, () -> ModelFaces.load(geo(bones.toString())));
     }
 
+    /** One bone with {@code cubes} cubes, each with the six faces when {@code faces}, else none. */
+    private static JsonObject cubes(int cubes, boolean faces) {
+        String cube = "{\"origin\": [0, 0, 0], \"size\": [1, 1, 1], \"uv\": " + (faces ? SIX : "{}") + "}";
+        return geo("{\"name\": \"b\", \"cubes\": [" + String.join(", ", java.util.Collections.nCopies(cubes, cube))
+                + "]}");
+    }
+
+    @Test
+    void cubeAndFaceLimits() {
+        assertEquals(0, ModelFaces.load(cubes(ModelFaces.MAX_CUBES, false)).size());
+        assertThrows(BadModelException.class, () -> ModelFaces.load(cubes(ModelFaces.MAX_CUBES + 1, false)));
+        int whole = ModelFaces.MAX_FACES / 6;
+        assertEquals(whole * 6, ModelFaces.load(cubes(whole, true)).size());
+        assertThrows(BadModelException.class, () -> ModelFaces.load(cubes(whole + 1, true)));
+    }
+
     @Test
     void tooMany() {
         StringBuilder bones = new StringBuilder("{\"name\": \"b\"}");

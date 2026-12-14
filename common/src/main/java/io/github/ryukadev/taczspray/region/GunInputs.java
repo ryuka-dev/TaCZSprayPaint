@@ -45,30 +45,69 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
     public static final Set<String> OWN_ANIMATIONS = Set.of("rifle", "pistol");
     /**
      * As long a file as is read. The default gun packs' largest display is under 10 KB, model under 750 KB, animation
-     * under 650 KB; a texture is bounded by {@link TextureAlpha#MAX_BYTES}.
+     * under 650 KB; a texture is bounded by {@link TextureAlpha#MAX_BYTES}. A file's JSON tree takes some 40 times the
+     * file in memory, hence the models' and animations' 4 MiB.
      */
     public static final int MAX_DISPLAY_BYTES = 1 << 20;
-    public static final int MAX_MODEL_BYTES = 16 << 20;
-    public static final int MAX_ANIMATION_BYTES = 16 << 20;
+    public static final int MAX_MODEL_BYTES = 4 << 20;
+    public static final int MAX_ANIMATION_BYTES = 4 << 20;
+    /**
+     * How deep a file's arrays and objects may nest, checked before it is parsed (the parser and the tree recurse).
+     * The default gun packs' deepest file nests 10 deep.
+     */
+    public static final int MAX_JSON_DEPTH = 64;
+    /**
+     * Changes whenever what is read here, or what {@link #key()} covers, changes: a part of the key, so that results
+     * cached under an older reading are not taken for this one's.
+     */
+    public static final int KEY_VERSION = 1;
     /** A resource path as Minecraft allows it. */
     private static final Pattern PATH = Pattern.compile("[a-z0-9/._-]+");
+    /** A gun's name: one part of a resource path. */
+    private static final Pattern GUN = Pattern.compile("[a-z0-9._-]+");
 
-    /** A gun pack's files, and TaCZ's own animations. */
+    /**
+     * A gun pack's files, and TaCZ's own animations. Each read stops at {@code maxBytes} and one byte more: a file
+     * longer than {@code maxBytes} is not read whole but refused, with a {@link BadModelException}.
+     */
     public interface Files {
         /** The file at {@code path} under the pack's {@code assets/tacz/}, or null when there is none. */
         @Nullable
-        byte[] pack(String path);
+        byte[] pack(String path, int maxBytes);
 
         /** The file {@code name} among TaCZ's own animations ({@code assets/tacz/animations/}), or null. */
         @Nullable
-        byte[] internalAnimation(String name);
+        byte[] internalAnimation(String name, int maxBytes);
+
+        /**
+         * For implementations: at most {@code maxBytes} of {@code in}, reading one byte more to tell a file that is
+         * longer, which is refused.
+         */
+        static byte[] readAtMost(java.io.InputStream in, int maxBytes, String path) throws java.io.IOException {
+            byte[] bytes = in.readNBytes(maxBytes + 1);
+            if (bytes.length > maxBytes) {
+                throw tooLong(path, maxBytes);
+            }
+            return bytes;
+        }
+
+        static BadModelException tooLong(String path, int maxBytes) {
+            return new BadModelException(path + " is longer than " + maxBytes + " bytes");
+        }
     }
 
     public GunInputs {
         animations = Collections.unmodifiableMap(new LinkedHashMap<>(animations));
     }
 
+    /**
+     * @throws BadModelException for a gun whose name is not one part of a resource path ({@code [a-z0-9._-]}, not
+     *                           {@code .} or {@code ..})
+     */
     public static String displayPath(String gun) {
+        if (!GUN.matcher(gun).matches() || gun.equals(".") || gun.equals("..")) {
+            throw new BadModelException("not a gun's name: " + shown(gun));
+        }
         return "display/guns/" + gun + "_display.json";
     }
 
@@ -81,17 +120,18 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
      */
     public static GunInputs read(String gun, Files files) {
         String displayPath = displayPath(gun);
-        byte[] display = need(files.pack(displayPath), displayPath, MAX_DISPLAY_BYTES);
+        byte[] display = need(files.pack(displayPath, MAX_DISPLAY_BYTES), displayPath, MAX_DISPLAY_BYTES);
         JsonObject disp = object(json(display, displayPath), displayPath);
         String modelPath = resourcePath(field(disp, "model"), "geo_models", ".json");
-        byte[] model = need(files.pack(modelPath), modelPath, MAX_MODEL_BYTES);
+        byte[] model = need(files.pack(modelPath, MAX_MODEL_BYTES), modelPath, MAX_MODEL_BYTES);
         String texturePath = resourcePath(field(disp, "texture"), "textures", ".png");
-        byte[] texture = need(files.pack(texturePath), texturePath, TextureAlpha.MAX_BYTES);
+        byte[] texture = need(files.pack(texturePath, TextureAlpha.MAX_BYTES), texturePath, TextureAlpha.MAX_BYTES);
         byte[][] far = far(disp, files);
         Map<String, byte[]> animations = new LinkedHashMap<>();
         for (String path : animationPaths(disp)) {
             boolean internal = path.startsWith(INTERNAL);
-            byte[] bytes = internal ? files.internalAnimation(path.substring(INTERNAL.length())) : files.pack(path);
+            byte[] bytes = internal ? files.internalAnimation(path.substring(INTERNAL.length()), MAX_ANIMATION_BYTES)
+                    : files.pack(path, MAX_ANIMATION_BYTES);
             animations.put(path, need(bytes, path, MAX_ANIMATION_BYTES));
         }
         return new GunInputs(gun, display, model, texture, far[0], far[1], animations);
@@ -99,7 +139,9 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
 
     /**
      * The far model and texture, or two nulls, as the generator's {@code render.load(gun, lod=True)} and the
-     * exceptions its caller passes over (a key missing, another namespace, a file not there).
+     * exceptions its caller passes over (a key missing, another namespace, a file not there), checked in its order.
+     * What it failed on instead (a far model file that is not JSON, its geometry neither an object nor a list with
+     * something in it) is refused; a geometry that is a list but not a usable one is refused when it is read.
      */
     private static byte[][] far(JsonObject disp, Files files) {
         byte[][] none = {null, null};
@@ -114,7 +156,7 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         if (modelPath == null) {
             return none;
         }
-        byte[] model = files.pack(modelPath);
+        byte[] model = files.pack(modelPath, MAX_MODEL_BYTES);
         if (model == null) {
             return none;
         }
@@ -123,8 +165,16 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         if (!file.isJsonObject()) {
             throw new BadModelException(modelPath + " is not an object");
         }
-        if (!file.getAsJsonObject().has("minecraft:geometry")) {
+        JsonElement geometry = file.getAsJsonObject().get("minecraft:geometry");
+        // geo["minecraft:geometry"][0]: a KeyError (passed over) when there is none, or it is an object; a non-empty
+        // list or string goes on (a string fails later); anything else fails there
+        if (geometry == null || geometry.isJsonObject()) {
             return none;   // an older format the generator did not read
+        }
+        boolean goesOn = geometry.isJsonArray() ? !geometry.getAsJsonArray().isEmpty()
+                : geometry.isJsonPrimitive() && geometry.getAsJsonPrimitive().isString() && !geometry.getAsString().isEmpty();
+        if (!goesOn) {
+            throw new BadModelException(modelPath + ": minecraft:geometry is not a list of geometries");
         }
         if (!lod.has("texture")) {
             return none;
@@ -133,7 +183,7 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         if (texturePath == null) {
             return none;
         }
-        byte[] texture = files.pack(texturePath);
+        byte[] texture = files.pack(texturePath, TextureAlpha.MAX_BYTES);
         if (texture == null) {
             return none;
         }
@@ -167,7 +217,8 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         if (truthy(own)) {
             if (!own.isJsonPrimitive() || !own.getAsJsonPrimitive().isString()
                     || !OWN_ANIMATIONS.contains(own.getAsString())) {
-                throw new BadModelException("use_default_animation is not one of " + OWN_ANIMATIONS + ": " + own);
+                throw new BadModelException("use_default_animation is not one of " + OWN_ANIMATIONS + ": "
+                        + (own.isJsonPrimitive() ? shown(own.getAsString()) : "a " + kind(own)));
             }
             paths.add(INTERNAL + own.getAsString() + "_default.animation.json");
         }
@@ -188,11 +239,11 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         return farModel == null ? null : geometry(farModel, "the far model");
     }
 
-    /** The bones the gun's animations move ({@link Animations}). */
+    /** The bones the gun's animations move ({@link Animations}): one file's tree at a time. */
     public Set<String> moving() {
-        Map<String, JsonElement> files = new LinkedHashMap<>();
-        animations.forEach((path, bytes) -> files.put(path, json(bytes, path)));
-        return Animations.moving(files);
+        Set<String> names = new java.util.HashSet<>();
+        animations.forEach((path, bytes) -> names.addAll(Animations.moving(path, json(bytes, path))));
+        return names;
     }
 
     /**
@@ -206,6 +257,7 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+        d.update(ByteBuffer.allocate(4).putInt(KEY_VERSION).array());
         field(d, gun.getBytes(StandardCharsets.UTF_8));
         for (byte[] b : new byte[][]{display, model, texture, farModel, farTexture}) {
             field(d, b);
@@ -245,7 +297,10 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         throw new BadModelException(what + " has no geometry");
     }
 
-    /** A gun pack's JSON as TaCZ reads it: UTF-8 (strictly), a byte order mark at its start passed over. */
+    /**
+     * A gun pack's JSON as TaCZ reads it: UTF-8 (strictly), a byte order mark at its start passed over, comments and
+     * trailing commas allowed; nested at most {@link #MAX_JSON_DEPTH} deep.
+     */
     static JsonElement json(byte[] bytes, String what) {
         String text;
         try {
@@ -254,14 +309,63 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         } catch (CharacterCodingException e) {
             throw new BadModelException(what + " is not UTF-8", e);
         }
-        if (text.startsWith("﻿")) {
+        if (text.startsWith("\uFEFF")) {
             text = text.substring(1);
+        }
+        int depth = depth(text);
+        if (depth > MAX_JSON_DEPTH) {
+            throw new BadModelException(what + " nests " + depth + " deep, past " + MAX_JSON_DEPTH);
         }
         try {
             return StudioFiles.loose(text);
         } catch (RuntimeException e) {
-            throw new BadModelException(what + " is not JSON: " + e.getMessage(), e);
+            throw new BadModelException(what + " is not JSON: " + shown(String.valueOf(e.getMessage())), e);
         }
+    }
+
+    /**
+     * How deep the text's brackets nest, outside strings and comments as {@link StudioFiles#loose} reads them; past
+     * {@link #MAX_JSON_DEPTH} it stops counting.
+     */
+    static int depth(String text) {
+        int n = text.length();
+        int depth = 0;
+        int deepest = 0;
+        for (int i = 0; i < n; i++) {
+            char c = text.charAt(i);
+            if (c == '"') {
+                for (i++; i < n && text.charAt(i) != '"'; i++) {
+                    if (text.charAt(i) == '\\') {
+                        i++;
+                    }
+                }
+            } else if (text.startsWith("//", i)) {
+                while (i < n && text.charAt(i) != '\n') {
+                    i++;
+                }
+            } else if (text.startsWith("/*", i)) {
+                int end = text.indexOf("*/", i + 2);
+                i = end < 0 ? n : end + 1;
+            } else if (c == '[' || c == '{') {
+                deepest = Math.max(deepest, ++depth);
+                if (deepest > MAX_JSON_DEPTH) {
+                    return deepest;
+                }
+            } else if (c == ']' || c == '}') {
+                depth--;
+            }
+        }
+        return deepest;
+    }
+
+    /** Text from a file, for a message: at most 40 characters of it, quoted. */
+    static String shown(String text) {
+        return '"' + (text.length() > 40 ? text.substring(0, 40) + "..." : text) + '"';
+    }
+
+    /** What a JSON value is, for a message (never the value itself: printing it recurses through it). */
+    static String kind(JsonElement e) {
+        return e.isJsonArray() ? "list" : e.isJsonObject() ? "object" : e.isJsonNull() ? "null" : "value";
     }
 
     private static JsonElement field(JsonObject o, String key) {
@@ -324,7 +428,7 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
             throw new BadModelException(path + " is not in the gun pack");
         }
         if (bytes.length > limit) {
-            throw new BadModelException(path + " is " + bytes.length + " bytes, past " + limit);
+            throw Files.tooLong(path, limit);
         }
         return bytes;
     }
