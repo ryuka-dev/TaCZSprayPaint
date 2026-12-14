@@ -316,11 +316,44 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         if (depth > MAX_JSON_DEPTH) {
             throw new BadModelException(what + " nests " + depth + " deep, past " + MAX_JSON_DEPTH);
         }
+        JsonElement parsed;
         try {
-            return StudioFiles.loose(text);
-        } catch (RuntimeException e) {
+            parsed = StudioFiles.loose(text);
+        } catch (RuntimeException | StackOverflowError e) {
             throw new BadModelException(what + " is not JSON: " + shown(String.valueOf(e.getMessage())), e);
         }
+        // counted again on what was read: the scan above passes over a lenient literal's quote as a string's start
+        if (treeDepth(parsed) > MAX_JSON_DEPTH) {
+            throw new BadModelException(what + " nests past " + MAX_JSON_DEPTH);
+        }
+        return parsed;
+    }
+
+    /** How deep arrays and objects nest in a tree, walked without recursion; past the limit it stops. */
+    static int treeDepth(JsonElement root) {
+        java.util.ArrayDeque<JsonElement> stack = new java.util.ArrayDeque<>();
+        java.util.ArrayDeque<Integer> depths = new java.util.ArrayDeque<>();
+        stack.push(root);
+        depths.push(1);
+        int deepest = 0;
+        while (!stack.isEmpty()) {
+            JsonElement e = stack.pop();
+            int d = depths.pop();
+            if (!e.isJsonArray() && !e.isJsonObject()) {
+                continue;
+            }
+            deepest = Math.max(deepest, d);
+            if (deepest > MAX_JSON_DEPTH) {
+                return deepest;
+            }
+            Iterable<JsonElement> children = e.isJsonArray() ? e.getAsJsonArray()
+                    : e.getAsJsonObject().entrySet().stream().map(java.util.Map.Entry::getValue).toList();
+            for (JsonElement child : children) {
+                stack.push(child);
+                depths.push(d + 1);
+            }
+        }
+        return deepest;
     }
 
     /**

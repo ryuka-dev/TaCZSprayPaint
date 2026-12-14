@@ -219,6 +219,12 @@ class GunInputsTest {
         assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
         gun(head + "null, \"x\": \"" + "[".repeat(1000) + "\" /* " + "{".repeat(1000) + " */}");
         assertTrue(GunInputs.read("g", files).animations().isEmpty());
+        // a lenient literal with a quote in it, which the scan takes for a string's start: counted on the tree
+        String hidden = "[a\", " + "[".repeat(1000) + "]".repeat(1000) + ", \"b\"]";
+        assertTrue(GunInputs.depth(hidden) <= GunInputs.MAX_JSON_DEPTH, "the scan alone misses it");
+        assertNotNull(io.github.ryukadev.taczspray.StudioFiles.loose(hidden), "and the lenient reader takes it");
+        gun(head + "null, \"x\": " + hidden + "}");
+        assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
         // a default animation that is no name: the message does not print it
         gun(head + "[[[[1]]]]}");
         BadModelException e = assertThrows(BadModelException.class, () -> GunInputs.read("g", files));
