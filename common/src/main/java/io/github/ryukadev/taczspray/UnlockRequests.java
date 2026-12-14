@@ -11,6 +11,11 @@ import java.util.function.UnaryOperator;
  * What a client asks of unlock mode, from the bytes it sent to the answer: read, held to the rate limit, checked and
  * done through the {@link Server} the loader gives, answered with a status. Every request that reads is answered,
  * even when doing it throws. The loader sends the answer. The server thread's.
+ *
+ * <p>A request that throws is answered {@code UNAVAILABLE}, which then does not always mean nothing was done: an
+ * action can throw after its change to the record was made (a draw paid for and its looks unlocked, then something
+ * after it failed). What was done still reaches the client, through the player's own data and view, which go ahead of
+ * the answer. A screen that gets {@code UNAVAILABLE} reads the state from there before offering the same again.
  */
 public final class UnlockRequests {
     /** Requests: ten at once, one more each second (20 ticks). A draw counts twice. */

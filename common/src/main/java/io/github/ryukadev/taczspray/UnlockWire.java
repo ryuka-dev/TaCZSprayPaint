@@ -127,6 +127,11 @@ public final class UnlockWire {
     public record Draw(int nonce, boolean ten, @Nullable String series) implements Request {
     }
 
+    /**
+     * How a request went. {@code UNAVAILABLE}: the record could not be changed (read-only this run), or doing the
+     * request failed, possibly after it was done; the player's own data and view, sent ahead, say which
+     * ({@link UnlockRequests}).
+     */
     public enum Status { DONE, REFUSED, LIMITED, UNAVAILABLE }
 
     /** What a pull gave, for the client to show. */
