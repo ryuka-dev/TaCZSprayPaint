@@ -111,19 +111,9 @@ public final class SyncState {
                 continue;
             }
             UnlockRecord r = records.apply(p);
-            UnlockWire.Config config = config(r);
-            Sent now = new Sent(UnlockWire.round(r.round()), UnlockWire.config(config),
-                    UnlockWire.unlocked(needsUnlocked(config) ? looks(r.unlocked()) : List.of()));
-            Sent before = sent.get(p);
-            byte[] entry = entry(p, now, before);
+            byte[] entry = viewEntry(p, r, problems);
             if (entry != null) {
-                if (UnlockWire.looksSize(1, entry.length) > UnlockWire.BUDGET) {
-                    problems.accept(p + "'s unlock view is " + entry.length + " bytes, more than a message holds: "
-                            + "not sent");
-                } else {
-                    sent.put(p, now);
-                    entries.add(entry);
-                }
+                entries.add(entry);
             }
             byte[] m = UnlockWire.encode(new UnlockWire.Mine(r.balances(), r.pity(), looks(r.unlocked())));
             if (!Arrays.equals(m, mine.get(p))) {
@@ -153,6 +143,35 @@ public final class SyncState {
         }
         mine.put(player, m);
         return m;
+    }
+
+    /**
+     * The player's view, now, as a message for everyone, when parts of it differ from what was last sent (null when none
+     * do, or it is too large to send): for an answer to their request, which should not arrive before the view it
+     * changed. What it holds is not sent again at the next {@link #flush}.
+     */
+    @Nullable
+    public byte[] viewNow(UUID player, UnlockRecord r, Consumer<String> problems) {
+        byte[] entry = viewEntry(player, r, problems);
+        return entry == null ? null : UnlockWire.looks(false, List.of(entry));
+    }
+
+    /** The entry for the parts of the player's view that changed, kept as sent; null when none did or it is too large. */
+    @Nullable
+    private byte[] viewEntry(UUID p, UnlockRecord r, Consumer<String> problems) {
+        UnlockWire.Config config = config(r);
+        Sent now = new Sent(UnlockWire.round(r.round()), UnlockWire.config(config),
+                UnlockWire.unlocked(needsUnlocked(config) ? looks(r.unlocked()) : List.of()));
+        byte[] entry = entry(p, now, sent.get(p));
+        if (entry == null) {
+            return null;
+        }
+        if (UnlockWire.looksSize(1, entry.length) > UnlockWire.BUDGET) {
+            problems.accept(p + "'s unlock view is " + entry.length + " bytes, more than a message holds: not sent");
+            return null;
+        }
+        sent.put(p, now);
+        return entry;
     }
 
     /** A digest of every view sent, as {@link UnlockProjection#digest} has it on a client that took them all. */

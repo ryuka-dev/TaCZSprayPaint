@@ -394,6 +394,29 @@ class UnlockSyncTest {
         assertNotNull(entries(f.toAll()).get(0).config());
     }
 
+    @Test
+    void aViewSentForAnAnswerIsNotSentAgainAtTheEndOfTheTick() {
+        records = new HashMap<>();
+        SyncState s = new SyncState();
+        s.facts(facts);
+        UnlockProjection client = new UnlockProjection();
+        records.put(ME, mine());
+        s.joined(ME).forEach(client::acceptLooks);
+        flush(s).toAll().forEach(client::acceptLooks);
+        assertNull(s.viewNow(ME, records.get(ME), p -> { }), "nothing changed");
+        records.put(ME, records.get(ME).nextRound().withFavorites(List.of(pattern)));
+        s.changed(ME);
+        byte[] now = s.viewNow(ME, records.get(ME), p -> { });
+        UnlockWire.Looks looks = UnlockWire.decodeLooks(now);
+        assertFalse(looks.reset());
+        assertEquals(1, looks.entries().get(0).round());
+        assertNotNull(looks.entries().get(0).config());
+        assertNull(looks.entries().get(0).unlocked());
+        client.acceptLooks(now);
+        assertEquals(List.of(), flush(s).toAll(), "already sent");
+        assertEquals(s.digest(), client.digest());
+    }
+
     // --- requests
 
     private static RequestCheck.Outcome ask(UnlockRecord r, UnlockWire.Request q) {

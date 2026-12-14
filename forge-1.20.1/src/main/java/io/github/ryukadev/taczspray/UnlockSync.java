@@ -24,6 +24,11 @@ import java.util.function.UnaryOperator;
  * Unlock mode between the server and its clients: every player's view goes to everyone, a player's own balances and
  * looks to them, and what a client asks for is checked and done. Only in unlock mode; a spray-mode world sends
  * nothing. The records stay {@link UnlockStore}'s: this keeps only what was sent ({@link SyncState}).
+ *
+ * <p>The order a client can count on, all on one connection: changes go out at the end of the tick they were made in;
+ * the answer to a request comes after what the request changed, the player's own data ({@code Mine}) and their view
+ * ({@code Looks}) first, then the {@code Reply}. A screen that gets {@code DONE} reads the new state from the
+ * client's copy already.
  */
 @Mod.EventBusSubscriber(modid = TaczSpray.MOD_ID)
 public final class UnlockSync {
@@ -215,10 +220,17 @@ public final class UnlockSync {
         if (answer.isEmpty()) {
             return;
         }
-        // the balances the request changed arrive before the answer
-        byte[] own = STATE.own(id, UnlockStore.get(id));
+        // what the request changed arrives before the answer: the player's own data to them, their view to everyone
+        // (as the end of the tick would have sent it; it is not sent again then)
+        UnlockRecord now = UnlockStore.get(id);
+        byte[] own = STATE.own(id, now);
         if (own != null) {
             Network.sendTo(player, new UnlockBytes.Mine(own));
+        }
+        byte[] view = STATE.viewNow(id, now, problem -> TaczSpray.LOG.error("Unlock mode: {}", problem));
+        if (view != null) {
+            Network.sendToAll(new UnlockBytes.Looks(view));
+            sentBytes += (long) view.length * s.getPlayerList().getPlayerCount();
         }
         Network.sendTo(player, new UnlockBytes.Reply(UnlockWire.encode(answer.get())));
     }
