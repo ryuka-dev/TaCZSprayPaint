@@ -167,7 +167,7 @@ public final class RecordCodec {
                         return (int) (long) n;
                     }),
                     numberMap(o, "batches", n -> n),
-                    string(o, "prices"), o.has("seen") ? string(o, "seen") : "", favorites, guns, types, fallback,
+                    string(o, "prices"), seen(o), favorites, guns, types, fallback,
                     (int) whole(o, "round", 0, Integer.MAX_VALUE));
             return new Stamped(r, stamp, dropped[0]);
         } catch (IllegalArgumentException | NullPointerException e) {
@@ -213,6 +213,19 @@ public final class RecordCodec {
             throw new IllegalArgumentException("no \"" + key + "\"");
         }
         return e;
+    }
+
+    /**
+     * The mode the player last saw. Only a hint's memory: a value this version does not know (a later one's, or an
+     * edit) is read as none, not a reason to refuse the record.
+     */
+    private static String seen(JsonObject o) {
+        JsonElement e = o.get("seen");
+        if (e instanceof JsonPrimitive p && p.isString()
+                && (UnlockRecord.SEEN_SPRAY.equals(p.getAsString()) || UnlockRecord.SEEN_UNLOCK.equals(p.getAsString()))) {
+            return p.getAsString();
+        }
+        return "";
     }
 
     private static String string(JsonObject o, String key) {

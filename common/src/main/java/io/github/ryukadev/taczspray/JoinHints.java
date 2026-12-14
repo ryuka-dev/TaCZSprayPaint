@@ -30,10 +30,12 @@ public final class JoinHints {
 
     /** @param prices the price list's {@link #fingerprint} (only used in unlock mode) */
     public static Result on(UnlockRecord r, Mode mode, String prices) {
+        boolean has = !r.unlocked().isEmpty() || !r.balances().isEmpty();
         if (mode == Mode.UNLOCK) {
             Hint hint = Hint.NONE;
             if (UnlockRecord.SEEN_SPRAY.equals(r.seen())) {
-                hint = Hint.BACK_TO_UNLOCK;
+                // "what you unlocked is still here" says nothing to someone who had nothing
+                hint = has ? Hint.BACK_TO_UNLOCK : Hint.NONE;
             } else if (UnlockRecord.SEEN_UNLOCK.equals(r.seen()) && !r.prices().isEmpty()
                     && !r.prices().equals(prices)) {
                 hint = Hint.PRICES_CHANGED;
@@ -45,7 +47,6 @@ public final class JoinHints {
         if (!UnlockRecord.SEEN_UNLOCK.equals(r.seen())) {
             return new Result(Hint.NONE, r);
         }
-        boolean has = !r.unlocked().isEmpty() || !r.balances().isEmpty();
         return new Result(has ? Hint.NOW_SPRAY : Hint.NONE, r.withSeen(UnlockRecord.SEEN_SPRAY));
     }
 
