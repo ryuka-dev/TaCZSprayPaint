@@ -1,0 +1,75 @@
+package io.github.ryukadev.taczspray;
+
+import javax.annotation.Nullable;
+import java.util.List;
+import java.util.function.DoubleSupplier;
+
+/**
+ * What a can does in unlock mode, worked out on the player's record: a plain can draws once from the plain pool, a
+ * case ten times, a series can from its series, a can of one finish unlocks it (refused when the player has it). No
+ * gun is needed: a draw unlocks patterns for the player. The caller keeps the record and takes the can only on
+ * {@link UnlockDraw.Done}.
+ */
+public final class UnlockCan {
+    private UnlockCan() {
+    }
+
+    /** Why a can did nothing (the can is not taken). */
+    public enum Refusal {
+        /** The series the can is of, or the one plain cans draw from, is not on this server. */
+        NO_SERIES,
+        /** Nothing to draw from it here. */
+        EMPTY,
+        /** Duplicates are off and too few new patterns are left. */
+        NOTHING_NEW,
+        /** A can of one finish, which the player has. */
+        HAD,
+        /** A can of one finish this server does not have. */
+        NO_LOOK
+    }
+
+    public sealed interface Result permits Done, Refused {
+    }
+
+    /** @param pulls what the can gave, in order (one for a can of one finish, always new) */
+    public record Done(UnlockRecord record, List<UnlockDraw.Pull> pulls) implements Result {
+        public Done {
+            pulls = List.copyOf(pulls);
+        }
+    }
+
+    /** @param subject the series or the finish the refusal is about, or null */
+    public record Refused(Refusal why, @Nullable String subject) implements Result {
+    }
+
+    /**
+     * @param look   the finish a can of one finish gives, or null
+     * @param series the series a series can draws from, or null (both null: a plain can)
+     * @param rolls  1 for a can, 10 for a case
+     */
+    public static Result use(UnlockRecord record, @Nullable String look, @Nullable String series, int rolls,
+                             FinishTable table, UnlockPools pools, UnlockRules rules, DoubleSupplier random) {
+        if (look != null) {
+            UnlockPool one = UnlockPool.of("look", table, FinishTable.Pool.of(look), p -> { });
+            if (!one.has(look)) {
+                return new Refused(Refusal.NO_LOOK, look);
+            }
+            if (record.has(look)) {
+                return new Refused(Refusal.HAD, look);
+            }
+            UnlockRecord r = UnlockDraw.place(record.unlock(look), look, one);
+            return new Done(r, List.of(new UnlockDraw.Pull(look, one.gradeOf(look), true, 0, false)));
+        }
+        UnlockPools.Entry entry = series != null ? pools.series(series) : pools.plain();
+        if (entry == null) {
+            return new Refused(table.size() == 0 ? Refusal.EMPTY : Refusal.NO_SERIES, series);
+        }
+        UnlockDraw.Result drawn = UnlockDraw.draw(record, entry.pool(), rules, rolls, UnlockDraw.Payment.ITEM,
+                entry.refunds(), random);
+        if (drawn instanceof UnlockDraw.Done d) {
+            return new Done(d.record(), d.pulls());
+        }
+        UnlockDraw.Refusal why = ((UnlockDraw.Refused) drawn).why();
+        return new Refused(why == UnlockDraw.Refusal.NOTHING_NEW ? Refusal.NOTHING_NEW : Refusal.EMPTY, series);
+    }
+}

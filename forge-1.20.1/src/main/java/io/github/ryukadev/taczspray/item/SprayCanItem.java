@@ -6,6 +6,12 @@ import io.github.ryukadev.taczspray.FinishOffer;
 import io.github.ryukadev.taczspray.FinishTable;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.Mode;
+import io.github.ryukadev.taczspray.UnlockCan;
+import io.github.ryukadev.taczspray.UnlockDraw;
+import io.github.ryukadev.taczspray.UnlockRecord;
+import io.github.ryukadev.taczspray.UnlockStore;
+import io.github.ryukadev.taczspray.WorldMode;
 import io.github.ryukadev.taczspray.PaintableGuns;
 import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.TenPull;
@@ -118,6 +124,64 @@ public final class SprayCanItem extends PaintingItem {
         player.getInventory().setChanged();
         Network.sendTo(player, new RevealMessage(gun, finish, table.reel(id, draw.pool(), finish, random::nextDouble)));
         return 1;
+    }
+
+    /** In an unlock-mode world a can unlocks finishes for the player: no gun needed. */
+    @Override
+    protected boolean standsAlone(Level level) {
+        return (level.isClientSide ? ClientCatalog.mode() : WorldMode.current()) == Mode.UNLOCK;
+    }
+
+    /**
+     * Unlock mode: draws (or unlocks the one finish of a labelled can) into the player's record, and says what came
+     * out in the chat. Nothing is taken when the draw is refused or the record cannot be changed now.
+     */
+    @Override
+    protected int applyAlone(ServerPlayer player, ItemStack self) {
+        String language = player.getLanguage();
+        Optional<CanLabel> label = CanLabel.of(self);
+        if (label.isEmpty()) {
+            player.displayClientMessage(Component.translatable("taczspray.message.bad_can"), true);
+            return 0;
+        }
+        UnlockCan.Result[] result = new UnlockCan.Result[1];
+        var random = player.getRandom();
+        Optional<UnlockRecord> kept = UnlockStore.change(player.getUUID(), r -> {
+            result[0] = UnlockCan.use(r, label.get().look(), label.get().series(), rolls, FinishTables.current(),
+                    FinishTables.pools(), FinishTables.unlock(), random::nextDouble);
+            return result[0] instanceof UnlockCan.Done d ? d.record() : r;
+        });
+        if (kept.isEmpty()) {
+            player.displayClientMessage(Component.translatable("taczspray.message.records_unavailable"), true);
+            return 0;
+        }
+        if (result[0] instanceof UnlockCan.Refused no) {
+            player.displayClientMessage(refusal(no, language), true);
+            return 0;
+        }
+        for (UnlockDraw.Pull p : ((UnlockCan.Done) result[0]).pulls()) {
+            player.sendSystemMessage(Component.translatable(p.fresh() ? "taczspray.message.unlocked"
+                    : "taczspray.message.duplicate", FinishTables.lookName(p.look(), language),
+                    Component.translatable("taczspray.grade." + p.grade())));
+        }
+        return 1;
+    }
+
+    private static Component refusal(UnlockCan.Refused no, String language) {
+        return switch (no.why()) {
+            case NO_SERIES -> Component.translatable("taczspray.message.no_series",
+                    no.subject() != null ? no.subject() : String.valueOf(FinishTables.plain().missingSeries()));
+            case EMPTY -> Component.translatable("taczspray.message.nothing_to_unlock");
+            case NOTHING_NEW -> Component.translatable("taczspray.message.nothing_new");
+            case HAD -> Component.translatable("taczspray.message.had", FinishTables.lookName(no.subject(), language));
+            case NO_LOOK -> Component.translatable("taczspray.message.no_look_here",
+                    FinishTables.lookName(no.subject(), language));
+        };
+    }
+
+    @Override
+    protected String descriptionKey() {
+        return super.descriptionKey() + (ClientCatalog.mode() == Mode.UNLOCK ? "_unlock" : "");
     }
 
     /** The series or the finish a labelled can gives. Client only (tooltips), with the names the server sent. */

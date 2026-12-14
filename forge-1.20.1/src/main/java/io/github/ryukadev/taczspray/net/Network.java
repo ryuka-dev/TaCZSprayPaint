@@ -21,7 +21,8 @@ public final class Network {
     // 4: finishes painted by hand (a picture's head in CustomLookMessage, its pixels in PicturePartMessages)
     // 5: tiles and shapes of a painted finish (in CustomLookMessage; the frames of their own after its pictures'
     // parts)
-    private static final String PROTOCOL = "5";
+    // 6: the world's mode in CatalogMessage
+    private static final String PROTOCOL = "6";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(TaczSpray.id("main"),
             () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 

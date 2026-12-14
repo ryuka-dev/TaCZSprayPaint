@@ -48,8 +48,12 @@ public final class NetworkTestAccess {
     public static Set<String> roundTripCatalog(Set<String> custom) {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         new CatalogMessage(Map.of("metal", Map.of("en_us", "Metal")), custom,
-                io.github.ryukadev.taczspray.Finish.defaultBandUppers()).encode(buf);
-        return CatalogMessage.decode(buf).custom();
+                io.github.ryukadev.taczspray.Finish.defaultBandUppers(), io.github.ryukadev.taczspray.Mode.UNLOCK).encode(buf);
+        CatalogMessage back = CatalogMessage.decode(buf);
+        if (back.mode() != io.github.ryukadev.taczspray.Mode.UNLOCK) {
+            throw new AssertionError("the mode did not come through");
+        }
+        return back.custom();
     }
 
     /** A pick through the wire: [nonce, index] as the server reads them. */

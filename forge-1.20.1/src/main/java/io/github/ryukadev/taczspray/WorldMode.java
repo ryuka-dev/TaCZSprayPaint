@@ -52,6 +52,9 @@ public final class WorldMode {
         current = mode;
         TaczSpray.LOG.info("This world is in {} mode ({})", mode.key(), file);
         dropUncraftable(server.getRecipeManager(), mode);
+        if (mode == Mode.UNLOCK) {
+            FinishTables.tellPoolProblems();
+        }
     }
 
     @SubscribeEvent

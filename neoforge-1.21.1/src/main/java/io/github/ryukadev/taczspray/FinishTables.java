@@ -56,6 +56,10 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     private static volatile FinishOffer offer = FinishOffer.EMPTY;
     /** The owner's unlock-mode rules, read with the rest (whatever the world's mode: they are cheap to read). */
     private static volatile UnlockRules unlock = UnlockRules.DEFAULT;
+    /** The unlock-mode pools, with the rules: worked out at every load, used only in unlock mode. */
+    private static volatile UnlockPools pools = UnlockPools.NONE;
+    /** What was wrong with them, told when the world is in unlock mode (a spray-mode owner need not hear it). */
+    private static volatile List<String> poolProblems = List.of();
     /** The owner's finishes on their way to each player. Server thread only. */
     private static final Outbox<UUID, CustomPacketPayload> OUTBOX = new Outbox<>();
 
@@ -79,6 +83,15 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
 
     public static UnlockRules unlock() {
         return unlock;
+    }
+
+    public static UnlockPools pools() {
+        return pools;
+    }
+
+    /** Logs what is wrong with the unlock-mode pools (the world is in unlock mode). */
+    public static void tellPoolProblems() {
+        poolProblems.forEach(p -> TaczSpray.LOG.warn("Unlock mode: {}", p));
     }
 
     public static FinishOffer.Plain plain() {
@@ -128,7 +141,8 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     public static void sync(OnDatapackSyncEvent event) {
         FinishOffer now = offer;
         CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(),
-                now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers());
+                now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers(),
+                WorldMode.current());
         List<CustomPacketPayload> messages = new ArrayList<>();
         for (CustomFinish c : now.custom().values()) {
             messages.add(CustomLookMessage.of(c.look()));
@@ -224,5 +238,11 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         offer = FinishOffer.build(read, Settings::grades, Settings::wearBands, Settings.plainSeries(), loaded.custom(),
                 loaded.series(), Paintings.shipped());
         unlock = Settings.unlockRules();
+        List<String> problems = new ArrayList<>();
+        pools = UnlockPools.build(offer, unlock, problems::add);
+        poolProblems = List.copyOf(problems);
+        if (WorldMode.known() == Mode.UNLOCK) {
+            tellPoolProblems();
+        }
     }
 }

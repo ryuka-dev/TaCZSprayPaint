@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray;
 import io.github.ryukadev.taczspray.dev.BoardBench;
 import io.github.ryukadev.taczspray.dev.CleanHud;
 import io.github.ryukadev.taczspray.dev.CrashCheck;
+import io.github.ryukadev.taczspray.dev.UnlockCheck;
 import io.github.ryukadev.taczspray.dev.DevKit;
 import io.github.ryukadev.taczspray.dev.Gallery;
 import io.github.ryukadev.taczspray.dev.TextureDump;
@@ -65,6 +66,9 @@ public final class TaczSpray {
         }
         if (CrashCheck.run() > 0) {
             CrashCheck.start();
+        }
+        if (UnlockCheck.on()) {
+            UnlockCheck.start();
         }
     }
 }

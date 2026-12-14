@@ -50,6 +50,27 @@ public abstract class PaintingItem extends Item {
      */
     protected abstract int apply(ServerPlayer player, ItemStack self, ItemStack gun);
 
+    /**
+     * Whether this item works on its own, with no gun in the off hand (a can in an unlock-mode world). Asked on both
+     * sides; the client knows the world's mode from the server.
+     */
+    protected boolean standsAlone(Level level) {
+        return false;
+    }
+
+    /**
+     * Server only, when the time is up, for an item that {@link #standsAlone}: do it and tell the player. How many of
+     * this item that used up (outside creative mode); 0 when nothing happened.
+     */
+    protected int applyAlone(ServerPlayer player, ItemStack self) {
+        return 0;
+    }
+
+    /** The translation key of the line that says how to use it. */
+    protected String descriptionKey() {
+        return getDescriptionId() + ".desc";
+    }
+
     protected abstract SoundEvent sound();
 
     /** The mist's colour this tick, 0xRRGGBB. */
@@ -60,6 +81,10 @@ public abstract class PaintingItem extends Item {
         ItemStack self = player.getItemInHand(hand);
         if (hand != InteractionHand.MAIN_HAND) {
             return InteractionResultHolder.pass(self);
+        }
+        if (standsAlone(level)) {
+            player.startUsingItem(hand);
+            return InteractionResultHolder.consume(self);
         }
         ItemStack gun = player.getOffhandItem();
         if (FinishTables.gunId(gun) == null) {
@@ -106,7 +131,12 @@ public abstract class PaintingItem extends Item {
 
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity) {
-        if (!level.isClientSide && entity instanceof ServerPlayer player) {
+        if (!level.isClientSide && entity instanceof ServerPlayer player && standsAlone(level)) {
+            int used = applyAlone(player, stack);
+            if (!player.getAbilities().instabuild) {
+                stack.shrink(used);
+            }
+        } else if (!level.isClientSide && entity instanceof ServerPlayer player) {
             ItemStack gun = player.getOffhandItem();
             // checked again: the gun may have been swapped while spraying
             Component no = FinishTables.gunId(gun) == null
@@ -127,7 +157,7 @@ public abstract class PaintingItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable(getDescriptionId() + ".desc").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable(descriptionKey()).withStyle(ChatFormatting.GRAY));
     }
 
     @Override

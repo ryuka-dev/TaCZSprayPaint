@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.net;
 import io.github.ryukadev.taczspray.CustomFinish;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.TaczSpray;
 import net.minecraft.network.FriendlyByteBuf;
@@ -13,6 +14,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -23,8 +25,10 @@ import java.util.Set;
  * @param series series id to {language: name} ({@code ""} for a name in any language)
  * @param custom the owner's finishes, {@code custom_<folder>}
  * @param bands  where each wear band ends, factory new first (a data pack may move them), for the wear bar
+ * @param mode   the world's mode (an unlock-mode can needs no gun in the off hand)
  */
-public record CatalogMessage(Map<String, Map<String, String>> series, Set<String> custom, double[] bands) implements CustomPacketPayload {
+public record CatalogMessage(Map<String, Map<String, String>> series, Set<String> custom, double[] bands,
+                             Mode mode) implements CustomPacketPayload {
     public static final Type<CatalogMessage> TYPE = new Type<>(TaczSpray.id("catalog"));
     static final StreamCodec<FriendlyByteBuf, CatalogMessage> CODEC = StreamCodec.ofMember(CatalogMessage::encode, CatalogMessage::decode);
 
@@ -65,12 +69,13 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
             throw new IllegalArgumentException("bad wear bands");
         }
         bands = bands.clone();
+        Objects.requireNonNull(mode, "mode");
     }
 
-    public static CatalogMessage of(Map<String, Series> series, Set<String> custom, double[] bands) {
+    public static CatalogMessage of(Map<String, Series> series, Set<String> custom, double[] bands, Mode mode) {
         Map<String, Map<String, String>> names = new LinkedHashMap<>();
         series.forEach((id, s) -> names.put(id, s.names()));
-        return new CatalogMessage(names, custom, bands);
+        return new CatalogMessage(names, custom, bands, mode);
     }
 
     void encode(FriendlyByteBuf buf) {
@@ -88,6 +93,7 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
         for (double b : bands) {
             buf.writeDouble(b);
         }
+        buf.writeByte(mode == Mode.UNLOCK ? 1 : 0);
     }
 
     static CatalogMessage decode(FriendlyByteBuf buf) {
@@ -120,7 +126,11 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
         for (int i = 0; i < bands.length; i++) {
             bands[i] = buf.readDouble();
         }
-        return new CatalogMessage(series, custom, bands);
+        int mode = buf.readByte();
+        if (mode != 0 && mode != 1) {
+            throw new IllegalArgumentException("bad mode " + mode);
+        }
+        return new CatalogMessage(series, custom, bands, mode == 1 ? Mode.UNLOCK : Mode.SPRAY);
     }
 
     @Override

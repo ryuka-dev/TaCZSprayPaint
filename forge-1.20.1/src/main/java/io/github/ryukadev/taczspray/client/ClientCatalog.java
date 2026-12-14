@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.Icon;
 import io.github.ryukadev.taczspray.LookInbox;
 import io.github.ryukadev.taczspray.Paintings;
@@ -40,6 +41,7 @@ public final class ClientCatalog {
     private static volatile Map<String, Map<String, String>> series = Map.of();
     private static final LookInbox inbox = new LookInbox();
     private static volatile double[] bands = Finish.defaultBandUppers();
+    private static volatile Mode mode = Mode.SPRAY;
     private static final Map<String, CustomLook> custom = new HashMap<>();
     private static final Map<String, ResourceLocation> patterns = new HashMap<>();
     /** The swatches of the mod's own painted finishes, made when first shown; they outlast a server. */
@@ -54,6 +56,7 @@ public final class ClientCatalog {
     public static void accept(CatalogMessage message) {
         series = message.series();
         bands = message.bands();
+        mode = message.mode();
         inbox.list(message.custom());
         // one still listed stays as it was until the server sends it again
         List.copyOf(custom.keySet()).stream().filter(look -> !inbox.lists(look)).forEach(ClientCatalog::drop);
@@ -163,12 +166,18 @@ public final class ClientCatalog {
         series = Map.of();
         inbox.clear();
         bands = Finish.defaultBandUppers();
+        mode = Mode.SPRAY;
         custom.clear();
         patterns.values().forEach(id -> Minecraft.getInstance().getTextureManager().release(id));
         patterns.clear();
         icons.values().forEach(ClientCatalog::release);
         icons.clear();
         FinishTextures.instance().forgetSoon();
+    }
+
+    /** The mode of the world the player is in (spray when the server has not said). */
+    public static Mode mode() {
+        return mode;
     }
 
     /** Where each wear band ends on this server, factory new first. */
