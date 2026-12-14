@@ -155,13 +155,20 @@ public final class UnlockStore {
         if (!next.equals(slot.record)) {
             slot.record = next;
             slot.dirty = true;
-            LISTENERS.forEach(l -> l.accept(player));
             ServerPlayer on = server.getPlayerList().getPlayer(player);
             if (on != null) {
                 if (slot.next == slot.written) {
                     slot.next = Math.max(slot.written, slot.ceiling) + 1;
                 }
                 on.getPersistentData().putLong(STAMP, slot.next);
+            }
+            // only once the change is whole, stamp and all: a listener that throws cannot leave it half done
+            for (java.util.function.Consumer<UUID> l : LISTENERS) {
+                try {
+                    l.accept(player);
+                } catch (RuntimeException e) {
+                    TaczSpray.LOG.error("A listener to {}'s unlock record threw", player, e);
+                }
             }
         }
         return Optional.of(next);
