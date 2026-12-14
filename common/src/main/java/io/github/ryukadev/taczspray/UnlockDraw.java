@@ -15,7 +15,9 @@ import java.util.function.DoubleSupplier;
  * player, it does not make a gun. A pattern they already have is a duplicate; when the draw was paid with credits a
  * duplicate gives pigment by its grade (a can's never does), unless the pool's refunds are off ({@link FarmCheck}).
  * With {@code duplicates = false} a draw gives only patterns the player lacks, and one that needs more than are left is
- * refused. The pity counts per pool; a draw at or above its grade sets it back to 0.
+ * refused. The pity counts per pool, whatever pays; a draw at or above its grade sets it back to 0. A duplicate from
+ * the draw the pity forces gives no pigment: cans could bring a pool's count to its last draw and credits pay for that
+ * one alone, turning cans into pigment.
  */
 public final class UnlockDraw {
     private UnlockDraw() {
@@ -36,7 +38,9 @@ public final class UnlockDraw {
         /** {@code duplicates = false} and fewer new patterns are left than the draw gives. */
         NOTHING_NEW,
         /** Not enough credits. */
-        CREDITS
+        CREDITS,
+        /** The player's record holds no more (unlocked looks, or pools with a pity count). */
+        FULL
     }
 
     /**
@@ -73,7 +77,8 @@ public final class UnlockDraw {
      * @param count   1 or 10 (any count from 1 works; the price is {@code price} for 1, {@code ten_price} for 10, and
      *                {@code price} each otherwise)
      * @param refunds whether the pool's duplicates give pigment at all ({@link FarmCheck})
-     * @param random  two numbers per pattern drawn: the grade, then the pattern within it
+     * @param random  two numbers per pattern drawn, each from 0 to 1 (1 left out): the grade, then the pattern
+     *                within it; one outside is taken as the nearest end
      */
     public static Result draw(UnlockRecord record, UnlockPool pool, UnlockRules rules, int count, Payment payment,
                               boolean refunds, DoubleSupplier random) {
@@ -86,6 +91,11 @@ public final class UnlockDraw {
         Set<String> had = new LinkedHashSet<>(record.unlocked());
         if (!rules.duplicates() && newLeft(pool, had) < count) {
             return new Refused(Refusal.NOTHING_NEW);
+        }
+        // every pull could be new, and the pool may need a count of its own: refuse what the record could not hold
+        if (record.unlocked().size() + (long) count > UnlockRecord.MAX_UNLOCKED
+                || !record.pity().containsKey(pool.key()) && record.pity().size() >= UnlockRecord.MAX_KEYS) {
+            return new Refused(Refusal.FULL);
         }
         long cost = 0;
         UnlockRecord r = record;
@@ -111,7 +121,7 @@ public final class UnlockDraw {
                 }
                 if (sum(chance) <= 0) {
                     // the pity's grades are all had: the draw goes on without it
-                    chance = odds.next(0);
+                    chance = odds.normal();
                     forced = false;
                     for (int g = 1; g <= Finish.GRADES; g++) {
                         if (newIn(pool, g, had) == 0) {
@@ -120,14 +130,18 @@ public final class UnlockDraw {
                     }
                 }
             }
-            int grade = pick(chance, random.getAsDouble());
+            int grade = pick(chance, unit(random.getAsDouble()));
+            if (grade < 1) {
+                throw new IllegalStateException("nothing to draw from pool " + pool.key());
+            }
             List<String> candidates = pool.looks().get(grade);
             if (!rules.duplicates()) {
                 candidates = candidates.stream().filter(l -> !had.contains(l)).toList();
             }
-            String look = candidates.get(Math.min(candidates.size() - 1, (int) (random.getAsDouble() * candidates.size())));
+            String look = candidates.get((int) (unit(random.getAsDouble()) * candidates.size()));
             boolean fresh = had.add(look);
-            long pigment = !fresh && payment == Payment.CREDITS && refunds ? rules.pigment().get(grade - 1) : 0;
+            long pigment = !fresh && !forced && payment == Payment.CREDITS && refunds
+                    ? rules.pigment().get(grade - 1) : 0;
             pulls.add(new Pull(look, grade, fresh, pigment, forced));
             counter = grade >= rules.pity().grade() ? 0 : counter + 1;
             if (fresh) {
@@ -137,21 +151,30 @@ public final class UnlockDraw {
                 r = r.withBalance("pigment", Math.min(UnlockRecord.MOST, r.balance("pigment") + pigment));
             }
         }
-        // a pity that cannot do anything here does not count either
-        r = r.withPity(pool.key(), odds.pity() ? counter : 0);
+        // a pity that cannot do anything here (off, or no pattern of its grade) does not count, but keeps the count it
+        // had for when it can again
+        if (odds.pity()) {
+            r = r.withPity(pool.key(), counter);
+        }
         return new Done(r, pulls, cost);
     }
 
     /**
-     * A pattern unlocked where nothing was chosen yet is put where it shows: one bound to a gun in that gun's choice,
-     * any other as the choice for every gun.
+     * A pattern just unlocked ({@code r} has it) is put where it shows, so the first unlock is seen at once: one bound to
+     * a gun in that gun's choice when the gun has none; the player's very first one as the choice for every gun. A
+     * player who chose to see the guns as they are later is not overruled.
      */
     static UnlockRecord place(UnlockRecord r, String look, UnlockPool pool) {
         String gun = pool.boundGuns().get(look);
         if (gun != null) {
             return r.guns().containsKey(gun) ? r : r.withGun(gun, new UnlockRecord.Look(look));
         }
-        return r.fallback() != null ? r : r.withFallback(new UnlockRecord.Look(look));
+        return r.fallback() != null || r.unlocked().size() != 1 ? r : r.withFallback(new UnlockRecord.Look(look));
+    }
+
+    /** A random number as a draw takes it: from 0 to just under 1 (NaN as 0). */
+    static double unit(double x) {
+        return x > 0 ? Math.min(x, Math.nextDown(1.0)) : 0;
     }
 
     static int newLeft(UnlockPool pool, Set<String> had) {

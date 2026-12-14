@@ -93,12 +93,12 @@ public final class FinishTable {
         this.entries = List.copyOf(entries);
     }
 
-    /** Where each wear band ends, factory new first; the last is 1. */
     /** The five grade weights, commonest first. */
     public double[] gradeWeights() {
         return gradeWeights.clone();
     }
 
+    /** Where each wear band ends, factory new first; the last is 1. */
     public double[] bandUppers() {
         return bands.stream().mapToDouble(Band::upper).toArray();
     }
@@ -438,7 +438,7 @@ public final class FinishTable {
     }
 
     private static double positive(double v, String what) {
-        if (!(v > 0)) {
+        if (!(v > 0) || !Double.isFinite(v)) {
             throw new IllegalArgumentException(what + " must be positive");
         }
         return v;

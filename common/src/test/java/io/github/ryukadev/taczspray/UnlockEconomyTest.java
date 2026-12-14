@@ -158,15 +158,19 @@ class UnlockEconomyTest {
     // --- the farm check
 
     @Test
-    void aPityUnderSixCannotPassWithTheDefaults() {
-        for (int n = 1; n < 6; n++) {
-            List<String> problems = new ArrayList<>();
-            assertFalse(FarmCheck.refunds(plain, rules(true, 4, n, true), problems::add), "pity " + n);
-            assertEquals(1, problems.size());
+    void thePityDoesNotMoveTheFarmCheckButThePigmentDoes() {
+        // forced draws give no pigment, so even a pity on every draw cannot be farmed; generous pigment can
+        for (int n : new int[]{1, 2, 5, 90}) {
+            assertTrue(FarmCheck.refunds(plain, rules(true, 4, n, true), s -> {
+                throw new AssertionError(s);
+            }), "pity " + n);
         }
-        assertTrue(FarmCheck.refunds(plain, RULES, s -> {
-            throw new AssertionError(s);
-        }));
+        UnlockRules d = RULES;
+        UnlockRules generous = new UnlockRules(false, true, d.price(), d.tenPrice(), d.pity(), List.of(10L, 10L, 10L,
+                40L, 100L), true, 10, true, d.patternPrices(), Map.of(), Map.of());
+        List<String> problems = new ArrayList<>();
+        assertFalse(FarmCheck.refunds(plain, generous, problems::add));
+        assertEquals(1, problems.size());
     }
 
     @Test
@@ -183,7 +187,7 @@ class UnlockEconomyTest {
             UnlockRules d = RULES;
             UnlockRules rules = new UnlockRules(false, true, price, ten,
                     new UnlockRules.Pity(random.nextBoolean(), 1 + random.nextInt(5), 1 + random.nextInt(120)),
-                    pigment, true, random.nextInt(60), true, d.patternPrices(), Map.of(), Map.of());
+                    pigment, true, 1 + random.nextInt(60), true, d.patternPrices(), Map.of(), Map.of());
             if (!FarmCheck.refunds(plain, rules, s -> { })) {
                 continue;
             }
@@ -200,11 +204,11 @@ class UnlockEconomyTest {
                 draws += 10;
                 r = one.record();
             }
-            double exact = new PoolOdds(plain, rules.pity()).refundPerDraw(rules) * perPigment;
-            assertTrue(exact < price * FarmCheck.MARGIN && exact * 10 < ten * FarmCheck.MARGIN);
-            double sim = back / draws;
-            // 4000 draws: the simulated mean sits near the exact one
-            assertTrue(sim < price * FarmCheck.MARGIN * 1.25 + 1e-9, "config " + i + ": " + sim + " of " + price);
+            // what the pigment really fetches, through the exchange, against what ten draws cost: under 80% (with room
+            // for 4000 draws' chance)
+            long fetched = Exchange.creditsFor(rules, Math.round(back / Math.max(perPigment, 1e-12)));
+            double perTen = fetched * 10.0 / draws;
+            assertTrue(perTen < ten * FarmCheck.MARGIN * 1.2 + 1, "config " + i + ": " + perTen + " of " + ten);
         }
         assertTrue(passed > 30, "only " + passed + " of 1000 random rules passed");
     }
@@ -308,6 +312,72 @@ class UnlockEconomyTest {
         assertEquals(a, b);
     }
 
+    @Test
+    void aPityOfOneWithoutDuplicatesOnceItsGradesAreHadDrawsOnWithoutIt() {
+        UnlockRules rules = rules(false, 4, 1, true);
+        UnlockRecord r = rich();
+        for (int g = 4; g <= 5; g++) {
+            for (String l : plain.looks().get(g)) {
+                r = r.unlock(l);
+            }
+        }
+        UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r, plain, rules, 10, UnlockDraw.Payment.CREDITS, true,
+                new Random(4)::nextDouble);
+        d.pulls().forEach(p -> assertTrue(p.fresh() && p.grade() < 4 && !p.forced(), p.toString()));
+    }
+
+    @Test
+    void numbersAtTheEndsOfTheRangeDraw() {
+        for (double x : new double[]{0, Math.nextDown(1.0), 1.0, 7, -3, Double.NaN}) {
+            UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(rich(), plain, RULES, 10, UnlockDraw.Payment.ITEM,
+                    true, () -> x);
+            assertEquals(10, d.pulls().size());
+        }
+    }
+
+    @Test
+    void aPlayerWhoChoseToSeeGunsAsTheyAreIsNotOverruled() {
+        UnlockDraw.Done first = (UnlockDraw.Done) UnlockDraw.draw(rich(), plain, RULES, 1, UnlockDraw.Payment.ITEM,
+                true, () -> 0.0);
+        UnlockRecord cleared = first.record().withFallback(null);
+        UnlockDraw.Done next = (UnlockDraw.Done) UnlockDraw.draw(cleared, plain, RULES, 1, UnlockDraw.Payment.ITEM,
+                true, () -> 0.5);
+        assertTrue(next.pulls().get(0).fresh());
+        assertNull(next.record().fallback());
+    }
+
+    @Test
+    void aPityThatCannotActKeepsItsCount() {
+        UnlockRecord r = rich().withPity(UnlockPool.PLAIN, 40);
+        UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r, plain, rules(true, 4, 90, false), 1,
+                UnlockDraw.Payment.ITEM, true, () -> 0.0);
+        assertEquals(40, d.record().pity(UnlockPool.PLAIN));
+    }
+
+    @Test
+    void cansBringingThePityToItsLastDrawFetchNoPigment() {
+        // the farm the reviews found: cans up to the last count, then the forced draw paid with credits
+        UnlockRules rules = rules(true, 4, 90, true);
+        UnlockRecord r = hasAll(rich());
+        Random random = new Random(8);
+        long paid = 0;
+        long pigment = 0;
+        int forced = 0;
+        for (int i = 0; i < 20_000; i++) {
+            boolean last = r.pity(UnlockPool.PLAIN) == 89;
+            UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r.withBalance("credits", 1_000_000), plain, rules, 1,
+                    last ? UnlockDraw.Payment.CREDITS : UnlockDraw.Payment.ITEM, true, random::nextDouble);
+            if (last) {
+                paid += rules.price();
+                pigment += d.pigment();
+                forced += d.pulls().get(0).forced() ? 1 : 0;
+            }
+            r = d.record();
+        }
+        assertTrue(forced > 0);
+        assertEquals(0, pigment, "the forced draws gave pigment");
+    }
+
     // --- exchanges and the wallet
 
     @Test
@@ -317,6 +387,12 @@ class UnlockEconomyTest {
         assertEquals(30 * RULES.price() * RULES.creditsPercent() / 100, credits.credits());
         assertEquals(670, credits.record().balance("pigment"));
         assertEquals(new Exchange.Refused(Exchange.Refusal.PIGMENT), Exchange.toCredits(r, RULES, 701));
+        assertEquals(new Exchange.Refused(Exchange.Refusal.PIGMENT), Exchange.toCredits(r, RULES, Long.MAX_VALUE));
+        UnlockRules cheap = new UnlockRules(false, true, 5, 50, RULES.pity(), RULES.pigment(), true, 10, true,
+                RULES.patternPrices(), Map.of(), Map.of());
+        // half a credit is not paid for with a pigment
+        assertEquals(new Exchange.Refused(Exchange.Refusal.NOTHING), Exchange.toCredits(r, cheap, 1));
+        assertEquals(1, ((Exchange.Done) Exchange.toCredits(r, cheap, 2)).credits());
         String collector = plain.looks().get(4).get(0);
         Exchange.Done chosen = (Exchange.Done) Exchange.toPattern(r, RULES, plain, collector);
         assertTrue(chosen.record().has(collector));
@@ -335,10 +411,15 @@ class UnlockEconomyTest {
         UnlockRecord r = UnlockRecord.empty(ME).withBalance("credits", 50);
         assertNull(Wallet.take(r, Wallet.CREDITS, 51));
         assertEquals(0, Wallet.take(r, Wallet.CREDITS, 50).balance("credits"));
-        UnlockRecord once = Wallet.deposit(r, "gd656", 7, 30);
+        UnlockRecord once = ((Wallet.Entered) Wallet.deposit(r, "gd656", 7, 30)).record();
         assertEquals(80, once.balance("credits"));
-        assertNull(Wallet.deposit(once, "gd656", 7, 30));
-        assertEquals(110, Wallet.deposit(once, "gd656", 8, 30).balance("credits"));
+        assertEquals(new Wallet.Refused(Wallet.Refusal.SEEN, 7), Wallet.deposit(once, "gd656", 7, 30));
+        UnlockRecord twice = ((Wallet.Entered) Wallet.deposit(once, "gd656", 8, 30)).record();
+        assertEquals(110, twice.balance("credits"));
+        // a world rolled back two clearings cannot enter batch 7 again either
+        assertEquals(new Wallet.Refused(Wallet.Refusal.SEEN, 8), Wallet.deposit(twice, "gd656", 7, 30));
+        assertEquals(Wallet.Refusal.NEGATIVE, ((Wallet.Refused) Wallet.deposit(r, "gd656", 9, -5)).why());
+        assertEquals(Wallet.Refusal.NEGATIVE, ((Wallet.Refused) Wallet.deposit(r, "gd656", -1, 5)).why());
         assertEquals(UnlockRecord.MOST, Wallet.add(r.withBalance("credits", UnlockRecord.MOST), Wallet.CREDITS, 5)
                 .balance("credits"));
     }

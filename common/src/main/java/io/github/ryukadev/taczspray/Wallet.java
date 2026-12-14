@@ -33,17 +33,39 @@ public final class Wallet {
         return r.withBalance(currency, Math.min(UnlockRecord.MOST, amount));
     }
 
+    /** Why a deposit was not entered. */
+    public enum Refusal {
+        /** This batch from this source, or a later one, was entered already. */
+        SEEN,
+        /** A batch number or an amount below 0. */
+        NEGATIVE
+    }
+
+    public sealed interface Deposit permits Entered, Refused {
+    }
+
+    public record Entered(UnlockRecord record) implements Deposit {
+    }
+
+    /** @param last the batch last entered from that source (for the message) */
+    public record Refused(Refusal why, long last) implements Deposit {
+    }
+
     /**
-     * A deposit of {@code amount} credits from {@code source} (a scoreboard objective) in batch {@code batch}; null when
-     * that batch from that source was already entered. The owner numbers the batches (one per clearing of the source),
-     * so a world rolled back to before a clearing cannot enter the same scores twice.
+     * A deposit of {@code amount} credits from {@code source} (a scoreboard objective) in batch {@code batch}. The owner
+     * numbers the batches, one more for each clearing of the source, and a batch is entered only when its number is
+     * above the last one entered from that source: a world rolled back to before a clearing cannot enter the same
+     * scores again, however many clearings back. Starting the numbers again means a new source name.
      */
-    public static UnlockRecord deposit(UnlockRecord r, String source, long batch, long amount) {
+    public static Deposit deposit(UnlockRecord r, String source, long batch, long amount) {
         Long last = r.batches().get(source);
-        if (last != null && last == batch) {
-            return null;
+        if (batch < 0 || amount < 0) {
+            return new Refused(Refusal.NEGATIVE, last == null ? -1 : last);
         }
-        return add(r, CREDITS, amount).withBatch(source, batch);
+        if (last != null && batch <= last) {
+            return new Refused(Refusal.SEEN, last);
+        }
+        return new Entered(add(r, CREDITS, Math.min(amount, UnlockRecord.MOST)).withBatch(source, batch));
     }
 
     private static void check(String currency, long amount) {

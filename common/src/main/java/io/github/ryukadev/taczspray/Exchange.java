@@ -20,8 +20,10 @@ public final class Exchange {
         NOT_CHOOSABLE,
         /** The player has it already. */
         HAD,
-        /** Nothing to exchange. */
-        NOTHING
+        /** Nothing to exchange, or too little for one credit. */
+        NOTHING,
+        /** The player's record holds no more unlocked looks. */
+        FULL
     }
 
     public sealed interface Result permits Done, Refused {
@@ -50,11 +52,15 @@ public final class Exchange {
         if (pigment <= 0) {
             return new Refused(Refusal.NOTHING);
         }
-        UnlockRecord paid = Wallet.take(r, Wallet.PIGMENT, pigment);
-        if (paid == null) {
+        if (pigment > r.balance(Wallet.PIGMENT)) {
             return new Refused(Refusal.PIGMENT);
         }
         long credits = creditsFor(rules, pigment);
+        if (credits == 0) {
+            // too little for one credit: nothing taken for nothing
+            return new Refused(Refusal.NOTHING);
+        }
+        UnlockRecord paid = Wallet.take(r, Wallet.PIGMENT, pigment);
         return new Done(Wallet.add(paid, Wallet.CREDITS, credits), pigment, credits);
     }
 
@@ -73,6 +79,9 @@ public final class Exchange {
         }
         if (r.has(look)) {
             return new Refused(Refusal.HAD);
+        }
+        if (r.unlocked().size() >= UnlockRecord.MAX_UNLOCKED) {
+            return new Refused(Refusal.FULL);
         }
         UnlockRecord paid = Wallet.take(r, Wallet.PIGMENT, price);
         if (paid == null) {

@@ -61,6 +61,11 @@ public final class PoolOdds {
         }
     }
 
+    /** The chance of each grade on a draw the pity does not force. */
+    public double[] normal() {
+        return normal.clone();
+    }
+
     /** The chance of each grade on the next draw, for a player whose counter in this pool is at {@code counter}. */
     public double[] next(int counter) {
         return (pity && counter >= draws - 1 ? forced : normal).clone();
@@ -81,11 +86,14 @@ public final class PoolOdds {
         return longRun.clone();
     }
 
-    /** What a draw gives back in the long run once every pattern of the pool is had: every draw a duplicate. */
+    /**
+     * What a draw paid with credits gives back, at most, once every pattern of the pool is had (every draw a
+     * duplicate): a draw the pity does not force, since a forced one gives no pigment ({@link UnlockDraw}).
+     */
     public double refundPerDraw(UnlockRules rules) {
         double e = 0;
         for (int g = 1; g <= Finish.GRADES; g++) {
-            e += longRun[g - 1] * rules.pigment().get(g - 1);
+            e += normal[g - 1] * rules.pigment().get(g - 1);
         }
         return e;
     }
