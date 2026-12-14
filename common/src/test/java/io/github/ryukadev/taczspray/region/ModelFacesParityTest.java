@@ -231,6 +231,9 @@ class ModelFacesParityTest {
                 }
             }
         }
+        if (outside > 0) {
+            wrong.add(outside + " cases outside the copied path: the default packs' must all be on it");
+        }
         report(release + " least squares (" + new String(header, StandardCharsets.UTF_8) + "; " + cases
                 + " cases, " + outside + " outside the copied path)", wrong);
     }
