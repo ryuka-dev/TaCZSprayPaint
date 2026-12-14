@@ -45,6 +45,13 @@ public final class NetworkTestAccess {
         return whole;
     }
 
+    /** The table of a catalog after it has been sent and read. */
+    static byte[] roundTripTable(CatalogMessage m) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        m.encode(buf);
+        return CatalogMessage.decode(buf).table();
+    }
+
     public static Set<String> roundTripCatalog(Set<String> custom) {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         new CatalogMessage(Map.of("metal", Map.of("en_us", "Metal")), custom,

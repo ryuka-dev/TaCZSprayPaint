@@ -52,12 +52,19 @@ public record UnlockFacts(Map<String, String> typeOf, Set<String> guns, Set<Stri
         });
         Map<String, Set<String>> gunsOfLook = new TreeMap<>();
         for (FinishTable.Entry e : table.entries()) {
-            gunsOfLook.computeIfAbsent(e.look(), x -> new TreeSet<>()).add(e.gun());
+            // only what a record can hold, and a client read: one odd id in a data pack's table leaves out that entry
+            if (UnlockRecord.GUN.matcher(e.gun()).matches() && UnlockRecord.LOOK.matcher(e.look()).matches()) {
+                gunsOfLook.computeIfAbsent(e.look(), x -> new TreeSet<>()).add(e.gun());
+            }
         }
         gunsOfLook.replaceAll((look, on) -> Collections.unmodifiableSet(on));
-        Map<String, String> bound = UnlockPool.of("look", table, new FinishTable.Pool(null, ANY_GRADE), p -> { })
-                .boundGuns();
-        return new UnlockFacts(typeOf, guns, types, gunsOfLook, new TreeMap<>(bound));
+        Map<String, String> bound = new TreeMap<>();
+        UnlockPool.of("look", table, new FinishTable.Pool(null, ANY_GRADE), p -> { }).boundGuns().forEach((l, g) -> {
+            if (gunsOfLook.containsKey(l) && UnlockRecord.GUN.matcher(g).matches()) {
+                bound.put(l, g);
+            }
+        });
+        return new UnlockFacts(typeOf, guns, types, gunsOfLook, bound);
     }
 
     public boolean inTable(String look) {

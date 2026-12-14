@@ -449,17 +449,33 @@ public final class UnlockWire {
 
     // --- which looks each gun can show
 
-    /** Look to the guns the finish table has it on (every gun id once, then each look by the guns' places). */
+    /**
+     * Look to the guns the finish table has it on: every gun id once, then each look with a mark for "every gun in the
+     * list" or a bitset of the list. A look costs its id and at most {@code guns/8 + 2} bytes, so the table is about
+     * {@code guns * (id + 1) + looks * (id + 2 + guns / 8)} bytes: 2000 guns and 300 looks, ids of about 60 characters,
+     * come to under 220 KiB ({@code UnlockSyncTest}). The catalog that carries it holds it to its bound
+     * ({@code CatalogMessage.MOST}).
+     */
     public static byte[] encodeTable(Map<String, Set<String>> gunsOfLook) {
         Map<String, Integer> index = new LinkedHashMap<>();
         gunsOfLook.values().forEach(guns -> guns.forEach(g -> index.putIfAbsent(g, index.size())));
         Out o = new Out();
         o.list(new ArrayList<>(index.keySet()));
         o.varInt(gunsOfLook.size());
+        byte[] bits = new byte[(index.size() + 7) / 8];
         gunsOfLook.forEach((look, guns) -> {
             o.text(look);
-            o.varInt(guns.size());
-            guns.forEach(g -> o.varInt(index.get(g)));
+            if (guns.size() == index.size()) {
+                o.raw(0);
+                return;
+            }
+            o.raw(1);
+            java.util.Arrays.fill(bits, (byte) 0);
+            guns.forEach(g -> {
+                int at = index.get(g);
+                bits[at >> 3] |= (byte) (1 << (at & 7));
+            });
+            o.append(bits);
         });
         return o.bytes();
     }
@@ -468,17 +484,34 @@ public final class UnlockWire {
         In in = new In(bytes);
         List<String> guns = in.list(UnlockRecord.GUN, MOST_TABLE_GUNS);
         int n = in.count(MOST_TABLE_LOOKS, 2);
+        int width = (guns.size() + 7) / 8;
+        Set<String> all = Collections.unmodifiableSet(new LinkedHashSet<>(guns));
         Map<String, Set<String>> out = new LinkedHashMap<>();
         for (int i = 0; i < n; i++) {
             String look = in.text(UnlockRecord.LOOK);
-            int m = in.count(guns.size(), 1);
-            Set<String> on = new LinkedHashSet<>();
-            for (int j = 0; j < m; j++) {
-                if (!on.add(guns.get(in.varInt(0, guns.size() - 1)))) {
-                    throw new Bad("a gun twice");
+            int kind = in.raw();
+            Set<String> on;
+            if (kind == 0) {
+                on = all;
+            } else if (kind == 1) {
+                Set<String> some = new LinkedHashSet<>();
+                for (int k = 0; k < width; k++) {
+                    int b = in.raw();
+                    for (int bit = 0; bit < 8; bit++) {
+                        if ((b >> bit & 1) != 0) {
+                            int at = k * 8 + bit;
+                            if (at >= guns.size()) {
+                                throw new Bad("a gun past the list");
+                            }
+                            some.add(guns.get(at));
+                        }
+                    }
                 }
+                on = Collections.unmodifiableSet(some);
+            } else {
+                throw new Bad("unknown kind of look");
             }
-            if (out.put(look, Collections.unmodifiableSet(on)) != null) {
+            if (out.put(look, on) != null) {
                 throw new Bad("a look twice");
             }
         }

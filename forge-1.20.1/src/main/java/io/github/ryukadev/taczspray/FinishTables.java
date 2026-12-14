@@ -145,12 +145,20 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     public static void sync(OnDatapackSyncEvent event) {
         FinishOffer now = offer;
         if (event.getPlayer() == null) {
-            // a reload: after every reload listener, so the gun packs are read again too
+            // a reload. Called here, not from a listener of UnlockSync's own: this event comes after every reload
+            // listener (TaCZ's gun packs are read again by now), and the facts must be new before the catalog is made
             UnlockSync.reloaded();
         }
-        CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(),
-                now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers(),
-                WorldMode.current(), lookTable());
+        double[] bands = now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers();
+        CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(), bands, WorldMode.current(),
+                WorldMode.current() == Mode.UNLOCK ? UnlockSync.table() : new byte[0]);
+        if (catalog.size() > CatalogMessage.MOST) {
+            // only a table of thousands of guns would: without it random picks have nothing to pick from, but the
+            // catalog still goes (a message over the game's bound would fail to send at all)
+            TaczSpray.LOG.error("Unlock mode: the catalog with the table of which guns each look goes on is {} bytes, "
+                    + "more than a message holds: sent without the table", catalog.size());
+            catalog = CatalogMessage.of(now.series(), now.custom().keySet(), bands, WorldMode.current(), new byte[0]);
+        }
         List<Object> messages = new ArrayList<>();
         for (CustomFinish c : now.custom().values()) {
             messages.add(CustomLookMessage.of(c.look()));
@@ -168,20 +176,6 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
             Network.sendTo(player, catalog);
             OUTBOX.put(player.getUUID(), messages, FinishTables::bytes);
         }
-    }
-
-    /** In unlock mode, which guns each look can go on, for the client to pick from; empty otherwise. */
-    private static byte[] lookTable() {
-        if (WorldMode.current() != Mode.UNLOCK) {
-            return new byte[0];
-        }
-        byte[] table = UnlockWire.encodeTable(UnlockSync.facts().gunsOfLook());
-        if (table.length > CatalogMessage.MAX_TABLE) {
-            TaczSpray.LOG.error("Unlock mode: the table of which guns each look goes on is {} bytes, more than a "
-                    + "message holds: not sent", table.length);
-            return new byte[0];
-        }
-        return table;
     }
 
     /** About how many bytes a message is on its way. */

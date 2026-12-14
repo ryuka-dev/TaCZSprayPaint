@@ -105,6 +105,65 @@ class UnlockSyncTest {
     }
 
     @Test
+    void theTableAtRealisticUpperSizesIsAFewHundredKilobytes() {
+        // 2000 guns of long ids from many packs, 300 looks each on a part of them; a few on every gun
+        Random random = new Random(7);
+        List<String> guns = new ArrayList<>();
+        for (int i = 0; i < 2000; i++) {
+            guns.add("a_gun_pack_of_some_length_" + i % 40 + ":a_gun_model_with_a_long_name_" + i);
+        }
+        Map<String, Set<String>> table = new LinkedHashMap<>();
+        for (int l = 0; l < 300; l++) {
+            Set<String> on = new java.util.TreeSet<>();
+            for (String g : guns) {
+                if (l < 5 || random.nextInt(3) == 0) {
+                    on.add(g);
+                }
+            }
+            table.put("a_look_whose_name_is_rather_long_" + l, on);
+        }
+        byte[] bytes = UnlockWire.encodeTable(table);
+        // the guns once (about 116 KB), then each look its name and 250 bytes of bits
+        assertTrue(bytes.length < 220 * 1024, bytes.length + " bytes");
+        assertEquals(table, UnlockWire.decodeTable(bytes));
+    }
+
+    @Test
+    void aTableIsReadOnlyAsItWasWritten() {
+        Map<String, Set<String>> table = new LinkedHashMap<>();
+        table.put("every", Set.of("tacz:a", "tacz:b", "tacz:c"));
+        table.put("some", Set.of("tacz:b"));
+        byte[] bytes = UnlockWire.encodeTable(table);
+        assertEquals(table, UnlockWire.decodeTable(bytes));
+        byte[] past = bytes.clone();
+        past[past.length - 1] |= (byte) 0x80;
+        assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeTable(past), "a gun past the list");
+        byte[] kind = bytes.clone();
+        kind[kind.length - 2] = 7;
+        assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeTable(kind));
+        assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeTable(java.util.Arrays.copyOf(bytes,
+                bytes.length - 1)));
+    }
+
+    @Test
+    void theFactsHoldOnlyIdsARecordCanHold() throws IOException {
+        com.google.gson.JsonObject o = JsonParser.parseString(Files.readString(
+                Path.of("src/main/resources/data/taczspray/finish_table.json"), StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        com.google.gson.JsonObject odd = o.getAsJsonArray("finishes").get(0).getAsJsonObject().deepCopy();
+        odd.addProperty("id", "odd_gun_sakura");
+        odd.addProperty("gun", "tacz:Odd Gun");
+        o.getAsJsonArray("finishes").add(odd);
+        UnlockFacts f = UnlockFacts.of(FinishTable.parse(o), Map.of("tacz:Odd Gun", "rifle", "tacz:aa12", "rifle"));
+        assertFalse(f.gunsOfLook().values().stream().anyMatch(g -> g.contains("tacz:Odd Gun")));
+        assertTrue(f.gunsOfLook().get(odd.get("look").getAsString()).contains("tacz:aa12"));
+        f.gunsOfLook().forEach((look, guns) -> {
+            assertTrue(UnlockRecord.LOOK.matcher(look).matches(), look);
+            guns.forEach(g -> assertTrue(UnlockRecord.GUN.matcher(g).matches(), g));
+        });
+    }
+
+    @Test
     void theLargestViewARecordAllowsFitsInAMessage() {
         String look = "l".repeat(96);
         List<String> unlocked = new ArrayList<>();

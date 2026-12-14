@@ -50,6 +50,9 @@ public final class UnlockSync {
     /** The facts requests are checked against and views filtered by; null until needed after a start or reload. */
     @Nullable
     private static UnlockFacts facts;
+    /** The facts' table of which guns each look goes on, as the catalog sends it; null with the facts. */
+    @Nullable
+    private static byte[] table;
     /** Bytes of views and own data sent since the start, every copy counted: a counter for checks only. */
     private static long sentBytes;
 
@@ -74,14 +77,22 @@ public final class UnlockSync {
             TimelessAPI.getAllCommonGunIndex().forEach(e -> guns.put(e.getKey().toString(), e.getValue().getType()));
             f = UnlockFacts.of(FinishTables.current(), guns);
             facts = f;
+            table = UnlockWire.encodeTable(f.gunsOfLook());
             STATE.facts(f);
         }
         return f;
     }
 
+    /** Which guns each look goes on, encoded for the catalog once for every player joining. */
+    public static byte[] table() {
+        facts();
+        return table;
+    }
+
     /** The data packs (the finish table, the gun packs) were read again: the facts are worked out again. */
     public static void reloaded() {
         facts = null;
+        table = null;
         if (WorldMode.current() == Mode.UNLOCK) {
             facts();
         }
@@ -114,6 +125,7 @@ public final class UnlockSync {
         STATE.clear();
         REQUESTS.clear();
         facts = null;
+        table = null;
     }
 
     /** After {@link UnlockStore#joined} matched the stamps: everyone's view to the player, theirs to everyone next. */

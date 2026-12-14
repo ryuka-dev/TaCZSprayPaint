@@ -40,8 +40,16 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
     private static final int MAX_ID = 64;
     private static final int MAX_LANGUAGE = 8;
     private static final int MAX_NAME = 64;
-    /** The table of guns for each look: well under what a message holds, with the rest. */
-    public static final int MAX_TABLE = UnlockWire.BUDGET / 2;
+    /**
+     * The whole message at most, well under the 1 MiB the game allows a message from the server. Without the table it
+     * cannot come near (256 series of 16 names of 64 characters are about 840 KB, an owner's 64 finishes a few KB); a
+     * table that would take it over is left out ({@code FinishTables.sync}). At realistic sizes (64 series in every
+     * language, every finish of the owner's, 2000 guns and 300 looks, every id long) the whole is under 450 KiB
+     * ({@code CatalogMessageTest}).
+     */
+    public static final int MOST = UnlockWire.BUDGET;
+    /** The table read at most: the whole message's bound. */
+    public static final int MAX_TABLE = MOST;
 
     public CatalogMessage {
         if (series.size() > MAX_SERIES) {
@@ -77,6 +85,18 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
         Objects.requireNonNull(mode, "mode");
         if (table.length > MAX_TABLE) {
             throw new IllegalArgumentException("table too large");
+        }
+        table = table.clone();
+    }
+
+    /** The message's size as sent. */
+    public int size() {
+        FriendlyByteBuf buf = new FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        try {
+            encode(buf);
+            return buf.readableBytes();
+        } finally {
+            buf.release();
         }
     }
 
