@@ -45,13 +45,24 @@ public final class NetworkTestAccess {
         return whole;
     }
 
+    /** The table of a catalog after it has been sent and read. */
+    static byte[] roundTripTable(CatalogMessage m) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        m.encode(buf);
+        return CatalogMessage.decode(buf).table();
+    }
+
     public static Set<String> roundTripCatalog(Set<String> custom) {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         new CatalogMessage(Map.of("metal", Map.of("en_us", "Metal")), custom,
-                io.github.ryukadev.taczspray.Finish.defaultBandUppers(), io.github.ryukadev.taczspray.Mode.UNLOCK).encode(buf);
+                io.github.ryukadev.taczspray.Finish.defaultBandUppers(), io.github.ryukadev.taczspray.Mode.UNLOCK, new byte[] {1, 2, 3})
+                .encode(buf);
         CatalogMessage back = CatalogMessage.decode(buf);
         if (back.mode() != io.github.ryukadev.taczspray.Mode.UNLOCK) {
             throw new AssertionError("the mode did not come through");
+        }
+        if (!java.util.Arrays.equals(back.table(), new byte[] {1, 2, 3})) {
+            throw new AssertionError("the table of guns did not come through");
         }
         return back.custom();
     }

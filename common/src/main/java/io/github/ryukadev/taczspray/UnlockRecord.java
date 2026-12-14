@@ -29,7 +29,9 @@ import java.util.regex.Pattern;
  * @param balances  currency key to amount, never negative; a currency at 0 is left out
  * @param pity      pool to draws since its pity grade last came out; a pool at 0 is left out
  * @param batches   deposit source to the last batch entered from it
- * @param prices    the fingerprint of the price list the player last saw ("" if none)
+ * @param prices    the fingerprint of the price list the player last saw in unlock mode ("" if none)
+ * @param seen      the world's mode when the player last joined: {@link #SEEN_SPRAY}, {@link #SEEN_UNLOCK}, or "" if
+ *                  not known
  * @param favorites looks the player marked, at most {@link #MAX_FAVORITES}
  * @param guns      what the player chose for a gun (by its id)
  * @param types     what the player chose for a kind of gun (TaCZ's type)
@@ -37,7 +39,8 @@ import java.util.regex.Pattern;
  * @param round     bumped to pick the random choices again
  */
 public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<String, Long> balances,
-                           Map<String, Integer> pity, Map<String, Long> batches, String prices, List<String> favorites,
+                           Map<String, Integer> pity, Map<String, Long> batches, String prices, String seen,
+                           List<String> favorites,
                            Map<String, Choice> guns, Map<String, Choice> types, @Nullable Choice fallback, int round) {
     // a player's whole view must go to every client in one custom payload (1 MiB): 2048 looks and 1024 guns at their
     // longest ids still do (UnlockWireTest)
@@ -58,6 +61,8 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
     /** A player's name as last seen: printable ASCII (Bedrock players through Floodgate start with a prefix). */
     public static final Pattern NAME = Pattern.compile("[!-~]{0,32}");
     public static final Pattern FINGERPRINT = Pattern.compile("[0-9a-f]{0,64}");
+    public static final String SEEN_SPRAY = "spray";
+    public static final String SEEN_UNLOCK = "unlock";
 
     /** What a player chose for a gun, a kind of gun, or every gun. */
     public sealed interface Choice permits Look, Random {
@@ -99,6 +104,9 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
         Objects.requireNonNull(player, "player");
         check(NAME, name, "name");
         check(FINGERPRINT, prices, "price fingerprint");
+        if (!seen.isEmpty() && !seen.equals(SEEN_SPRAY) && !seen.equals(SEEN_UNLOCK)) {
+            throw new IllegalArgumentException("seen mode " + quote(seen) + " is not allowed");
+        }
         unlocked = Collections.unmodifiableSet(new LinkedHashSet<>(unlocked));
         unlocked.forEach(l -> check(LOOK, l, "look"));
         limit(unlocked.size(), MAX_UNLOCKED, "unlocked looks");
@@ -138,8 +146,8 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
 
     /** A player's record before anything happened to it. */
     public static UnlockRecord empty(UUID player) {
-        return new UnlockRecord(player, "", Set.of(), Map.of(), Map.of(), Map.of(), "", List.of(), Map.of(), Map.of(),
-                null, 0);
+        return new UnlockRecord(player, "", Set.of(), Map.of(), Map.of(), Map.of(), "", "", List.of(), Map.of(),
+                Map.of(), null, 0);
     }
 
     // --- reading
@@ -160,8 +168,8 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
 
     /** With the player's name as now seen ({@link #cleanName}: one that cannot be kept is kept as nothing). */
     public UnlockRecord withName(String name) {
-        return new UnlockRecord(player, cleanName(name), unlocked, balances, pity, batches, prices, favorites, guns, types, fallback,
-                round);
+        return new UnlockRecord(player, cleanName(name), unlocked, balances, pity, batches, prices, seen, favorites,
+                guns, types, fallback, round);
     }
 
     /** With {@code look} unlocked (the same record if it already was). */
@@ -171,7 +179,8 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
         }
         Set<String> u = new LinkedHashSet<>(unlocked);
         u.add(look);
-        return new UnlockRecord(player, name, u, balances, pity, batches, prices, favorites, guns, types, fallback, round);
+        return new UnlockRecord(player, name, u, balances, pity, batches, prices, seen, favorites, guns, types,
+                fallback, round);
     }
 
     /** Without {@code look}, and without it as a favourite or a choice. */
@@ -185,7 +194,7 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
         g.values().removeIf(gone::equals);
         Map<String, Choice> t = new LinkedHashMap<>(types);
         t.values().removeIf(gone::equals);
-        return new UnlockRecord(player, name, u, balances, pity, batches, prices, f, g, t,
+        return new UnlockRecord(player, name, u, balances, pity, batches, prices, seen, f, g, t,
                 gone.equals(fallback) ? null : fallback, round);
     }
 
@@ -193,56 +202,64 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
     public UnlockRecord withBalance(String currency, long amount) {
         Map<String, Long> b = new LinkedHashMap<>(balances);
         b.put(currency, amount);
-        return new UnlockRecord(player, name, unlocked, b, pity, batches, prices, favorites, guns, types, fallback, round);
+        return new UnlockRecord(player, name, unlocked, b, pity, batches, prices, seen, favorites, guns, types,
+                fallback, round);
     }
 
     public UnlockRecord withPity(String pool, int draws) {
         Map<String, Integer> p = new LinkedHashMap<>(pity);
         p.put(pool, draws);
-        return new UnlockRecord(player, name, unlocked, balances, p, batches, prices, favorites, guns, types, fallback,
-                round);
+        return new UnlockRecord(player, name, unlocked, balances, p, batches, prices, seen, favorites, guns, types,
+                fallback, round);
     }
 
     public UnlockRecord withBatch(String source, long batch) {
         Map<String, Long> b = new LinkedHashMap<>(batches);
         b.put(source, batch);
-        return new UnlockRecord(player, name, unlocked, balances, pity, b, prices, favorites, guns, types, fallback, round);
+        return new UnlockRecord(player, name, unlocked, balances, pity, b, prices, seen, favorites, guns, types,
+                fallback, round);
     }
 
     public UnlockRecord withPrices(String fingerprint) {
-        return new UnlockRecord(player, name, unlocked, balances, pity, batches, fingerprint, favorites, guns, types,
+        return new UnlockRecord(player, name, unlocked, balances, pity, batches, fingerprint, seen, favorites, guns,
+                types, fallback, round);
+    }
+
+    /** With the world's mode as the player saw it when joining ({@link #SEEN_SPRAY} or {@link #SEEN_UNLOCK}). */
+    public UnlockRecord withSeen(String mode) {
+        return new UnlockRecord(player, name, unlocked, balances, pity, batches, prices, mode, favorites, guns, types,
                 fallback, round);
     }
 
     public UnlockRecord withFavorites(List<String> favorites) {
-        return new UnlockRecord(player, name, unlocked, balances, pity, batches, prices, favorites, guns, types, fallback,
-                round);
+        return new UnlockRecord(player, name, unlocked, balances, pity, batches, prices, seen, favorites, guns, types,
+                fallback, round);
     }
 
     /** With {@code choice} for {@code gun}; null takes the choice away. */
     public UnlockRecord withGun(String gun, @Nullable Choice choice) {
         Map<String, Choice> g = new LinkedHashMap<>(guns);
         put(g, gun, choice);
-        return new UnlockRecord(player, name, unlocked, balances, pity, batches, prices, favorites, g, types, fallback,
-                round);
+        return new UnlockRecord(player, name, unlocked, balances, pity, batches, prices, seen, favorites, g, types,
+                fallback, round);
     }
 
     public UnlockRecord withType(String type, @Nullable Choice choice) {
         Map<String, Choice> t = new LinkedHashMap<>(types);
         put(t, type, choice);
-        return new UnlockRecord(player, name, unlocked, balances, pity, batches, prices, favorites, guns, t, fallback,
-                round);
+        return new UnlockRecord(player, name, unlocked, balances, pity, batches, prices, seen, favorites, guns, t,
+                fallback, round);
     }
 
     public UnlockRecord withFallback(@Nullable Choice choice) {
-        return new UnlockRecord(player, name, unlocked, balances, pity, batches, prices, favorites, guns, types, choice,
-                round);
+        return new UnlockRecord(player, name, unlocked, balances, pity, batches, prices, seen, favorites, guns, types,
+                choice, round);
     }
 
     /** The next round of random choices (wrapping to 0 at the top, which no player reaches). */
     public UnlockRecord nextRound() {
-        return new UnlockRecord(player, name, unlocked, balances, pity, batches, prices, favorites, guns, types, fallback,
-                round == Integer.MAX_VALUE ? 0 : round + 1);
+        return new UnlockRecord(player, name, unlocked, balances, pity, batches, prices, seen, favorites, guns, types,
+                fallback, round == Integer.MAX_VALUE ? 0 : round + 1);
     }
 
     // --- checks

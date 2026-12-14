@@ -1,0 +1,183 @@
+package io.github.ryukadev.taczspray;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.UnaryOperator;
+
+/**
+ * What a client asks of unlock mode, from the bytes it sent to the answer: read, held to the rate limit, checked and
+ * done through the {@link Server} the loader gives, answered with a status. Every request that reads is answered,
+ * even when doing it throws. The loader sends the answer. The server thread's.
+ *
+ * <p>A request that throws is answered {@code UNAVAILABLE}, which then does not always mean nothing was done: an
+ * action can throw after its change to the record was made (a draw paid for and its looks unlocked, then something
+ * after it failed). What was done still reaches the client, through the player's own data and view, which go ahead of
+ * the answer. A screen that gets {@code UNAVAILABLE} reads the state from there before offering the same again.
+ */
+public final class UnlockRequests {
+    /** Requests: ten at once, one more each second (20 ticks). A draw counts twice. */
+    public static final int CAPACITY = 10;
+    public static final int REFILL = 20;
+    /** What a request may cost: a draw twice what anything else does. */
+    public static final int DRAW_COST = 2;
+
+    /** The loader's half: the player's record and the actions, as the commands have them. */
+    public interface Server {
+        boolean unlockMode();
+
+        UnlockFacts facts();
+
+        /** {@code UnlockStore.change} of the asking player's record; false when it cannot be changed now. */
+        boolean change(UnaryOperator<UnlockRecord> change);
+
+        UnlockOutcome draw(boolean ten, @Nullable String series);
+
+        UnlockOutcome toCredits(long pigment);
+
+        UnlockOutcome toPattern(String look);
+
+        UnlockOutcome reroll();
+    }
+
+    /** Where lines about a player's requests go; already held to a few a minute for each player. */
+    public interface Log {
+        void warn(String line);
+
+        /** Something went wrong in doing a request: the player is answered all the same. */
+        void error(String line, RuntimeException e);
+    }
+
+    private final RateLimit requests = new RateLimit(CAPACITY, REFILL);
+    /** Lines in the log about one player's requests: a few, then one a minute. */
+    private final RateLimit logged = new RateLimit(3, 1200);
+
+    /**
+     * The answer to the bytes {@code player} sent at {@code tick}; empty when there is none to give (bytes that are
+     * no request carry no number to answer to).
+     */
+    public Optional<UnlockWire.Reply> handle(UUID player, byte[] bytes, int tick, Server server, Log log) {
+        UnlockWire.Request q;
+        try {
+            if (bytes.length > UnlockWire.MOST_REQUEST) {
+                throw new UnlockWire.Bad("a request of " + bytes.length + " bytes");
+            }
+            q = UnlockWire.decodeRequest(bytes);
+        } catch (UnlockWire.Bad e) {
+            requests.take(player, 1, tick);
+            log(player, tick, log, "a request that does not read: " + e.getMessage());
+            return Optional.empty();
+        }
+        if (!requests.take(player, q instanceof UnlockWire.Draw ? DRAW_COST : 1, tick)) {
+            return Optional.of(status(q.nonce(), UnlockWire.Status.LIMITED));
+        }
+        if (!server.unlockMode()) {
+            return Optional.of(new UnlockWire.Reply(q.nonce(), UnlockWire.Status.REFUSED, "taczspray.unlock.spray_mode",
+                    List.of(), List.of()));
+        }
+        try {
+            return Optional.of(answer(player, q, tick, server, log));
+        } catch (RuntimeException e) {
+            // another mod's hook, a command the owner set, a change made while the record was being changed: the
+            // client is answered anyway, or it waits for an answer that never comes
+            if (logged.take(player, 1, tick)) {
+                log.error(player + "'s request " + q.getClass().getSimpleName() + " failed", e);
+            }
+            return Optional.of(status(q.nonce(), UnlockWire.Status.UNAVAILABLE));
+        }
+    }
+
+    private UnlockWire.Reply answer(UUID player, UnlockWire.Request q, int tick, Server server, Log log) {
+        if (q instanceof UnlockWire.Choose || q instanceof UnlockWire.Favorites) {
+            RequestCheck.Outcome[] checked = new RequestCheck.Outcome[1];
+            UnlockFacts facts = server.facts();
+            boolean done = server.change(r -> {
+                checked[0] = RequestCheck.apply(r, q, facts);
+                return checked[0] instanceof RequestCheck.Changed c ? c.record() : r;
+            });
+            if (!done) {
+                return status(q.nonce(), UnlockWire.Status.UNAVAILABLE);
+            }
+            if (checked[0] instanceof RequestCheck.Refused no) {
+                if (no.why() == RequestCheck.Reason.INVALID) {
+                    log(player, tick, log, "a choice the record did not take (a check is missing): " + no.detail());
+                }
+                return new UnlockWire.Reply(q.nonce(), UnlockWire.Status.REFUSED, no.why().key(), List.of(), List.of());
+            }
+            return status(q.nonce(), UnlockWire.Status.DONE);
+        }
+        UnlockOutcome outcome;
+        if (q instanceof UnlockWire.Reroll) {
+            outcome = server.reroll();
+        } else if (q instanceof UnlockWire.ExchangeCredits e) {
+            outcome = server.toCredits(e.pigment());
+        } else if (q instanceof UnlockWire.ExchangePattern e) {
+            outcome = server.toPattern(e.look());
+        } else {
+            UnlockWire.Draw d = (UnlockWire.Draw) q;
+            outcome = server.draw(d.ten(), d.series());
+        }
+        return reply(q.nonce(), outcome);
+    }
+
+    /**
+     * An action's outcome as an answer: names go as ids and numbers for the client to word. A draw's arguments are its
+     * cost; an exchange's the pigment, the credits and the look unlocked.
+     */
+    public static UnlockWire.Reply reply(int nonce, UnlockOutcome o) {
+        if (o instanceof UnlockOutcome.Drawn d) {
+            List<UnlockWire.Pull> pulls = new ArrayList<>();
+            d.pulls().forEach(p -> pulls.add(new UnlockWire.Pull(p.look(), p.grade(), p.fresh(), p.pigment())));
+            return new UnlockWire.Reply(nonce, UnlockWire.Status.DONE, "", List.of(new UnlockOutcome.Num(d.cost())),
+                    pulls);
+        }
+        if (o instanceof UnlockOutcome.Exchanged e) {
+            List<UnlockOutcome.Arg> args = new ArrayList<>(List.of(new UnlockOutcome.Num(e.pigment()),
+                    new UnlockOutcome.Num(e.credits())));
+            if (e.look() != null) {
+                args.add(new UnlockOutcome.Look(e.look()));
+            }
+            return new UnlockWire.Reply(nonce, UnlockWire.Status.DONE, "", args, List.of());
+        }
+        if (o instanceof UnlockOutcome.Rerolled) {
+            return status(nonce, UnlockWire.Status.DONE);
+        }
+        if (o instanceof UnlockOutcome.Refused no) {
+            List<UnlockOutcome.Arg> args = new ArrayList<>();
+            for (UnlockOutcome.Arg a : no.args()) {
+                args.add(a instanceof UnlockOutcome.Text t ? new UnlockOutcome.Text(sendable(t.text())) : a);
+            }
+            return new UnlockWire.Reply(nonce, UnlockWire.Status.REFUSED, no.key(), args, List.of());
+        }
+        return status(nonce, UnlockWire.Status.UNAVAILABLE);
+    }
+
+    /** Text as a reply can carry it: what the player sent is ids, which pass whole; anything else is made printable. */
+    static String sendable(String s) {
+        String printable = s.replaceAll("[^ -~]", "?");
+        return printable.length() > 96 ? printable.substring(0, 96) : printable;
+    }
+
+    private static UnlockWire.Reply status(int nonce, UnlockWire.Status status) {
+        return new UnlockWire.Reply(nonce, status, "", List.of(), List.of());
+    }
+
+    private void log(UUID player, int tick, Log log, String what) {
+        if (logged.take(player, 1, tick)) {
+            log.warn(player + " sent " + what);
+        }
+    }
+
+    /** The player left: their limits go with them. */
+    public void forget(UUID player) {
+        requests.forget(player);
+        logged.forget(player);
+    }
+
+    public void clear() {
+        requests.clear();
+        logged.clear();
+    }
+}

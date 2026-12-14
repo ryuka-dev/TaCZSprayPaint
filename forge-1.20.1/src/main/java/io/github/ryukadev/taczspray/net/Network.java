@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.net;
 
 import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.UnlockSync;
 import io.github.ryukadev.taczspray.item.TenPullChoices;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.api.distmarker.Dist;
@@ -42,6 +43,14 @@ public final class Network {
                 Network::onChoose, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(5, PicturePartMessage.class, PicturePartMessage::encode, PicturePartMessage::decode,
                 Network::onPicturePart, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(6, UnlockBytes.Looks.class, UnlockBytes.Looks::encode, UnlockBytes.Looks::decode,
+                Network::onLooks, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(7, UnlockBytes.Mine.class, UnlockBytes.Mine::encode, UnlockBytes.Mine::decode,
+                Network::onMine, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(8, UnlockBytes.Request.class, UnlockBytes.Request::encode,
+                UnlockBytes.Request::decode, Network::onRequest, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(9, UnlockBytes.Reply.class, UnlockBytes.Reply::encode, UnlockBytes.Reply::decode,
+                Network::onReply, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static void sendToServer(Object message) {
@@ -90,6 +99,35 @@ public final class Network {
     private static void onCustomLook(CustomLookMessage message, Supplier<NetworkEvent.Context> context) {
         context.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                 () -> () -> io.github.ryukadev.taczspray.client.ClientCatalog.accept(message)));
+        context.get().setPacketHandled(true);
+    }
+
+    private static void onRequest(UnlockBytes.Request message, Supplier<NetworkEvent.Context> context) {
+        ServerPlayer player = context.get().getSender();
+        if (player != null) {
+            context.get().enqueueWork(() -> UnlockSync.request(player, message.bytes()));
+        }
+        context.get().setPacketHandled(true);
+    }
+
+    @SuppressWarnings("removal")
+    private static void onLooks(UnlockBytes.Looks message, Supplier<NetworkEvent.Context> context) {
+        context.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                () -> () -> io.github.ryukadev.taczspray.client.ClientUnlocks.looks(message.bytes())));
+        context.get().setPacketHandled(true);
+    }
+
+    @SuppressWarnings("removal")
+    private static void onMine(UnlockBytes.Mine message, Supplier<NetworkEvent.Context> context) {
+        context.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                () -> () -> io.github.ryukadev.taczspray.client.ClientUnlocks.mine(message.bytes())));
+        context.get().setPacketHandled(true);
+    }
+
+    @SuppressWarnings("removal")
+    private static void onReply(UnlockBytes.Reply message, Supplier<NetworkEvent.Context> context) {
+        context.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                () -> () -> io.github.ryukadev.taczspray.client.ClientUnlocks.reply(message.bytes())));
         context.get().setPacketHandled(true);
     }
 

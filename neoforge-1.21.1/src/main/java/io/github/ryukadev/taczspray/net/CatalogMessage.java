@@ -5,6 +5,7 @@ import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.Series;
+import io.github.ryukadev.taczspray.UnlockWire;
 import io.github.ryukadev.taczspray.TaczSpray;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -16,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Server to client, on joining and after every {@code /reload}: the names of the server owner's series, so that a
@@ -26,9 +28,11 @@ import java.util.Set;
  * @param custom the owner's finishes, {@code custom_<folder>}
  * @param bands  where each wear band ends, factory new first (a data pack may move them), for the wear bar
  * @param mode   the world's mode (an unlock-mode can needs no gun in the off hand)
+ * @param table  in unlock mode, which guns each look of the table can go on ({@link UnlockWire#encodeTable}; decoded
+ *               on the game thread); empty otherwise
  */
 public record CatalogMessage(Map<String, Map<String, String>> series, Set<String> custom, double[] bands,
-                             Mode mode) implements CustomPacketPayload {
+                             Mode mode, byte[] table) implements CustomPacketPayload {
     public static final Type<CatalogMessage> TYPE = new Type<>(TaczSpray.id("catalog"));
     static final StreamCodec<FriendlyByteBuf, CatalogMessage> CODEC = StreamCodec.ofMember(CatalogMessage::encode, CatalogMessage::decode);
 
@@ -37,6 +41,16 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
     private static final int MAX_ID = 64;
     private static final int MAX_LANGUAGE = 8;
     private static final int MAX_NAME = 64;
+    /**
+     * The whole message at most, well under the 1 MiB the game allows a message from the server. Without the table it
+     * cannot come near (256 series of 16 names of 64 characters are about 840 KB, an owner's 64 finishes a few KB); a
+     * table that would take it over is left out ({@link #of}). At realistic sizes (64 series in every
+     * language, every finish of the owner's, 2000 guns and 300 looks, every id long) the whole is under 450 KiB
+     * ({@code CatalogMessageTest}).
+     */
+    public static final int MOST = UnlockWire.BUDGET;
+    /** The table read at most: the whole message's bound. */
+    public static final int MAX_TABLE = MOST;
 
     public CatalogMessage {
         if (series.size() > MAX_SERIES) {
@@ -70,12 +84,49 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
         }
         bands = bands.clone();
         Objects.requireNonNull(mode, "mode");
+        if (table.length > MAX_TABLE) {
+            throw new IllegalArgumentException("table too large");
+        }
+        table = table.clone();
     }
 
-    public static CatalogMessage of(Map<String, Series> series, Set<String> custom, double[] bands, Mode mode) {
+    /** The message's size as sent. */
+    public int size() {
+        FriendlyByteBuf buf = new FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        try {
+            encode(buf);
+            return buf.readableBytes();
+        } finally {
+            buf.release();
+        }
+    }
+
+    /**
+     * The catalog to send, with the table when it fits: a table too large by itself, or with the rest, is left out (only
+     * a table of thousands of guns would be; random picks then have nothing to pick from, but the catalog still goes,
+     * where a message over the game's bound would not go at all, and a player could not join).
+     */
+    public static CatalogMessage of(Map<String, Series> series, Set<String> custom, double[] bands, Mode mode,
+                                    byte[] table, Consumer<String> problems) {
         Map<String, Map<String, String>> names = new LinkedHashMap<>();
         series.forEach((id, s) -> names.put(id, s.names()));
-        return new CatalogMessage(names, custom, bands, mode);
+        return fitted(names, custom, bands, mode, table, problems);
+    }
+
+    static CatalogMessage fitted(Map<String, Map<String, String>> names, Set<String> custom, double[] bands, Mode mode,
+                                 byte[] table, Consumer<String> problems) {
+        if (table.length > MAX_TABLE) {
+            problems.accept("the table of which guns each look goes on is " + table.length + " bytes, more than a "
+                    + "message holds: sent without it");
+            return new CatalogMessage(names, custom, bands, mode, new byte[0]);
+        }
+        CatalogMessage whole = new CatalogMessage(names, custom, bands, mode, table);
+        if (table.length > 0 && whole.size() > MOST) {
+            problems.accept("the catalog with the table of which guns each look goes on is " + whole.size()
+                    + " bytes, more than a message holds: sent without the table");
+            return new CatalogMessage(names, custom, bands, mode, new byte[0]);
+        }
+        return whole;
     }
 
     void encode(FriendlyByteBuf buf) {
@@ -94,6 +145,7 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
             buf.writeDouble(b);
         }
         buf.writeByte(mode == Mode.UNLOCK ? 1 : 0);
+        buf.writeByteArray(table);
     }
 
     static CatalogMessage decode(FriendlyByteBuf buf) {
@@ -130,7 +182,8 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
         if (mode != 0 && mode != 1) {
             throw new IllegalArgumentException("bad mode " + mode);
         }
-        return new CatalogMessage(series, custom, bands, mode == 1 ? Mode.UNLOCK : Mode.SPRAY);
+        byte[] table = buf.readByteArray(MAX_TABLE);
+        return new CatalogMessage(series, custom, bands, mode == 1 ? Mode.UNLOCK : Mode.SPRAY, table);
     }
 
     @Override

@@ -44,6 +44,7 @@ public final class TaczSpray {
         // the player's own, client.toml: only a game with a screen reads or writes it
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, PlayerSettings.SPEC, PlayerSettings.FILE);
         ModItems.register(modBus);
+        UnlockStore.listen(UnlockSync::changed);
         modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(Network::register));
         if (DevKit.enabled()) {
             DevKit.start();
@@ -68,11 +69,17 @@ public final class TaczSpray {
         if (MultiplayerCheck.enabled()) {
             MultiplayerCheck.start();
         }
+        if (io.github.ryukadev.taczspray.dev.MultiplayerUnlockCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.MultiplayerUnlockCheck.start();
+        }
         if (CrashCheck.run() > 0) {
             CrashCheck.start();
         }
         if (UnlockCheck.on()) {
             UnlockCheck.start();
+        }
+        if (io.github.ryukadev.taczspray.dev.SyncCheck.secondRun()) {
+            io.github.ryukadev.taczspray.dev.SyncCheck.startSecond();
         }
     }
 }

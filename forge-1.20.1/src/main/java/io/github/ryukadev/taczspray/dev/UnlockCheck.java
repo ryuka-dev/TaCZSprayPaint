@@ -88,6 +88,11 @@ public final class UnlockCheck {
             TaczSpray.LOG.error("[unlock] the check threw", e);
             checks.check("the check ran through", false, e);
         }
+        if (FMLEnvironment.dist.isClient()) {
+            // requests and views between the client and the server, then a death and a save; it ends the game
+            SyncCheck.after(player, checks);
+            return;
+        }
         checks.summary();
         // the whole game, the client of a single-player world too
         Runtime.getRuntime().halt(0);

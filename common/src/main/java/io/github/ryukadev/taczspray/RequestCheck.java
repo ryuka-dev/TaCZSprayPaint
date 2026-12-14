@@ -1,0 +1,145 @@
+package io.github.ryukadev.taczspray;
+
+import java.util.Locale;
+import java.util.Objects;
+
+/**
+ * Whether a client's change to its own choices is allowed, and the record it gives: the server's facts decide, never
+ * the client's. A request names no player, so it can only ever change the sender's record. Draws and exchanges are
+ * not here: they go through the same functions as the commands.
+ *
+ * <p>A change of choices (or favourites) starts a new round of random picks, as the spec has it; asking for what the
+ * player already has changes nothing, not even the round.
+ */
+public final class RequestCheck {
+    private RequestCheck() {
+    }
+
+    public enum Reason {
+        /** The look is not one the player has. */
+        NOT_UNLOCKED,
+        /** The look is not in this server's finish table. */
+        NOT_HERE,
+        /** No such gun on this server. */
+        NO_GUN,
+        /** No such gun type on this server. */
+        NO_TYPE,
+        /** A finish painted for one gun, chosen for another gun, a type, or every gun. */
+        BOUND,
+        /** The pattern is not made for that gun. */
+        NOT_ON_GUN,
+        /** The player has as many choices of this kind as a record holds. */
+        FULL,
+        /** Something the record does not allow; a check is missing here (logged). */
+        INVALID;
+
+        /** The translation key of the refusal. */
+        public String key() {
+            return "taczspray.unlock.request." + name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    public sealed interface Outcome permits Changed, Refused {
+    }
+
+    /** @param record the new record; the same one when nothing changed */
+    public record Changed(UnlockRecord record) implements Outcome {
+    }
+
+    /** @param detail for the log, on {@link Reason#INVALID} */
+    public record Refused(Reason why, String detail) implements Outcome {
+        public Refused(Reason why) {
+            this(why, "");
+        }
+    }
+
+    /** For {@link UnlockWire.Choose}, {@link UnlockWire.Favorites} and {@link UnlockWire.Reroll}. */
+    public static Outcome apply(UnlockRecord r, UnlockWire.Request q, UnlockFacts facts) {
+        try {
+            if (q instanceof UnlockWire.Reroll) {
+                return new Changed(r.nextRound());
+            }
+            if (q instanceof UnlockWire.Favorites f) {
+                for (String look : f.looks()) {
+                    if (!r.has(look)) {
+                        return new Refused(Reason.NOT_UNLOCKED);
+                    }
+                    if (!facts.inTable(look) && !r.favorites().contains(look)) {
+                        return new Refused(Reason.NOT_HERE);
+                    }
+                }
+                return changed(r, r.withFavorites(f.looks()));
+            }
+            if (q instanceof UnlockWire.Choose c) {
+                return choose(r, c, facts);
+            }
+            throw new IllegalArgumentException("not a change of choices: " + q.getClass().getSimpleName());
+        } catch (IllegalArgumentException e) {
+            if (q instanceof UnlockWire.Choose || q instanceof UnlockWire.Favorites) {
+                return new Refused(Reason.INVALID, String.valueOf(e.getMessage()));
+            }
+            throw e;
+        }
+    }
+
+    private static Outcome choose(UnlockRecord r, UnlockWire.Choose c, UnlockFacts facts) {
+        UnlockRecord.Choice choice = c.choice();
+        String key = c.key();
+        if (choice == null) {
+            // taking a choice away needs nothing to exist any more (a gun pack may have gone)
+            return changed(r, switch (c.layer()) {
+                case GUN -> r.withGun(Objects.requireNonNull(key, "gun"), null);
+                case TYPE -> r.withType(Objects.requireNonNull(key, "type"), null);
+                case DEFAULT -> r.withFallback(null);
+            });
+        }
+        switch (c.layer()) {
+            case GUN -> {
+                if (!facts.guns().contains(key)) {
+                    return new Refused(Reason.NO_GUN);
+                }
+                if (!r.guns().containsKey(key) && r.guns().size() >= UnlockRecord.MAX_GUNS) {
+                    return new Refused(Reason.FULL);
+                }
+            }
+            case TYPE -> {
+                if (!facts.types().contains(key)) {
+                    return new Refused(Reason.NO_TYPE);
+                }
+                if (!r.types().containsKey(key) && r.types().size() >= UnlockRecord.MAX_TYPES) {
+                    return new Refused(Reason.FULL);
+                }
+            }
+            case DEFAULT -> {
+            }
+        }
+        if (choice instanceof UnlockRecord.Look l) {
+            String look = l.look();
+            if (!r.has(look)) {
+                return new Refused(Reason.NOT_UNLOCKED);
+            }
+            if (!facts.inTable(look)) {
+                return new Refused(Reason.NOT_HERE);
+            }
+            String boundTo = facts.bound().get(look);
+            if (c.layer() != UnlockWire.Layer.GUN) {
+                if (boundTo != null) {
+                    return new Refused(Reason.BOUND);
+                }
+            } else if (boundTo != null && !boundTo.equals(key)) {
+                return new Refused(Reason.BOUND);
+            } else if (!facts.on(look, key)) {
+                return new Refused(Reason.NOT_ON_GUN);
+            }
+        }
+        return changed(r, switch (c.layer()) {
+            case GUN -> r.withGun(key, choice);
+            case TYPE -> r.withType(key, choice);
+            case DEFAULT -> r.withFallback(choice);
+        });
+    }
+
+    private static Outcome changed(UnlockRecord before, UnlockRecord after) {
+        return new Changed(after.equals(before) ? before : after.nextRound());
+    }
+}

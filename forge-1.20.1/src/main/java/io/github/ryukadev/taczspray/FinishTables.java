@@ -144,9 +144,15 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     @SubscribeEvent
     public static void sync(OnDatapackSyncEvent event) {
         FinishOffer now = offer;
-        CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(),
-                now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers(),
-                WorldMode.current());
+        if (event.getPlayer() == null) {
+            // a reload. Called here, not from a listener of UnlockSync's own: this event comes after every reload
+            // listener (TaCZ's gun packs are read again by now), and the facts must be new before the catalog is made
+            UnlockSync.reloaded();
+        }
+        double[] bands = now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers();
+        CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(), bands, WorldMode.current(),
+                WorldMode.current() == Mode.UNLOCK ? UnlockSync.table() : new byte[0],
+                problem -> TaczSpray.LOG.error("Unlock mode: {}", problem));
         List<Object> messages = new ArrayList<>();
         for (CustomFinish c : now.custom().values()) {
             messages.add(CustomLookMessage.of(c.look()));
