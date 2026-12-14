@@ -76,6 +76,7 @@ public final class RecordCodec {
         o.add("pity", numbers(r.pity()));
         o.add("batches", numbers(r.batches()));
         o.addProperty("prices", r.prices());
+        o.addProperty("seen", r.seen());
         o.add("favorites", strings(r.favorites()));
         o.add("guns", choices(r.guns()));
         o.add("types", choices(r.types()));
@@ -166,7 +167,7 @@ public final class RecordCodec {
                         return (int) (long) n;
                     }),
                     numberMap(o, "batches", n -> n),
-                    string(o, "prices"), favorites, guns, types, fallback,
+                    string(o, "prices"), o.has("seen") ? string(o, "seen") : "", favorites, guns, types, fallback,
                     (int) whole(o, "round", 0, Integer.MAX_VALUE));
             return new Stamped(r, stamp, dropped[0]);
         } catch (IllegalArgumentException | NullPointerException e) {

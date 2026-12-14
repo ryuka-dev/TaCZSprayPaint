@@ -1,0 +1,651 @@
+package io.github.ryukadev.taczspray;
+
+import javax.annotation.Nullable;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+/**
+ * The bytes of the unlock-mode messages: players' views (to every client), a player's own balances (to that player),
+ * requests from a client and the server's replies, and which looks each gun can show (with the catalog). The loaders
+ * carry these bytes as they are and decode them on the main thread, so a bad message is refused alone rather than
+ * dropping the connection.
+ *
+ * <p>Decoding is for outside input: every count is checked against its limit before anything is allocated for it,
+ * every text against the pattern the record allows, and anything left over is wrong. It gives a value or throws
+ * {@link Bad}, never anything else.
+ */
+public final class UnlockWire {
+    /** Well under the 1 MiB a server-to-client custom payload holds. */
+    public static final int BUDGET = 900 * 1024;
+    /** What a request may be: far more than any needs (a full list of favourites is about 3 KiB). */
+    public static final int MOST_REQUEST = 4096;
+    public static final int MOST_ENTRIES = 65_536;
+    public static final int MOST_PULLS = 10;
+    public static final int MOST_ARGS = 4;
+    public static final int MOST_TABLE_GUNS = 16_384;
+    public static final int MOST_TABLE_LOOKS = 65_536;
+    private static final int VERSION = 1;
+    private static final Pattern REASON = Pattern.compile("[a-z0-9_.]{0,96}");
+    private static final Pattern ARG = Pattern.compile("[ -~]{0,64}");
+    private static final int LONGEST_ID = 200;
+
+    private UnlockWire() {
+    }
+
+    /** The bytes are not a message of this kind. */
+    public static final class Bad extends RuntimeException {
+        public Bad(String message) {
+            super(message);
+        }
+    }
+
+    // --- what is said
+
+    /** A player's choices, as every client sees them. */
+    public record Config(List<String> favorites, Map<String, UnlockRecord.Choice> guns,
+                         Map<String, UnlockRecord.Choice> types, @Nullable UnlockRecord.Choice fallback) {
+        public static final Config NONE = new Config(List.of(), Map.of(), Map.of(), null);
+
+        public Config {
+            favorites = List.copyOf(favorites);
+            guns = Collections.unmodifiableMap(new LinkedHashMap<>(guns));
+            types = Collections.unmodifiableMap(new LinkedHashMap<>(types));
+        }
+    }
+
+    /**
+     * What changed of one player's view; null parts did not change. {@code forget}: the player left (no parts).
+     *
+     * @param unlocked the looks the player has, sent to others only while one of their choices is "random from
+     *                 everything unlocked" (else empty)
+     */
+    public record Entry(UUID player, boolean forget, @Nullable Integer round, @Nullable Config config,
+                        @Nullable List<String> unlocked) {
+        public Entry {
+            if (unlocked != null) {
+                unlocked = List.copyOf(unlocked);
+            }
+        }
+    }
+
+    /** @param reset the first of a snapshot: the client forgets every view it has before taking these */
+    public record Looks(boolean reset, List<Entry> entries) {
+        public Looks {
+            entries = List.copyOf(entries);
+        }
+    }
+
+    /** The player's own: balances, pity, and every look they have. */
+    public record Mine(Map<String, Long> balances, Map<String, Integer> pity, List<String> unlocked) {
+        public Mine {
+            balances = Collections.unmodifiableMap(new LinkedHashMap<>(balances));
+            pity = Collections.unmodifiableMap(new LinkedHashMap<>(pity));
+            unlocked = List.copyOf(unlocked);
+        }
+    }
+
+    public enum Layer { GUN, TYPE, DEFAULT }
+
+    /** A client asks; {@code nonce} comes back in the reply. The request never names a player: it is the sender's. */
+    public sealed interface Request permits Choose, Favorites, Reroll, ExchangeCredits, ExchangePattern, Draw {
+        int nonce();
+    }
+
+    /** @param key the gun's id or the gun type; null for the default layer. A null choice takes the choice away. */
+    public record Choose(int nonce, Layer layer, @Nullable String key, @Nullable UnlockRecord.Choice choice)
+            implements Request {
+    }
+
+    /** The whole list of favourites, in place of the one the player has. */
+    public record Favorites(int nonce, List<String> looks) implements Request {
+        public Favorites {
+            looks = List.copyOf(looks);
+        }
+    }
+
+    public record Reroll(int nonce) implements Request {
+    }
+
+    public record ExchangeCredits(int nonce, long pigment) implements Request {
+    }
+
+    public record ExchangePattern(int nonce, String look) implements Request {
+    }
+
+    /** @param series null for the plain pool */
+    public record Draw(int nonce, boolean ten, @Nullable String series) implements Request {
+    }
+
+    public enum Status { DONE, REFUSED, LIMITED, UNAVAILABLE }
+
+    /** What a pull gave, for the client to show. */
+    public record Pull(String look, int grade, boolean fresh, long pigment) {
+    }
+
+    /**
+     * The server's answer to a request.
+     *
+     * @param reason a translation key (empty when done)
+     * @param args   the key's arguments, as text
+     * @param pulls  what a draw gave
+     */
+    public record Reply(int nonce, Status status, String reason, List<String> args, List<Pull> pulls) {
+        public Reply {
+            args = List.copyOf(args);
+            pulls = List.copyOf(pulls);
+        }
+    }
+
+    // --- views
+
+    public static byte[] round(int round) {
+        Out o = new Out();
+        o.varInt(round);
+        return o.bytes();
+    }
+
+    public static byte[] config(Config c) {
+        Out o = new Out();
+        o.list(c.favorites());
+        o.varInt(c.guns().size());
+        c.guns().forEach((k, v) -> {
+            o.text(k);
+            o.choice(v);
+        });
+        o.varInt(c.types().size());
+        c.types().forEach((k, v) -> {
+            o.text(k);
+            o.choice(v);
+        });
+        o.optChoice(c.fallback());
+        return o.bytes();
+    }
+
+    public static byte[] unlocked(List<String> looks) {
+        Out o = new Out();
+        o.list(looks);
+        return o.bytes();
+    }
+
+    /** An entry's head: the player and which parts follow (in the order round, config, unlocked). */
+    static byte[] head(UUID player, boolean forget, boolean round, boolean config, boolean unlocked) {
+        Out o = new Out();
+        o.uuid(player);
+        o.raw((forget ? 8 : 0) | (round ? 1 : 0) | (config ? 2 : 0) | (unlocked ? 4 : 0));
+        return o.bytes();
+    }
+
+    /** A message of entries already in bytes (each a head and its parts). */
+    static byte[] looks(boolean reset, List<byte[]> entries) {
+        Out o = new Out();
+        o.raw(VERSION);
+        o.raw(reset ? 1 : 0);
+        o.varInt(entries.size());
+        entries.forEach(o::append);
+        return o.bytes();
+    }
+
+    /** The bytes of a message of {@code count} entries of these sizes, without making it. */
+    static int looksSize(int count, int entryBytes) {
+        return 2 + varIntSize(count) + entryBytes;
+    }
+
+    public static byte[] encode(Looks l) {
+        List<byte[]> entries = new ArrayList<>();
+        for (Entry e : l.entries()) {
+            Out o = new Out();
+            o.append(head(e.player(), e.forget(), e.round() != null, e.config() != null, e.unlocked() != null));
+            if (e.round() != null) {
+                o.append(round(e.round()));
+            }
+            if (e.config() != null) {
+                o.append(config(e.config()));
+            }
+            if (e.unlocked() != null) {
+                o.append(unlocked(e.unlocked()));
+            }
+            entries.add(o.bytes());
+        }
+        return looks(l.reset(), entries);
+    }
+
+    public static Looks decodeLooks(byte[] bytes) {
+        In in = new In(bytes);
+        if (in.raw() != VERSION) {
+            throw new Bad("not this version of the message");
+        }
+        int flags = in.raw();
+        if ((flags & ~1) != 0) {
+            throw new Bad("unknown flags");
+        }
+        int n = in.count(MOST_ENTRIES, 17);
+        List<Entry> entries = new ArrayList<>(n);
+        Set<UUID> seen = new LinkedHashSet<>();
+        for (int i = 0; i < n; i++) {
+            UUID player = in.uuid();
+            if (!seen.add(player)) {
+                throw new Bad("a player twice");
+            }
+            int parts = in.raw();
+            if ((parts & ~15) != 0 || (parts & 8) != 0 && parts != 8) {
+                throw new Bad("unknown parts");
+            }
+            Integer round = (parts & 1) != 0 ? in.varInt(0, Integer.MAX_VALUE) : null;
+            Config config = (parts & 2) != 0 ? in.config() : null;
+            List<String> unlocked = (parts & 4) != 0 ? in.list(UnlockRecord.LOOK, UnlockRecord.MAX_UNLOCKED) : null;
+            entries.add(new Entry(player, parts == 8, round, config, unlocked));
+        }
+        in.end();
+        return new Looks((flags & 1) != 0, entries);
+    }
+
+    // --- the player's own
+
+    public static byte[] encode(Mine m) {
+        Out o = new Out();
+        o.varInt(m.balances().size());
+        m.balances().forEach((k, v) -> {
+            o.text(k);
+            o.varLong(v);
+        });
+        o.varInt(m.pity().size());
+        m.pity().forEach((k, v) -> {
+            o.text(k);
+            o.varInt(v);
+        });
+        o.list(m.unlocked());
+        return o.bytes();
+    }
+
+    public static Mine decodeMine(byte[] bytes) {
+        In in = new In(bytes);
+        int n = in.count(UnlockRecord.MAX_KEYS, 2);
+        Map<String, Long> balances = new LinkedHashMap<>();
+        for (int i = 0; i < n; i++) {
+            String k = in.text(UnlockRecord.KEY);
+            if (balances.put(k, in.varLong(0, UnlockRecord.MOST)) != null) {
+                throw new Bad("a currency twice");
+            }
+        }
+        n = in.count(UnlockRecord.MAX_KEYS, 2);
+        Map<String, Integer> pity = new LinkedHashMap<>();
+        for (int i = 0; i < n; i++) {
+            String k = in.text(UnlockRecord.KEY);
+            if (pity.put(k, in.varInt(0, Integer.MAX_VALUE)) != null) {
+                throw new Bad("a pool twice");
+            }
+        }
+        List<String> unlocked = in.list(UnlockRecord.LOOK, UnlockRecord.MAX_UNLOCKED);
+        in.end();
+        return new Mine(balances, pity, unlocked);
+    }
+
+    // --- requests and replies
+
+    public static byte[] encode(Request q) {
+        Out o = new Out();
+        o.varInt(q.nonce());
+        if (q instanceof Choose c) {
+            o.raw(0);
+            o.raw(c.layer().ordinal());
+            if (c.layer() != Layer.DEFAULT) {
+                o.text(c.key());
+            }
+            o.optChoice(c.choice());
+        } else if (q instanceof Favorites f) {
+            o.raw(1);
+            o.list(f.looks());
+        } else if (q instanceof Reroll) {
+            o.raw(2);
+        } else if (q instanceof ExchangeCredits e) {
+            o.raw(3);
+            o.varLong(e.pigment());
+        } else if (q instanceof ExchangePattern e) {
+            o.raw(4);
+            o.text(e.look());
+        } else {
+            Draw d = (Draw) q;
+            o.raw(5);
+            o.raw(d.ten() ? 1 : 0);
+            o.raw(d.series() == null ? 0 : 1);
+            if (d.series() != null) {
+                o.text(d.series());
+            }
+        }
+        byte[] bytes = o.bytes();
+        if (bytes.length > MOST_REQUEST) {
+            throw new IllegalArgumentException("a request of " + bytes.length + " bytes");
+        }
+        return bytes;
+    }
+
+    public static Request decodeRequest(byte[] bytes) {
+        if (bytes.length > MOST_REQUEST) {
+            throw new Bad(bytes.length + " bytes, more than a request can be");
+        }
+        In in = new In(bytes);
+        int nonce = in.varInt(0, Integer.MAX_VALUE);
+        Request q = switch (in.raw()) {
+            case 0 -> {
+                int layer = in.raw();
+                if (layer >= Layer.values().length) {
+                    throw new Bad("unknown layer");
+                }
+                Layer l = Layer.values()[layer];
+                String key = switch (l) {
+                    case GUN -> in.text(UnlockRecord.GUN);
+                    case TYPE -> in.text(UnlockRecord.TYPE);
+                    case DEFAULT -> null;
+                };
+                yield new Choose(nonce, l, key, in.optChoice());
+            }
+            case 1 -> {
+                List<String> looks = in.list(UnlockRecord.LOOK, UnlockRecord.MAX_FAVORITES);
+                yield new Favorites(nonce, looks);
+            }
+            case 2 -> new Reroll(nonce);
+            case 3 -> new ExchangeCredits(nonce, in.varLong(1, UnlockRecord.MOST));
+            case 4 -> new ExchangePattern(nonce, in.text(UnlockRecord.LOOK));
+            case 5 -> {
+                int ten = in.raw();
+                int has = in.raw();
+                if (ten > 1 || has > 1) {
+                    throw new Bad("bad draw");
+                }
+                yield new Draw(nonce, ten == 1, has == 1 ? in.text(Series.ID) : null);
+            }
+            default -> throw new Bad("unknown request");
+        };
+        in.end();
+        return q;
+    }
+
+    public static byte[] encode(Reply r) {
+        Out o = new Out();
+        o.varInt(r.nonce());
+        o.raw(r.status().ordinal());
+        o.text(r.reason());
+        o.list(r.args());
+        o.varInt(r.pulls().size());
+        for (Pull p : r.pulls()) {
+            o.text(p.look());
+            o.raw(p.grade());
+            o.raw(p.fresh() ? 1 : 0);
+            o.varLong(p.pigment());
+        }
+        return o.bytes();
+    }
+
+    public static Reply decodeReply(byte[] bytes) {
+        In in = new In(bytes);
+        int nonce = in.varInt(0, Integer.MAX_VALUE);
+        int status = in.raw();
+        if (status >= Status.values().length) {
+            throw new Bad("unknown status");
+        }
+        String reason = in.text(REASON);
+        List<String> args = in.list(ARG, MOST_ARGS);
+        int n = in.count(MOST_PULLS, 4);
+        List<Pull> pulls = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            String look = in.text(UnlockRecord.LOOK);
+            int grade = in.raw();
+            int fresh = in.raw();
+            if (grade < 1 || grade > Finish.GRADES || fresh > 1) {
+                throw new Bad("bad pull");
+            }
+            pulls.add(new Pull(look, grade, fresh == 1, in.varLong(0, UnlockRecord.MOST)));
+        }
+        in.end();
+        return new Reply(nonce, Status.values()[status], reason, args, pulls);
+    }
+
+    // --- which looks each gun can show
+
+    /** Look to the guns the finish table has it on (every gun id once, then each look by the guns' places). */
+    public static byte[] encodeTable(Map<String, Set<String>> gunsOfLook) {
+        Map<String, Integer> index = new LinkedHashMap<>();
+        gunsOfLook.values().forEach(guns -> guns.forEach(g -> index.putIfAbsent(g, index.size())));
+        Out o = new Out();
+        o.list(new ArrayList<>(index.keySet()));
+        o.varInt(gunsOfLook.size());
+        gunsOfLook.forEach((look, guns) -> {
+            o.text(look);
+            o.varInt(guns.size());
+            guns.forEach(g -> o.varInt(index.get(g)));
+        });
+        return o.bytes();
+    }
+
+    public static Map<String, Set<String>> decodeTable(byte[] bytes) {
+        In in = new In(bytes);
+        List<String> guns = in.list(UnlockRecord.GUN, MOST_TABLE_GUNS);
+        int n = in.count(MOST_TABLE_LOOKS, 2);
+        Map<String, Set<String>> out = new LinkedHashMap<>();
+        for (int i = 0; i < n; i++) {
+            String look = in.text(UnlockRecord.LOOK);
+            int m = in.count(guns.size(), 1);
+            Set<String> on = new LinkedHashSet<>();
+            for (int j = 0; j < m; j++) {
+                if (!on.add(guns.get(in.varInt(0, guns.size() - 1)))) {
+                    throw new Bad("a gun twice");
+                }
+            }
+            if (out.put(look, Collections.unmodifiableSet(on)) != null) {
+                throw new Bad("a look twice");
+            }
+        }
+        in.end();
+        return Collections.unmodifiableMap(out);
+    }
+
+    // --- bytes
+
+    static int varIntSize(int v) {
+        int n = 1;
+        while ((v & ~0x7F) != 0) {
+            v >>>= 7;
+            n++;
+        }
+        return n;
+    }
+
+    private static final class Out {
+        private final ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        void raw(int b) {
+            out.write(b);
+        }
+
+        void append(byte[] b) {
+            out.writeBytes(b);
+        }
+
+        void varInt(int v) {
+            varLong(v & 0xFFFFFFFFL);
+        }
+
+        void varLong(long v) {
+            while ((v & ~0x7FL) != 0) {
+                out.write((int) (v & 0x7F) | 0x80);
+                v >>>= 7;
+            }
+            out.write((int) v);
+        }
+
+        void uuid(UUID u) {
+            long[] halves = {u.getMostSignificantBits(), u.getLeastSignificantBits()};
+            for (long h : halves) {
+                for (int i = 56; i >= 0; i -= 8) {
+                    out.write((int) (h >>> i) & 0xFF);
+                }
+            }
+        }
+
+        void text(String s) {
+            byte[] b = s.getBytes(StandardCharsets.US_ASCII);
+            varInt(b.length);
+            out.writeBytes(b);
+        }
+
+        void list(List<String> l) {
+            varInt(l.size());
+            l.forEach(this::text);
+        }
+
+        void choice(UnlockRecord.Choice c) {
+            if (c instanceof UnlockRecord.Look l) {
+                raw(0);
+                text(l.look());
+            } else {
+                raw(c == UnlockRecord.Random.FAVORITES ? 1 : 2);
+            }
+        }
+
+        void optChoice(@Nullable UnlockRecord.Choice c) {
+            if (c == null) {
+                raw(3);
+            } else {
+                choice(c);
+            }
+        }
+
+        byte[] bytes() {
+            return out.toByteArray();
+        }
+    }
+
+    private static final class In {
+        private final byte[] b;
+        private int at;
+
+        In(byte[] b) {
+            this.b = b;
+        }
+
+        int raw() {
+            if (at >= b.length) {
+                throw new Bad("ends early");
+            }
+            return b[at++] & 0xFF;
+        }
+
+        long varLong(long least, long most) {
+            long v = 0;
+            for (int shift = 0; ; shift += 7) {
+                if (shift > 63) {
+                    throw new Bad("a number too long");
+                }
+                int x = raw();
+                v |= (long) (x & 0x7F) << shift;
+                if ((x & 0x80) == 0) {
+                    break;
+                }
+            }
+            if (v < least || v > most) {
+                throw new Bad("a number outside " + least + " to " + most);
+            }
+            return v;
+        }
+
+        int varInt(int least, int most) {
+            return (int) varLong(least, most);
+        }
+
+        /** A count of things each at least {@code each} bytes: checked against what is left, too. */
+        int count(int most, int each) {
+            int n = varInt(0, most);
+            if ((long) n * each > b.length - at) {
+                throw new Bad("more said than there is");
+            }
+            return n;
+        }
+
+        UUID uuid() {
+            long[] halves = new long[2];
+            for (int h = 0; h < 2; h++) {
+                for (int i = 0; i < 8; i++) {
+                    halves[h] = halves[h] << 8 | raw();
+                }
+            }
+            return new UUID(halves[0], halves[1]);
+        }
+
+        String text(Pattern pattern) {
+            int n = count(LONGEST_ID, 1);
+            String s = new String(b, at, n, StandardCharsets.ISO_8859_1);
+            at += n;
+            if (!pattern.matcher(s).matches()) {
+                throw new Bad("text that is not allowed");
+            }
+            return s;
+        }
+
+        List<String> list(Pattern pattern, int most) {
+            int n = count(most, 1);
+            List<String> out = new ArrayList<>(n);
+            Set<String> seen = new LinkedHashSet<>();
+            for (int i = 0; i < n; i++) {
+                String s = text(pattern);
+                if (!seen.add(s)) {
+                    throw new Bad("an entry twice");
+                }
+                out.add(s);
+            }
+            return out;
+        }
+
+        @Nullable
+        UnlockRecord.Choice optChoice() {
+            return switch (raw()) {
+                case 0 -> new UnlockRecord.Look(text(UnlockRecord.LOOK));
+                case 1 -> UnlockRecord.Random.FAVORITES;
+                case 2 -> UnlockRecord.Random.UNLOCKED;
+                case 3 -> null;
+                default -> throw new Bad("unknown choice");
+            };
+        }
+
+        UnlockRecord.Choice choice() {
+            UnlockRecord.Choice c = optChoice();
+            if (c == null) {
+                throw new Bad("no choice");
+            }
+            return c;
+        }
+
+        Map<String, UnlockRecord.Choice> choices(Pattern key, int most) {
+            int n = count(most, 2);
+            Map<String, UnlockRecord.Choice> out = new LinkedHashMap<>();
+            for (int i = 0; i < n; i++) {
+                String k = text(key);
+                if (out.put(k, choice()) != null) {
+                    throw new Bad("a key twice");
+                }
+            }
+            return out;
+        }
+
+        Config config() {
+            List<String> favorites = list(UnlockRecord.LOOK, UnlockRecord.MAX_FAVORITES);
+            Map<String, UnlockRecord.Choice> guns = choices(UnlockRecord.GUN, UnlockRecord.MAX_GUNS);
+            Map<String, UnlockRecord.Choice> types = choices(UnlockRecord.TYPE, UnlockRecord.MAX_TYPES);
+            return new Config(favorites, guns, types, optChoice());
+        }
+
+        void end() {
+            if (at != b.length) {
+                throw new Bad("more after the message");
+            }
+        }
+    }
+}
