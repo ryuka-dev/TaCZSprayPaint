@@ -48,6 +48,31 @@ class Gelsd32Test {
                 Gelsd32.solve(new double[]{0, 0, 0}, new double[]{0, 0, 0}, new double[]{1, 2, 3}));
     }
 
+    /**
+     * Columns whose squares would underflow or overflow a double: the library's norm does not, and neither does this
+     * (numpy's answers).
+     */
+    @Test
+    void normsOfTinyAndHugeColumns() {
+        same("0x1.642c8590b2161p-4", "0x1.21642c8590b21p-2",
+                Gelsd32.solve(new double[]{1e-160, 2e-160, 0}, new double[]{0, 1e-160, 3e-160},
+                        new double[]{1e-160, 0, 1e-160}));
+        same("0x1.642c8590b2165p-4", "0x1.21642c8590b22p-2",
+                Gelsd32.solve(new double[]{1e160, 2e160, 0}, new double[]{0, 1e160, 3e160},
+                        new double[]{1e160, 0, 1e160}));
+        same("0x1.eb851eb851ebcp-3", "0x1.0000000000000p+0",
+                Gelsd32.solve(new double[]{3e-200, 0, 4e-200}, new double[]{0, 1e-200, 0},
+                        new double[]{2e-200, 1e-200, 0}));
+    }
+
+    /** Its refusal is the package's one failure, so a caller catches one kind. */
+    @Test
+    void aRefusalIsABadModel() {
+        BadModelException e = assertThrows(BadModelException.class,
+                () -> Gelsd32.solve(new double[]{1, 0, 0}, new double[]{0, 1, 0}, new double[]{0x1p-1000, 0, 0}));
+        assertTrue(e instanceof Gelsd32.OutsideCopiedPath);
+    }
+
     @Test
     void refusesWhatItDoesNotCopy() {
         assertThrows(Gelsd32.OutsideCopiedPath.class,

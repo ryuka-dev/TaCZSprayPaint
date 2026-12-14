@@ -33,8 +33,11 @@ public final class Gelsd32 {
     private Gelsd32() {
     }
 
-    /** {@code dgelsd} would leave the path copied here for these numbers. */
-    public static final class OutsideCopiedPath extends ArithmeticException {
+    /**
+     * {@code dgelsd} would leave the path copied here for these numbers. A {@link BadModelException}: deterministic,
+     * as the same numbers always take the same path.
+     */
+    public static final class OutsideCopiedPath extends BadModelException {
         OutsideCopiedPath(String why) {
             super(why);
         }
@@ -194,16 +197,30 @@ public final class Gelsd32 {
         return b < a ? b : a;
     }
 
-    /** OpenBLAS's {@code dnrm2} on one or two elements. */
+    /**
+     * OpenBLAS's {@code dnrm2} on one or two elements: the squares added in order, but over the elements brought to
+     * the largest one's binary exponent first, so that small and large elements neither underflow nor overflow when
+     * squared (the kernel works in extended range). Scaling by a power of two is exact, so in the range where squaring
+     * is safe this is the plain sum of squares, to the last bit.
+     */
     private static double dnrm2(double[] x) {
         if (x.length == 1) {
             return Math.abs(x[0]);
         }
+        double m = 0.0;
+        for (double v : x) {
+            m = Math.max(m, Math.abs(v));
+        }
+        if (m == 0.0) {
+            return 0.0;
+        }
+        int k = -Math.getExponent(m);
         double s = 0.0;
         for (double v : x) {
-            s = s + v * v;
+            double y = Math.scalb(v, k);
+            s = s + y * y;
         }
-        return Math.sqrt(s);
+        return Math.scalb(Math.sqrt(s), -k);
     }
 
     private static double dlapy2(double x, double y) {

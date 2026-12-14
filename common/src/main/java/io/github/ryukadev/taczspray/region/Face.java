@@ -44,7 +44,8 @@ public record Face(int index, String bone, double[][] v, double[] ea, double[] e
     /**
      * Where {@code p} is on this face, as {a, b} with {@link #point}: least squares, for a point off the plane too.
      *
-     * @throws Gelsd32.OutsideCopiedPath for numbers the least squares the shipped regions took would treat otherwise
+     * @throws Gelsd32.OutsideCopiedPath (a {@link BadModelException}) for numbers the least squares the shipped regions
+     *                                    took would treat otherwise
      */
     public double[] params(double[] p) {
         return Gelsd32.solve(ea, eb, minus(p, v[1]));
