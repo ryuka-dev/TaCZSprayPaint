@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.item;
 
+import io.github.ryukadev.taczspray.DrawRandom;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishOffer;
 import io.github.ryukadev.taczspray.FinishTable;
@@ -108,7 +109,9 @@ public final class SprayCanItem extends PaintingItem {
         Draw draw = draw(self, gun, player.getLanguage());
         String id = FinishTables.gunId(gun);
         FinishTable table = FinishTables.current();
-        var random = player.getRandom();
+        // a stream of its own for this can, seeded from the system's secure source: the player's random numbers
+        // can be read from the client and moved on, so a draw from them could be told in advance
+        var random = DrawRandom.next();
         List<Finish> rolled = new ArrayList<>();
         for (int i = 0; draw.pool() != null && i < rolls; i++) {
             table.roll(id, draw.pool(), random::nextDouble).ifPresent(rolled::add);
