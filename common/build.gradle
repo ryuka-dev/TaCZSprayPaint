@@ -33,8 +33,8 @@ tasks.named('test', Test).configure {
 }
 
 // The region generator's port against the generator the shipped regions were made with, on the default gun packs
-// unpacked into build/tacz-pack/ (tools/extract.py) and the numbers exported into build/v14/g1/; -PparityRoot=<dir>
-// reads both under another checkout
+// unpacked into build/tacz-pack/ (tools/extract.py) and the numbers exported into build/v14/g1/ and g2/;
+// -PparityRoot=<dir> reads both under another checkout, -PparityG2=<file> another file of marked regions
 tasks.register('parityTest', Test) {
     description = 'Checks the region generator against the shipped regions\' generator, on the default gun packs'
     group = 'verification'
@@ -44,6 +44,7 @@ tasks.register('parityTest', Test) {
         includeTags 'parity'
     }
     systemProperty 'taczspray.parity.root', (project.findProperty('parityRoot') ?: rootProject.projectDir.path)
+    systemProperty 'taczspray.parity.g2', (project.findProperty('parityG2') ?: 'regions.txt.gz')
     maxHeapSize = '4g'
     testLogging {
         showStandardStreams = true
