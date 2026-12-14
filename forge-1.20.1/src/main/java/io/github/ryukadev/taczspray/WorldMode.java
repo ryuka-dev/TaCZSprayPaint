@@ -6,6 +6,7 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.event.server.ServerAboutToStartEvent;
+import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -22,12 +23,18 @@ import java.util.List;
 /**
  * The running world's mode: read from {@code <world>/taczspray/mode.toml} as the server starts (written there first,
  * from the owner's {@code default_mode}, when the world has none) and the same until it stops. The one owner of the
- * mode; everything else asks here. A file that cannot be read is logged and gives spray mode for this run, and is left
- * as it is.
+ * mode; everything else asks here. A file that is there but cannot be read stops the world from starting (in single
+ * player the game ends with a crash report): an unlock-mode world started in spray mode would let anyone craft cans
+ * and paint guns. The file is left as it is, and the report says what to write in it. It is thrown as the server
+ * starts, not before: a single-player game waits for the world to load before it looks for a crash, and hangs on the
+ * loading screen when the server fails earlier. No player is on before then.
  */
 @Mod.EventBusSubscriber(modid = TaczSpray.MOD_ID)
 public final class WorldMode {
     private static volatile Mode current;
+    /** Why this world's mode could not be read, thrown as the server starts; null when it was. */
+    @Nullable
+    private static volatile String unreadable;
 
     private WorldMode() {
     }
@@ -48,7 +55,13 @@ public final class WorldMode {
     public static void aboutToStart(ServerAboutToStartEvent event) {
         MinecraftServer server = event.getServer();
         Path file = server.getWorldPath(LevelResource.ROOT).resolve(TaczSpray.MOD_ID).resolve(ModeFile.NAME).normalize();
-        Mode mode = read(file);
+        Mode mode;
+        try {
+            mode = read(file);
+        } catch (Unreadable e) {
+            unreadable = e.getMessage();
+            return;
+        }
         current = mode;
         TaczSpray.LOG.info("This world is in {} mode ({})", mode.key(), file);
         dropUncraftable(server.getRecipeManager(), mode);
@@ -58,11 +71,27 @@ public final class WorldMode {
     }
 
     @SubscribeEvent
-    public static void stopped(ServerStoppedEvent event) {
-        current = null;
+    public static void starting(ServerStartingEvent event) {
+        String why = unreadable;
+        if (why != null) {
+            unreadable = null;
+            throw new IllegalStateException(why);
+        }
     }
 
-    private static Mode read(Path file) {
+    @SubscribeEvent
+    public static void stopped(ServerStoppedEvent event) {
+        current = null;
+        unreadable = null;
+    }
+
+    private static final class Unreadable extends Exception {
+        Unreadable(String why) {
+            super(why, null, false, false);
+        }
+    }
+
+    private static Mode read(Path file) throws Unreadable {
         // only a file known not to be there is written: one that cannot be looked at now is not overwritten
         if (Files.notExists(file)) {
             Mode mode = Settings.defaultMode();
@@ -83,9 +112,11 @@ public final class WorldMode {
             }
             return ModeFile.read(Files.readString(file, StandardCharsets.UTF_8));
         } catch (IOException | IllegalArgumentException e) {
-            TaczSpray.LOG.error("Could not read {}: {}. The world starts in spray mode this time; the file is left as it "
-                    + "is: write mode = \"spray\" or mode = \"unlock\" in it and restart", file, e.getMessage());
-            return Mode.SPRAY;
+            String why = "TaCZ Spray Paint could not read " + file + " (" + e.getMessage() + "). It says whether this "
+                    + "world is in spray or unlock mode, so the world does not start: write mode = \"spray\" or "
+                    + "mode = \"unlock\" in it (or delete it, to start in settings.toml's default_mode) and start again";
+            TaczSpray.LOG.error(why);
+            throw new Unreadable(why);
         }
     }
 
