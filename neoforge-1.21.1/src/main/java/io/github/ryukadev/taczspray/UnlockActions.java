@@ -1,5 +1,14 @@
 package io.github.ryukadev.taczspray;
 
+import io.github.ryukadev.taczspray.UnlockOutcome.Currency;
+import io.github.ryukadev.taczspray.UnlockOutcome.Drawn;
+import io.github.ryukadev.taczspray.UnlockOutcome.Exchanged;
+import io.github.ryukadev.taczspray.UnlockOutcome.Look;
+import io.github.ryukadev.taczspray.UnlockOutcome.Num;
+import io.github.ryukadev.taczspray.UnlockOutcome.Refused;
+import io.github.ryukadev.taczspray.UnlockOutcome.Rerolled;
+import io.github.ryukadev.taczspray.UnlockOutcome.Text;
+import io.github.ryukadev.taczspray.UnlockOutcome.Unavailable;
 import net.minecraft.server.level.ServerPlayer;
 
 import javax.annotation.Nullable;
@@ -10,53 +19,11 @@ import java.util.UUID;
 /**
  * What a player does with their credits and pigment, however they ask (a command, or the screen through a request):
  * draws, exchanges, a new round of random picks. Each gives an outcome and says nothing itself; the command words it
- * in chat, a request answers with it. The world must be in unlock mode (the caller checks).
+ * in chat, a request answers with it ({@link UnlockRequests}). The world must be in unlock mode (the caller
+ * checks).
  */
 public final class UnlockActions {
     private UnlockActions() {
-    }
-
-    /** An argument of a refusal: the command makes it a chat component, a reply sends it as text. */
-    public sealed interface Arg permits Num, Text, Currency, Look {
-    }
-
-    public record Num(long n) implements Arg {
-    }
-
-    public record Text(String text) implements Arg {
-    }
-
-    /** A currency's name ({@code credits} or {@code pigment}), as the player's language and the owner have it. */
-    public record Currency(String key) implements Arg {
-    }
-
-    /** A look's name. */
-    public record Look(String look) implements Arg {
-    }
-
-    public sealed interface Outcome permits Drawn, Exchanged, Rerolled, Refused, Unavailable {
-    }
-
-    /** @param pulls what the draw gave, with the pigment other mods had their say on (already added) */
-    public record Drawn(String pool, List<UnlockDraw.Pull> pulls, long cost) implements Outcome {
-    }
-
-    /** @param look the pattern unlocked, or null for pigment turned into credits */
-    public record Exchanged(long pigment, long credits, @Nullable String look) implements Outcome {
-    }
-
-    public record Rerolled() implements Outcome {
-    }
-
-    /** @param key the refusal's translation key */
-    public record Refused(String key, List<Arg> args) implements Outcome {
-        public Refused {
-            args = List.copyOf(args);
-        }
-    }
-
-    /** The player's record cannot be changed now (read-only this run, or no world). */
-    public record Unavailable() implements Outcome {
     }
 
     /**
@@ -64,7 +31,7 @@ public final class UnlockActions {
      *
      * @param pool a series' id, {@code plain}, or null for the plain pool
      */
-    public static Outcome draw(ServerPlayer player, int count, @Nullable String pool) {
+    public static UnlockOutcome draw(ServerPlayer player, int count, @Nullable String pool) {
         UnlockPools pools = FinishTables.pools();
         UnlockPools.Entry entry = pool == null || pool.equals(UnlockPool.PLAIN) ? pools.plain() : pools.series(pool);
         if (entry == null) {
@@ -105,7 +72,7 @@ public final class UnlockActions {
         return new Drawn(key, pulls, d.cost());
     }
 
-    public static Outcome toCredits(ServerPlayer player, long pigment) {
+    public static UnlockOutcome toCredits(ServerPlayer player, long pigment) {
         UnlockRules rules = FinishTables.unlock();
         Exchange.Result[] result = new Exchange.Result[1];
         Optional<Bank.Change> done = Bank.change(player.getUUID(), r -> {
@@ -123,7 +90,7 @@ public final class UnlockActions {
         return new Exchanged(d.pigment(), d.credits(), null);
     }
 
-    public static Outcome toPattern(ServerPlayer player, String look) {
+    public static UnlockOutcome toPattern(ServerPlayer player, String look) {
         UnlockPool from = choosableFrom(look);
         if (from == null) {
             return new Refused("taczspray.unlock.exchange.not_here", List.of(new Look(look)));
@@ -145,7 +112,7 @@ public final class UnlockActions {
         return new Exchanged(d.pigment(), 0, look);
     }
 
-    public static Outcome reroll(UUID player) {
+    public static UnlockOutcome reroll(UUID player) {
         return Bank.change(player, UnlockRecord::nextRound).isEmpty() ? new Unavailable() : new Rerolled();
     }
 

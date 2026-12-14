@@ -14,12 +14,11 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import javax.annotation.Nullable;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
-import java.util.regex.Pattern;
+import java.util.function.UnaryOperator;
 
 /**
  * Unlock mode between the server and its clients: every player's view goes to everyone, a player's own balances and
@@ -29,11 +28,7 @@ import java.util.regex.Pattern;
 @EventBusSubscriber(modid = TaczSpray.MOD_ID)
 public final class UnlockSync {
     private static final SyncState STATE = new SyncState();
-    /** Requests: ten at once, one more each second. A draw counts twice. */
-    private static final RateLimit REQUESTS = new RateLimit(10, 20);
-    /** Lines in the log about one player's refused requests: a few, then one a minute. */
-    private static final RateLimit LOGGED = new RateLimit(3, 1200);
-    private static final Pattern ARG = Pattern.compile("[ -~]{0,64}");
+    private static final UnlockRequests REQUESTS = new UnlockRequests();
     @Nullable
     private static MinecraftServer server;
     /** The facts requests are checked against and views filtered by; null until needed after a start or reload. */
@@ -102,7 +97,6 @@ public final class UnlockSync {
         sentBytes = 0;
         STATE.clear();
         REQUESTS.clear();
-        LOGGED.clear();
         facts = null;
     }
 
@@ -123,7 +117,6 @@ public final class UnlockSync {
         UUID id = event.getEntity().getUUID();
         STATE.left(id);
         REQUESTS.forget(id);
-        LOGGED.forget(id);
     }
 
     /**
@@ -164,7 +157,7 @@ public final class UnlockSync {
 
     // --- requests
 
-    /** A client's request, on the game thread: decoded, checked, done, and answered. */
+    /** A client's request, on the game thread: read, checked, done and answered ({@link UnlockRequests}). */
     public static void request(ServerPlayer player, byte[] bytes) {
         MinecraftServer s = server;
         // a request queued before the player left is dropped: nothing is done, kept or answered for someone gone
@@ -172,119 +165,50 @@ public final class UnlockSync {
             return;
         }
         UUID id = player.getUUID();
-        int tick = s.getTickCount();
-        UnlockWire.Request q;
-        try {
-            if (bytes.length > UnlockWire.MOST_REQUEST) {
-                throw new UnlockWire.Bad("a request of " + bytes.length + " bytes");
+        Optional<UnlockWire.Reply> answer = REQUESTS.handle(id, bytes, s.getTickCount(), new UnlockRequests.Server() {
+            @Override
+            public boolean unlockMode() {
+                return WorldMode.current() == Mode.UNLOCK;
             }
-            q = UnlockWire.decodeRequest(bytes);
-        } catch (UnlockWire.Bad e) {
-            REQUESTS.take(id, 1, tick);
-            log(id, tick, "a request that does not read: " + e.getMessage());
+
+            @Override
+            public UnlockFacts facts() {
+                return UnlockSync.facts();
+            }
+
+            @Override
+            public boolean change(UnaryOperator<UnlockRecord> change) {
+                return UnlockStore.change(id, change).isPresent();
+            }
+
+            @Override
+            public UnlockOutcome draw(boolean ten, @Nullable String series) {
+                return UnlockActions.draw(player, ten ? 10 : 1, series);
+            }
+
+            @Override
+            public UnlockOutcome toCredits(long pigment) {
+                return UnlockActions.toCredits(player, pigment);
+            }
+
+            @Override
+            public UnlockOutcome toPattern(String look) {
+                return UnlockActions.toPattern(player, look);
+            }
+
+            @Override
+            public UnlockOutcome reroll() {
+                return UnlockActions.reroll(id);
+            }
+        }, line -> TaczSpray.LOG.warn("Unlock mode: {}", line));
+        if (answer.isEmpty()) {
             return;
         }
-        if (!REQUESTS.take(id, q instanceof UnlockWire.Draw ? 2 : 1, tick)) {
-            reply(player, q.nonce(), UnlockWire.Status.LIMITED, "", List.of(), List.of());
-            return;
-        }
-        if (WorldMode.current() != Mode.UNLOCK) {
-            reply(player, q.nonce(), UnlockWire.Status.REFUSED, "taczspray.unlock.spray_mode", List.of(), List.of());
-            return;
-        }
-        UnlockWire.Reply answer = answer(player, q, tick);
         // the balances the request changed arrive before the answer
         byte[] own = STATE.own(id, UnlockStore.get(id));
         if (own != null) {
             Network.sendTo(player, new UnlockBytes.Mine(own));
         }
-        Network.sendTo(player, new UnlockBytes.Reply(UnlockWire.encode(answer)));
-    }
-
-    private static UnlockWire.Reply answer(ServerPlayer player, UnlockWire.Request q, int tick) {
-        UnlockActions.Outcome outcome;
-        if (q instanceof UnlockWire.Choose || q instanceof UnlockWire.Favorites) {
-            RequestCheck.Outcome[] checked = new RequestCheck.Outcome[1];
-            UnlockFacts f = facts();
-            boolean done = UnlockStore.change(player.getUUID(), r -> {
-                checked[0] = RequestCheck.apply(r, q, f);
-                return checked[0] instanceof RequestCheck.Changed c ? c.record() : r;
-            }).isPresent();
-            if (!done) {
-                return new UnlockWire.Reply(q.nonce(), UnlockWire.Status.UNAVAILABLE, "", List.of(), List.of());
-            }
-            if (checked[0] instanceof RequestCheck.Refused no) {
-                if (no.why() == RequestCheck.Reason.INVALID) {
-                    log(player.getUUID(), tick, "a request the record did not take (a check is missing): "
-                            + no.detail());
-                }
-                return new UnlockWire.Reply(q.nonce(), UnlockWire.Status.REFUSED, no.why().key(), List.of(),
-                        List.of());
-            }
-            return new UnlockWire.Reply(q.nonce(), UnlockWire.Status.DONE, "", List.of(), List.of());
-        } else if (q instanceof UnlockWire.Reroll) {
-            outcome = UnlockActions.reroll(player.getUUID());
-        } else if (q instanceof UnlockWire.ExchangeCredits e) {
-            outcome = UnlockActions.toCredits(player, e.pigment());
-        } else if (q instanceof UnlockWire.ExchangePattern e) {
-            outcome = UnlockActions.toPattern(player, e.look());
-        } else {
-            UnlockWire.Draw d = (UnlockWire.Draw) q;
-            outcome = UnlockActions.draw(player, d.ten() ? 10 : 1, d.series());
-        }
-        return reply(q.nonce(), outcome);
-    }
-
-    /** An action's outcome as an answer: names go as ids and numbers, the client words them. */
-    private static UnlockWire.Reply reply(int nonce, UnlockActions.Outcome o) {
-        if (o instanceof UnlockActions.Drawn d) {
-            List<UnlockWire.Pull> pulls = new ArrayList<>();
-            d.pulls().forEach(p -> pulls.add(new UnlockWire.Pull(p.look(), p.grade(), p.fresh(), p.pigment())));
-            return new UnlockWire.Reply(nonce, UnlockWire.Status.DONE, "", List.of("n:" + d.cost()), pulls);
-        }
-        if (o instanceof UnlockActions.Exchanged e) {
-            List<String> args = new ArrayList<>(List.of("n:" + e.pigment(), "n:" + e.credits()));
-            if (e.look() != null) {
-                args.add(arg("l:" + e.look()));
-            }
-            return new UnlockWire.Reply(nonce, UnlockWire.Status.DONE, "", args, List.of());
-        }
-        if (o instanceof UnlockActions.Rerolled) {
-            return new UnlockWire.Reply(nonce, UnlockWire.Status.DONE, "", List.of(), List.of());
-        }
-        if (o instanceof UnlockActions.Refused no) {
-            List<String> args = new ArrayList<>();
-            for (UnlockActions.Arg a : no.args()) {
-                if (a instanceof UnlockActions.Num n) {
-                    args.add("n:" + n.n());
-                } else if (a instanceof UnlockActions.Text t) {
-                    args.add(arg("t:" + t.text()));
-                } else if (a instanceof UnlockActions.Currency c) {
-                    args.add("c:" + c.key());
-                } else {
-                    args.add(arg("l:" + ((UnlockActions.Look) a).look()));
-                }
-            }
-            return new UnlockWire.Reply(nonce, UnlockWire.Status.REFUSED, no.key(), args, List.of());
-        }
-        return new UnlockWire.Reply(nonce, UnlockWire.Status.UNAVAILABLE, "", List.of(), List.of());
-    }
-
-    /** An argument as the wire takes it: a request's own text is cut down to what can be sent. */
-    private static String arg(String s) {
-        String cut = s.length() > 64 ? s.substring(0, 64) : s;
-        return ARG.matcher(cut).matches() ? cut : cut.replaceAll("[^ -~]", "?");
-    }
-
-    private static void reply(ServerPlayer player, int nonce, UnlockWire.Status status, String reason,
-                              List<String> args, List<UnlockWire.Pull> pulls) {
-        Network.sendTo(player, new UnlockBytes.Reply(UnlockWire.encode(new UnlockWire.Reply(nonce, status, reason,
-                args, pulls))));
-    }
-
-    private static void log(UUID player, int tick, String what) {
-        if (LOGGED.take(player, 1, tick)) {
-            TaczSpray.LOG.warn("Unlock mode: {} sent {}", player, what);
-        }
+        Network.sendTo(player, new UnlockBytes.Reply(UnlockWire.encode(answer.get())));
     }
 }

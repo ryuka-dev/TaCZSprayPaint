@@ -96,7 +96,9 @@ class UnlockSyncTest {
         for (UnlockWire.Request q : requests) {
             assertEquals(q, UnlockWire.decodeRequest(UnlockWire.encode(q)));
         }
-        UnlockWire.Reply reply = new UnlockWire.Reply(5, UnlockWire.Status.DONE, "taczspray.x", List.of("12", "a b"),
+        UnlockWire.Reply reply = new UnlockWire.Reply(5, UnlockWire.Status.DONE, "taczspray.x", List.of(
+                new UnlockOutcome.Num(12), new UnlockOutcome.Num(-3), new UnlockOutcome.Text("a b"),
+                new UnlockOutcome.Currency("credits")),
                 List.of(new UnlockWire.Pull(pattern, 3, true, 0), new UnlockWire.Pull(painted, 5, false, 100)));
         assertEquals(reply, UnlockWire.decodeReply(UnlockWire.encode(reply)));
         assertEquals(facts.gunsOfLook(), UnlockWire.decodeTable(UnlockWire.encodeTable(facts.gunsOfLook())));
@@ -146,7 +148,8 @@ class UnlockSyncTest {
                 UnlockWire.encode(new UnlockWire.Choose(1, UnlockWire.Layer.GUN, "tacz:ak47",
                         new UnlockRecord.Look(pattern))),
                 UnlockWire.encode(new UnlockWire.Draw(9, false, "minerals")),
-                UnlockWire.encode(new UnlockWire.Reply(5, UnlockWire.Status.REFUSED, "taczspray.x", List.of("1"),
+                UnlockWire.encode(new UnlockWire.Reply(5, UnlockWire.Status.REFUSED, "taczspray.x", List.of(new UnlockOutcome.Num(1),
+                        new UnlockOutcome.Look(pattern)),
                         List.of(new UnlockWire.Pull(pattern, 3, true, 0)))),
                 UnlockWire.encodeTable(facts.gunsOfLook()));
         for (int i = 0; i < 100_000; i++) {

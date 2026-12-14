@@ -35,7 +35,9 @@ public final class UnlockWire {
     public static final int MOST_TABLE_LOOKS = 65_536;
     private static final int VERSION = 1;
     private static final Pattern REASON = Pattern.compile("[a-z0-9_.]{0,96}");
-    private static final Pattern ARG = Pattern.compile("[ -~]{0,64}");
+    /** A text argument of a reply: printable ASCII, long enough for any id (a series' is at most 64). */
+    public static final Pattern ARG = Pattern.compile("[ -~]{0,96}");
+    private static final Pattern CURRENCY = Pattern.compile("[a-z_]{1,32}");
     private static final int LONGEST_ID = 200;
 
     private UnlockWire() {
@@ -135,13 +137,20 @@ public final class UnlockWire {
      * The server's answer to a request.
      *
      * @param reason a translation key (empty when done)
-     * @param args   the key's arguments, as text
+     * @param args   the key's arguments, or what was done (numbers, a look): the client words them
      * @param pulls  what a draw gave
      */
-    public record Reply(int nonce, Status status, String reason, List<String> args, List<Pull> pulls) {
+    public record Reply(int nonce, Status status, String reason, List<UnlockOutcome.Arg> args, List<Pull> pulls) {
         public Reply {
             args = List.copyOf(args);
             pulls = List.copyOf(pulls);
+            for (UnlockOutcome.Arg a : args) {
+                if (a instanceof UnlockOutcome.Text t && !ARG.matcher(t.text()).matches()
+                        || a instanceof UnlockOutcome.Currency c && !CURRENCY.matcher(c.key()).matches()
+                        || a instanceof UnlockOutcome.Look l && !UnlockRecord.LOOK.matcher(l.look()).matches()) {
+                    throw new IllegalArgumentException("an argument that cannot be sent: " + a);
+                }
+            }
         }
     }
 
@@ -374,7 +383,22 @@ public final class UnlockWire {
         o.varInt(r.nonce());
         o.raw(r.status().ordinal());
         o.text(r.reason());
-        o.list(r.args());
+        o.varInt(r.args().size());
+        for (UnlockOutcome.Arg a : r.args()) {
+            if (a instanceof UnlockOutcome.Num n) {
+                o.raw(0);
+                o.varLong(n.n() << 1 ^ n.n() >> 63);
+            } else if (a instanceof UnlockOutcome.Text t) {
+                o.raw(1);
+                o.text(t.text());
+            } else if (a instanceof UnlockOutcome.Currency c) {
+                o.raw(2);
+                o.text(c.key());
+            } else {
+                o.raw(3);
+                o.text(((UnlockOutcome.Look) a).look());
+            }
+        }
         o.varInt(r.pulls().size());
         for (Pull p : r.pulls()) {
             o.text(p.look());
@@ -393,7 +417,21 @@ public final class UnlockWire {
             throw new Bad("unknown status");
         }
         String reason = in.text(REASON);
-        List<String> args = in.list(ARG, MOST_ARGS);
+        int a = in.count(MOST_ARGS, 2);
+        List<UnlockOutcome.Arg> args = new ArrayList<>(a);
+        for (int i = 0; i < a; i++) {
+            int tag = in.raw();
+            args.add(switch (tag) {
+                case 0 -> {
+                    long z = in.varLong(Long.MIN_VALUE, Long.MAX_VALUE);
+                    yield new UnlockOutcome.Num(z >>> 1 ^ -(z & 1));
+                }
+                case 1 -> new UnlockOutcome.Text(in.text(ARG));
+                case 2 -> new UnlockOutcome.Currency(in.text(CURRENCY));
+                case 3 -> new UnlockOutcome.Look(in.text(UnlockRecord.LOOK));
+                default -> throw new Bad("unknown argument");
+            });
+        }
         int n = in.count(MOST_PULLS, 4);
         List<Pull> pulls = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {

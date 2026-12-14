@@ -20,6 +20,7 @@ import io.github.ryukadev.taczspray.OddsView;
 import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.UnlockActions;
+import io.github.ryukadev.taczspray.UnlockOutcome;
 import io.github.ryukadev.taczspray.UnlockDraw;
 import io.github.ryukadev.taczspray.UnlockHooks;
 import io.github.ryukadev.taczspray.UnlockPool;
@@ -571,7 +572,7 @@ final class UnlockCommands {
     private static int rerollSelf(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
         needUnlock();
         ServerPlayer player = c.getSource().getPlayerOrException();
-        if (UnlockActions.reroll(player.getUUID()) instanceof UnlockActions.Unavailable) {
+        if (UnlockActions.reroll(player.getUUID()) instanceof UnlockOutcome.Unavailable) {
             throw UNAVAILABLE.create();
         }
         c.getSource().sendSuccess(() -> Component.translatable("taczspray.unlock.rerolled"), false);
@@ -586,20 +587,20 @@ final class UnlockCommands {
     // --- draws and exchanges
 
     /** A refusal or an unavailable record as the command's failure. */
-    private static CommandSyntaxException failed(UnlockActions.Outcome o, CommandSourceStack source) {
-        if (o instanceof UnlockActions.Refused no) {
+    private static CommandSyntaxException failed(UnlockOutcome o, CommandSourceStack source) {
+        if (o instanceof UnlockOutcome.Refused no) {
             String language = source.getEntity() instanceof ServerPlayer p ? p.getLanguage() : "en_us";
             Object[] args = no.args().stream().map(a -> {
-                if (a instanceof UnlockActions.Num n) {
+                if (a instanceof UnlockOutcome.Num n) {
                     return (Object) n.n();
                 }
-                if (a instanceof UnlockActions.Text t) {
+                if (a instanceof UnlockOutcome.Text t) {
                     return t.text();
                 }
-                if (a instanceof UnlockActions.Currency cur) {
+                if (a instanceof UnlockOutcome.Currency cur) {
                     return currency(cur.key(), source);
                 }
-                return FinishTables.lookName(((UnlockActions.Look) a).look(), language);
+                return FinishTables.lookName(((UnlockOutcome.Look) a).look(), language);
             }).toArray();
             return fail(Component.translatable(no.key(), args));
         }
@@ -610,8 +611,8 @@ final class UnlockCommands {
             throws CommandSyntaxException {
         needUnlock();
         ServerPlayer player = c.getSource().getPlayerOrException();
-        UnlockActions.Outcome o = UnlockActions.draw(player, count, pool);
-        if (!(o instanceof UnlockActions.Drawn drawn)) {
+        UnlockOutcome o = UnlockActions.draw(player, count, pool);
+        if (!(o instanceof UnlockOutcome.Drawn drawn)) {
             throw failed(o, c.getSource());
         }
         String language = player.getLanguage();
@@ -629,8 +630,8 @@ final class UnlockCommands {
     private static int toCredits(CommandContext<CommandSourceStack> c, long pigment) throws CommandSyntaxException {
         needUnlock();
         ServerPlayer player = c.getSource().getPlayerOrException();
-        UnlockActions.Outcome o = UnlockActions.toCredits(player, pigment);
-        if (!(o instanceof UnlockActions.Exchanged d)) {
+        UnlockOutcome o = UnlockActions.toCredits(player, pigment);
+        if (!(o instanceof UnlockOutcome.Exchanged d)) {
             throw failed(o, c.getSource());
         }
         c.getSource().sendSuccess(() -> Component.translatable("taczspray.unlock.exchanged_credits", d.pigment(),
@@ -655,8 +656,8 @@ final class UnlockCommands {
         needUnlock();
         ServerPlayer player = c.getSource().getPlayerOrException();
         String look = StringArgumentType.getString(c, "look");
-        UnlockActions.Outcome o = UnlockActions.toPattern(player, look);
-        if (!(o instanceof UnlockActions.Exchanged d)) {
+        UnlockOutcome o = UnlockActions.toPattern(player, look);
+        if (!(o instanceof UnlockOutcome.Exchanged d)) {
             throw failed(o, c.getSource());
         }
         c.getSource().sendSuccess(() -> Component.translatable("taczspray.unlock.exchanged_pattern",
