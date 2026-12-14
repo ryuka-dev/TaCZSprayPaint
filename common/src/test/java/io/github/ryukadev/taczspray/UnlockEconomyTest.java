@@ -304,6 +304,18 @@ class UnlockEconomyTest {
     }
 
     @Test
+    void aPaintedUnlockIsKeptWhenThePlayersGunChoicesAreFull() {
+        UnlockRecord full = rich();
+        for (int i = 0; full.guns().size() < UnlockRecord.MAX_GUNS; i++) {
+            full = full.withGun("tacz:filler_" + i, UnlockRecord.Random.FAVORITES);
+        }
+        Map.Entry<String, String> painted = plain.boundGuns().entrySet().iterator().next();
+        UnlockRecord placed = UnlockDraw.place(full.unlock(painted.getKey()), painted.getKey(), plain);
+        assertTrue(placed.has(painted.getKey()));
+        assertNull(placed.guns().get(painted.getValue()));
+    }
+
+    @Test
     void theSameNumbersGiveTheSameDraw() {
         UnlockDraw.Result a = UnlockDraw.draw(rich(), plain, RULES, 10, UnlockDraw.Payment.CREDITS, true,
                 new Random(5)::nextDouble);

@@ -39,9 +39,11 @@ import java.util.regex.Pattern;
 public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<String, Long> balances,
                            Map<String, Integer> pity, Map<String, Long> batches, String prices, List<String> favorites,
                            Map<String, Choice> guns, Map<String, Choice> types, @Nullable Choice fallback, int round) {
-    public static final int MAX_UNLOCKED = 8192;
+    // a player's whole view must go to every client in one custom payload (1 MiB): 2048 looks and 1024 guns at their
+    // longest ids still do (UnlockWireTest)
+    public static final int MAX_UNLOCKED = 2048;
     public static final int MAX_FAVORITES = 32;
-    public static final int MAX_GUNS = 4096;
+    public static final int MAX_GUNS = 1024;
     public static final int MAX_TYPES = 64;
     public static final int MAX_KEYS = 256;
     /** No balance goes over this: far more than any server hands out, far below what a long holds. */
