@@ -180,6 +180,17 @@ public final class PaintRegion {
         int w = base.width();
         int h = base.height();
         double scale = w / textureWidth(geometry);
+        // where Python overflows (an int() of inf), refuse rather than mark: no default pack's model comes near
+        if (!Double.isFinite(scale)) {
+            throw new BadModelException("the texture is " + w + " wide, the model says " + textureWidth(geometry));
+        }
+        for (Face f : faces) {
+            for (double c : f.uvRect()) {
+                if (!Double.isFinite(c * scale)) {
+                    throw new BadModelException(f.bone() + " has a UV that does not fit a texture");
+                }
+            }
+        }
         double[] opaque = new double[n];
         boolean[] painted = new boolean[n];
         for (int i = 0; i < n; i++) {

@@ -270,6 +270,14 @@ class PaintRegionTest {
         JsonObject zero = JsonParser.parseString("{\"description\": {\"texture_width\": 0}, \"bones\": ["
                 + bone("body", null, cube(xyz(0, 0, 0), xyz(2, 3, 4), 0, 0)) + "]}").getAsJsonObject();
         assertThrows(BadModelException.class, () -> mark(zero, opaque(), List.of("body"), List.of(), Set.of()));
+        // where the generator overflows, refused rather than marked: a scale that is not finite, a UV that is not once scaled
+        JsonObject tiny = JsonParser.parseString("{\"description\": {\"texture_width\": 1e-307}, \"bones\": ["
+                + bone("body", null, cube(xyz(0, 0, 0), xyz(2, 3, 4), 0, 0)) + "]}").getAsJsonObject();
+        assertThrows(BadModelException.class, () -> mark(tiny, opaque(), List.of("body"), List.of(), Set.of()));
+        JsonObject far = geo(bone("body", null, cube(xyz(0, 0, 0), xyz(2, 3, 4), 0, 0)),
+                bone("grip", null, "{\"origin\": [9, 0, 0], \"size\": [1, 1, 1], \"uv\": {\"north\": {\"uv\": [1e308, 0],"
+                        + " \"uv_size\": [1e308, 1]}}}"));
+        assertThrows(BadModelException.class, () -> mark(far, opaque(), List.of("body"), List.of(), Set.of()));
     }
 
     /** A face whose rectangle is off the texture has nothing opaque: a decal, so a cube all off it has no face. */
