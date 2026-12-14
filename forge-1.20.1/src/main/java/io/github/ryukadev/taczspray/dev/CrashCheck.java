@@ -26,7 +26,9 @@ import java.util.List;
  * were away goes onto the version of the record that goes with their inventory, and does not push that version out).
  * Run 4, on its own: a player who is not the host and not on, whose own file (playerdata) goes with the version of their
  * record before the current one; the record read must be that version, and a change written while they are away must
- * not push the current one's stamp back into use. Not part of the mod's behaviour.
+ * not push the current one's stamp back into use; and another whose file is damaged. Run 5, after a run 1 and before a
+ * run 2: a change once the record was taken back, the players saved and the process killed before level.dat (run 2
+ * must still find the version taken back). Not part of the mod's behaviour.
  */
 public final class CrashCheck {
     public static final String PROPERTY = "taczspray.crashcheck";
@@ -92,6 +94,26 @@ public final class CrashCheck {
                 now.stamp() == 6 && now.record().balance("credits") == 105 && kept && now.ceiling() == 7,
                 "stamp " + now.stamp() + ", credits " + now.record().balance("credits") + ", ceiling " + now.ceiling()
                         + ", stamp 7 kept " + kept);
+        // the same, but the player's own file damaged: 1.20.1 has no .dat_old to fall back on, so the record is read-only until they join
+        java.util.UUID damaged = java.util.UUID.fromString("00000000-0000-4000-8000-00000000c4a6");
+        try {
+            files.write(UnlockRecord.empty(damaged).withBalance("credits", 5), 6);
+            files.write(UnlockRecord.empty(damaged).withBalance("credits", 12), 7);
+            net.minecraft.nbt.CompoundTag persistent = new net.minecraft.nbt.CompoundTag();
+            persistent.putLong(TaczSpray.MOD_ID + ":stamp", 6);
+            net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+            tag.put("ForgeData", persistent);
+            java.nio.file.Path dat = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR)
+                    .resolve(damaged + ".dat_old");
+            net.minecraft.nbt.NbtIo.writeCompressed(tag, dat.toFile());
+            java.nio.file.Files.writeString(dat.resolveSibling(damaged + ".dat"), "not a player file");
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        boolean editable = UnlockStore.editable(damaged).isPresent();
+        long credits = UnlockStore.get(damaged).balance("credits");
+        checks.check("a player whose file cannot be read has a record that cannot be changed until they join",
+                !editable, "editable " + editable + ", credits " + credits);
         checks.summary();
         Runtime.getRuntime().halt(0);
     }
@@ -135,6 +157,23 @@ public final class CrashCheck {
                 default -> {
                 }
             }
+        } else if (run() == 5 && ticks == SETTLE) {
+            // after a run 1: the record was taken back to the version that goes with the inventory as the world opened;
+            // a change now, its players saved and the process killed again before level.dat: run 2 must still find it
+            Checks checks = new Checks(TaczSpray.LOG::info);
+            UnlockStore.change(player.getUUID(), r -> r.withBalance("credits", r.balance("credits") + 20));
+            player.getInventory().add(new ItemStack(Items.GOLD_INGOT));
+            long stamp = player.getPersistentData().getLong(TaczSpray.MOD_ID + ":stamp");
+            long highest = new io.github.ryukadev.taczspray.RecordFiles(server.getWorldPath(
+                    net.minecraft.world.level.storage.LevelResource.ROOT).resolve(TaczSpray.MOD_ID).resolve("players")
+                    .normalize(), s -> { }).read(player.getUUID()).ceiling();
+            checks.check("a raised stamp is above every stamp the record's files have", stamp > highest,
+                    "stamp " + stamp + ", highest in the files " + highest);
+            checks.summary();
+            server.getPlayerList().saveAll();
+            TaczSpray.LOG.info("[crash] 20 more credits and a gold ingot, players saved, level.dat not; killing the "
+                    + "process");
+            Runtime.getRuntime().halt(3);
         } else if ((run() == 2 || run() == 3) && ticks == SETTLE) {
             Checks checks = new Checks(TaczSpray.LOG::info);
             UnlockRecord r = UnlockStore.get(player.getUUID());

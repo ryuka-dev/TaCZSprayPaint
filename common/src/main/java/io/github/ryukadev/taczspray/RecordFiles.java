@@ -17,9 +17,9 @@ import java.util.function.Consumer;
  * when the file is damaged; a damaged file is never written over, but renamed {@code <uuid>.json.bad-<time>} and left
  * for the owner. A file a later version of the mod wrote is read as nothing and never written: the player's record is
  * read-only until that version runs again. Each file carries a stamp ({@link RecordCodec.Stamped}) so the server can pick
- * the version that goes with the player's own file after a crash ({@link #withStamp}). The version before is always one
- * with another stamp: writing the stamp the current file has already replaces that file, so a version the player's own
- * file may still go with is not pushed out by changes that do not change the stamp (made while the player was away).
+ * the version that goes with the player's own file after a crash ({@link #withStamp}). A version before with another
+ * stamp than the current one is kept when the current one is written again with its own stamp (a change made while the
+ * player was away does not change it): the player's own file may still go with that version.
  */
 public final class RecordFiles {
     private final Path dir;
@@ -130,17 +130,32 @@ public final class RecordFiles {
     /**
      * Writes the record: to a temporary file, then the current file becomes the version before, then the temporary one
      * the current. A crash part way leaves either the temporary file or the version before readable. When the current
-     * file has this stamp already, the temporary file replaces it in one step and the version before stays as it is.
+     * file has this stamp already and the version before has another, the temporary file replaces the current one in one
+     * step and the version before stays. A current file damaged since it was read is kept aside rather than made the
+     * version before.
      */
     public void write(UnlockRecord record, long stamp) throws IOException {
         Files.createDirectories(dir);
-        Path main = file(record.player());
-        Path temp = temp(record.player());
+        UUID player = record.player();
+        Path main = file(player);
+        Path temp = temp(player);
         Files.write(temp, RecordCodec.encode(record, stamp));
-        Outcome current = decode(main, record.player(), false);
-        boolean sameStamp = current.stamped != null && current.stamped.stamp() == stamp;
-        if (!sameStamp && Files.exists(main)) {
-            Files.move(main, old(record.player()), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        Outcome current = decode(main, player, false);
+        boolean before;
+        if (current.missing) {
+            before = false;
+        } else if (current.damaged) {
+            // when it cannot be moved aside it is written over: the version before stays, which matters more
+            quarantine(main);
+            before = false;
+        } else if (current.stamped == null || current.stamped.stamp() != stamp) {
+            before = true;
+        } else {
+            Outcome old = decode(old(player), player, false);
+            before = old.stamped == null || old.stamped.stamp() == stamp;
+        }
+        if (before) {
+            Files.move(main, old(player), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         }
         Files.move(temp, main, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }

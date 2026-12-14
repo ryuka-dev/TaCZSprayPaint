@@ -27,7 +27,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 
@@ -69,12 +68,25 @@ public final class UnlockStore {
         /** The stamp of the player's own data the versions were matched against when first read; null when not known. */
         @Nullable
         Long checked;
+        /**
+         * Read-only until the player joins: their own data is there but could not be read, so a change now might go
+         * onto a version that is given up when they join.
+         */
+        boolean untilJoin;
+        /** A version taken back that is not yet written over the one given up: written first, with its stamp. */
+        @Nullable
+        UnlockRecord restore;
+        long restoreStamp;
         /** A change of this record is running (a change made from inside it would be lost when it returns). */
         boolean changing;
 
         Slot(RecordFiles.Read read) {
+            this(read, read.writable());
+        }
+
+        Slot(RecordFiles.Read read, boolean writable) {
             this.record = read.record();
-            this.writable = read.writable();
+            this.writable = writable;
             this.written = read.stamp();
             this.next = read.stamp();
             this.ceiling = read.ceiling();
@@ -92,6 +104,15 @@ public final class UnlockStore {
     private static final Map<UUID, String> PREVIOUS = new HashMap<>();
     private static boolean namesDirty;
     private static Path namesFile;
+    /** What each player's own file had, as read this run while they were not on (read once); cleared as they join. */
+    private static final Map<UUID, Saved> SAVED = new HashMap<>();
+    /** Players whose record was found not to go with their own data this run (told once). */
+    private static final java.util.Set<UUID> TOLD = new java.util.HashSet<>();
+
+    /** A stamp read from a player's own data (null: no data), or that data is there but could not be read. */
+    private record Saved(@Nullable Long stamp, boolean unreadable) {
+        static final Saved NONE = new Saved(null, false);
+    }
 
     private UnlockStore() {
     }
@@ -150,76 +171,109 @@ public final class UnlockStore {
 
     /** Reads the player's record and takes the version that goes with their own data, when that is known now. */
     private static Slot open(UUID player) {
-        Slot slot = new Slot(files.read(player));
+        RecordFiles.Read read = files.read(player);
+        Slot slot = new Slot(read);
         if (!slot.writable) {
             return slot;
         }
-        OptionalLong saved = savedStamp(player);
-        if (saved.isEmpty()) {
+        Saved saved = savedStamp(player);
+        if (saved.unreadable()) {
+            Slot held = new Slot(read, false);
+            held.untilJoin = true;
+            return held;
+        }
+        if (saved.stamp() == null) {
             return slot;
         }
-        long theirs = saved.getAsLong();
+        long theirs = saved.stamp();
         slot.checked = theirs;
         if (slot.next == theirs) {
             return slot;
         }
         Optional<RecordFiles.Read> match = files.withStamp(player, theirs);
-        ServerPlayer on = server.getPlayerList().getPlayer(player);
         if (match.isPresent()) {
             TaczSpray.LOG.warn("{}'s unlock record was saved further than their own data (stamp {}, theirs {}): took the "
                     + "version that goes with it, from {}", player, slot.next, theirs, match.get().from());
-            Slot again = new Slot(match.get());
-            again.checked = theirs;
-            again.ceiling = Math.max(again.ceiling, slot.ceiling);
-            // what was ahead is written over at the next write, as Minecraft writes over its own file
-            again.dirty = true;
-            return again;
+            return restored(slot, match.get(), theirs);
         }
-        TaczSpray.LOG.error("{}'s unlock record (stamp {}) does not go with their own data (stamp {}) and no version of it "
-                + "does: keeping the record as it is", player, slot.next, theirs);
+        if (TOLD.add(player)) {
+            TaczSpray.LOG.error("{}'s unlock record (stamp {}) does not go with their own data (stamp {}) and no version of "
+                    + "it does: keeping the record as it is", player, slot.next, theirs);
+        }
+        ServerPlayer on = server.getPlayerList().getPlayer(player);
         if (on != null) {
             on.getPersistentData().putLong(STAMP, slot.next);
         }
         return slot;
     }
 
-    /** The stamp in the player's own data, as it is loaded or will be; empty when that cannot be read now. */
-    private static OptionalLong savedStamp(UUID player) {
+    /**
+     * The version {@code match} taken back in place of {@code from}, and written now with its stamp: the version given
+     * up becomes the one before, and the write of a stamp raised later cannot push the version taken back out of the
+     * files (a crash then would find nothing that goes with the player's data). If it cannot be written now, it is
+     * written first at the next write.
+     */
+    private static Slot restored(Slot from, RecordFiles.Read match, long theirs) {
+        Slot again = new Slot(match);
+        again.checked = theirs;
+        again.ceiling = Math.max(again.ceiling, from.ceiling);
+        again.dirty = true;
+        again.restore = match.record();
+        again.restoreStamp = match.stamp();
+        write(again);
+        return again;
+    }
+
+    /** The stamp in the player's own data, as it is loaded or will be. */
+    private static Saved savedStamp(UUID player) {
         ServerPlayer on = server.getPlayerList().getPlayer(player);
         if (on != null) {
-            return OptionalLong.of(on.getPersistentData().getLong(STAMP));
+            return new Saved(on.getPersistentData().getLong(STAMP), false);
         }
-        CompoundTag data = savedData(player);
-        return data == null ? OptionalLong.empty() : OptionalLong.of(data.getCompound(PERSISTENT).getLong(STAMP));
+        CompoundTag host = hostData(player);
+        if (host != null) {
+            return new Saved(host.getCompound(PERSISTENT).getLong(STAMP), false);
+        }
+        return SAVED.computeIfAbsent(player, UnlockStore::readSaved);
     }
 
     /**
-     * The player's data as Minecraft loads it when they join (PlayerList.load): a single-player host's from level.dat
-     * when it has one, anyone else's from their file. Null when there is none or it cannot be read now.
+     * A single-player host's data as Minecraft loads it when they join (PlayerList.load): the copy kept as they were
+     * last saved this run (what the next level.dat gets), else level.dat's as the world was opened. Null for anyone
+     * else, or a host without it (their file is read, as Minecraft does).
      */
     @Nullable
-    private static CompoundTag savedData(UUID player) {
+    private static CompoundTag hostData(UUID player) {
         GameProfile host = server.getSingleplayerProfile();
-        if (!server.isDedicatedServer() && host != null && player.equals(host.getId())) {
-            CompoundTag tag = server.getWorldData().getLoadedPlayerTag();
-            if (tag != null) {
-                return tag;
-            }
+        if (server.isDedicatedServer() || host == null || !player.equals(host.getId())) {
+            return null;
         }
+        CompoundTag kept = server.getPlayerList().getSingleplayerData();
+        return kept != null ? kept : server.getWorldData().getLoadedPlayerTag();
+    }
+
+    /** The stamp in the player's file as PlayerDataStorage.load reads it. */
+    private static Saved readSaved(UUID player) {
         Path dir = server.getWorldPath(LevelResource.PLAYER_DATA_DIR);
+        boolean unreadable = false;
         for (String suffix : PLAYER_FILES) {
             Path file = dir.resolve(player + suffix);
             if (!Files.isRegularFile(file)) {
                 continue;
             }
             try {
-                return readPlayerFile(file);
+                return new Saved(readPlayerFile(file).getCompound(PERSISTENT).getLong(STAMP), false);
             } catch (IOException | RuntimeException e) {
-                TaczSpray.LOG.warn("Could not read {} to match {}'s unlock record with it (matched as they join): {}",
-                        file, player, e.toString());
+                TaczSpray.LOG.warn("Could not read {} to match {}'s unlock record with it: {}", file, player,
+                        e.toString());
+                unreadable = true;
             }
         }
-        return null;
+        if (unreadable) {
+            TaczSpray.LOG.warn("{}'s unlock record cannot be changed until they join", player);
+            return new Saved(null, true);
+        }
+        return Saved.NONE;
     }
 
     @SubscribeEvent
@@ -228,6 +282,8 @@ public final class UnlockStore {
         files = new RecordFiles(server.getWorldPath(LevelResource.ROOT).resolve(TaczSpray.MOD_ID).resolve("players")
                 .normalize(), TaczSpray.LOG::error);
         SLOTS.clear();
+        SAVED.clear();
+        TOLD.clear();
         namesFile = server.getWorldPath(LevelResource.ROOT).resolve(TaczSpray.MOD_ID).resolve("players")
                 .resolve("names.tsv").normalize();
         names = new NameIndex();
@@ -318,9 +374,16 @@ public final class UnlockStore {
         if (files == null || !(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
+        SAVED.remove(player.getUUID());
+        TOLD.remove(player.getUUID());
         Slot slot = slot(player.getUUID());
         if (slot == null) {
             return;
+        }
+        if (slot.untilJoin) {
+            // read again, against the player now loaded
+            SLOTS.remove(player.getUUID());
+            slot = slot(player.getUUID());
         }
         long theirs = player.getPersistentData().getLong(STAMP);
         if (slot.writable && slot.next != theirs) {
@@ -356,12 +419,7 @@ public final class UnlockStore {
             TaczSpray.LOG.warn("{}'s unlock record was saved further than their inventory (stamp {}, theirs {}): took "
                     + "the version that goes with it, from {}{}", id, slot.next, theirs, match.get().from(),
                     slot.dirty ? "; changes made while they were away are dropped with it" : "");
-            Slot again = new Slot(match.get());
-            again.checked = theirs;
-            again.ceiling = Math.max(again.ceiling, slot.ceiling);
-            // what was ahead is written over at the next save, as Minecraft writes over its own file
-            again.dirty = true;
-            SLOTS.put(id, again);
+            SLOTS.put(id, restored(slot, match.get(), theirs));
         } else {
             TaczSpray.LOG.error("{}'s unlock record (stamp {}) does not go with their inventory (stamp {}) and no "
                     + "version of it does: keeping the record as it is", id, slot.next, theirs);
@@ -455,6 +513,8 @@ public final class UnlockStore {
             }
         }
         SLOTS.clear();
+        SAVED.clear();
+        TOLD.clear();
         names = new NameIndex();
         PREVIOUS.clear();
         namesFile = null;
@@ -473,6 +533,10 @@ public final class UnlockStore {
             return;
         }
         try {
+            if (slot.restore != null && !(slot.restoreStamp == slot.next && slot.restore.equals(slot.record))) {
+                files.write(slot.restore, slot.restoreStamp);
+            }
+            slot.restore = null;
             files.write(slot.record, slot.next);
             slot.written = slot.next;
             slot.ceiling = Math.max(slot.ceiling, slot.next);

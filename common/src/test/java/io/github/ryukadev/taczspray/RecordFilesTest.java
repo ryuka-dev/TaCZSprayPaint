@@ -129,6 +129,29 @@ class RecordFilesTest {
     }
 
     @Test
+    void aRecordOnlyEverWrittenWithOneStampStillKeepsTheVersionBefore() throws IOException {
+        RecordFiles f = files();
+        // a player who has never been on since: every change is written with the same stamp
+        f.write(UnlockRecord.empty(ME).withBalance("credits", 5), 0);
+        f.write(UnlockRecord.empty(ME).withBalance("credits", 8), 0);
+        f.write(UnlockRecord.empty(ME).withBalance("credits", 9), 0);
+        Files.writeString(f.file(ME), "{\"v\": 1, \"broken");
+        assertEquals(8, f.read(ME).record().balance("credits"));
+    }
+
+    @Test
+    void aCurrentFileDamagedSinceItWasReadIsKeptAsideNotMadeTheVersionBefore() throws IOException {
+        RecordFiles f = files();
+        f.write(UnlockRecord.empty(ME).withBalance("credits", 5), 6);
+        f.write(UnlockRecord.empty(ME).withBalance("credits", 12), 7);
+        Files.writeString(f.file(ME), "{\"v\": 1, \"broken");
+        f.write(UnlockRecord.empty(ME).withBalance("credits", 20), 8);
+        assertEquals(5, f.withStamp(ME, 6).orElseThrow().record().balance("credits"));
+        assertEquals(20, f.read(ME).record().balance("credits"));
+        assertEquals(1, bad().size());
+    }
+
+    @Test
     void theCeilingIsTheHighestStampOfAnyOfThePlayersFiles() throws IOException {
         RecordFiles f = files();
         assertEquals(0, f.read(ME).ceiling());
