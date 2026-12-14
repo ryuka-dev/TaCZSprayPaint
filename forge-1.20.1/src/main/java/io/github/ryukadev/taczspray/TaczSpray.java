@@ -69,11 +69,17 @@ public final class TaczSpray {
         if (MultiplayerCheck.enabled()) {
             MultiplayerCheck.start();
         }
+        if (io.github.ryukadev.taczspray.dev.MultiplayerUnlockCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.MultiplayerUnlockCheck.start();
+        }
         if (CrashCheck.run() > 0) {
             CrashCheck.start();
         }
         if (UnlockCheck.on()) {
             UnlockCheck.start();
+        }
+        if (io.github.ryukadev.taczspray.dev.SyncCheck.secondRun()) {
+            io.github.ryukadev.taczspray.dev.SyncCheck.startSecond();
         }
     }
 }

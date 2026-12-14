@@ -71,5 +71,8 @@ public final class TaczSpray {
         if (UnlockCheck.on()) {
             UnlockCheck.start();
         }
+        if (io.github.ryukadev.taczspray.dev.SyncCheck.secondRun()) {
+            io.github.ryukadev.taczspray.dev.SyncCheck.startSecond();
+        }
     }
 }

@@ -41,6 +41,8 @@ public final class MultiplayerWatch {
     private boolean revealSeen;
     private int closeRevealAt = -1;
     private int quitAt = -1;
+    /** Asked to choose in the unlock check: this is the player the server sends away, so quit once away. */
+    private boolean unlockAsked;
 
     private MultiplayerWatch() {
     }
@@ -56,6 +58,25 @@ public final class MultiplayerWatch {
     }
 
     private void chat(ClientChatReceivedEvent event) {
+        String said = event.getMessage().getString();
+        if (said.startsWith(MultiplayerUnlockCheck.ASK)) {
+            // unlock mode: the server asks this player to choose a look for every gun, as the screen would
+            String look = said.substring(MultiplayerUnlockCheck.ASK.length()).trim();
+            io.github.ryukadev.taczspray.client.ClientUnlocks.ask(new io.github.ryukadev.taczspray.UnlockWire.Choose(
+                    io.github.ryukadev.taczspray.client.ClientUnlocks.nextNonce(),
+                    io.github.ryukadev.taczspray.UnlockWire.Layer.DEFAULT, null,
+                    new io.github.ryukadev.taczspray.UnlockRecord.Look(look)));
+            TaczSpray.LOG.info("[mp] client: asked for {} for every gun", look);
+            unlockAsked = true;
+            return;
+        }
+        if (said.startsWith(MultiplayerUnlockCheck.DIGEST)) {
+            io.github.ryukadev.taczspray.UnlockProjection p = io.github.ryukadev.taczspray.client.ClientUnlocks.projection();
+            TaczSpray.LOG.info("[mp] client: digest {} {} of {} players, table of {} looks",
+                    said.substring(MultiplayerUnlockCheck.DIGEST.length()).trim(), p.digest(), p.views().size(),
+                    io.github.ryukadev.taczspray.client.ClientUnlocks.gunsOfLook().size());
+            return;
+        }
         if (quitAt < 0 && event.getMessage().getString().contains(MultiplayerCheck.DONE)) {
             TaczSpray.LOG.info("[mp] client: the server says done; series metal is called \"{}\", {} \"{}\"",
                     ClientCatalog.seriesName("metal"), MultiplayerCheck.LOOK,
@@ -128,6 +149,10 @@ public final class MultiplayerWatch {
             return;
         }
         if (mc.player == null || mc.level == null) {
+            if (unlockAsked && quitAt < 0) {
+                TaczSpray.LOG.info("[mp] client: sent away by the unlock check");
+                quitAt = ticks + 20;
+            }
             return;
         }
         String me = mc.player.getGameProfile().getName();
