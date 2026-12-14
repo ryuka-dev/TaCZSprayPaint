@@ -233,16 +233,15 @@ public final class UnlockSync {
             return;
         }
         // what the request changed arrives before the answer: the player's own data to them, their view to everyone
-        // (as the end of the tick would have sent it; it is not sent again then)
-        UnlockRecord now = UnlockStore.get(id);
-        byte[] own = STATE.own(id, now);
-        if (own != null) {
-            Network.sendTo(player, new UnlockBytes.Mine(own));
+        // (as the end of the tick would have sent it; it is not sent again then). Nothing when it changed nothing
+        SyncState.Early early = STATE.early(id, () -> UnlockStore.get(id),
+                problem -> TaczSpray.LOG.error("Unlock mode: {}", problem));
+        if (early.mine() != null) {
+            Network.sendTo(player, new UnlockBytes.Mine(early.mine()));
         }
-        byte[] view = STATE.viewNow(id, now, problem -> TaczSpray.LOG.error("Unlock mode: {}", problem));
-        if (view != null) {
-            Network.sendToAll(new UnlockBytes.Looks(view));
-            sentBytes += (long) view.length * s.getPlayerList().getPlayerCount();
+        if (early.looks() != null) {
+            Network.sendToAll(new UnlockBytes.Looks(early.looks()));
+            sentBytes += (long) early.looks().length * s.getPlayerList().getPlayerCount();
         }
         Network.sendTo(player, new UnlockBytes.Reply(UnlockWire.encode(answer.get())));
     }

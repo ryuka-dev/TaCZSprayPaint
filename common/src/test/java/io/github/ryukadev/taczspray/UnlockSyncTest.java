@@ -503,6 +503,43 @@ class UnlockSyncTest {
         assertEquals(s.digest(), client.digest());
     }
 
+    @Test
+    void onlyARequestThatChangedTheRecordSendsAheadOfItsAnswer() {
+        records = new HashMap<>();
+        SyncState s = new SyncState();
+        s.facts(facts);
+        records.put(ME, mine());
+        s.joined(ME);
+        flush(s);
+        java.util.function.Supplier<UnlockRecord> unread = () -> {
+            throw new AssertionError("the record is not read");
+        };
+        // held back by the rate limit, or refused: nothing changed since the flush
+        assertEquals(SyncState.Early.NONE, s.early(ME, unread, p -> { }));
+        // changed by the request: both go ahead, and not again at the end of the tick
+        records.put(ME, records.get(ME).nextRound().withBalance("credits", 3));
+        s.changed(ME);
+        SyncState.Early early = s.early(ME, () -> records.get(ME), p -> { });
+        assertNotNull(early.mine());
+        assertNotNull(early.looks());
+        SyncState.Flush f = flush(s);
+        assertEquals(List.of(), f.toAll());
+        assertNull(f.mine().get(ME));
+    }
+
+    @Test
+    void aRequestInSprayModeSendsNothingAheadAndLeavesNothingBehind() {
+        // in spray mode nothing marks a record changed (UnlockSync.changed), and nobody joins the sync
+        records = new HashMap<>();
+        records.put(YOU, UnlockRecord.empty(YOU).unlock(pattern).withBalance("credits", 5));
+        SyncState s = new SyncState();
+        s.facts(UnlockFacts.NONE);
+        assertEquals(SyncState.Early.NONE, s.early(YOU, () -> records.get(YOU), p -> { }));
+        assertFalse(s.hasSent(YOU));
+        s.left(YOU);
+        assertEquals(List.of(), flush(s).toAll(), "no one to forget");
+    }
+
     // --- requests
 
     private static RequestCheck.Outcome ask(UnlockRecord r, UnlockWire.Request q) {

@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * What every client has been sent of the players' views, and what to send next. Not an authority: the records are
@@ -31,6 +32,16 @@ import java.util.function.Predicate;
  */
 public final class SyncState {
     private record Sent(byte[] round, byte[] config, byte[] unlocked) {
+    }
+
+    /**
+     * What goes out ahead of the answer to a player's request ({@link #early}).
+     *
+     * @param mine  the player's own data, for them alone; null when unchanged
+     * @param looks their view, for everyone; null when unchanged
+     */
+    public record Early(@Nullable byte[] mine, @Nullable byte[] looks) {
+        public static final Early NONE = new Early(null, null);
     }
 
     /** @param toAll messages for every client; @param mine a message for each of these players alone */
@@ -132,11 +143,23 @@ public final class SyncState {
     }
 
     /**
-     * The player's own data, now, when it differs from what they were last sent (null when it does not, or is too large
-     * to send): for an answer to their request, which should not arrive before the balances it changed.
+     * What goes ahead of the answer to the player's request, so that the answer does not arrive before what the request
+     * changed: their own data and their view as they are now, each only if it differs from what was last sent; what is
+     * sent here is not sent again at the next {@link #flush}. Nothing when the player's record has not changed since the
+     * last flush (a request held back by the rate limit, refused, or made in spray mode, where nothing is marked changed);
+     * the record is then not even read.
      */
+    public Early early(UUID player, Supplier<UnlockRecord> record, Consumer<String> problems) {
+        if (!dirty.contains(player)) {
+            return Early.NONE;
+        }
+        UnlockRecord r = record.get();
+        return new Early(own(player, r), viewNow(player, r, problems));
+    }
+
+    /** The player's own data, now, when it differs from what they were last sent (null when it does not, or is too large). */
     @Nullable
-    public byte[] own(UUID player, UnlockRecord r) {
+    byte[] own(UUID player, UnlockRecord r) {
         byte[] m = UnlockWire.encode(new UnlockWire.Mine(r.balances(), r.pity(), looks(r.unlocked())));
         if (m.length > UnlockWire.BUDGET || Arrays.equals(m, mine.get(player))) {
             return null;
@@ -151,7 +174,7 @@ public final class SyncState {
      * changed. What it holds is not sent again at the next {@link #flush}.
      */
     @Nullable
-    public byte[] viewNow(UUID player, UnlockRecord r, Consumer<String> problems) {
+    byte[] viewNow(UUID player, UnlockRecord r, Consumer<String> problems) {
         byte[] entry = viewEntry(player, r, problems);
         return entry == null ? null : UnlockWire.looks(false, List.of(entry));
     }
