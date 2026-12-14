@@ -58,6 +58,9 @@ public final class ClientCatalog {
         series = message.series();
         bands = message.bands();
         mode = message.mode();
+        if (mode == Mode.SPRAY) {
+            ClientUnlocks.sprayMode();
+        }
         ClientUnlocks.table(message.table());
         inbox.list(message.custom());
         // one still listed stays as it was until the server sends it again

@@ -129,6 +129,33 @@ class UnlockSyncTest {
     }
 
     @Test
+    void theClientsCopySaysWhenItChanged() {
+        UnlockProjection client = new UnlockProjection();
+        long v = client.version();
+        client.acceptTable(UnlockWire.encodeTable(facts.gunsOfLook()));
+        assertEquals(facts.gunsOfLook(), client.gunsOfLook());
+        assertTrue(client.version() > v);
+        v = client.version();
+        records = new HashMap<>();
+        SyncState s = new SyncState();
+        s.facts(facts);
+        records.put(ME, mine());
+        s.joined(ME).forEach(client::acceptLooks);
+        assertTrue(client.version() > v);
+        v = client.version();
+        assertThrows(UnlockWire.Bad.class, () -> client.acceptTable(new byte[] {5}));
+        assertEquals(Map.of(), client.gunsOfLook(), "a table that does not read leaves none");
+        assertTrue(client.version() > v);
+        v = client.version();
+        client.clear();
+        assertTrue(client.version() > v);
+        assertEquals(Map.of(), client.views());
+        assertEquals("rifle", UnlockFacts.type("rifle"));
+        assertNull(UnlockFacts.type("Bad Type"));
+        assertNull(UnlockFacts.type(null));
+    }
+
+    @Test
     void aTableIsReadOnlyAsItWasWritten() {
         Map<String, Set<String>> table = new LinkedHashMap<>();
         table.put("every", Set.of("tacz:a", "tacz:b", "tacz:c"));
@@ -628,6 +655,10 @@ class UnlockSyncTest {
         // someone who never had anything from unlock mode is not told it is kept
         assertEquals(JoinHints.Hint.NONE, JoinHints.on(UnlockRecord.empty(ME).withSeen(UnlockRecord.SEEN_UNLOCK),
                 Mode.SPRAY, b).hint());
+        // nor, back in unlock mode, that what they unlocked is still there
+        JoinHints.Result empty = JoinHints.on(UnlockRecord.empty(ME).withSeen(UnlockRecord.SEEN_SPRAY), Mode.UNLOCK, a);
+        assertEquals(JoinHints.Hint.NONE, empty.hint());
+        assertEquals(UnlockRecord.SEEN_UNLOCK, empty.record().seen());
     }
 
     @Test
@@ -638,6 +669,11 @@ class UnlockSyncTest {
         assertFalse(old.contains("seen"));
         assertEquals("", RecordCodec.decode(old.getBytes(StandardCharsets.UTF_8), ME).seen());
         assertThrows(IllegalArgumentException.class, () -> mine().withSeen("creative"));
+        // a value this version does not know is read as none, the rest of the record as it is
+        String later = new String(RecordCodec.encode(r), StandardCharsets.UTF_8).replace("\"seen\":\"spray\"",
+                "\"seen\":\"adventure\"");
+        assertTrue(later.contains("adventure"));
+        assertEquals(r.withSeen(""), RecordCodec.decode(later.getBytes(StandardCharsets.UTF_8), ME));
         assertArrayEquals(RecordCodec.encode(r), RecordCodec.encode(RecordCodec.decode(RecordCodec.encode(r), ME)));
     }
 }

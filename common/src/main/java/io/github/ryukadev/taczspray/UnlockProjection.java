@@ -10,13 +10,17 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
 /**
  * A client's copy of the unlock views the server sent: every player's round, choices and (while a choice needs them)
- * looks, and the player's own balances, pity and looks. Read only: what the server says is taken as it is, nothing
- * here is an authority. The client's game thread's.
+ * looks, the player's own balances, pity and looks, and which guns each look of the server's table goes on. Read only:
+ * what the server says is taken as it is, nothing here is an authority. The client's game thread's.
+ *
+ * <p>The answer to a request comes after what it changed ({@code UnlockSync}): on {@code DONE} this holds the new state.
+ * {@link #version} changes with anything here, for whoever keeps what they worked out from it.
  */
 public final class UnlockProjection {
     /** One player's view as sent: a part not sent yet is the empty one. */
@@ -27,6 +31,8 @@ public final class UnlockProjection {
     private final Map<UUID, View> views = new LinkedHashMap<>();
     @Nullable
     private UnlockWire.Mine mine;
+    private Map<String, Set<String>> gunsOfLook = Map.of();
+    private long version;
 
     /** A {@link UnlockWire#encode(UnlockWire.Looks) Looks} message: decoded and taken, or refused whole. */
     public void acceptLooks(byte[] bytes) {
@@ -44,16 +50,43 @@ public final class UnlockProjection {
                     e.config() != null ? e.config() : was.config(),
                     e.unlocked() != null ? e.unlocked() : was.unlocked()));
         }
+        version++;
     }
 
     /** A {@link UnlockWire#encode(UnlockWire.Mine) Mine} message: decoded and taken, or refused whole. */
     public void acceptMine(byte[] bytes) {
         mine = UnlockWire.decodeMine(bytes);
+        version++;
     }
 
+    /**
+     * The catalog's table of which guns each look goes on ({@link UnlockWire#encodeTable}); empty bytes for none (spray
+     * mode). One that does not read leaves no table, and is refused.
+     */
+    public void acceptTable(byte[] bytes) {
+        version++;
+        gunsOfLook = Map.of();
+        if (bytes.length > 0) {
+            gunsOfLook = UnlockWire.decodeTable(bytes);
+        }
+    }
+
+    /** Forgets everything the server sent (leaving it, or a server in spray mode). */
     public void clear() {
         views.clear();
         mine = null;
+        gunsOfLook = Map.of();
+        version++;
+    }
+
+    /** Which guns each look of the server's table goes on; empty in spray mode. */
+    public Map<String, Set<String>> gunsOfLook() {
+        return gunsOfLook;
+    }
+
+    /** A number that changes whenever anything here does. */
+    public long version() {
+        return version;
     }
 
     @Nullable

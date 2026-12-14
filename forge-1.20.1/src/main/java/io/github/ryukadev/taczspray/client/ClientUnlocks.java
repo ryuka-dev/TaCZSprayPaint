@@ -18,6 +18,7 @@ import java.util.Set;
 /**
  * This client's copy of what the server says of unlock mode: every player's view, the player's own data, which guns
  * each look goes on, and the answers to the player's requests. Read only; the server decides everything. Game thread.
+ * An answer comes after what its request changed: when {@link #replied} has it, {@link #projection} is up to date.
  */
 @Mod.EventBusSubscriber(modid = TaczSpray.MOD_ID, value = Dist.CLIENT)
 public final class ClientUnlocks {
@@ -25,7 +26,6 @@ public final class ClientUnlocks {
     private static final int REPLIES = 32;
     private static final UnlockProjection PROJECTION = new UnlockProjection();
     private static final Map<Integer, UnlockWire.Reply> REPLIED = new LinkedHashMap<>();
-    private static Map<String, Set<String>> gunsOfLook = Map.of();
     private static int nonce;
     /** A message that did not read is logged once a connection. */
     private static boolean warned;
@@ -64,16 +64,17 @@ public final class ClientUnlocks {
 
     /** The table of {@code CatalogMessage}: empty when the server sent none (spray mode). */
     public static void table(byte[] bytes) {
-        if (bytes.length == 0) {
-            gunsOfLook = Map.of();
-            return;
-        }
         try {
-            gunsOfLook = UnlockWire.decodeTable(bytes);
+            PROJECTION.acceptTable(bytes);
         } catch (UnlockWire.Bad e) {
-            gunsOfLook = Map.of();
             warn("table of guns", e);
         }
+    }
+
+    /** The server is in spray mode (a server behind a proxy, joined without leaving the last): nothing of it is kept. */
+    public static void sprayMode() {
+        PROJECTION.clear();
+        REPLIED.clear();
     }
 
     private static void warn(String what, UnlockWire.Bad e) {
@@ -89,7 +90,7 @@ public final class ClientUnlocks {
 
     /** Which guns each look of the server's table goes on (unlock mode). */
     public static Map<String, Set<String>> gunsOfLook() {
-        return gunsOfLook;
+        return PROJECTION.gunsOfLook();
     }
 
     /** A number for the next request, which its answer carries back. */
@@ -111,7 +112,6 @@ public final class ClientUnlocks {
     public static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
         PROJECTION.clear();
         REPLIED.clear();
-        gunsOfLook = Map.of();
         warned = false;
     }
 }

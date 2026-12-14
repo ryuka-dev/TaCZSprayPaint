@@ -45,9 +45,10 @@ public record UnlockFacts(Map<String, String> typeOf, Set<String> guns, Set<Stri
                 return;
             }
             guns.add(gun);
-            if (type != null && UnlockRecord.TYPE.matcher(type).matches()) {
-                typeOf.put(gun, type);
-                types.add(type);
+            String t = type(type);
+            if (t != null) {
+                typeOf.put(gun, t);
+                types.add(t);
             }
         });
         Map<String, Set<String>> gunsOfLook = new TreeMap<>();
@@ -65,6 +66,15 @@ public record UnlockFacts(Map<String, String> typeOf, Set<String> guns, Set<Stri
             }
         });
         return new UnlockFacts(typeOf, guns, types, gunsOfLook, bound);
+    }
+
+    /**
+     * A gun's type as TaCZ has it, as a type layer can use it: null when it is not a type id. A client choosing by type
+     * takes its guns' types through this, as the server checked them.
+     */
+    @javax.annotation.Nullable
+    public static String type(@javax.annotation.Nullable String tacz) {
+        return tacz != null && UnlockRecord.TYPE.matcher(tacz).matches() ? tacz : null;
     }
 
     public boolean inTable(String look) {
