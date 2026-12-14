@@ -5,11 +5,13 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** PNGs written here, each against the mask Pillow's {@code convert("RGBA")} gives it (alpha above nought). */
 class TextureAlphaTest {
@@ -230,11 +232,6 @@ class TextureAlphaTest {
     void refused() {
         byte[] ok = png(1, 1, 8, 6, 0, bytes(0, 0, 0, 0, 1));
         assertEquals("1", mask(ok));
-        // too large either way: refused on the header, before any image data is read
-        assertThrows(BadModelException.class, () -> TextureAlpha.read(png(TextureAlpha.MAX_SIDE + 1, 1, 8, 6, 0,
-                new byte[0])));
-        assertThrows(BadModelException.class, () -> TextureAlpha.read(png(1, 100_000, 8, 6, 0, new byte[0])));
-        assertThrows(BadModelException.class, () -> TextureAlpha.read(new byte[TextureAlpha.MAX_BYTES + 1]));
         // a checksum wrong
         byte[] bad = ok.clone();
         bad[bad.length - 20] ^= 1;
@@ -248,6 +245,136 @@ class TextureAlphaTest {
         // a key too short to be one
         assertThrows(BadModelException.class, () -> TextureAlpha.read(png(1, 1, 8, 0, 0, bytes(0, 0),
                 chunk("tRNS", bytes(0)))));
+    }
+
+    /** A whole, opaque RGBA image of the size: every row's filter byte and pixels. */
+    private static byte[] whole(int w, int h) {
+        byte[] row = new byte[1 + 4 * w];
+        Arrays.fill(row, 1, row.length, (byte) 255);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        for (int y = 0; y < h; y++) {
+            out.writeBytes(row);
+        }
+        return out.toByteArray();
+    }
+
+    /** Images complete in every way but one side's length: that side is the only reason they are refused. */
+    @Test
+    void sideLimit() {
+        int max = TextureAlpha.MAX_SIDE;
+        assertEquals(max, TextureAlpha.read(png(max, 1, 8, 6, 0, whole(max, 1))).width());
+        assertEquals(max, TextureAlpha.read(png(1, max, 8, 6, 0, whole(1, max))).height());
+        BadModelException wide = assertThrows(BadModelException.class,
+                () -> TextureAlpha.read(png(max + 1, 1, 8, 6, 0, whole(max + 1, 1))));
+        assertTrue(wide.getMessage().contains("a side"), wide.getMessage());
+        assertThrows(BadModelException.class, () -> TextureAlpha.read(png(1, max + 1, 8, 6, 0, whole(1, max + 1))));
+        // refused on the header: image data that is no data at all is never looked at
+        byte[] header = row(new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'},
+                header(max + 1, 1, 8, 6, 0), chunk("IDAT", bytes(1, 2, 3)), chunk("IEND", new byte[0]));
+        BadModelException early = assertThrows(BadModelException.class, () -> TextureAlpha.read(header));
+        assertTrue(early.getMessage().contains("a side"), early.getMessage());
+    }
+
+    /** A valid image made exactly {@link TextureAlpha#MAX_BYTES} long by a text chunk, and one byte longer. */
+    @Test
+    void byteLimit() {
+        byte[] small = png(1, 1, 8, 6, 0, bytes(0, 0, 0, 0, 1));
+        int text = TextureAlpha.MAX_BYTES - small.length - 12;
+        byte[] exact = png(1, 1, 8, 6, 0, bytes(0, 0, 0, 0, 1), chunk("tEXt", new byte[text]));
+        assertEquals(TextureAlpha.MAX_BYTES, exact.length);
+        assertEquals("1", mask(exact));
+        byte[] over = png(1, 1, 8, 6, 0, bytes(0, 0, 0, 0, 1), chunk("tEXt", new byte[text + 1]));
+        assertThrows(BadModelException.class, () -> TextureAlpha.read(over));
+    }
+
+    /** Grey of one, two and four bits, interlaced, with a key: against the same image not interlaced. */
+    @Test
+    void lowDepthInterlaced() {
+        for (int depth : new int[]{1, 2, 4}) {
+            int w = 11;
+            int h = 9;
+            int max = (1 << depth) - 1;
+            int[][] v = new int[h][w];
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    v[y][x] = (x * 5 + y * 3) % (max + 1);
+                }
+            }
+            byte[] key = chunk("tRNS", u16(255 / max));   // grey 1, scaled to eight bits
+            byte[] plain = grey(v, depth, null);
+            byte[] inter = grey(v, depth, new int[][]{{0, 0, 8, 8}, {4, 0, 8, 8}, {0, 4, 4, 8}, {2, 0, 4, 4},
+                    {0, 2, 2, 4}, {1, 0, 2, 2}, {0, 1, 1, 2}});
+            String a = mask(png(w, h, depth, 0, 0, plain, key));
+            assertEquals(a, mask(png(w, h, depth, 0, 1, inter, key)), depth + " bits");
+            StringBuilder want = new StringBuilder();
+            for (int[] r : v) {
+                for (int x : r) {
+                    want.append(x == 1 ? '0' : '1');   // the key is grey 1 scaled to eight bits
+                }
+            }
+            assertEquals(want.toString(), a, depth + " bits");
+        }
+    }
+
+    /** Rows of grey samples packed at {@code depth} bits, unfiltered; with passes, the Adam7 sub-images in order. */
+    private static byte[] grey(int[][] v, int depth, int[][] passes) {
+        int h = v.length;
+        int w = v[0].length;
+        int[][] all = passes == null ? new int[][]{{0, 0, 1, 1}} : passes;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        for (int[] p : all) {
+            if (p[0] >= w) {
+                continue;
+            }
+            for (int y = p[1]; y < h; y += p[3]) {
+                out.write(0);
+                int bits = 0;
+                int acc = 0;
+                for (int x = p[0]; x < w; x += p[2]) {
+                    acc = (acc << depth) | v[y][x];
+                    bits += depth;
+                    if (bits == 8) {
+                        out.write(acc);
+                        acc = 0;
+                        bits = 0;
+                    }
+                }
+                if (bits > 0) {
+                    out.write(acc << (8 - bits));
+                }
+            }
+        }
+        return out.toByteArray();
+    }
+
+    /** Broken in the chunks around the data: a second header, data split by another chunk; empty data chunks are fine. */
+    @Test
+    void chunkOrder() {
+        byte[] sig = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+        byte[] z = deflate(bytes(0, 0, 0, 0, 1));
+        byte[] end = chunk("IEND", new byte[0]);
+        assertThrows(BadModelException.class, () -> TextureAlpha.read(row(sig, header(1, 1, 8, 6, 0),
+                header(1, 1, 8, 6, 0), chunk("IDAT", z), end)));
+        byte[] first = Arrays.copyOfRange(z, 0, 3);
+        byte[] rest = Arrays.copyOfRange(z, 3, z.length);
+        assertEquals("1", mask(row(sig, header(1, 1, 8, 6, 0), chunk("IDAT", first), chunk("IDAT", rest), end)));
+        assertThrows(BadModelException.class, () -> TextureAlpha.read(row(sig, header(1, 1, 8, 6, 0),
+                chunk("IDAT", first), chunk("tEXt", bytes(1)), chunk("IDAT", rest), end)));
+        // many empty data chunks between the two halves
+        ByteArrayOutputStream many = new ByteArrayOutputStream();
+        many.writeBytes(sig);
+        many.writeBytes(header(1, 1, 8, 6, 0));
+        many.writeBytes(chunk("IDAT", first));
+        byte[] empty = chunk("IDAT", new byte[0]);
+        for (int i = 0; i < 100_000; i++) {
+            many.writeBytes(empty);
+        }
+        many.writeBytes(chunk("IDAT", rest));
+        many.writeBytes(end);
+        assertEquals("1", mask(many.toByteArray()));
+        // a key after the data still counts, as Pillow has it
+        assertEquals("0", mask(row(sig, header(1, 1, 8, 0, 0), chunk("IDAT", deflate(bytes(0, 0))),
+                chunk("tRNS", u16(0)), end)));
     }
 
     /** Text chunks are passed over unread. */

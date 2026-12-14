@@ -1,14 +1,10 @@
 package io.github.ryukadev.taczspray.region;
 
-import java.io.ByteArrayInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.util.Arrays;
 import java.util.zip.CRC32;
 import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
@@ -25,9 +21,12 @@ import java.util.zip.InflaterInputStream;
  *     16 bits clipped at 255, RGB of 16 bits by its high bytes) equals the {@code tRNS} value's low byte; the last
  *     {@code tRNS} counts, wherever it is</li>
  * </ul>
- * It decodes row by row, so memory is the mask and two rows. Files Pillow would read only in part are refused instead:
- * rows missing from the image data, a chunk whose checksum is wrong. Text and other ancillary chunks are skipped
- * unread, where Pillow would refuse a text chunk past its own limit.
+ * It decodes row by row, so memory is the mask and two rows.
+ *
+ * <p>Stricter than Pillow, on purpose (each is a broken file, refused the same way every time): rows missing from the
+ * image data (Pillow leaves whole missing rows transparent), a wrong checksum on any chunk (Pillow checks those before
+ * the image data), a second header, image data split by another chunk. Laxer in one: text and other ancillary chunks
+ * are skipped unread, where Pillow refuses a compressed text chunk past its own limit.
  *
  * @param opaque row by row, {@code width} to a row
  */
@@ -71,7 +70,9 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
         }
         Header h = null;
         byte[] trns = null;
-        List<InputStream> data = new ArrayList<>();
+        int firstData = -1;
+        boolean dataEnded = false;
+        CRC32 crc = new CRC32();
         int at = SIGNATURE.length;
         while (at + 12 <= png.length) {
             long length = u32(png, at);
@@ -81,7 +82,7 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
             }
             int len = (int) length;
             int body = at + 8;
-            CRC32 crc = new CRC32();
+            crc.reset();
             crc.update(png, at + 4, 4 + len);
             if (crc.getValue() != u32(png, body + len)) {
                 throw new BadModelException("the texture's " + type + " chunk is damaged");
@@ -91,25 +92,35 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
                     throw new BadModelException("the texture does not start with its header");
                 }
                 h = Header.of(png, body, len);
+            } else if (type.equals("IHDR")) {
+                throw new BadModelException("the texture has a second header");
             } else if (type.equals("tRNS")) {
-                trns = java.util.Arrays.copyOfRange(png, body, body + len);
+                trns = Arrays.copyOfRange(png, body, body + len);
             } else if (type.equals("IDAT")) {
-                data.add(new ByteArrayInputStream(png, body, len));
+                if (dataEnded) {
+                    throw new BadModelException("the texture's image data is split by another chunk");
+                }
+                if (firstData < 0) {
+                    firstData = at;
+                }
             } else if (type.equals("IEND")) {
                 break;
+            }
+            if (firstData >= 0 && !type.equals("IDAT")) {
+                dataEnded = true;
             }
             at = body + len + 4;
         }
         if (h == null) {
             throw new BadModelException("the texture has no header");
         }
-        if (data.isEmpty()) {
+        if (firstData < 0) {
             throw new BadModelException("the texture has no image data");
         }
         Transparent rule = Transparent.of(h, trns);
         boolean[] opaque = new boolean[h.width * h.height];
         Inflater inflater = new Inflater();
-        try (InputStream in = new InflaterInputStream(new SequenceInputStream(Collections.enumeration(data)), inflater)) {
+        try (InputStream in = new InflaterInputStream(new ImageData(png, firstData), inflater)) {
             if (h.interlaced) {
                 for (int[] p : ADAM7) {
                     int w = (h.width - p[0] + p[2] - 1) / p[2];
@@ -129,6 +140,55 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
             inflater.end();
         }
         return new TextureAlpha(h.width, h.height, opaque);
+    }
+
+    /**
+     * The image data: the bodies of the run of {@code IDAT} chunks from {@code at} on, read in place (the chunks were
+     * checked already). Empty chunks cost nothing.
+     */
+    private static final class ImageData extends InputStream {
+        private final byte[] png;
+        private int next;
+        private int pos;
+        private int end;
+
+        ImageData(byte[] png, int at) {
+            this.png = png;
+            this.next = at;
+        }
+
+        /** Moves to the next chunk with something in it; false past the run. */
+        private boolean advance() {
+            while (pos >= end) {
+                if (next + 12 > png.length || !"IDAT".equals(new String(png, next + 4, 4, StandardCharsets.ISO_8859_1))) {
+                    return false;
+                }
+                int len = (int) u32(png, next);
+                pos = next + 8;
+                end = pos + len;
+                next = end + 4;
+            }
+            return true;
+        }
+
+        @Override
+        public int read() {
+            return advance() ? png[pos++] & 0xff : -1;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) {
+            if (len == 0) {
+                return 0;
+            }
+            if (!advance()) {
+                return -1;
+            }
+            int n = Math.min(len, end - pos);
+            System.arraycopy(png, pos, b, off, n);
+            pos += n;
+            return n;
+        }
     }
 
     /** One pass of rows, {@code w} pixels each, placed from (x0, y0) every (dx, dy). */
