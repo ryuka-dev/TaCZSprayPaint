@@ -2,10 +2,14 @@ package io.github.ryukadev.taczspray.region;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TrigTest {
@@ -45,5 +49,26 @@ class TrigTest {
             double deg = Double.longBitsToDouble(bits);
             assertTrue(Double.isFinite(deg));
         }
+    }
+
+    @Test
+    void loadsWhereTheModStarts() {
+        assertDoesNotThrow(Trig::load);
+        assertDoesNotThrow(Trig::load);
+    }
+
+    /** A damaged table is a plain failure saying so, not an error of class initialization. */
+    @Test
+    void aDamagedTable() {
+        for (String bad : new String[]{"", "{", "[]", "{}", "{\"angles\": [[\"0x1p0\", \"0x1p0\"]]}",
+                "{\"angles\": [[\"0x1p0\", \"x\", \"0x1p0\"]]}",
+                "{\"angles\": [[\"0x1p0\", \"Infinity\", \"0x1p0\"]]}",
+                "{\"angles\": [[\"0x1p0\", \"0x1p0\", \"0x1p0\"], [\"0x1p0\", \"0x1p0\", \"0x1p0\"]]}"}) {
+            IllegalStateException e = assertThrows(IllegalStateException.class,
+                    () -> Trig.parse(new ByteArrayInputStream(bad.getBytes(StandardCharsets.UTF_8))), bad);
+            assertTrue(e.getMessage().contains("trig.json"), e.getMessage());
+        }
+        assertEquals(1, Trig.parse(new ByteArrayInputStream(
+                "{\"angles\": [[\"0x1p0\", \"0x1p-1\", \"0x1p-2\"]]}".getBytes(StandardCharsets.UTF_8))).size());
     }
 }
