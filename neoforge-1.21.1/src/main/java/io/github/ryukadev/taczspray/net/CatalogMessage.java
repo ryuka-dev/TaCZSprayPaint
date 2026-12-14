@@ -17,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Server to client, on joining and after every {@code /reload}: the names of the server owner's series, so that a
@@ -43,7 +44,7 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
     /**
      * The whole message at most, well under the 1 MiB the game allows a message from the server. Without the table it
      * cannot come near (256 series of 16 names of 64 characters are about 840 KB, an owner's 64 finishes a few KB); a
-     * table that would take it over is left out ({@code FinishTables.sync}). At realistic sizes (64 series in every
+     * table that would take it over is left out ({@link #of}). At realistic sizes (64 series in every
      * language, every finish of the owner's, 2000 guns and 300 looks, every id long) the whole is under 450 KiB
      * ({@code CatalogMessageTest}).
      */
@@ -100,11 +101,32 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
         }
     }
 
+    /**
+     * The catalog to send, with the table when it fits: a table too large by itself, or with the rest, is left out (only
+     * a table of thousands of guns would be; random picks then have nothing to pick from, but the catalog still goes,
+     * where a message over the game's bound would not go at all, and a player could not join).
+     */
     public static CatalogMessage of(Map<String, Series> series, Set<String> custom, double[] bands, Mode mode,
-                                    byte[] table) {
+                                    byte[] table, Consumer<String> problems) {
         Map<String, Map<String, String>> names = new LinkedHashMap<>();
         series.forEach((id, s) -> names.put(id, s.names()));
-        return new CatalogMessage(names, custom, bands, mode, table);
+        return fitted(names, custom, bands, mode, table, problems);
+    }
+
+    static CatalogMessage fitted(Map<String, Map<String, String>> names, Set<String> custom, double[] bands, Mode mode,
+                                 byte[] table, Consumer<String> problems) {
+        if (table.length > MAX_TABLE) {
+            problems.accept("the table of which guns each look goes on is " + table.length + " bytes, more than a "
+                    + "message holds: sent without it");
+            return new CatalogMessage(names, custom, bands, mode, new byte[0]);
+        }
+        CatalogMessage whole = new CatalogMessage(names, custom, bands, mode, table);
+        if (table.length > 0 && whole.size() > MOST) {
+            problems.accept("the catalog with the table of which guns each look goes on is " + whole.size()
+                    + " bytes, more than a message holds: sent without the table");
+            return new CatalogMessage(names, custom, bands, mode, new byte[0]);
+        }
+        return whole;
     }
 
     void encode(FriendlyByteBuf buf) {

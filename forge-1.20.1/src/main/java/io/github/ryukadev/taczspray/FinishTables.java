@@ -151,14 +151,8 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         }
         double[] bands = now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers();
         CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(), bands, WorldMode.current(),
-                WorldMode.current() == Mode.UNLOCK ? UnlockSync.table() : new byte[0]);
-        if (catalog.size() > CatalogMessage.MOST) {
-            // only a table of thousands of guns would: without it random picks have nothing to pick from, but the
-            // catalog still goes (a message over the game's bound would fail to send at all)
-            TaczSpray.LOG.error("Unlock mode: the catalog with the table of which guns each look goes on is {} bytes, "
-                    + "more than a message holds: sent without the table", catalog.size());
-            catalog = CatalogMessage.of(now.series(), now.custom().keySet(), bands, WorldMode.current(), new byte[0]);
-        }
+                WorldMode.current() == Mode.UNLOCK ? UnlockSync.table() : new byte[0],
+                problem -> TaczSpray.LOG.error("Unlock mode: {}", problem));
         List<Object> messages = new ArrayList<>();
         for (CustomFinish c : now.custom().values()) {
             messages.add(CustomLookMessage.of(c.look()));

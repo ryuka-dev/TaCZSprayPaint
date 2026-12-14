@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The catalog's size, at the largest it can be and at the largest a server is likely to have. */
@@ -41,6 +42,25 @@ class CatalogMessageTest {
             custom.add(CustomLook.PREFIX + ("f" + i + "_").repeat(20).substring(0, 40));
         }
         return custom;
+    }
+
+    @Test
+    void aTableThatDoesNotFitIsLeftOutAndTheCatalogStillGoes() {
+        List<String> problems = new ArrayList<>();
+        CatalogMessage alone = CatalogMessage.fitted(series(1, 1), custom(), Finish.defaultBandUppers(), Mode.UNLOCK,
+                new byte[CatalogMessage.MAX_TABLE + 1], problems::add);
+        assertArrayEquals(new byte[0], alone.table());
+        assertEquals(1, problems.size());
+        CatalogMessage withTheRest = CatalogMessage.fitted(series(CatalogMessage.MAX_SERIES,
+                CatalogMessage.MAX_LANGUAGES), custom(), Finish.defaultBandUppers(), Mode.UNLOCK,
+                new byte[200 * 1024], problems::add);
+        assertArrayEquals(new byte[0], withTheRest.table());
+        assertEquals(2, problems.size());
+        assertTrue(withTheRest.size() < CatalogMessage.MOST);
+        byte[] small = {1, 2, 3};
+        assertArrayEquals(small, CatalogMessage.fitted(series(1, 1), custom(), Finish.defaultBandUppers(), Mode.UNLOCK,
+                small, problems::add).table());
+        assertEquals(2, problems.size());
     }
 
     @Test
