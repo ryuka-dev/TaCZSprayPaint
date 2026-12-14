@@ -9,6 +9,10 @@ import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.UnlockPools;
 import io.github.ryukadev.taczspray.UnlockRecord;
 import io.github.ryukadev.taczspray.UnlockStore;
+import io.github.ryukadev.taczspray.Mirror;
+import io.github.ryukadev.taczspray.Wallet;
+import io.github.ryukadev.taczspray.WorldScores;
+import io.github.ryukadev.taczspray.api.FinishUnlockedEvent;
 import io.github.ryukadev.taczspray.WorldMode;
 import io.github.ryukadev.taczspray.item.CanLabel;
 import io.github.ryukadev.taczspray.item.ModItems;
@@ -97,7 +101,8 @@ public final class UnlockCheck {
         }
         player.setGameMode(GameType.SURVIVAL);
         player.getInventory().clearContent();
-        UnlockStore.change(player.getUUID(), r -> UnlockRecord.empty(player.getUUID()));
+        UnlockStore.change(player.getUUID(), r -> UnlockRecord.empty(player.getUUID())
+                .withName(player.getGameProfile().getName()));
 
         // a plain can, nothing in the off hand
         ItemStack can = use(player, ModItems.SPRAY_CAN.get(), null, null);
@@ -157,7 +162,125 @@ public final class UnlockCheck {
         checks.check("the remover only strips the gun", remover.isEmpty()
                 && FinishTag.of(player.getOffhandItem()) == null
                 && UnlockStore.get(player.getUUID()).equals(beforeRemover), FinishTag.of(player.getOffhandItem()));
+        commands(player, checks);
         TaczSpray.LOG.info("[unlock] the record at the end: {}", UnlockStore.get(player.getUUID()));
+    }
+
+    /** Unlock mode's commands, run as an admin would: balances, deposits, a draw paid with credits, the mirror. */
+    private static void commands(ServerPlayer player, Checks checks) {
+        MinecraftServer server = player.getServer();
+        String name = player.getGameProfile().getName();
+        java.util.UUID id = player.getUUID();
+        WorldScores scores = new WorldScores(server.getScoreboard());
+        int[] unlockedEvents = {0};
+        MinecraftForge.EVENT_BUS.addListener((FinishUnlockedEvent e) -> {
+            if (e.getPlayerId().equals(id)) {
+                unlockedEvents[0]++;
+            }
+        });
+        int[] lockedEvents = {0};
+        MinecraftForge.EVENT_BUS.addListener((io.github.ryukadev.taczspray.api.FinishLockedEvent e) -> {
+            if (e.getPlayerId().equals(id)) {
+                lockedEvents[0]++;
+            }
+        });
+        cmd(server, "taczspray credits set " + name + " 500");
+        checks.check("credits set", UnlockStore.get(id).balance(Wallet.CREDITS) == 500
+                && Integer.valueOf(500).equals(scores.get(name, Mirror.CREDITS)), UnlockStore.get(id));
+        cmd(server, "scoreboard objectives add tsp_r dummy");
+        cmd(server, "execute store result score #r tsp_r run taczspray credits get " + name);
+        checks.check("credits get reads back", Integer.valueOf(500).equals(scores.get("#r", "tsp_r")),
+                scores.get("#r", "tsp_r"));
+
+        cmd(server, "scoreboard objectives add tsp_in dummy");
+        cmd(server, "scoreboard players set " + name + " tsp_in 30");
+        cmd(server, "scoreboard players set Nobody_Here tsp_in 30");
+        cmd(server, "taczspray deposit * tsp_in 1:2");
+        checks.check("a deposit enters what it takes", UnlockStore.get(id).balance(Wallet.CREDITS) == 560
+                && Integer.valueOf(0).equals(scores.get(name, "tsp_in"))
+                && Integer.valueOf(30).equals(scores.get("Nobody_Here", "tsp_in"))
+                && Integer.valueOf(1).equals(scores.get("tsp_in", Mirror.BATCH)),
+                UnlockStore.get(id).balance(Wallet.CREDITS) + " " + scores.get(name, "tsp_in"));
+        cmd(server, "scoreboard players set " + name + " tsp_in 10");
+        cmd(server, "taczspray deposit " + name + " tsp_in");
+        checks.check("the next batch is entered", UnlockStore.get(id).balance(Wallet.CREDITS) == 570
+                && Integer.valueOf(2).equals(scores.get("tsp_in", Mirror.BATCH))
+                && UnlockStore.get(id).batches().get("tsp_in") == 2L, UnlockStore.get(id).batches());
+
+        // the counter set back by hand: every batch from it would be one seen, so refused
+        cmd(server, "scoreboard players set tsp_in " + Mirror.BATCH + " 1");
+        cmd(server, "scoreboard players set " + name + " tsp_in 10");
+        cmd(server, "taczspray deposit " + name + " tsp_in");
+        checks.check("a counter set behind the last batch is refused",
+                UnlockStore.get(id).balance(Wallet.CREDITS) == 570
+                        && Integer.valueOf(10).equals(scores.get(name, "tsp_in")), scores.get(name, "tsp_in"));
+
+        // a world rolled back to before batch 2: the counter and this world's sources say 1, the record has 2
+        UnlockStore.depositSources().put("tsp_in", 1L);
+        cmd(server, "taczspray deposit " + name + " tsp_in");
+        checks.check("a batch entered before is taken, not entered again",
+                UnlockStore.get(id).balance(Wallet.CREDITS) == 570
+                        && Integer.valueOf(0).equals(scores.get(name, "tsp_in")), UnlockStore.get(id));
+
+        // the counter wiped: refused, nothing taken
+        cmd(server, "scoreboard players reset tsp_in " + Mirror.BATCH);
+        cmd(server, "scoreboard players set " + name + " tsp_in 10");
+        cmd(server, "taczspray deposit " + name + " tsp_in");
+        checks.check("a deposit with its counter gone is refused", UnlockStore.get(id).balance(Wallet.CREDITS) == 570
+                && Integer.valueOf(10).equals(scores.get(name, "tsp_in")), scores.get(name, "tsp_in"));
+
+        cmd(server, "scoreboard objectives add tsp_lvl level");
+        cmd(server, "taczspray deposit " + name + " tsp_lvl");
+        cmd(server, "taczspray deposit " + name + " " + Mirror.CREDITS);
+        checks.check("read-only and the mod's own objectives are refused",
+                UnlockStore.get(id).balance(Wallet.CREDITS) == 570, UnlockStore.get(id).balance(Wallet.CREDITS));
+
+        cmd(server, "execute store success score #ok tsp_r run taczspray credits take " + name + " 100000");
+        checks.check("a take that is short takes nothing, and fails", UnlockStore.get(id).balance(Wallet.CREDITS) == 570
+                        && Integer.valueOf(0).equals(scores.get("#ok", "tsp_r")),
+                UnlockStore.get(id).balance(Wallet.CREDITS) + " success " + scores.get("#ok", "tsp_r"));
+        cmd(server, "execute store success score #ok tsp_r run taczspray credits take " + name + " 0");
+        checks.check("a take that is met succeeds", Integer.valueOf(1).equals(scores.get("#ok", "tsp_r")),
+                scores.get("#ok", "tsp_r"));
+        cmd(server, "execute store success score #ok tsp_r run taczspray credits add Nobody_Here 5");
+        checks.check("a named holder that is no player fails the command, and nothing moves",
+                Integer.valueOf(0).equals(scores.get("#ok", "tsp_r"))
+                        && UnlockStore.get(id).balance(Wallet.CREDITS) == 570, scores.get("#ok", "tsp_r"));
+
+        // the mirror is a copy: changed by hand, written over at the next change
+        cmd(server, "scoreboard players set " + name + " " + Mirror.CREDITS + " 1");
+        cmd(server, "taczspray credits add " + name + " 30");
+        checks.check("the mirror is written over", Integer.valueOf(600).equals(scores.get(name, Mirror.CREDITS)),
+                scores.get(name, Mirror.CREDITS));
+
+        int had = UnlockStore.get(id).unlocked().size();
+        int events = unlockedEvents[0];
+        cmd(server, "execute as " + name + " run taczspray draw");
+        UnlockRecord after = UnlockStore.get(id);
+        long price = FinishTables.unlock().price();
+        boolean fresh = after.unlocked().size() == had + 1;
+        checks.check("a draw paid with credits", after.balance(Wallet.CREDITS) == 600 - price
+                && (fresh ? unlockedEvents[0] == events + 1 : after.balance(Wallet.PIGMENT) >= 0),
+                after.balance(Wallet.CREDITS) + ", events " + (unlockedEvents[0] - events));
+        // ten draws: some repeat, so pigment comes back; the scoreboard shows the record as it ends
+        cmd(server, "taczspray credits add " + name + " " + 10 * FinishTables.unlock().tenPrice());
+        cmd(server, "execute as " + name + " run taczspray draw ten");
+        cmd(server, "execute as " + name + " run taczspray draw ten");
+        checks.check("the pigment shown is the record's after refunds",
+                Integer.valueOf((int) UnlockStore.get(id).balance(Wallet.PIGMENT)).equals(scores.get(name, Mirror.PIGMENT))
+                        && Integer.valueOf((int) UnlockStore.get(id).balance(Wallet.CREDITS))
+                        .equals(scores.get(name, Mirror.CREDITS)),
+                UnlockStore.get(id).balance(Wallet.PIGMENT) + " shown " + scores.get(name, Mirror.PIGMENT));
+        after = UnlockStore.get(id);
+
+        cmd(server, "taczspray lock " + name + " " + after.unlocked().iterator().next());
+        checks.check("lock takes a finish away, and says so", !UnlockStore.get(id).has(after.unlocked().iterator().next())
+                && lockedEvents[0] == 1, UnlockStore.get(id).unlocked().size() + " events " + lockedEvents[0]);
+    }
+
+    private static void cmd(MinecraftServer server, String command) {
+        TaczSpray.LOG.info("[unlock] /{}", command);
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command);
     }
 
     /** One of {@code item} in the main hand (labelled when given), {@code gun} in the off hand: used up. */

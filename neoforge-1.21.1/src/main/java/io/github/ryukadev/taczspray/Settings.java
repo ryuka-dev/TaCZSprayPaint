@@ -93,6 +93,37 @@ public final class Settings {
                 .<Object>defineList("credits", List.of(), () -> "", Settings::anything));
         UNLOCK.put("names.pigment", b.comment("Your own name for pigment, the same way.")
                 .<Object>defineList("pigment", List.of(), () -> "", Settings::anything));
+        b.pop().push("deposit");
+        b.comment("/taczspray deposit <players> <objective> turns scores in an objective into paint credits, taking",
+                "only the points it uses. See the server owners' guide.");
+        UnlockHooks h = UnlockHooks.DEFAULT;
+        UNLOCK.put("deposit.rate", b.comment("Points to credits, written points:credits: \"1:1\", \"1:10\" (one point gives",
+                "ten credits), \"50:1\" (fifty points give one). A deposit command may give its own.")
+                .define("rate", (Object) h.rate().toString(), Settings::present));
+        UNLOCK.put("deposit.minimum", b.comment("Points a player needs at least; below it nothing is taken.")
+                .define("minimum", (Object) h.minimum(), Settings::present));
+        UNLOCK.put("deposit.most_per_deposit", b.comment("Credits one player gets from one deposit at most; the points",
+                "for the rest stay in their score for the next one.")
+                .define("most_per_deposit", (Object) h.most(), Settings::present));
+        UNLOCK.put("deposit.notify", b.comment("Whether a player who is on is told what a deposit gave them.")
+                .define("notify", (Object) h.tellPlayer(), Settings::present));
+        b.pop().push("commands");
+        b.comment("Commands run when something happens to a player in unlock mode, as a list: ['say {name} got {look}'].",
+                "They run at the end of the tick at permission level 2, as the player when they are on (so @s is them),",
+                "else as the server at world spawn. A command that fails is written to the log, at most once a minute.",
+                "Every trigger has {player} (for commands that pick a player: give, tp, tellraw), {name} (for",
+                "scoreboard commands; either is the UUID when the name would not work there), {uuid}, and {credits}",
+                "and {pigment} (the balances after the change).",
+                "Write each in single quotes, as above; a command with a ' in it goes in triple single quotes:",
+                "'''give {player} paper[custom_name='\"Ticket\"']'''");
+        UNLOCK.put("commands.on_unlock", b.comment("When a player unlocks a pattern: {look} {grade} {pool} {source} (how:",
+                "can, draw, exchange or command). An admin unlocking several at once runs none.")
+                .<Object>defineList("on_unlock", List.of(), () -> "", Settings::anything));
+        UNLOCK.put("commands.on_duplicate", b.comment("When a draw gives a pattern the player has: {look} {grade} {pool}",
+                "{refund} (the pigment it gave, 0 for a can) {cost}.").<Object>defineList("on_duplicate", List.of(), () -> "", Settings::anything));
+        UNLOCK.put("commands.on_balance", b.comment("When paint credits or pigment change: {currency} (credits or",
+                "pigment) {amount} {change} (signed) {balance} {source} (why: draw, refund, exchange, deposit or",
+                "command) {cost} {pool}.").<Object>defineList("on_balance", List.of(), () -> "", Settings::anything));
         b.pop().pop();
         SPEC = b.build();
     }
@@ -165,6 +196,16 @@ public final class Settings {
         Map<String, Object> values = new LinkedHashMap<>();
         UNLOCK.forEach((key, value) -> values.put(key, value.get()));
         return UnlockRules.read(values, problem -> TaczSpray.LOG.error("settings.toml {}", problem));
+    }
+
+    /** The deposit settings and the commands unlock mode runs, as the file has them now; what is wrong is logged. */
+    public static UnlockHooks unlockHooks() {
+        if (!loaded()) {
+            return UnlockHooks.DEFAULT;
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        UNLOCK.forEach((key, value) -> values.put(key, value.get()));
+        return UnlockHooks.read(values, problem -> TaczSpray.LOG.error("settings.toml {}", problem));
     }
 
     /** The owner's grade weights, or null for the table's. */

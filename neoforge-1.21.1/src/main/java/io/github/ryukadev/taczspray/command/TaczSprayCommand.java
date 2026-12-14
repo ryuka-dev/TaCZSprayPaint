@@ -4,6 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
@@ -63,7 +64,9 @@ public final class TaczSprayCommand {
     }
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal(TaczSpray.MOD_ID)
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(TaczSpray.MOD_ID);
+        UnlockCommands.addTo(root);
+        dispatcher.register(root
                 .then(Commands.literal("choose")
                         .executes(c -> TenPullChoices.reopen(c.getSource().getPlayerOrException())))
                 .then(Commands.literal("give")

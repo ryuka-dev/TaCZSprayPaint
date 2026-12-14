@@ -16,10 +16,16 @@ import java.util.function.Consumer;
  * it, so a can of it says the series has nothing to draw instead of that it is gone.
  */
 public final class UnlockPools {
+    /** Words the commands use where a pool's name goes. */
+    public static final Set<String> RESERVED = Set.of("plain", "ten", "admin", "export", "all");
     public static final UnlockPools NONE = new UnlockPools(Map.of(), Set.of(), null);
 
-    /** A pool, and whether its duplicates may give pigment. */
-    public record Entry(UnlockPool pool, boolean refunds) {
+    /**
+     * A pool, whether its duplicates may give pigment, and what drawing from it costs in credits.
+     *
+     * @param prices null when credits do not draw from it (a series whose file names no price)
+     */
+    public record Entry(UnlockPool pool, boolean refunds, @Nullable Series.Prices prices) {
     }
 
     private final Map<String, Entry> pools;
@@ -40,16 +46,23 @@ public final class UnlockPools {
         FinishTable table = offer.table();
         if (offer.plain().pool() != null) {
             add(pools, empty, UnlockPool.of(UnlockPool.PLAIN, table, offer.plain().pool(), problems), rules,
-                    problems);
+                    new Series.Prices(rules.price(), rules.tenPrice()), problems);
         }
         offer.series().forEach((id, series) -> add(pools, empty,
-                UnlockPool.of(UnlockPool.seriesKey(id), table, series.pool(), problems), rules, problems));
+                UnlockPool.of(UnlockPool.seriesKey(id), table, series.pool(), problems), rules, series.credits(),
+                problems));
+        for (String id : offer.series().keySet()) {
+            if (RESERVED.contains(id)) {
+                problems.accept("series " + id + ": /taczspray draw and odds read \"" + id + "\" as their own word, so "
+                        + "players cannot pick this series there; rename the file");
+            }
+        }
         Entry plain = pools.get(UnlockPool.PLAIN);
         if (plain != null && plain.refunds()) {
-            double base = FarmCheck.pigmentPerCredit(plain.pool(), rules);
+            double base = perCredit(plain, rules);
             pools.values().forEach(e -> {
-                double here = FarmCheck.pigmentPerCredit(e.pool(), rules);
-                if (e.refunds() && base > 0 && here > base * 2) {
+                double here = perCredit(e, rules);
+                if (e.refunds() && e.prices() != null && base > 0 && here > base * 2) {
                     problems.accept(String.format(Locale.ROOT, "pool %s gives %.1f times the pigment per credit the "
                             + "plain pool does (once every pattern is had)", e.pool().key(), here / base));
                 }
@@ -58,8 +71,17 @@ public final class UnlockPools {
         return new UnlockPools(pools, empty, offer.plain().missingSeries());
     }
 
+    /** Pigment per credit once everything is had, at the pool's own prices (the cheaper of one and a tenth of ten). */
+    private static double perCredit(Entry e, UnlockRules rules) {
+        if (!rules.duplicates() || e.prices() == null) {
+            return 0;
+        }
+        return new PoolOdds(e.pool(), rules.pity()).refundPerDraw(rules)
+                / Math.min(e.prices().price(), e.prices().tenPrice() / 10.0);
+    }
+
     private static void add(Map<String, Entry> pools, Set<String> empty, UnlockPool pool, UnlockRules rules,
-                            Consumer<String> problems) {
+                            @Nullable Series.Prices prices, Consumer<String> problems) {
         if (pool.size() == 0) {
             empty.add(pool.key());
             problems.accept("pool " + pool.key() + " has nothing to draw: the grade weights leave out every pattern "
@@ -70,7 +92,11 @@ public final class UnlockPools {
             problems.accept("pool " + pool.key() + " has no pattern of grade " + rules.pity().grade()
                     + " or better: its pity never does anything");
         }
-        pools.put(pool.key(), new Entry(pool, FarmCheck.refunds(pool, rules, problems)));
+        // pigment comes only from draws paid with credits: a pool credits cannot draw from is checked at the global
+        // prices (its duplicates give nothing anyway)
+        Series.Prices at = prices != null ? prices : new Series.Prices(rules.price(), rules.tenPrice());
+        pools.put(pool.key(), new Entry(pool, FarmCheck.refunds(pool, rules, at.price(), at.tenPrice(), problems),
+                prices));
     }
 
     @Nullable

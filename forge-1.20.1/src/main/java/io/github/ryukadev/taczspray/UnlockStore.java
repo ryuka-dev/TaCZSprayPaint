@@ -12,7 +12,12 @@ import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -45,6 +50,8 @@ public final class UnlockStore {
         long written;
         /** The stamp the next write gives: above {@code written} once the player changed it while on. */
         long next;
+        /** A change of this record is running (a change made from inside it would be lost when it returns). */
+        boolean changing;
 
         Slot(RecordFiles.Read read) {
             this.record = read.record();
@@ -57,6 +64,14 @@ public final class UnlockStore {
     private static MinecraftServer server;
     private static RecordFiles files;
     private static final Map<UUID, Slot> SLOTS = new HashMap<>();
+    private static NameIndex names = new NameIndex();
+    private static Map<String, Long> sources = new java.util.LinkedHashMap<>();
+    private static boolean sourcesDirty;
+    private static Path sourcesFile;
+    /** The name a player had before the one they joined with now, until {@link #previousName} is asked. */
+    private static final Map<UUID, String> PREVIOUS = new HashMap<>();
+    private static boolean namesDirty;
+    private static Path namesFile;
 
     private UnlockStore() {
     }
@@ -76,7 +91,16 @@ public final class UnlockStore {
         if (slot == null || !slot.writable) {
             return Optional.empty();
         }
-        UnlockRecord next = change.apply(slot.record);
+        if (slot.changing) {
+            throw new IllegalStateException(player + "'s unlock record is being changed already");
+        }
+        UnlockRecord next;
+        slot.changing = true;
+        try {
+            next = change.apply(slot.record);
+        } finally {
+            slot.changing = false;
+        }
         if (!next.player().equals(player)) {
             throw new IllegalArgumentException("a change gave " + next.player() + "'s record for " + player);
         }
@@ -110,6 +134,85 @@ public final class UnlockStore {
         files = new RecordFiles(server.getWorldPath(LevelResource.ROOT).resolve(TaczSpray.MOD_ID).resolve("players")
                 .normalize(), TaczSpray.LOG::error);
         SLOTS.clear();
+        namesFile = server.getWorldPath(LevelResource.ROOT).resolve(TaczSpray.MOD_ID).resolve("players")
+                .resolve("names.tsv").normalize();
+        names = new NameIndex();
+        namesDirty = false;
+        sourcesFile = namesFile.getParent().getParent().resolve("deposits.tsv");
+        sources = new java.util.LinkedHashMap<>();
+        sourcesDirty = false;
+        if (Files.isRegularFile(sourcesFile)) {
+            try {
+                sources = new java.util.LinkedHashMap<>(Deposits.parseKnown(Files.readString(sourcesFile,
+                        StandardCharsets.UTF_8)));
+            } catch (IOException | RuntimeException e) {
+                TaczSpray.LOG.error("Could not read {}: {}", sourcesFile, e.toString());
+                setAside(sourcesFile);
+            }
+        }
+        if (Files.isRegularFile(namesFile)) {
+            try {
+                names = NameIndex.parse(Files.readString(namesFile, StandardCharsets.UTF_8));
+            } catch (IOException | RuntimeException e) {
+                TaczSpray.LOG.error("Could not read {} (players who are not on are found by name again as they "
+                        + "join): {}", namesFile, e.toString());
+                setAside(namesFile);
+            }
+        }
+    }
+
+    /** Whether this world has a record of the player (read already, or in a file). */
+    public static boolean exists(UUID player) {
+        if (files == null) {
+            return false;
+        }
+        Slot slot = SLOTS.get(player);
+        return slot != null || Files.exists(files.file(player));
+    }
+
+    /** The player's record when it can be changed now; empty when not (no world, or read-only this run). */
+    public static Optional<UnlockRecord> editable(UUID player) {
+        Slot slot = slot(player);
+        return slot != null && slot.writable ? Optional.of(slot.record) : Optional.empty();
+    }
+
+    /**
+     * This world's deposit sources and the last batch given from each (kept in {@code deposits.tsv}, only to tell a
+     * counter that went missing from one never there). Changed by {@link Deposits#apply}; call
+     * {@link #depositSourcesChanged} after.
+     */
+    public static Map<String, Long> depositSources() {
+        return sources;
+    }
+
+    /**
+     * Marks the sources for the next save. Not written now: they must roll back with the scoreboard, so that a world
+     * restored after a crash has its counters and this file agree (the players written since find the batch seen).
+     */
+    public static void depositSourcesChanged() {
+        sourcesDirty = true;
+    }
+
+    /**
+     * Writes a player's record now, not at the next save: for a player who is not on, whose record has no file of
+     * theirs to be saved with (a deposit, which also changes the scoreboard, saved before them).
+     */
+    public static void writeNow(UUID player) {
+        Slot slot = files == null ? null : SLOTS.get(player);
+        if (slot != null) {
+            write(slot);
+        }
+    }
+
+    /** The name the player had before this join, once (null when the same or not known). */
+    @Nullable
+    public static String previousName(UUID player) {
+        return PREVIOUS.remove(player);
+    }
+
+    /** The names this world's players had when they last joined (for finding a player who is not on). */
+    public static NameIndex names() {
+        return names;
     }
 
     /**
@@ -122,10 +225,31 @@ public final class UnlockStore {
             return;
         }
         Slot slot = slot(player.getUUID());
-        long theirs = player.getPersistentData().getLong(STAMP);
-        if (slot == null || !slot.writable || slot.next == theirs) {
+        if (slot == null) {
             return;
         }
+        if (slot.writable && slot.next != player.getPersistentData().getLong(STAMP)) {
+            matchStamp(player, slot);
+        }
+        if (WorldMode.current() != Mode.UNLOCK) {
+            // a spray-mode world keeps no record of who played
+            return;
+        }
+        // only now: a change made before the stamps were matched would raise the stamp first
+        String name = player.getGameProfile().getName();
+        NameIndex.Entry had = names.get(player.getUUID());
+        if (had != null && !had.name().equals(name)) {
+            PREVIOUS.put(player.getUUID(), had.name());
+        }
+        names.put(player.getUUID(), name, System.currentTimeMillis());
+        namesDirty = true;
+        if (!UnlockRecord.cleanName(name).equals(get(player.getUUID()).name())) {
+            change(player.getUUID(), r -> r.withName(name));
+        }
+    }
+
+    private static void matchStamp(ServerPlayer player, Slot slot) {
+        long theirs = player.getPersistentData().getLong(STAMP);
         UUID id = player.getUUID();
         Optional<RecordFiles.Read> match = files.withStamp(id, theirs);
         if (match.isPresent()) {
@@ -166,6 +290,8 @@ public final class UnlockStore {
         if (files == null || !(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) {
             return;
         }
+        writeNames();
+        writeSources();
         for (Iterator<Map.Entry<UUID, Slot>> it = SLOTS.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<UUID, Slot> e = it.next();
             if (server.getPlayerList().getPlayer(e.getKey()) == null) {
@@ -174,6 +300,47 @@ public final class UnlockStore {
                     it.remove();
                 }
             }
+        }
+    }
+
+    /** A file that could not be read is kept, beside it, rather than written over with what this run knows. */
+    private static void setAside(Path file) {
+        Path aside = file.resolveSibling(file.getFileName() + ".unreadable-" + System.currentTimeMillis());
+        try {
+            Files.move(file, aside);
+            TaczSpray.LOG.error("Kept it as {}", aside);
+        } catch (IOException e) {
+            TaczSpray.LOG.error("Could not keep it aside either: {}", e.toString());
+        }
+    }
+
+    private static void writeNames() {
+        if (!namesDirty || namesFile == null) {
+            return;
+        }
+        try {
+            Files.createDirectories(namesFile.getParent());
+            Path temp = namesFile.resolveSibling("names.tsv.tmp");
+            Files.writeString(temp, names.format(), StandardCharsets.UTF_8);
+            Files.move(temp, namesFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            namesDirty = false;
+        } catch (IOException e) {
+            TaczSpray.LOG.error("Could not write {} (tried again at the next save): {}", namesFile, e.toString());
+        }
+    }
+
+    private static void writeSources() {
+        if (!sourcesDirty || sourcesFile == null) {
+            return;
+        }
+        try {
+            Files.createDirectories(sourcesFile.getParent());
+            Path temp = sourcesFile.resolveSibling("deposits.tsv.tmp");
+            Files.writeString(temp, Deposits.formatKnown(sources), StandardCharsets.UTF_8);
+            Files.move(temp, sourcesFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            sourcesDirty = false;
+        } catch (IOException e) {
+            TaczSpray.LOG.error("Could not write {} (tried again at the next save): {}", sourcesFile, e.toString());
         }
     }
 
@@ -186,6 +353,11 @@ public final class UnlockStore {
             }
         }
         SLOTS.clear();
+        names = new NameIndex();
+        PREVIOUS.clear();
+        namesFile = null;
+        sources = new java.util.LinkedHashMap<>();
+        sourcesFile = null;
         files = null;
         server = null;
     }

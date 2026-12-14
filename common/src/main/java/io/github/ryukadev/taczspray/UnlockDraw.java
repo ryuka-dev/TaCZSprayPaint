@@ -82,6 +82,16 @@ public final class UnlockDraw {
      */
     public static Result draw(UnlockRecord record, UnlockPool pool, UnlockRules rules, int count, Payment payment,
                               boolean refunds, DoubleSupplier random) {
+        return draw(record, pool, rules, rules.price(), rules.tenPrice(), count, payment, refunds, true, random);
+    }
+
+    /**
+     * The same at a pool's own prices ({@code price} for one, {@code tenPrice} for ten); with {@code payPigment}
+     * false the pigment each pull gives is in the pulls but not yet in the record, for the caller to add (after
+     * telling other mods, which may change it).
+     */
+    public static Result draw(UnlockRecord record, UnlockPool pool, UnlockRules rules, long price, long tenPrice,
+                              int count, Payment payment, boolean refunds, boolean payPigment, DoubleSupplier random) {
         if (count < 1) {
             throw new IllegalArgumentException("count " + count);
         }
@@ -100,7 +110,7 @@ public final class UnlockDraw {
         long cost = 0;
         UnlockRecord r = record;
         if (payment == Payment.CREDITS) {
-            cost = count == 10 ? rules.tenPrice() : rules.price() * count;
+            cost = count == 10 ? tenPrice : price * count;
             if (r.balance("credits") < cost) {
                 return new Refused(Refusal.CREDITS);
             }
@@ -147,7 +157,7 @@ public final class UnlockDraw {
             if (fresh) {
                 r = place(r.unlock(look), look, pool);
             }
-            if (pigment > 0) {
+            if (pigment > 0 && payPigment) {
                 r = r.withBalance("pigment", Math.min(UnlockRecord.MOST, r.balance("pigment") + pigment));
             }
         }
@@ -165,7 +175,7 @@ public final class UnlockDraw {
      * every gun (the first unlock, or the first after unlocks that were each bound to a gun). A player who chose to see
      * the guns as they are later is not overruled.
      */
-    static UnlockRecord place(UnlockRecord r, String look, UnlockPool pool) {
+    public static UnlockRecord place(UnlockRecord r, String look, UnlockPool pool) {
         String gun = pool.boundGuns().get(look);
         if (gun != null) {
             return r.guns().containsKey(gun) ? r : r.withGun(gun, new UnlockRecord.Look(look));

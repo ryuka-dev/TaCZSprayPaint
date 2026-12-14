@@ -1,5 +1,7 @@
 package io.github.ryukadev.taczspray.item;
 
+import io.github.ryukadev.taczspray.UnlockPool;
+import io.github.ryukadev.taczspray.Bank;
 import io.github.ryukadev.taczspray.DrawRandom;
 import io.github.ryukadev.taczspray.Draws;
 import io.github.ryukadev.taczspray.Finish;
@@ -153,9 +155,9 @@ public final class SprayCanItem extends PaintingItem {
         }
         UnlockCan.Result[] result = new UnlockCan.Result[1];
         var random = DrawRandom.next();
-        Optional<UnlockRecord> kept;
+        Optional<Bank.Change> kept;
         try {
-            kept = UnlockStore.change(player.getUUID(), r -> {
+            kept = Bank.change(player.getUUID(), r -> {
                 result[0] = UnlockCan.use(r, label.get().look(), label.get().series(), rolls, FinishTables.current(),
                         FinishTables.pools(), FinishTables.unlock(), random::nextDouble);
                 return result[0] instanceof UnlockCan.Done d ? d.record() : r;
@@ -173,7 +175,11 @@ public final class SprayCanItem extends PaintingItem {
             player.displayClientMessage(refusal(no, language), true);
             return 0;
         }
-        for (UnlockDraw.Pull p : ((UnlockCan.Done) result[0]).pulls()) {
+        List<UnlockDraw.Pull> pulls = ((UnlockCan.Done) result[0]).pulls();
+        String pool = label.get().look() != null ? "" : label.get().series() != null
+                ? UnlockPool.seriesKey(label.get().series()) : UnlockPool.PLAIN;
+        Bank.tell(kept.get(), "draw", "can", pool, pulls, 0);
+        for (UnlockDraw.Pull p : pulls) {
             player.sendSystemMessage(Component.translatable(p.fresh() ? "taczspray.message.unlocked"
                     : "taczspray.message.duplicate", FinishTables.lookName(p.look(), language),
                     Component.translatable("taczspray.grade." + p.grade())));

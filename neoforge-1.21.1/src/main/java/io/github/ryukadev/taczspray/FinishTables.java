@@ -56,6 +56,7 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     private static volatile FinishOffer offer = FinishOffer.EMPTY;
     /** The owner's unlock-mode rules, read with the rest (whatever the world's mode: they are cheap to read). */
     private static volatile UnlockRules unlock = UnlockRules.DEFAULT;
+    private static volatile UnlockHooks hooks = UnlockHooks.DEFAULT;
     /** The unlock-mode pools, with the rules: worked out at every load, used only in unlock mode. */
     private static volatile UnlockPools pools = UnlockPools.NONE;
     /** What was wrong with them, told when the world is in unlock mode (a spray-mode owner need not hear it). */
@@ -83,6 +84,11 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
 
     public static UnlockRules unlock() {
         return unlock;
+    }
+
+    /** Deposits and the commands unlock mode runs. */
+    public static UnlockHooks hooks() {
+        return hooks;
     }
 
     public static UnlockPools pools() {
@@ -238,6 +244,7 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         offer = FinishOffer.build(read, Settings::grades, Settings::wearBands, Settings.plainSeries(), loaded.custom(),
                 loaded.series(), Paintings.shipped());
         unlock = Settings.unlockRules();
+        hooks = Settings.unlockHooks();
         List<String> problems = new ArrayList<>();
         pools = UnlockPools.build(offer, unlock, problems::add);
         poolProblems = List.copyOf(problems);
