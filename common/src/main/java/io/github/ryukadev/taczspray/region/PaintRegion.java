@@ -1,0 +1,699 @@
+package io.github.ryukadev.taczspray.region;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * Which texels of a gun's texture a region paints, and how each is drawn: the face it is on, the face it takes its
+ * position from where faces lie on one another (the owner), whether it is so shared, and whether it is left
+ * transparent under an owner that covers it. As the generator the shipped regions were made with marks them
+ * ({@code paint_region}), to the last bit; the exposure of each texel is not computed here and is 0.
+ *
+ * <p>Not painted: decals (faces mostly transparent on the texture: lettering, markings), texels a face that is not
+ * painted also uses, and places a face that is not painted lies on in the same plane.
+ */
+public final class PaintRegion {
+    /** Two faces lie in one plane: parallel and closer than this (model units, a sixteenth of a block). */
+    static final double PLANE_EPS = 0.01;
+    /** Two painted faces this close and parallel are drawn as one, after the face with the lower number. */
+    static final double TWIN_EPS = 0.2;
+    /** A painted face crossing another counts as on it within this many of the face's own texels. */
+    static final double NEAR_TEXELS = 0.75;
+    /** Only crossing faces count for {@link #NEAR_TEXELS}: corners on both sides of the other's plane, by this much. */
+    static final double CROSS_TOL = 1e-3;
+    /** Touching an edge is not lying on a face. */
+    static final double INSIDE_EPS = 1e-3;
+    /** Parallel, in the generator's sense: the normals' dot product past this. */
+    private static final double PARALLEL = 0.999;
+    /** Where the generator's texel size is when no texel is painted. */
+    private static final double NO_TEXEL_SIZE = 0.1;
+    /** How far in from a texel's corners its four corner points are, as a share of the texel. */
+    private static final double CORNER_IN = 0.45;
+    private static final double[] SIDES = {-1.0, 1.0};
+
+    private PaintRegion() {
+    }
+
+    /**
+     * What to mark: the bones of the region (with everything under them), less {@code exclude}'s; or, on a far model,
+     * the faces {@code only} names. {@code moving}: the bones the gun's animations move (a texel is left transparent
+     * under its owner only when both follow the same moving bone). {@code magLevel}: one of
+     * {@link BoneRules#MAG_LEVELS}, to mark the gun as it looks with that longer magazine on, giving only the texels
+     * that magazine has to itself.
+     */
+    public record Selection(List<String> bones, List<String> exclude, @Nullable Set<Integer> only,
+                            @Nullable Set<String> moving, @Nullable String magLevel) {
+        public Selection {
+            bones = List.copyOf(bones);
+            exclude = List.copyOf(exclude);
+            only = only == null ? null : Set.copyOf(only);
+            moving = moving == null ? null : Set.copyOf(moving);
+        }
+
+        public static Selection bones(List<String> bones, List<String> exclude, @Nullable Set<String> moving) {
+            return new Selection(bones, exclude, null, moving, null);
+        }
+
+        public static Selection faces(Set<Integer> only, @Nullable Set<String> moving) {
+            return new Selection(List.of(), List.of(), only, moving, null);
+        }
+
+        public static Selection magazine(List<String> bones, String level, @Nullable Set<String> moving) {
+            return new Selection(bones, List.of(), null, moving, level);
+        }
+    }
+
+    /**
+     * One painted texel.
+     *
+     * @param face     the face it is on
+     * @param owner    where faces lie on one another here, the one it is drawn after (its own face when that leads);
+     *                 null where it does not share
+     * @param shared   whether it lies on other painted faces
+     * @param hidden   whether it is left transparent, covered by its owner in the same plane
+     * @param p        its centre in the model, on its owner's texel grid where it has one other than its face
+     * @param exposure 0..1, how exposed the place is; not computed yet: 0
+     */
+    public record Texel(int x, int y, Face face, @Nullable Face owner, boolean shared, boolean hidden, double[] p,
+                        double exposure) {
+    }
+
+    /**
+     * What the marking found, for reports.
+     *
+     * @param faces        painted faces
+     * @param decals       faces of the region left as they are for their lettering
+     * @param sharedUv     texels left bare as a face that is not painted uses them too
+     * @param zFight       texels left bare as a face that is not painted lies on them
+     * @param zFightBones  the bones of the faces those are on
+     * @param shared       texels marked shared, counted each time one is (a texel two faces use, twice)
+     * @param hidden       texels left transparent
+     * @param painted      texels painted
+     */
+    public record Report(int faces, int decals, int sharedUv, int zFight, Set<String> zFightBones, int shared,
+                         int hidden, int painted) {
+    }
+
+    /**
+     * @param texels    in the order the generator first marked each texel
+     * @param texelSize the median size of a painted texel on the model (model units)
+     */
+    public record Result(List<Texel> texels, double texelSize, Report report) {
+    }
+
+    /** A texel being marked: its record may yet lose its transparency to a later face that uses it too. */
+    private static final class Mark {
+        final int x;
+        final int y;
+        final Face face;
+        @Nullable final Face owner;
+        final boolean shared;
+        boolean hidden;
+        final double[] p;
+
+        Mark(int x, int y, Face face, @Nullable Face owner, boolean shared, boolean hidden, double[] p) {
+            this.x = x;
+            this.y = y;
+            this.face = face;
+            this.owner = owner;
+            this.shared = shared;
+            this.hidden = hidden;
+            this.p = p;
+        }
+    }
+
+    /**
+     * @param base     the texture's alpha
+     * @param geometry the model file's {@code minecraft:geometry} entry
+     * @throws BadModelException when the model cannot be read, a bone named is not in it, the selection has no face,
+     *                           or a least squares leaves the copied path
+     */
+    public static Result mark(TextureAlpha base, JsonObject geometry, Selection sel) {
+        List<Face> faces = ModelFaces.load(geometry);
+        Set<String> hidden = BoneRules.hidden(geometry, BoneRules.HIDDEN);
+        Set<String> cut = BoneRules.hidden(geometry, BoneRules.UNPAINTED);
+        if (!sel.exclude().isEmpty()) {
+            cut.addAll(BoneRules.subtree(geometry, sel.exclude()));
+        }
+        Set<String> emit = null;
+        Set<String> whole = minus(BoneRules.subtree(geometry, sel.bones()), hidden, cut);
+        if (sel.magLevel() != null) {
+            Set<String> names = new HashSet<>();
+            ModelFaces.bones(geometry).forEach(b -> names.add(ModelFaces.name(b)));
+            Set<String> level = BoneRules.subtree(geometry, List.of(sel.magLevel()));
+            List<String> present = new ArrayList<>();
+            for (String l : BoneRules.MAG_LEVELS) {
+                if (names.contains(l)) {
+                    present.add(l);
+                }
+            }
+            Set<String> mags = BoneRules.subtree(geometry, present);
+            Set<String> never = BoneRules.hidden(geometry, BoneRules.NEVER);
+            mags.removeAll(level);
+            never.addAll(mags);
+            if (names.contains(BoneRules.MAG_STANDARD)) {
+                never.addAll(BoneRules.subtree(geometry, List.of(BoneRules.MAG_STANDARD)));
+            }
+            hidden = never;
+            emit = minus(level, hidden, cut);
+        }
+        Set<String> paintedBones = minus(BoneRules.subtree(geometry, sel.bones()), hidden, cut);
+
+        int n = faces.size();
+        boolean[] chosen = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            Face f = faces.get(i);
+            chosen[i] = sel.only() != null ? sel.only().contains(i) : paintedBones.contains(f.bone());
+        }
+        int w = base.width();
+        int h = base.height();
+        double scale = w / textureWidth(geometry);
+        double[] opaque = new double[n];
+        boolean[] painted = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            opaque[i] = opaqueShare(base, faces.get(i).uvRect(), scale);
+            painted[i] = chosen[i] && opaque[i] >= 0.5;
+        }
+        Set<String> unseen = new HashSet<>(hidden);
+        unseen.addAll(BoneRules.hidden(geometry, BoneRules.WITH_ATTACHMENT));
+        List<Face> mine = new ArrayList<>();
+        List<Face> others = new ArrayList<>();
+        int decals = 0;
+        for (int i = 0; i < n; i++) {
+            Face f = faces.get(i);
+            if (painted[i]) {
+                mine.add(f);
+            } else if (!unseen.contains(f.bone())) {
+                others.add(f);
+            }
+            if (chosen[i] && !painted[i]) {
+                decals++;
+            }
+        }
+        if (mine.isEmpty()) {
+            throw new BadModelException("the region has no faces to paint");
+        }
+        Map<String, String> parent = parents(geometry);
+
+        // how many faces use each texel, painted or not, drawn or not: a transparent texel is a hole in each of them
+        int[] uvUsers = new int[w * h];
+        for (Face g : faces) {
+            Span s = span(g.uvRect(), scale, w, h);
+            for (int y = s.y0; y < s.y1; y++) {
+                for (int x = s.x0; x < s.x1; x++) {
+                    uvUsers[y * w + x]++;
+                }
+            }
+        }
+        // the texels the faces that are not painted take
+        boolean[] reserved = new boolean[w * h];
+        for (Face g : others) {
+            if (opaque[g.index()] < 0.5 && chosen[g.index()]) {
+                continue;   // a decal of the region: its texels hold only its lettering
+            }
+            reserve(reserved, span(g.uvRect(), scale, w, h), w);
+        }
+        if (emit != null) {
+            // marking a longer magazine only: what the whole gun paints (body, standard magazine) keeps its texels
+            for (Face g : faces) {
+                if (whole.contains(g.bone())) {
+                    reserve(reserved, span(g.uvRect(), scale, w, h), w);
+                }
+            }
+        }
+
+        int m = mine.size();
+        double[][] mC = new double[m][];
+        double[] mR = new double[m];
+        double[] mLa2 = new double[m];
+        double[] mLb2 = new double[m];
+        for (int i = 0; i < m; i++) {
+            Face g = mine.get(i);
+            mC[i] = mean4(g.v());
+            mR[i] = radius(g.v(), mC[i]);
+            mLa2[i] = maximum(1e-12, Blas.dot3(g.ea(), g.ea()));
+            mLb2[i] = maximum(1e-12, Blas.dot3(g.eb(), g.eb()));
+        }
+
+        LinkedHashMap<Integer, Mark> texels = new LinkedHashMap<>();
+        double[] sizes = new double[64];
+        int sizeCount = 0;
+        int sharedUv = 0;
+        int zFight = 0;
+        int shared = 0;
+        int hiddenCount = 0;
+        Set<String> zFightBones = new TreeSet<>();
+        Set<String> moving = sel.moving();
+        for (int fi = 0; fi < m; fi++) {
+            Face f = mine.get(fi);
+            if (emit != null && !emit.contains(f.bone())) {
+                continue;   // a longer magazine's own texels only
+            }
+            List<Face> coplanar = overlapping(f, others, PLANE_EPS);
+            List<Face> twins = overlapping(f, mine, TWIN_EPS);
+            double fTexel = texelSize(f, scale);
+            double nearEps = NEAR_TEXELS * fTexel;
+            double[] fC = mean4(f.v());
+            double fR = radius(f.v(), fC);
+            List<Integer> cand = new ArrayList<>();
+            for (int i = 0; i < m; i++) {
+                double[] dc = {mC[i][0] - fC[0], mC[i][1] - fC[1], mC[i][2] - fC[2]};
+                if (Blas.norm3(dc) <= (mR[i] + fR) + nearEps && i != fi
+                        && Math.abs(Blas.dot3(f.n(), mine.get(i).n())) < PARALLEL && crosses(f, mine.get(i))) {
+                    cand.add(i);
+                }
+            }
+            double[] r = f.uvRect();
+            // the generator walks int(x0*s)..ceil(x1*s) and skips what is off the texture before anything else
+            long xs0 = Math.max(0, (long) (r[0] * scale));
+            long xs1 = Math.min(w, (long) Math.ceil(r[2] * scale));
+            long ys0 = Math.max(0, (long) (r[1] * scale));
+            long ys1 = Math.min(h, (long) Math.ceil(r[3] * scale));
+            double du = CORNER_IN / scale / Math.abs(f.u2() - f.u1());
+            double dv = CORNER_IN / scale / Math.abs(f.v2() - f.v1());
+            boolean fUnseen = unseen.contains(f.bone());
+            for (long yl = ys0; yl < ys1; yl++) {
+                for (long xl = xs0; xl < xs1; xl++) {
+                    int x = (int) xl;
+                    int y = (int) yl;
+                    if (!base.at(x, y)) {
+                        continue;
+                    }
+                    if (reserved[y * w + x]) {
+                        sharedUv++;
+                        continue;
+                    }
+                    double a = ((x + 0.5) / scale - f.u1()) / (f.u2() - f.u1());
+                    double b = ((y + 0.5) / scale - f.v1()) / (f.v2() - f.v1());
+                    double[] p = f.point(a, b);
+                    double[][] corners = new double[5][];
+                    corners[0] = p;
+                    int k = 1;
+                    for (double sa : SIDES) {
+                        for (double sb : SIDES) {
+                            corners[k++] = f.point(a + sa * du, b + sb * dv);
+                        }
+                    }
+                    // a texel any corner of which a face that is not painted covers is left bare
+                    if (!coplanar.isEmpty() && anyCovers(coplanar, corners, scale, w, h, base)) {
+                        zFight++;
+                        zFightBones.add(f.bone());
+                        continue;
+                    }
+                    List<Face> covering = new ArrayList<>();
+                    for (Face g : twins) {
+                        for (double[] c : corners) {
+                            if (inside(g, c)) {
+                                covering.add(g);
+                                break;
+                            }
+                        }
+                    }
+                    if (!cand.isEmpty()) {
+                        double[] centre = p;
+                        for (int i : cand) {
+                            Face g = mine.get(i);
+                            if (near(centre, g, mLa2[i], mLb2[i], nearEps) && !containsSame(covering, g)) {
+                                covering.add(g);
+                            }
+                        }
+                    }
+                    boolean isShared = !covering.isEmpty();
+                    Face owner = null;
+                    boolean isHidden = false;
+                    if (isShared) {
+                        shared++;
+                        owner = f;
+                        for (Face g : covering) {
+                            if (before(g, owner, unseen)) {
+                                owner = g;
+                            }
+                        }
+                        if (owner != f) {
+                            p = snapTo(owner, p, scale);
+                            isHidden = !fUnseen && !unseen.contains(owner.bone())
+                                    && (moving == null || sameRig(f.bone(), owner.bone(), moving, parent))
+                                    && uvUsers[y * w + x] == 1
+                                    && Math.abs(Blas.dot3(owner.n(), f.v()[1]) - owner.d()) < PLANE_EPS
+                                    && Blas.dot3(f.n(), owner.n()) > PARALLEL
+                                    && allInside(owner, corners)
+                                    && allOpaque(owner, corners, scale, w, h, base);
+                        }
+                    }
+                    Mark rec = new Mark(x, y, f, owner, isShared, isHidden, p);
+                    Integer key = y * w + x;
+                    Mark old = texels.get(key);
+                    if (old != null) {
+                        // a texel several painted faces use: seen on each, so never transparent; its colour follows
+                        // the face that lies on others, and a face drawn by default before one that is not
+                        hiddenCount -= old.hidden ? 1 : 0;
+                        old.hidden = false;
+                        rec.hidden = false;
+                        if (rankAbove(!unseen.contains(old.face.bone()), old.shared, !fUnseen, isShared)) {
+                            continue;
+                        }
+                    }
+                    texels.put(key, rec);
+                    hiddenCount += rec.hidden ? 1 : 0;
+                    if (sizeCount == sizes.length) {
+                        sizes = Arrays.copyOf(sizes, sizeCount * 2);
+                    }
+                    sizes[sizeCount++] = fTexel;
+                }
+            }
+        }
+        double texelSize = NO_TEXEL_SIZE;
+        if (sizeCount > 0) {
+            double[] sorted = Arrays.copyOf(sizes, sizeCount);
+            Arrays.sort(sorted);
+            texelSize = sorted[sorted.length / 2];
+        }
+        List<Texel> out = new ArrayList<>(texels.size());
+        for (Mark t : texels.values()) {
+            out.add(new Texel(t.x, t.y, t.face, t.owner, t.shared, t.hidden, t.p, 0.0));
+        }
+        Report report = new Report(m, decals, sharedUv, zFight, Collections.unmodifiableSet(zFightBones), shared,
+                hiddenCount, texels.size());
+        return new Result(Collections.unmodifiableList(out), texelSize, report);
+    }
+
+    /** The texture's width in the model's texture units, which the texture's own width is a multiple of. */
+    private static double textureWidth(JsonObject geometry) {
+        JsonElement d = geometry.get("description");
+        if (d == null || !d.isJsonObject()) {
+            throw new BadModelException("the model has no description");
+        }
+        double tw = ModelFaces.number(d.getAsJsonObject().get("texture_width"), "texture_width");
+        if (!(tw > 0)) {
+            throw new BadModelException("texture_width is not above 0");
+        }
+        return tw;
+    }
+
+    private static Set<String> minus(Set<String> from, Set<String> a, Set<String> b) {
+        Set<String> out = new HashSet<>(from);
+        out.removeAll(a);
+        out.removeAll(b);
+        return out;
+    }
+
+    /** Each bone's parent as written (absent: null), the later of two bones with one name winning. */
+    private static Map<String, String> parents(JsonObject geometry) {
+        Map<String, String> out = new HashMap<>();
+        for (JsonObject b : ModelFaces.bones(geometry)) {
+            JsonElement p = b.get("parent");
+            out.put(ModelFaces.name(b), p == null || p.isJsonNull() ? null : rawName(b));
+        }
+        return out;
+    }
+
+    private static String rawName(JsonObject bone) {
+        String parent = ModelFaces.parent(bone);   // checks it is a name
+        return parent == null ? "" : parent;
+    }
+
+    /** The share of the face's texture rectangle that is opaque (rounded to whole texels; none: 0). */
+    private static double opaqueShare(TextureAlpha base, double[] uv, double scale) {
+        long x0 = Math.max(0, (long) Math.rint(uv[0] * scale));
+        long y0 = Math.max(0, (long) Math.rint(uv[1] * scale));
+        long x1 = Math.min(base.width(), Math.max(0, (long) Math.rint(uv[2] * scale)));
+        long y1 = Math.min(base.height(), Math.max(0, (long) Math.rint(uv[3] * scale)));
+        if (x0 >= x1 || y0 >= y1) {
+            return 0.0;
+        }
+        long count = 0;
+        for (long y = y0; y < y1; y++) {
+            for (long x = x0; x < x1; x++) {
+                if (base.at((int) x, (int) y)) {
+                    count++;
+                }
+            }
+        }
+        return (double) count / (double) ((x1 - x0) * (y1 - y0));
+    }
+
+    /** A face's texels, as the generator's slice {@code [int(y0*s):ceil(y1*s), int(x0*s):ceil(x1*s)]} takes them. */
+    private record Span(int x0, int y0, int x1, int y1) {
+    }
+
+    private static Span span(double[] uv, double scale, int w, int h) {
+        return new Span(slice((long) (uv[0] * scale), w), slice((long) (uv[1] * scale), h),
+                slice((long) Math.ceil(uv[2] * scale), w), slice((long) Math.ceil(uv[3] * scale), h));
+    }
+
+    /** A slice bound as Python takes it: negative ones count from the end, and all are kept within the length. */
+    private static int slice(long i, int length) {
+        if (i < 0) {
+            i += length;
+            return (int) Math.max(0, i);
+        }
+        return (int) Math.min(i, length);
+    }
+
+    private static void reserve(boolean[] reserved, Span s, int w) {
+        for (int y = s.y0; y < s.y1; y++) {
+            for (int x = s.x0; x < s.x1; x++) {
+                reserved[y * w + x] = true;
+            }
+        }
+    }
+
+    /** The larger of the face's two texel sizes on the model. */
+    private static double texelSize(Face f, double scale) {
+        double a = f.la() / maximum(1e-6, Math.abs(f.u2() - f.u1()) * scale);
+        double b = f.lb() / maximum(1e-6, Math.abs(f.v2() - f.v1()) * scale);
+        return b > a ? b : a;
+    }
+
+    /** Python's {@code max(a, b)} (and numpy's {@code maximum} for numbers): {@code b} only when it is larger. */
+    private static double maximum(double a, double b) {
+        return b > a ? b : a;
+    }
+
+    /** The mean of the four corners: added in order, then divided by 4. */
+    private static double[] mean4(double[][] v) {
+        double[] c = new double[3];
+        for (int i = 0; i < 3; i++) {
+            c[i] = (((0.0 + v[0][i]) + v[1][i]) + v[2][i] + v[3][i]) / 4;
+        }
+        return c;
+    }
+
+    /** The largest distance of a corner from {@code c} (the first of equal ones). */
+    private static double radius(double[][] v, double[] c) {
+        double r = 0;
+        for (int k = 0; k < 4; k++) {
+            double d = Blas.norm3(new double[]{v[k][0] - c[0], v[k][1] - c[1], v[k][2] - c[2]});
+            r = k == 0 ? d : maximum(r, d);
+        }
+        return r;
+    }
+
+    /** The other faces in the face's plane, either way round, closer than {@code eps}. */
+    static List<Face> overlapping(Face face, List<Face> others, double eps) {
+        List<Face> out = new ArrayList<>();
+        for (Face g : others) {
+            if (g != face && Math.abs(Blas.dot3(face.n(), g.n())) > PARALLEL
+                    && Math.abs(Blas.dot3(face.n(), g.v()[1]) - face.d()) < eps) {
+                out.add(g);
+            }
+        }
+        return out;
+    }
+
+    /** {@code g} crosses {@code f}: each has corners on both sides of the other's plane. */
+    static boolean crosses(Face f, Face g) {
+        double[] df = new double[4];
+        double[] dg = new double[4];
+        for (int k = 0; k < 4; k++) {
+            df[k] = Blas.dot3(f.n(), g.v()[k]) - f.d();
+            dg[k] = Blas.dot3(g.n(), f.v()[k]) - g.d();
+        }
+        return min(df) < -CROSS_TOL && max(df) > CROSS_TOL && min(dg) < -CROSS_TOL && max(dg) > CROSS_TOL;
+    }
+
+    private static double min(double[] v) {
+        double out = v[0];
+        for (int i = 1; i < v.length; i++) {
+            if (v[i] < out) {
+                out = v[i];
+            }
+        }
+        return out;
+    }
+
+    private static double max(double[] v) {
+        double out = v[0];
+        for (int i = 1; i < v.length; i++) {
+            if (v[i] > out) {
+                out = v[i];
+            }
+        }
+        return out;
+    }
+
+    /** {@code p} is on {@code g}, not merely at its edge. */
+    static boolean inside(Face g, double[] p) {
+        double[] ab = g.params(p);
+        return INSIDE_EPS < ab[0] && ab[0] < 1 - INSIDE_EPS && INSIDE_EPS < ab[1] && ab[1] < 1 - INSIDE_EPS;
+    }
+
+    /** Whether the texel under {@code p} on {@code g} is opaque. */
+    private static boolean opaqueAt(Face g, double[] p, double scale, int w, int h, TextureAlpha base) {
+        double[] ab = g.params(p);
+        double u = g.u1() + ab[0] * (g.u2() - g.u1());
+        double v = g.v1() + ab[1] * (g.v2() - g.v1());
+        return base.at(clampIndex(u * scale, w), clampIndex(v * scale, h));
+    }
+
+    /** {@code min(n - 1, max(0, int(t)))}. */
+    private static int clampIndex(double t, int n) {
+        if (!Double.isFinite(t)) {
+            throw new BadModelException("a texture position is not a finite number");
+        }
+        double i = t < 0 ? Math.ceil(t) : Math.floor(t);
+        if (!(i > 0)) {
+            return 0;
+        }
+        return i < n - 1 ? (int) i : n - 1;
+    }
+
+    /** A face that is not painted, really drawn at one of the corners (a transparent texel of a decal is not). */
+    private static boolean anyCovers(List<Face> coplanar, double[][] corners, double scale, int w, int h,
+                                     TextureAlpha base) {
+        for (Face g : coplanar) {
+            for (double[] q : corners) {
+                if (inside(g, q) && opaqueAt(g, q, scale, w, h, base)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean allInside(Face g, double[][] corners) {
+        for (double[] c : corners) {
+            if (!inside(g, c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean allOpaque(Face g, double[][] corners, double scale, int w, int h, TextureAlpha base) {
+        for (double[] c : corners) {
+            if (!opaqueAt(g, c, scale, w, h, base)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether {@code p} is closer than {@code eps} to the rectangle {@code g}. */
+    private static boolean near(double[] p, Face g, double la2, double lb2, double eps) {
+        double[] v1 = g.v()[1];
+        double[] d = {p[0] - v1[0], p[1] - v1[1], p[2] - v1[2]};
+        double ua = clip01(Blas.dot3(d, g.ea()) / la2);
+        double ub = clip01(Blas.dot3(d, g.eb()) / lb2);
+        double[] e = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double q = (v1[i] + ua * g.ea()[i]) + ub * g.eb()[i];
+            double diff = p[i] - q;
+            e[i] = diff;
+        }
+        return Blas.dot3(e, e) < eps * eps;
+    }
+
+    /** numpy's {@code clip(t, 0, 1)}. */
+    private static double clip01(double t) {
+        if (Double.isNaN(t)) {
+            return t;
+        }
+        double lo = t > 0.0 ? t : 0.0;
+        return lo < 1.0 ? lo : 1.0;
+    }
+
+    private static boolean containsSame(List<Face> faces, Face g) {
+        for (Face f : faces) {
+            if (f == g) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@code g} takes the lead over {@code than}: drawn by default where the other is not, else the lower number. */
+    private static boolean before(Face g, Face than, Set<String> unseen) {
+        boolean gu = unseen.contains(g.bone());
+        boolean tu = unseen.contains(than.bone());
+        if (gu != tu) {
+            return !gu;
+        }
+        return g.index() < than.index();
+    }
+
+    /** The texel already marked keeps it: (drawn by default, shared) above the new one's, as tuples compare. */
+    private static boolean rankAbove(boolean oldSeen, boolean oldShared, boolean newSeen, boolean newShared) {
+        if (oldSeen != newSeen) {
+            return oldSeen;
+        }
+        return oldShared && !newShared;
+    }
+
+    /** Both bones follow the same moving bone (themselves or their nearest moving ancestor), or neither moves. */
+    private static boolean sameRig(String a, String b, Set<String> moving, Map<String, String> parent) {
+        String ra = rig(a, moving, parent);
+        String rb = rig(b, moving, parent);
+        return ra == null ? rb == null : ra.equals(rb);
+    }
+
+    @Nullable
+    private static String rig(String name, Set<String> moving, Map<String, String> parent) {
+        int steps = 0;
+        while (name != null && !moving.contains(name)) {
+            name = parent.get(name);
+            if (++steps > parent.size() + 1) {
+                throw new BadModelException("the bones' parents go round in a circle");
+            }
+        }
+        return name;
+    }
+
+    /**
+     * Where {@code p} falls on {@code owner}'s texel grid: the centre of that texel, on the owner. Faces lying on one
+     * another take their pattern, scratches and dirt from there, so each place is drawn alike on all of them.
+     */
+    static double[] snapTo(Face owner, double[] p, double scale) {
+        double[] ab = owner.params(p);
+        double a = clamp01(ab[0]);
+        double b = clamp01(ab[1]);
+        double u = owner.u1() + a * (owner.u2() - owner.u1());
+        double v = owner.v1() + b * (owner.v2() - owner.v1());
+        double[] r = owner.uvRect();
+        long x = Math.min(Math.max((long) Math.floor(u * scale), (long) (r[0] * scale)),
+                (long) Math.ceil(r[2] * scale) - 1);
+        long y = Math.min(Math.max((long) Math.floor(v * scale), (long) (r[1] * scale)),
+                (long) Math.ceil(r[3] * scale) - 1);
+        double ac = ((x + 0.5) / scale - owner.u1()) / (owner.u2() - owner.u1());
+        double bc = ((y + 0.5) / scale - owner.v1()) / (owner.v2() - owner.v1());
+        return owner.point(ac, bc);
+    }
+
+    /** Python's {@code min(1.0, max(0.0, c))}. */
+    private static double clamp01(double c) {
+        double t = c > 0.0 ? c : 0.0;
+        return t < 1.0 ? t : 1.0;
+    }
+}
