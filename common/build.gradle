@@ -28,7 +28,7 @@ dependencies {
 tasks.named('test', Test).configure {
     useJUnitPlatform {
         // against the default gun packs, which are not in the repository: parityTest
-        excludeTags 'parity'
+        excludeTags 'parity', 'corpus'
     }
 }
 
@@ -44,6 +44,25 @@ tasks.register('parityTest', Test) {
         includeTags 'parity'
     }
     systemProperty 'taczspray.parity.root', (project.findProperty('parityRoot') ?: rootProject.projectDir.path)
+    maxHeapSize = '4g'
+    testLogging {
+        showStandardStreams = true
+    }
+    outputs.upToDateWhen { false }
+}
+
+// Every gun of other people's gun packs read as the region generator would (zips in -PcorpusRoot, TaCZ's own animations
+// in -PcorpusAnimations): what is refused and why, and anything thrown otherwise
+tasks.register('corpusTest', Test) {
+    description = 'Reads every gun of the gun packs in -PcorpusRoot as the region generator would'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'corpus'
+    }
+    systemProperty 'taczspray.corpus.root', (project.findProperty('corpusRoot') ?: '')
+    systemProperty 'taczspray.corpus.animations', (project.findProperty('corpusAnimations') ?: '')
     maxHeapSize = '4g'
     testLogging {
         showStandardStreams = true
