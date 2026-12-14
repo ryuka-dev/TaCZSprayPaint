@@ -2,6 +2,14 @@
 
 English | [中文](CHANGELOG.zh_cn.md)
 
+## 1.3.1 (2026-12-14)
+
+- What a spray can or a spray can case gives can no longer be worked out in advance. Draws used the player's own
+  random numbers, which the game lets a client follow and move on (by throwing items, for one), so a player who knew
+  how could tell what the next can would give and spray only when it suited them. Each can now draws from numbers of
+  its own, taken from the system's secure random source. Nothing else changes: the odds, the reel and the finishes are
+  as they were.
+
 ## 1.3.0 (2026-12-12)
 
 - Every gun in TaCZ's own gun pack can now be sprayed: 33 more, 70 in all on TaCZ 1.2.0 (42 on TaCZ 1.1.6, 47 on
