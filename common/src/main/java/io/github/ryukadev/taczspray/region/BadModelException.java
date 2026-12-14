@@ -6,6 +6,9 @@ package io.github.ryukadev.taczspray.region;
  * least squares does not take ({@link Gelsd32.OutsideCopiedPath}). The only failure the package gives for its input.
  * It is deterministic: the same bytes always fail the same way, on every machine, so a failure can be cached with the
  * input it came from and not tried again.
+ *
+ * <p>Nothing else the package throws is to be cached so: an {@link IllegalStateException} from {@link Trig} (its table
+ * missing or damaged in the mod's own jar) is a fault of the build, not of the model, and says nothing about it.
  */
 public class BadModelException extends RuntimeException {
     public BadModelException(String message) {

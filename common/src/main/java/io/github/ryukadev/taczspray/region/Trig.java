@@ -30,7 +30,9 @@ public final class Trig {
      * Reads the table, if it has not been read: call it where the mod starts, so that a missing or damaged table is
      * found there and not at the first model read. Reading it again after a failure tries again.
      *
-     * @throws IllegalStateException when the table is not in the mod or cannot be read as one
+     * @throws IllegalStateException when the table is not in the mod or cannot be read as one. {@link #sin} and
+     *                               {@link #cos} throw it too, and so {@link ModelFaces#load}: a fault of the build,
+     *                               not of a model, which a caller is not to cache as the model's failure
      */
     public static void load() {
         angles();
