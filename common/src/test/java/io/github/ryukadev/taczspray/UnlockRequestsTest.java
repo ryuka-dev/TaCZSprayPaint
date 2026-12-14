@@ -27,6 +27,7 @@ class UnlockRequestsTest {
         boolean unlock = true;
         boolean writable = true;
         UnlockOutcome next = new UnlockOutcome.Rerolled();
+        boolean fails;
         final List<String> did = new ArrayList<>();
 
         @Override
@@ -50,6 +51,9 @@ class UnlockRequestsTest {
         @Override
         public UnlockOutcome draw(boolean ten, @Nullable String series) {
             did.add("draw " + ten + " " + series);
+            if (fails) {
+                throw new IllegalStateException("a hook threw");
+            }
             return next;
         }
 
@@ -73,9 +77,20 @@ class UnlockRequestsTest {
     }
 
     private final List<String> logged = new ArrayList<>();
+    private final UnlockRequests.Log log = new UnlockRequests.Log() {
+        @Override
+        public void warn(String line) {
+            logged.add(line);
+        }
+
+        @Override
+        public void error(String line, RuntimeException e) {
+            logged.add(line + ": " + e.getMessage());
+        }
+    };
 
     private Optional<UnlockWire.Reply> ask(UnlockRequests r, Stand s, UnlockWire.Request q, int tick) {
-        return r.handle(ME, UnlockWire.encode(q), tick, s, logged::add);
+        return r.handle(ME, UnlockWire.encode(q), tick, s, log);
     }
 
     /** Through the wire, as the client gets it. */
@@ -88,7 +103,7 @@ class UnlockRequestsTest {
         UnlockRequests r = new UnlockRequests();
         Stand s = new Stand();
         for (int i = 0; i < UnlockRequests.CAPACITY; i++) {
-            assertEquals(Optional.empty(), r.handle(ME, new byte[] {1, 99}, 0, s, logged::add));
+            assertEquals(Optional.empty(), r.handle(ME, new byte[] {1, 99}, 0, s, log));
         }
         assertEquals(UnlockWire.Status.LIMITED, ask(r, s, new UnlockWire.Reroll(1), 0).orElseThrow().status());
         assertEquals(3, logged.size(), "a few lines, then held back");
@@ -175,6 +190,22 @@ class UnlockRequestsTest {
         assertEquals(List.of(new UnlockOutcome.Num(900)), drawn.args());
         assertEquals(List.of(new UnlockWire.Pull("walnut", 3, false, 12)), drawn.pulls());
         assertTrue(s.did.contains("credits 1") && s.did.contains("pattern walnut"));
+    }
+
+    @Test
+    void aRequestThatThrowsIsStillAnswered() {
+        UnlockRequests r = new UnlockRequests();
+        Stand s = new Stand();
+        s.fails = true;
+        UnlockWire.Reply reply = ask(r, s, new UnlockWire.Draw(7, false, null), 0).orElseThrow();
+        assertEquals(UnlockWire.Status.UNAVAILABLE, reply.status());
+        assertEquals(7, reply.nonce());
+        assertEquals(1, logged.size());
+        assertTrue(logged.get(0).contains("a hook threw"), logged.get(0));
+        for (int i = 0; i < 3; i++) {
+            ask(r, s, new UnlockWire.Draw(8, false, null), 0);
+        }
+        assertEquals(3, logged.size(), "held to a few lines");
     }
 
     @Test

@@ -29,6 +29,17 @@ import java.util.function.UnaryOperator;
 public final class UnlockSync {
     private static final SyncState STATE = new SyncState();
     private static final UnlockRequests REQUESTS = new UnlockRequests();
+    private static final UnlockRequests.Log LOG = new UnlockRequests.Log() {
+        @Override
+        public void warn(String line) {
+            TaczSpray.LOG.warn("Unlock mode: {}", line);
+        }
+
+        @Override
+        public void error(String line, RuntimeException e) {
+            TaczSpray.LOG.error("Unlock mode: {}", line, e);
+        }
+    };
     @Nullable
     private static MinecraftServer server;
     /** The facts requests are checked against and views filtered by; null until needed after a start or reload. */
@@ -200,7 +211,7 @@ public final class UnlockSync {
             public UnlockOutcome reroll() {
                 return UnlockActions.reroll(id);
             }
-        }, line -> TaczSpray.LOG.warn("Unlock mode: {}", line));
+        }, LOG);
         if (answer.isEmpty()) {
             return;
         }

@@ -9,8 +9,8 @@ import java.util.function.UnaryOperator;
 
 /**
  * What a client asks of unlock mode, from the bytes it sent to the answer: read, held to the rate limit, checked and
- * done through the {@link Server} the loader gives, answered with a status. The loader sends the answer. The server
- * thread's.
+ * done through the {@link Server} the loader gives, answered with a status. Every request that reads is answered,
+ * even when doing it throws. The loader sends the answer. The server thread's.
  */
 public final class UnlockRequests {
     /** Requests: ten at once, one more each second (20 ticks). A draw counts twice. */
@@ -40,6 +40,9 @@ public final class UnlockRequests {
     /** Where lines about a player's requests go; already held to a few a minute for each player. */
     public interface Log {
         void warn(String line);
+
+        /** Something went wrong in doing a request: the player is answered all the same. */
+        void error(String line, RuntimeException e);
     }
 
     private final RateLimit requests = new RateLimit(CAPACITY, REFILL);
@@ -69,7 +72,16 @@ public final class UnlockRequests {
             return Optional.of(new UnlockWire.Reply(q.nonce(), UnlockWire.Status.REFUSED, "taczspray.unlock.spray_mode",
                     List.of(), List.of()));
         }
-        return Optional.of(answer(player, q, tick, server, log));
+        try {
+            return Optional.of(answer(player, q, tick, server, log));
+        } catch (RuntimeException e) {
+            // another mod's hook, a command the owner set, a change made while the record was being changed: the
+            // client is answered anyway, or it waits for an answer that never comes
+            if (logged.take(player, 1, tick)) {
+                log.error(player + "'s request " + q.getClass().getSimpleName() + " failed", e);
+            }
+            return Optional.of(status(q.nonce(), UnlockWire.Status.UNAVAILABLE));
+        }
     }
 
     private UnlockWire.Reply answer(UUID player, UnlockWire.Request q, int tick, Server server, Log log) {
