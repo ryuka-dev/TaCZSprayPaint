@@ -1,0 +1,107 @@
+package io.github.ryukadev.taczspray.region;
+
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class Gelsd32Test {
+    private static void same(String a, String b, double[] got) {
+        assertEquals(Double.parseDouble(a), got[0], 0.0);
+        assertEquals(Double.parseDouble(b), got[1], 0.0);
+        assertEquals(Double.doubleToRawLongBits(Double.parseDouble(a)), Double.doubleToRawLongBits(got[0]));
+        assertEquals(Double.doubleToRawLongBits(Double.parseDouble(b)), Double.doubleToRawLongBits(got[1]));
+    }
+
+    /** The answers of numpy 2.0.2's lstsq (OpenBLAS 0.3.27) for these small systems. */
+    @Test
+    void asTheLibraryAnswers() {
+        same("0x1.0000000000000p-2", "0x1.0000000000000p-1",
+                Gelsd32.solve(new double[]{1, 0, 0}, new double[]{0, 1, 0}, new double[]{0.25, 0.5, 7}));
+        same("0x1.1eb851eb851edp-2", "-0x1.47ae147ae1477p-5",
+                Gelsd32.solve(new double[]{0, 3, 4}, new double[]{0, -4, 3}, new double[]{1, 1, 1}));
+        same("0x1.a61fad7d9b130p-2", "0x1.b7114fee51c59p-3",
+                Gelsd32.solve(new double[]{1, 2, 3}, new double[]{-2, 0.5, 1}, new double[]{0.1, -0.7, 2.5}));
+        same("0x1.8000000000000p-3", "0x1.0000000000000p-1",
+                Gelsd32.solve(new double[]{16, 0, 0}, new double[]{0, 0, -2}, new double[]{3, 9, -1}));
+    }
+
+    /** Edges in one line: the smallest-norm answer, the small singular value cut. */
+    @Test
+    void parallelEdges() {
+        same("0x1.999999999999ap-4", "0x1.999999999999ap-3",
+                Gelsd32.solve(new double[]{1, 0, 0}, new double[]{2, 0, 0}, new double[]{0.5, 0.5, 0}));
+        same("0x0.0p+0", "0x1.999999999999ap-3",
+                Gelsd32.solve(new double[]{0, 0, 0}, new double[]{0, 1, 0}, new double[]{0.3, 0.2, 0.1}));
+    }
+
+    /** A matrix of noughts: noughts, as dgelsd returns before anything else. */
+    @Test
+    void noughtMatrix() {
+        same("0x0.0p+0", "0x0.0p+0",
+                Gelsd32.solve(new double[]{0, 0, 0}, new double[]{0, 0, 0}, new double[]{1, 2, 3}));
+    }
+
+    @Test
+    void refusesWhatItDoesNotCopy() {
+        assertThrows(Gelsd32.OutsideCopiedPath.class,
+                () -> Gelsd32.solve(new double[]{1, 0, 0}, new double[]{0, 1, 0}, new double[]{0x1p-1000, 0, 0}));
+        assertThrows(Gelsd32.OutsideCopiedPath.class,
+                () -> Gelsd32.solve(new double[]{0x1p-980, 0, 0}, new double[]{0, 1e-300, 0}, new double[]{1, 0, 0}));
+        assertThrows(Gelsd32.OutsideCopiedPath.class,
+                () -> Gelsd32.solve(new double[]{Double.NaN, 0, 0}, new double[]{0, 1, 0}, new double[]{1, 2, 3}));
+        assertThrows(Gelsd32.OutsideCopiedPath.class,
+                () -> Gelsd32.solve(new double[]{1e300, 0, 0}, new double[]{0, 1e300, 0}, new double[]{1, 2, 3}));
+    }
+
+    /** Close to the exact least squares answer (the normal equations in exact arithmetic) on full-rank systems. */
+    @Test
+    void closeToTheExactAnswer() {
+        Random r = new Random(7);
+        MathContext mc = MathContext.DECIMAL128;
+        for (int k = 0; k < 2000; k++) {
+            double[] a = new double[3];
+            double[] b = new double[3];
+            double[] p = new double[3];
+            for (int i = 0; i < 3; i++) {
+                a[i] = r.nextDouble() * 2 - 1;
+                b[i] = r.nextDouble() * 2 - 1;
+                p[i] = r.nextDouble() * 10 - 5;
+            }
+            BigDecimal aa = dot(a, a), ab = dot(a, b), bb = dot(b, b), ap = dot(a, p), bp = dot(b, p);
+            BigDecimal det = aa.multiply(bb).subtract(ab.multiply(ab));
+            if (det.abs().compareTo(new BigDecimal("1e-3")) < 0) {
+                continue;
+            }
+            double x = bb.multiply(ap).subtract(ab.multiply(bp)).divide(det, mc).doubleValue();
+            double y = aa.multiply(bp).subtract(ab.multiply(ap)).divide(det, mc).doubleValue();
+            double[] got = Gelsd32.solve(a, b, p);
+            assertArrayEquals(new double[]{x, y}, got, 1e-9 * (1 + Math.abs(x) + Math.abs(y)), "case " + k);
+        }
+    }
+
+    @Test
+    void leavesItsInputAlone() {
+        double[] a = {1, 2, 3};
+        double[] b = {-2, 0.5, 1};
+        double[] p = {0.1, -0.7, 2.5};
+        Gelsd32.solve(a, b, p);
+        assertArrayEquals(new double[]{1, 2, 3}, a, 0.0);
+        assertArrayEquals(new double[]{-2, 0.5, 1}, b, 0.0);
+        assertTrue(p[0] == 0.1 && p[1] == -0.7 && p[2] == 2.5);
+    }
+
+    private static BigDecimal dot(double[] a, double[] b) {
+        BigDecimal s = BigDecimal.ZERO;
+        for (int i = 0; i < 3; i++) {
+            s = s.add(new BigDecimal(a[i]).multiply(new BigDecimal(b[i])));
+        }
+        return s;
+    }
+}
