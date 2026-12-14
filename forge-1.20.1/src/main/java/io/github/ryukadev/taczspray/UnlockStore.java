@@ -244,8 +244,7 @@ public final class UnlockStore {
      */
     @Nullable
     private static CompoundTag hostData(UUID player) {
-        GameProfile host = server.getSingleplayerProfile();
-        if (server.isDedicatedServer() || host == null || !player.equals(host.getId())) {
+        if (!isHost(player)) {
             return null;
         }
         CompoundTag kept = server.getPlayerList().getSingleplayerData();
@@ -435,13 +434,31 @@ public final class UnlockStore {
         }
     }
 
-    /** Minecraft wrote this player's file: write their record with it. */
+    /**
+     * Minecraft wrote this player's file: write their record with it. A single-player host's inventory is kept in
+     * level.dat, which only a full save (an autosave, pausing, the server stopping) writes after the players; a save of
+     * the players alone (/reload, a mod or a backup tool calling it) would write the host's record ahead of it, twice
+     * with two stamps, and a crash then finds no version that goes with level.dat. So the host's record is written only
+     * in a full save, or as the host leaves (the server stops after them, writing level.dat); else it waits for the
+     * next full save.
+     */
     @SubscribeEvent
     public static void playerSaved(PlayerEvent.SaveToFile event) {
-        Slot slot = files == null ? null : SLOTS.get(UUID.fromString(event.getPlayerUUID()));
-        if (slot != null) {
-            write(slot);
+        UUID id = UUID.fromString(event.getPlayerUUID());
+        Slot slot = files == null ? null : SLOTS.get(id);
+        if (slot == null) {
+            return;
         }
+        if (isHost(id) && !server.isCurrentlySaving()
+                && !(event.getEntity() instanceof ServerPlayer p && p.hasDisconnected())) {
+            return;
+        }
+        write(slot);
+    }
+
+    private static boolean isHost(UUID player) {
+        GameProfile host = server.getSingleplayerProfile();
+        return !server.isDedicatedServer() && host != null && player.equals(host.getId());
     }
 
     /** The world saved: write the records of players who are not on (those online were written with their files). */

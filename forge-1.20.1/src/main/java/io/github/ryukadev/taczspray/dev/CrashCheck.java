@@ -28,12 +28,18 @@ import java.util.List;
  * record before the current one; the record read must be that version, and a change written while they are away must
  * not push the current one's stamp back into use; and another whose file is damaged. Run 5, after a run 1 and before a
  * run 2: a change once the record was taken back, the players saved and the process killed before level.dat (run 2
- * must still find the version taken back). Not part of the mod's behaviour.
+ * must still find the version taken back). A kill "in a full save" is in the overworld's save, after the players and
+ * their records were written and before level.dat. Run 6, in a fresh copy (then run 2): two /reloads, each saving the
+ * players but not level.dat, with a change before each, then a kill. Run 7, in a fresh copy (then run 2): a full save
+ * while the levels do not save (as a backup mod does), which writes level.dat but fires no level save, then a kill.
+ * Run 8, in a fresh copy (then run 2): the host leaves without a pause, so the server stops after they were removed.
+ * Each kill run writes what run 2 must find. Not part of the mod's behaviour.
  */
 public final class CrashCheck {
     public static final String PROPERTY = "taczspray.crashcheck";
     private static final int SETTLE = 100;
     private int ticks = -1;
+    private boolean killInSave;
 
     private CrashCheck() {
     }
@@ -45,6 +51,13 @@ public final class CrashCheck {
     public static void start() {
         CrashCheck check = new CrashCheck();
         MinecraftForge.EVENT_BUS.addListener(check::tick);
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.level.LevelEvent.Save e) -> check.saved(e));
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.server.ServerStoppedEvent e) -> {
+            if (run() == 8) {
+                TaczSpray.LOG.info("[crash] the server stopped after the host left");
+                Runtime.getRuntime().halt(0);
+            }
+        });
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.server.ServerStartedEvent e) ->
                 check.started(e.getServer()));
     }
@@ -61,6 +74,52 @@ public final class CrashCheck {
         UnlockStore.change(host, r -> r.withBalance("credits", r.balance("credits") + 100));
         UnlockStore.writeNow(host);
         TaczSpray.LOG.info("[crash] 100 credits to the host before they joined, written now: {}", UnlockStore.get(host));
+    }
+
+    private void saved(net.minecraftforge.event.level.LevelEvent.Save event) {
+        if (killInSave && event.getLevel() instanceof net.minecraft.server.level.ServerLevel level
+                && level.dimension() == net.minecraft.world.level.Level.OVERWORLD) {
+            TaczSpray.LOG.info("[crash] in the overworld's save, before level.dat: killing the process");
+            Runtime.getRuntime().halt(3);
+        }
+    }
+
+    /** A full save killed before level.dat: the players and their records are written, the world's own data not. */
+    private void killInFullSave(MinecraftServer server) {
+        killInSave = true;
+        server.saveEverything(false, true, true);
+        throw new IllegalStateException("the full save did not reach the overworld");
+    }
+
+    /** What run 2 (or 3, plus 100 credits) must find: credits, sticks, diamonds. */
+    private static void want(MinecraftServer server, long credits, int sticks, int diamonds) {
+        try {
+            java.nio.file.Files.writeString(wantFile(server), credits + " " + sticks + " " + diamonds);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private static long[] wanted(MinecraftServer server) {
+        try {
+            java.nio.file.Path file = wantFile(server);
+            if (!java.nio.file.Files.exists(file)) {
+                return new long[]{5, 1, 0};
+            }
+            String[] s = java.nio.file.Files.readString(file).trim().split(" ");
+            return new long[]{Long.parseLong(s[0]), Long.parseLong(s[1]), Long.parseLong(s[2])};
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private static java.nio.file.Path wantFile(MinecraftServer server) {
+        return server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+                .resolve("taczspray-crashcheck-want.txt");
+    }
+
+    private static void reload(MinecraftServer server) {
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "reload");
     }
 
     private static void playerFile(MinecraftServer server) {
@@ -132,7 +191,7 @@ public final class CrashCheck {
             return;
         }
         ServerPlayer player = players.get(0);
-        if (run() == 1) {
+        if (run() == 1 || run() == 6 || run() == 7 || run() == 8) {
             switch (ticks) {
                 case SETTLE -> {
                     UnlockStore.change(player.getUUID(), r -> r.withBalance("credits", 0));
@@ -149,10 +208,52 @@ public final class CrashCheck {
                 case SETTLE + 20 -> {
                     UnlockStore.change(player.getUUID(), r -> r.withBalance("credits", r.balance("credits") + 7));
                     player.getInventory().add(new ItemStack(Items.DIAMOND));
-                    server.getPlayerList().saveAll();
-                    TaczSpray.LOG.info("[crash] 7 more credits and a diamond, players saved, level.dat not; killing "
-                            + "the process");
-                    Runtime.getRuntime().halt(3);
+                    switch (run()) {
+                        case 1 -> {
+                            want(server, 5, 1, 0);
+                            TaczSpray.LOG.info("[crash] 7 more credits and a diamond, a full save killed before "
+                                    + "level.dat");
+                            killInFullSave(server);
+                        }
+                        case 6 -> {
+                            reload(server);
+                            TaczSpray.LOG.info("[crash] 7 more credits and a diamond, /reload");
+                        }
+                        case 7 -> {
+                            want(server, 12, 1, 1);
+                            for (net.minecraft.server.level.ServerLevel level : server.getAllLevels()) {
+                                level.noSave = true;
+                            }
+                            server.saveEverything(true, false, false);
+                            for (net.minecraft.server.level.ServerLevel level : server.getAllLevels()) {
+                                level.noSave = false;
+                            }
+                            TaczSpray.LOG.info("[crash] 7 more credits and a diamond, a full save while the levels do "
+                                    + "not save; killing the process");
+                            Runtime.getRuntime().halt(3);
+                        }
+                        default -> {
+                            want(server, 12, 1, 1);
+                            TaczSpray.LOG.info("[crash] 7 more credits and a diamond, the host leaves");
+                            player.connection.disconnect(net.minecraft.network.chat.Component.literal("crash check"));
+                        }
+                    }
+                }
+                case SETTLE + 60 -> {
+                    if (run() == 6) {
+                        UnlockStore.change(player.getUUID(), r -> r.withBalance("credits", r.balance("credits") + 11));
+                        player.getInventory().add(new ItemStack(Items.GOLD_INGOT));
+                        reload(server);
+                        TaczSpray.LOG.info("[crash] 11 more credits and a gold ingot, /reload again");
+                    }
+                }
+                case SETTLE + 100 -> {
+                    if (run() == 6) {
+                        want(server, 5, 1, 0);
+                        TaczSpray.LOG.info("[crash] killing the process after two /reloads: {}",
+                                UnlockStore.get(player.getUUID()));
+                        Runtime.getRuntime().halt(3);
+                    }
                 }
                 default -> {
                 }
@@ -170,21 +271,20 @@ public final class CrashCheck {
             checks.check("a raised stamp is above every stamp the record's files have", stamp > highest,
                     "stamp " + stamp + ", highest in the files " + highest);
             checks.summary();
-            server.getPlayerList().saveAll();
-            TaczSpray.LOG.info("[crash] 20 more credits and a gold ingot, players saved, level.dat not; killing the "
-                    + "process");
-            Runtime.getRuntime().halt(3);
+            TaczSpray.LOG.info("[crash] 20 more credits and a gold ingot, a full save killed before level.dat");
+            killInFullSave(server);
         } else if ((run() == 2 || run() == 3) && ticks == SETTLE) {
             Checks checks = new Checks(TaczSpray.LOG::info);
             UnlockRecord r = UnlockStore.get(player.getUUID());
             int sticks = player.getInventory().countItem(Items.STICK);
             int diamonds = player.getInventory().countItem(Items.DIAMOND);
-            long want = run() == 3 ? 105 : 5;
+            long[] wanted = wanted(server);
+            long want = wanted[0] + (run() == 3 ? 100 : 0);
             checks.check(run() == 3 ? "the change made before the host joined went onto the version that goes with "
                             + "their inventory" : "the record rolled back with the inventory",
-                    r.balance("credits") == want && sticks == 1 && diamonds == 0,
-                    "credits " + r.balance("credits") + " (want " + want + "), sticks " + sticks + ", diamonds "
-                            + diamonds);
+                    r.balance("credits") == want && sticks == wanted[1] && diamonds == wanted[2],
+                    "credits " + r.balance("credits") + " (want " + want + "), sticks " + sticks + " (want "
+                            + wanted[1] + "), diamonds " + diamonds + " (want " + wanted[2] + ")");
             checks.summary();
             // the whole game, the client of a single-player world too: nothing is left to save
             Runtime.getRuntime().halt(0);
