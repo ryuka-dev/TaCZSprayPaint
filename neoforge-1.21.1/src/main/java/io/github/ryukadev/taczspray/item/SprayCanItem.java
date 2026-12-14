@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.item;
 
+import io.github.ryukadev.taczspray.DrawRandom;
 import io.github.ryukadev.taczspray.Draws;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishOffer;
@@ -116,7 +117,7 @@ public final class SprayCanItem extends PaintingItem {
         Draw draw = draw(self, gun, player.getLanguage());
         String id = FinishTables.gunId(gun);
         FinishTable table = FinishTables.current();
-        var random = player.getRandom();
+        var random = DrawRandom.next();
         List<Finish> rolled = draw.pool() == null ? List.of()
                 : Draws.roll(table, id, draw.pool(), rolls, random::nextDouble);
         if (rolled.size() != rolls) {
@@ -161,7 +162,7 @@ public final class SprayCanItem extends PaintingItem {
             return 0;
         }
         UnlockCan.Result[] result = new UnlockCan.Result[1];
-        var random = player.getRandom();
+        var random = DrawRandom.next();
         Optional<UnlockRecord> kept;
         try {
             kept = UnlockStore.change(player.getUUID(), r -> {

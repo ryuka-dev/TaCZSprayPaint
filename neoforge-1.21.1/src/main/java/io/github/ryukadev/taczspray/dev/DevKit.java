@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.dev;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
+import io.github.ryukadev.taczspray.DrawRandom;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTable;
 import io.github.ryukadev.taczspray.FinishTables;
@@ -35,6 +36,8 @@ import java.util.function.DoubleSupplier;
 public final class DevKit {
     public static final String PROPERTY = "taczspray.devkit";
     private static final String PAINTED = "taczspray.devkit.painted";
+    /** A fixed seed for every draw this run, the same each run (only with the development kit on). */
+    private static final String DRAW_SEED = "taczspray.devkit.drawseed";
     private static final String PAINTED_NEW = "taczspray.devkit.painted.new";
     private static final String[] GUNS = {"tacz:ak47", "tacz:m4a1", "tacz:ai_awp", "tacz:deagle",
             "tacz:taczspray_no_gun"};
@@ -50,6 +53,11 @@ public final class DevKit {
     }
 
     public static void start() {
+        String seed = System.getProperty(DRAW_SEED);
+        if (seed != null) {
+            DrawRandom.use(DrawRandom.fixed(Long.parseLong(seed.strip())));
+            TaczSpray.LOG.warn("Development kit: every draw this run comes from seed {}", seed.strip());
+        }
         NeoForge.EVENT_BUS.addListener(DevKit::joined);
         NeoForge.EVENT_BUS.addListener(DevKit::commands);
     }
