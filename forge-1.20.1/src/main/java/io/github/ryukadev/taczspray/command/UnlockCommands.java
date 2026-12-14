@@ -11,8 +11,6 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import io.github.ryukadev.taczspray.Bank;
 import io.github.ryukadev.taczspray.DepositBatch;
 import io.github.ryukadev.taczspray.Deposits;
-import io.github.ryukadev.taczspray.DrawRandom;
-import io.github.ryukadev.taczspray.Exchange;
 import io.github.ryukadev.taczspray.FinishTable;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.Mirror;
@@ -21,6 +19,7 @@ import io.github.ryukadev.taczspray.Scores;
 import io.github.ryukadev.taczspray.OddsView;
 import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.UnlockActions;
 import io.github.ryukadev.taczspray.UnlockDraw;
 import io.github.ryukadev.taczspray.UnlockHooks;
 import io.github.ryukadev.taczspray.UnlockPool;
@@ -568,8 +567,7 @@ final class UnlockCommands {
     private static int rerollSelf(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
         needUnlock();
         ServerPlayer player = c.getSource().getPlayerOrException();
-        Optional<Bank.Change> done = Bank.change(player.getUUID(), UnlockRecord::nextRound);
-        if (done.isEmpty()) {
+        if (UnlockActions.reroll(player.getUUID()) instanceof UnlockActions.Unavailable) {
             throw UNAVAILABLE.create();
         }
         c.getSource().sendSuccess(() -> Component.translatable("taczspray.unlock.rerolled"), false);
@@ -583,45 +581,37 @@ final class UnlockCommands {
 
     // --- draws and exchanges
 
+    /** A refusal or an unavailable record as the command's failure. */
+    private static CommandSyntaxException failed(UnlockActions.Outcome o, CommandSourceStack source) {
+        if (o instanceof UnlockActions.Refused no) {
+            String language = source.getEntity() instanceof ServerPlayer p ? p.getLanguage() : "en_us";
+            Object[] args = no.args().stream().map(a -> {
+                if (a instanceof UnlockActions.Num n) {
+                    return (Object) n.n();
+                }
+                if (a instanceof UnlockActions.Text t) {
+                    return t.text();
+                }
+                if (a instanceof UnlockActions.Currency cur) {
+                    return currency(cur.key(), source);
+                }
+                return FinishTables.lookName(((UnlockActions.Look) a).look(), language);
+            }).toArray();
+            return fail(Component.translatable(no.key(), args));
+        }
+        return UNAVAILABLE.create();
+    }
+
     private static int draw(CommandContext<CommandSourceStack> c, int count, @Nullable String pool)
             throws CommandSyntaxException {
         needUnlock();
         ServerPlayer player = c.getSource().getPlayerOrException();
-        UnlockPools.Entry entry = entry(pool);
-        Series.Prices prices = entry.prices();
-        String key = entry.pool().key();
-        if (prices == null) {
-            throw fail(Component.translatable("taczspray.unlock.no_credit_draws", pool));
+        UnlockActions.Outcome o = UnlockActions.draw(player, count, pool);
+        if (!(o instanceof UnlockActions.Drawn drawn)) {
+            throw failed(o, c.getSource());
         }
-        UnlockRules rules = FinishTables.unlock();
-        UnlockDraw.Result[] result = new UnlockDraw.Result[1];
-        DrawRandom.Stream random = DrawRandom.next();
-        Optional<Bank.Change> done = Bank.change(player.getUUID(), r -> {
-            result[0] = UnlockDraw.draw(r, entry.pool(), rules, prices.price(), prices.tenPrice(), count,
-                    UnlockDraw.Payment.CREDITS, entry.refunds(), false, random);
-            return result[0] instanceof UnlockDraw.Done d ? d.record() : r;
-        });
-        if (done.isEmpty()) {
-            throw UNAVAILABLE.create();
-        }
-        if (result[0] instanceof UnlockDraw.Refused no) {
-            UnlockRecord r = done.get().after();
-            long cost = count == 10 ? prices.tenPrice() : prices.price() * count;
-            throw fail(switch (no.why()) {
-                case CREDITS -> Component.translatable("taczspray.unlock.too_few", cost,
-                        currency(Wallet.CREDITS, c.getSource()), r.balance(Wallet.CREDITS));
-                case NOTHING_NEW -> Component.translatable("taczspray.message.nothing_new");
-                case FULL -> Component.translatable("taczspray.message.records_full");
-                case EMPTY -> Component.translatable("taczspray.message.nothing_to_unlock");
-            });
-        }
-        UnlockDraw.Done d = (UnlockDraw.Done) result[0];
-        // other mods have their say on the pigment, the draw is told, then the pigment is added and told
-        List<UnlockDraw.Pull> pulls = Bank.refundAmounts(player.getUUID(), key, d.pulls());
-        Bank.tell(done.get(), "draw", "draw", key, pulls, d.cost());
-        Bank.payRefund(player.getUUID(), key, pulls);
         String language = player.getLanguage();
-        for (UnlockDraw.Pull p : pulls) {
+        for (UnlockDraw.Pull p : drawn.pulls()) {
             Component name = FinishTables.lookName(p.look(), language);
             Component grade = Component.translatable("taczspray.grade." + p.grade());
             player.sendSystemMessage(p.fresh() ? Component.translatable("taczspray.message.unlocked", name, grade)
@@ -629,45 +619,19 @@ final class UnlockCommands {
                     p.pigment(), currency(Wallet.PIGMENT, c.getSource()))
                     : Component.translatable("taczspray.message.duplicate", name, grade));
         }
-        return pulls.size();
+        return drawn.pulls().size();
     }
 
     private static int toCredits(CommandContext<CommandSourceStack> c, long pigment) throws CommandSyntaxException {
         needUnlock();
         ServerPlayer player = c.getSource().getPlayerOrException();
-        UnlockRules rules = FinishTables.unlock();
-        Exchange.Result[] result = new Exchange.Result[1];
-        Optional<Bank.Change> done = Bank.change(player.getUUID(), r -> {
-            result[0] = Exchange.toCredits(r, rules, pigment);
-            return result[0] instanceof Exchange.Done d ? d.record() : r;
-        });
-        if (done.isEmpty()) {
-            throw UNAVAILABLE.create();
+        UnlockActions.Outcome o = UnlockActions.toCredits(player, pigment);
+        if (!(o instanceof UnlockActions.Exchanged d)) {
+            throw failed(o, c.getSource());
         }
-        if (result[0] instanceof Exchange.Refused no) {
-            throw fail(refusal(no, c.getSource()));
-        }
-        Exchange.Done d = (Exchange.Done) result[0];
-        Bank.tell(done.get(), "exchange", "exchange", "", List.of(), 0);
         c.getSource().sendSuccess(() -> Component.translatable("taczspray.unlock.exchanged_credits", d.pigment(),
                 currency(Wallet.PIGMENT, c.getSource()), d.credits(), currency(Wallet.CREDITS, c.getSource())), false);
         return clamp(d.credits());
-    }
-
-    /** The pool a pattern can be chosen from: the plain pool, else a series credits can draw from; null when none. */
-    @Nullable
-    private static UnlockPool choosableFrom(String look) {
-        UnlockPools pools = FinishTables.pools();
-        UnlockPools.Entry plain = pools.plain();
-        if (plain != null && plain.pool().gradeOf(look) > 0) {
-            return plain.pool();
-        }
-        for (UnlockPools.Entry e : pools.all().values()) {
-            if (e.prices() != null && e.pool().gradeOf(look) > 0) {
-                return e.pool();
-            }
-        }
-        return null;
     }
 
     private static List<String> choosable(CommandSourceStack source) {
@@ -675,7 +639,7 @@ final class UnlockCommands {
         UnlockRecord r = source.getEntity() instanceof ServerPlayer p ? UnlockStore.get(p.getUUID()) : null;
         List<String> out = new ArrayList<>();
         for (String look : FinishTables.current().looks()) {
-            UnlockPool from = choosableFrom(look);
+            UnlockPool from = UnlockActions.choosableFrom(look);
             if (from != null && rules.patternPrice(from.gradeOf(look)) > 0 && (r == null || !r.has(look))) {
                 out.add(look);
             }
@@ -687,34 +651,14 @@ final class UnlockCommands {
         needUnlock();
         ServerPlayer player = c.getSource().getPlayerOrException();
         String look = StringArgumentType.getString(c, "look");
-        UnlockPool from = choosableFrom(look);
-        if (from == null) {
-            throw fail(Component.translatable("taczspray.unlock.exchange.not_here",
-                    FinishTables.lookName(look, player.getLanguage())));
+        UnlockActions.Outcome o = UnlockActions.toPattern(player, look);
+        if (!(o instanceof UnlockActions.Exchanged d)) {
+            throw failed(o, c.getSource());
         }
-        UnlockRules rules = FinishTables.unlock();
-        Exchange.Result[] result = new Exchange.Result[1];
-        Optional<Bank.Change> done = Bank.change(player.getUUID(), r -> {
-            result[0] = Exchange.toPattern(r, rules, from, look);
-            return result[0] instanceof Exchange.Done d ? d.record() : r;
-        });
-        if (done.isEmpty()) {
-            throw UNAVAILABLE.create();
-        }
-        if (result[0] instanceof Exchange.Refused no) {
-            throw fail(refusal(no, c.getSource()));
-        }
-        Exchange.Done d = (Exchange.Done) result[0];
-        Bank.tell(done.get(), "exchange", "exchange", from.key(), List.of(), 0);
         c.getSource().sendSuccess(() -> Component.translatable("taczspray.unlock.exchanged_pattern",
                 FinishTables.lookName(look, player.getLanguage()), d.pigment(),
                 currency(Wallet.PIGMENT, c.getSource())), false);
         return 1;
-    }
-
-    private static Component refusal(Exchange.Refused no, CommandSourceStack source) {
-        return Component.translatable("taczspray.unlock.exchange." + no.why().name().toLowerCase(Locale.ROOT),
-                currency(Wallet.PIGMENT, source), currency(Wallet.CREDITS, source));
     }
 
     // --- odds
