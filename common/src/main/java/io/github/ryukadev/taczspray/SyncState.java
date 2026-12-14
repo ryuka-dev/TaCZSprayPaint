@@ -62,6 +62,10 @@ public final class SyncState {
     public List<byte[]> joined(UUID player) {
         gone.remove(player);
         dirty.add(player);
+        // the client starts over and knows nothing of them: neither does this, whatever was kept since they left
+        // (a request of theirs handled after they left keeps their own data again)
+        sent.remove(player);
+        mine.remove(player);
         List<byte[]> entries = new ArrayList<>();
         sent.forEach((p, s) -> {
             if (!p.equals(player)) {

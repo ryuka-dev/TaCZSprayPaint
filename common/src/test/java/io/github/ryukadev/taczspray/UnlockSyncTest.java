@@ -371,6 +371,26 @@ class UnlockSyncTest {
         assertEquals(Set.of(), flush(s).mine().keySet());
     }
 
+    @Test
+    void aPlayerWhoLeftAndCameBackIsSentTheirOwnDataEvenIfALateRequestKeptIt() {
+        records = new HashMap<>();
+        SyncState s = new SyncState();
+        s.facts(facts);
+        records.put(ME, mine());
+        s.joined(ME);
+        flush(s);
+        s.left(ME);
+        // a request of theirs handled after they left
+        records.put(ME, records.get(ME).withBalance("credits", 9));
+        assertNotNull(s.own(ME, records.get(ME)));
+        s.joined(ME);
+        SyncState.Flush f = flush(s);
+        assertNotNull(f.mine().get(ME), "their client starts over: their own data goes again");
+        assertEquals(9L, UnlockWire.decodeMine(f.mine().get(ME)).balances().get("credits"));
+        assertEquals(1, entries(f.toAll()).size(), "and their whole view");
+        assertNotNull(entries(f.toAll()).get(0).config());
+    }
+
     // --- requests
 
     private static RequestCheck.Outcome ask(UnlockRecord r, UnlockWire.Request q) {

@@ -167,7 +167,8 @@ public final class UnlockSync {
     /** A client's request, on the game thread: decoded, checked, done, and answered. */
     public static void request(ServerPlayer player, byte[] bytes) {
         MinecraftServer s = server;
-        if (s == null) {
+        // a request queued before the player left is dropped: nothing is done, kept or answered for someone gone
+        if (s == null || player.hasDisconnected()) {
             return;
         }
         UUID id = player.getUUID();
