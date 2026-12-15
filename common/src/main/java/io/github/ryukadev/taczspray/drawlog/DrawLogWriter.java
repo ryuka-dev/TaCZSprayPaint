@@ -37,6 +37,7 @@ import java.util.function.Supplier;
 public final class DrawLogWriter {
     static final long RETRY_NANOS = 5_000_000_000L;
     static final long ERROR_EVERY_NANOS = 60_000_000_000L;
+    static final long DAY_NANOS = 86_400_000_000_000L;
     /** Files of one day tried in turn when one cannot be opened. */
     static final int MOST_PARTS_TRIED = 8;
 
@@ -62,6 +63,19 @@ public final class DrawLogWriter {
     private boolean erred;
     /** Writes held in the buffer until {@link #release} (one flush for an admin's change of many players). */
     private int held;
+    /** The first number written while held: what a failed flush loses goes back to it. */
+    private long heldFrom = -1;
+    /** The file the newest row is in (read as the run starts, then the one being written): only it is added to. */
+    @Nullable
+    private DrawLogFormat.LogFile newest;
+    /**
+     * The day old files are counted back from, as the run started: the day after the newest file written before it,
+     * or today when that is earlier; then on by the days the run has lasted (a clock that goes wrong mid-run cannot
+     * move it).
+     */
+    @Nullable
+    private LocalDate cleanupFrom;
+    private long cleanupNanos;
 
     public DrawLogWriter(Path dir, LogClock clock, Logger log, Supplier<Cleanup.Limits> limits) {
         this.dir = dir;
@@ -106,9 +120,27 @@ public final class DrawLogWriter {
         started = true;
         Row last = null;
         try {
-            last = lastRow();
+            Last found = lastRow();
+            if (found != null) {
+                last = found.row();
+                newest = found.file();
+            }
         } catch (IOException | RuntimeException e) {
             log.error("Could not read the end of the draw log in {} (it carries on from 0): {}", dir, e.toString());
+        }
+        LocalDate today = LocalDate.ofInstant(clock.now(), clock.zone());
+        cleanupFrom = today;
+        cleanupNanos = clock.nanos();
+        try {
+            List<DrawLogFormat.LogFile> before = LogFiles.list(dir);
+            if (!before.isEmpty()) {
+                LocalDate after = before.get(before.size() - 1).date().plusDays(1);
+                if (after.isBefore(today)) {
+                    cleanupFrom = after;
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            // no files known: counted from today
         }
         if (last != null) {
             seq = Math.max(seq, last.seq());
@@ -145,18 +177,48 @@ public final class DrawLogWriter {
 
     /** Holds writes in the buffer (not flushed) until as many {@link #release}s: one flush for many rows. */
     public void hold() {
-        held++;
+        if (held++ == 0) {
+            heldFrom = seq + 1;
+        }
     }
 
     public void release() {
-        if (held > 0 && --held == 0 && out != null && !failing) {
-            try {
-                out.flush();
-            } catch (IOException | RuntimeException e) {
-                failed(e);
-                lost(seq);
+        if (held > 0 && --held == 0) {
+            if (out != null && !failing && heldFrom <= seq) {
+                try {
+                    out.flush();
+                } catch (IOException | RuntimeException e) {
+                    // every row written since the hold was in the buffer
+                    failed(e);
+                    lost(heldFrom);
+                }
             }
+            heldFrom = -1;
         }
+    }
+
+    /** For tests: the next flush fails, as a full disk's would. */
+    void failNextFlush() {
+        OutputStream real = out;
+        if (real == null) {
+            return;
+        }
+        out = new java.io.FilterOutputStream(real) {
+            @Override
+            public void write(byte[] b, int off, int len) throws IOException {
+                real.write(b, off, len);
+            }
+
+            @Override
+            public void flush() throws IOException {
+                throw new IOException("disk full");
+            }
+
+            @Override
+            public void close() {
+                // what the buffer held is lost
+            }
+        };
     }
 
     /** One row; its {@code ref} (or null). */
@@ -221,7 +283,8 @@ public final class DrawLogWriter {
             failing = false;
         } catch (IOException | RuntimeException e) {
             failed(e);
-            lost(firstThisTime);
+            // held: the rows before this write may have been in the buffer too
+            lost(held > 0 && heldFrom >= 0 ? Math.min(heldFrom, firstThisTime) : firstThisTime);
         }
         return ref;
     }
@@ -282,23 +345,22 @@ public final class DrawLogWriter {
     }
 
     /**
-     * Opens the day's file for appending: the last of that day's files when it has these columns. A new one instead
-     * when it has other columns (another version's: never written into), when another program holds it (a spreadsheet
-     * keeps a file it shows locked), or when a file of a later day is there (the clock went back): rows are never put
-     * after rows that read as later.
+     * Opens the day's file for appending: the last of that day's files when the newest row is in it (a restart the
+     * same day). Else a new one, so that every file holds rows newer than the files before it and older than the
+     * ones after: a new day; a day the clock went back to, or came back to, whose file has rows older than others; a
+     * file of a future day the clock once ran to. A new one too when the file has other columns (another version's:
+     * never written into) or another program holds it (a spreadsheet keeps a file it shows locked).
      */
     private void openFor(LocalDate day) throws IOException {
         Files.createDirectories(dir);
         int last = 0;
-        boolean later = false;
         for (DrawLogFormat.LogFile f : LogFiles.list(dir)) {
             if (f.date().equals(day)) {
                 last = Math.max(last, f.part());
-            } else if (f.date().isAfter(day)) {
-                later = true;
             }
         }
-        int part = later ? last + 1 : Math.max(1, last);
+        DrawLogFormat.LogFile lastOfDay = last > 0 ? new DrawLogFormat.LogFile(day, last) : null;
+        int part = lastOfDay == null ? 1 : lastOfDay.equals(newest) ? last : last + 1;
         IOException failure = null;
         for (int tried = 0; tried < MOST_PARTS_TRIED; tried++, part++) {
             DrawLogFormat.LogFile file = new DrawLogFormat.LogFile(day, part);
@@ -309,6 +371,7 @@ public final class DrawLogWriter {
                     continue;
                 }
                 openAt(file, path);
+                newest = file;
                 return;
             } catch (IOException e) {
                 failure = e;
@@ -360,33 +423,37 @@ public final class DrawLogWriter {
         out = null;
     }
 
+    /** The last row of the log, and the file it is in. */
+    private record Last(Row row, DrawLogFormat.LogFile file) {
+    }
+
     /**
      * The row the last run ended with: the last that reads, of the newest file by time written and of the newest by
      * name that has one (a file with only its header, cut off by a crash or a full disk, is passed over), whichever has
      * the higher number. Null when the folder has none.
      */
     @Nullable
-    private Row lastRow() throws IOException {
+    private Last lastRow() throws IOException {
         List<DrawLogFormat.LogFile> files = LogFiles.list(dir);
-        Row best = null;
-        Path newest = null;
+        Last best = null;
+        DrawLogFormat.LogFile newestWritten = null;
         FileTime newestTime = null;
         for (DrawLogFormat.LogFile f : files) {
-            Path p = dir.resolve(f.name());
-            FileTime t = Files.getLastModifiedTime(p);
+            FileTime t = Files.getLastModifiedTime(dir.resolve(f.name()));
             if (newestTime == null || t.compareTo(newestTime) > 0) {
                 newestTime = t;
-                newest = p;
+                newestWritten = f;
             }
         }
-        if (newest != null) {
-            best = LogFiles.lastRow(newest);
+        if (newestWritten != null) {
+            Row r = LogFiles.lastRow(dir.resolve(newestWritten.name()));
+            best = r == null ? null : new Last(r, newestWritten);
         }
         for (int i = files.size() - 1; i >= 0; i--) {
             Row r = LogFiles.lastRow(dir.resolve(files.get(i).name()));
             if (r != null) {
-                if (best == null || r.seq() > best.seq()) {
-                    best = r;
+                if (best == null || r.seq() > best.row().seq()) {
+                    best = new Last(r, files.get(i));
                 }
                 break;
             }
@@ -412,7 +479,12 @@ public final class DrawLogWriter {
                 found.add(new Cleanup.Found(f, Files.size(dir.resolve(f.name()))));
             }
             LocalDate today = LocalDate.ofInstant(clock.now(), clock.zone());
-            for (Cleanup.Delete d : Cleanup.plan(found, today, l, open)) {
+            LocalDate from = today;
+            if (cleanupFrom != null) {
+                LocalDate base = cleanupFrom.plusDays((clock.nanos() - cleanupNanos) / DAY_NANOS);
+                from = base.isBefore(today) ? base : today;
+            }
+            for (Cleanup.Delete d : Cleanup.plan(found, from, l, open)) {
                 Path p = dir.resolve(d.file().name());
                 if (d.old()) {
                     log.warn("Deleting {}: the draw log keeps {} days (keep_days in settings.toml)", p, l.keepDays());

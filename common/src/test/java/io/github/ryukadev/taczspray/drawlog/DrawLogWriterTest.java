@@ -147,17 +147,20 @@ class DrawLogWriterTest {
         TestClock clock = new TestClock();
         DrawLogWriter w = writer(dir, clock, new Cleanup.Limits(180, 0));
         w.start(Row.of(Kind.START));
-        // the newest file before today's is that old one: the clock may be wrong, nothing goes yet
+        // the newest file before this run is that old one: the clock may be wrong, nothing goes this run
         assertTrue(Files.exists(dir.resolve("draws-2026-06-01.tsv")));
         clock.seconds(24 * 3600);
         w.write(draw());
-        // a day later today's file of yesterday is the newest: the old one goes now
+        w.stop();
+        assertTrue(Files.exists(dir.resolve("draws-2026-06-01.tsv")));
+        // the next run starts from the files this one wrote: the old one goes then
+        writer(dir, clock, new Cleanup.Limits(180, 0)).start(Row.of(Kind.START));
         assertFalse(Files.exists(dir.resolve("draws-2026-06-01.tsv")));
         assertTrue(Files.exists(dir.resolve("draws-2026-06-01.tsv.bak")));
         assertTrue(Files.exists(dir.resolve("notes.txt")));
-        w.stop();
         assertEquals(List.of("start"), kinds(rowsOf(dir.resolve("draws-2026-12-15.tsv"))));
-        assertEquals(List.of("draw", "stop"), kinds(rowsOf(dir.resolve("draws-2026-12-16.tsv"))));
+        // the next run went on in the file with the newest row
+        assertEquals(List.of("draw", "stop", "start"), kinds(rowsOf(dir.resolve("draws-2026-12-16.tsv"))));
     }
 
     @Test
@@ -256,37 +259,86 @@ class DrawLogWriterTest {
     }
 
     @Test
-    void aClockGoneBackNeverWritesAfterLaterRows() throws IOException {
+    void everyFileHoldsRowsNewerThanTheFilesBeforeIt() throws IOException {
         Path dir = tmp.resolve("drawlog");
         TestClock clock = new TestClock();
         clock.seconds(24 * 3600);
         DrawLogWriter w = writer(dir, clock, Cleanup.Limits.NONE);
         w.start(Row.of(Kind.START));
         w.write(draw());
+        // the clock goes back across midnight, then comes back
         clock.now = clock.now.minusSeconds(24 * 3600);
+        w.write(draw());
+        clock.now = clock.now.plusSeconds(24 * 3600);
         w.write(draw());
         w.stop();
         assertEquals(List.of("start", "draw"), kinds(rowsOf(dir.resolve("draws-2026-12-16.tsv"))));
-        assertEquals(List.of("draw", "stop"), kinds(rowsOf(dir.resolve("draws-2026-12-15.tsv"))));
-        // an old file of that day is not written into either
+        assertEquals(List.of("draw"), kinds(rowsOf(dir.resolve("draws-2026-12-15.tsv"))));
+        // not after the rows of before the clock went back
+        assertEquals(List.of("draw", "stop"), kinds(rowsOf(dir.resolve("draws-2026-12-16-2.tsv"))));
+        // a restart the same day goes on in the file with the newest row
         DrawLogWriter again = writer(dir, clock, Cleanup.Limits.NONE);
         again.start(Row.of(Kind.START));
         again.stop();
-        assertEquals(List.of("start", "stop"), kinds(rowsOf(dir.resolve("draws-2026-12-15-2.tsv"))));
+        assertEquals(List.of("draw", "stop", "start", "stop"), kinds(rowsOf(dir.resolve("draws-2026-12-16-2.tsv"))));
     }
 
     @Test
-    void aClockFarAheadDeletesOnlyWhatIsOldForTheNewestFile() {
-        LocalDate today = LocalDate.of(2030, 1, 1);
-        DrawLogFormat.LogFile open = new DrawLogFormat.LogFile(today, 1);
-        LocalDate newest = LocalDate.of(2026, 12, 15);
-        List<Cleanup.Found> found = List.of(
-                new Cleanup.Found(new DrawLogFormat.LogFile(newest.minusDays(200), 1), 10),
-                new Cleanup.Found(new DrawLogFormat.LogFile(newest.minusDays(10), 1), 10),
-                new Cleanup.Found(new DrawLogFormat.LogFile(newest, 1), 10),
-                new Cleanup.Found(open, 10));
-        List<Cleanup.Delete> plan = Cleanup.plan(found, today, new Cleanup.Limits(180, 0), open);
-        assertEquals(List.of(newest.minusDays(200)), plan.stream().map(d -> d.file().date()).toList());
+    void aFileOfAFutureDayMakesOneNewFileNotOneEachRestart() throws IOException {
+        Path dir = tmp.resolve("drawlog");
+        TestClock clock = new TestClock();
+        // the clock ran a year ahead for one run
+        clock.now = clock.now.plusSeconds(365L * 24 * 3600);
+        DrawLogWriter ahead = writer(dir, clock, Cleanup.Limits.NONE);
+        ahead.start(Row.of(Kind.START));
+        ahead.stop();
+        clock.now = clock.now.minusSeconds(365L * 24 * 3600);
+        for (int i = 0; i < 3; i++) {
+            DrawLogWriter w = writer(dir, clock, Cleanup.Limits.NONE);
+            w.start(Row.of(Kind.START));
+            w.stop();
+        }
+        assertEquals(List.of("draws-2026-12-15.tsv", "draws-2027-12-15.tsv"),
+                LogFiles.list(dir).stream().map(DrawLogFormat.LogFile::name).toList());
+        assertEquals(6, rowsOf(dir.resolve("draws-2026-12-15.tsv")).size());
+    }
+
+    @Test
+    void aClockRunFarAheadDeletesNothingThisRunEvenAtTheDayChange() throws IOException {
+        Path dir = tmp.resolve("drawlog");
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("draws-2026-12-10.tsv"), "x");
+        Files.writeString(dir.resolve("draws-2026-12-14.tsv"), "x");
+        TestClock clock = new TestClock();
+        clock.now = clock.now.plusSeconds(3L * 365 * 24 * 3600);
+        DrawLogWriter w = writer(dir, clock, new Cleanup.Limits(180, 0));
+        w.start(Row.of(Kind.START));
+        clock.seconds(24 * 3600);
+        w.write(draw());
+        w.stop();
+        assertTrue(Files.exists(dir.resolve("draws-2026-12-10.tsv")));
+        assertTrue(Files.exists(dir.resolve("draws-2026-12-14.tsv")));
+    }
+
+    @Test
+    void rowsHeldInAFlushThatFailsAreAllCountedMissing() throws IOException {
+        Path dir = tmp.resolve("drawlog");
+        TestClock clock = new TestClock();
+        DrawLogWriter w = writer(dir, clock, Cleanup.Limits.NONE);
+        w.start(Row.of(Kind.START));
+        w.hold();
+        w.write(draw());
+        w.write(draw());
+        w.write(draw());
+        w.failNextFlush();
+        w.release();
+        assertTrue(w.failing());
+        clock.seconds(6);
+        w.write(draw());
+        w.stop();
+        List<Row> rows = rows(dir);
+        assertEquals(List.of("start", "gap", "draw", "stop"), kinds(rows));
+        assertEquals("missing 2-4", rows.get(1).get(DrawLogFormat.NOTE));
     }
 
     @Test
