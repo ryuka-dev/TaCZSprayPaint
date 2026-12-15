@@ -31,18 +31,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * its face, owner, shared and hidden marks and its position to the last bit, the texel size and the report. The
  * default packs (CC BY-NC-ND) are not in the repository: this runs only as {@code ./gradlew :common:parityTest}, on
  * {@code build/tacz-pack/<release>/} and {@code build/v14/g2/<release>/regions.txt.gz} (what the generator's own
- * function marks, exported) under {@code -PparityRoot}. {@code -Dtaczspray.parity.g2=<file>} reads another export
+ * function marks, exported; the exposure is {@link ExposureParityTest}'s) under {@code -PparityRoot}. {@code -Dtaczspray.parity.g2=<file>} reads another export
  * of the same form, such as a few regions.
  */
 @Tag("parity")
 class PaintRegionParityTest {
     private static final int SHOWN = 8;
 
-    private static Path root() {
+    static Path root() {
         return Path.of(System.getProperty("taczspray.parity.root", ".."));
     }
 
-    private static GunInputs.Files files(String release) {
+    static GunInputs.Files files(String release) {
         Path pack = root().resolve("build/tacz-pack").resolve(release);
         return new GunInputs.Files() {
             @Override
@@ -68,7 +68,7 @@ class PaintRegionParityTest {
         };
     }
 
-    private record Model(JsonObject geometry, TextureAlpha alpha) {
+    record Model(JsonObject geometry, TextureAlpha alpha) {
     }
 
     @ParameterizedTest
@@ -152,7 +152,7 @@ class PaintRegionParityTest {
         report(what.toString(), wrong);
     }
 
-    private static PaintRegion.Selection selection(JsonObject head) {
+    static PaintRegion.Selection selection(JsonObject head) {
         Set<Integer> only = null;
         if (!head.get("only").isJsonNull()) {
             only = new HashSet<>();
@@ -210,9 +210,6 @@ class PaintRegionParityTest {
                 wrong.add(name + " texel " + i + ": " + line + "\t" + Double.toHexString(t.p()[0]) + " "
                         + Double.toHexString(t.p()[1]) + " " + Double.toHexString(t.p()[2]) + ", not "
                         + String.join(" ", w));
-            }
-            if (t.exposure() != 0.0) {
-                wrong.add(name + " texel " + i + ": exposure " + t.exposure() + ", not computed yet");
             }
         }
     }
