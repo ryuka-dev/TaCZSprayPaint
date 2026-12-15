@@ -1,0 +1,406 @@
+package io.github.ryukadev.taczspray.dev;
+
+import io.github.ryukadev.taczspray.Checks;
+import io.github.ryukadev.taczspray.DrawLog;
+import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.UnlockActions;
+import io.github.ryukadev.taczspray.UnlockStore;
+import io.github.ryukadev.taczspray.Wallet;
+import io.github.ryukadev.taczspray.api.UnlockBalances;
+import io.github.ryukadev.taczspray.drawlog.DrawLogFormat;
+import io.github.ryukadev.taczspray.drawlog.DrawLogJudge;
+import io.github.ryukadev.taczspray.drawlog.DrawLogSession;
+import io.github.ryukadev.taczspray.drawlog.Kind;
+import io.github.ryukadev.taczspray.drawlog.Payment;
+import io.github.ryukadev.taczspray.drawlog.Row;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+/**
+ * Whether the draw log says the right thing about rows after a crash, off unless the game (or a dedicated server) is
+ * started with {@code -Dtaczspray.logcheck=<run>} (selftest.sh log1 to log6 and logcheck; mp.sh logsv). Each run but
+ * the check writes rows, saves or not, ends the way it is meant to, and writes beside the world what the check must
+ * find; run 9 (the check) reads the world's log as the commands do (the judge over every row) and compares.
+ * <ul>
+ * <li>1, single player, spray mode: a row, a full save, a row, the process killed: saved, rolled back</li>
+ * <li>2, single player, unlock mode: a row, a full save, a row, the process killed in the overworld's save (the
+ * host's record written, level.dat not): saved, cannot be told</li>
+ * <li>3, single player, spray mode: a row, the game paused (which saves at once), the process killed while paused:
+ * cannot be told</li>
+ * <li>4, single player, unlock mode: the log's folder cannot be written (a file in its place) until the server
+ * stops: the rows are missing, a gap says so, the run stopped (no crash)</li>
+ * <li>5, single player, unlock mode: a row, a full save, the world copied aside (a backup), a row, a normal stop;
+ * selftest.sh then puts the copy back: the first row saved, the second not there, a crash (the copy's run never
+ * stopped)</li>
+ * <li>6, single player, unlock mode: how long ticks take with a ten-draw every tick, without and with the log's
+ * queries kept busy</li>
+ * <li>7, dedicated server: rows of a player who is not on, a full save, another, the process killed: saved, rolled
+ * back</li>
+ * </ul>
+ * Not part of the mod's behaviour.
+ */
+public final class DrawLogCheck {
+    public static final String PROPERTY = "taczspray.logcheck";
+    private static final int SETTLE = 100;
+    /** The player a dedicated server's run changes (never on). */
+    static final UUID AWAY = UUID.fromString("00000000-0000-4000-8000-0000000010c9");
+    private static final String WANT = "taczspray-logcheck-want.txt";
+    private static final int BENCH_TICKS = 200;
+
+    private int ticks = -1;
+    private boolean killInSave;
+    private final List<Long> plain = new ArrayList<>();
+    private final List<Long> busy = new ArrayList<>();
+    private long tickStart;
+
+    private DrawLogCheck() {
+    }
+
+    public static int run() {
+        return Integer.getInteger(PROPERTY, 0);
+    }
+
+    public static void start() {
+        DrawLogCheck check = new DrawLogCheck();
+        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Pre e) -> check.tickStart = System.nanoTime());
+        NeoForge.EVENT_BUS.addListener(check::tick);
+        NeoForge.EVENT_BUS.addListener((LevelEvent.Save e) -> check.saved(e));
+        NeoForge.EVENT_BUS.addListener((ServerAboutToStartEvent e) -> check.aboutToStart(e.getServer()));
+        NeoForge.EVENT_BUS.addListener((ServerStartedEvent e) -> check.ticks = 0);
+        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> check.stopping(e.getServer()));
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST,
+                (ServerStoppedEvent e) -> {
+                    if (run() == 4 || run() == 5) {
+                        TaczSpray.LOG.info("[logcheck] the server stopped");
+                        Runtime.getRuntime().halt(0);
+                    }
+                });
+        if (run() == 3 && FMLEnvironment.dist.isClient()) {
+            DrawLogCheckPause.start();
+        }
+    }
+
+    private void aboutToStart(MinecraftServer server) {
+        if (run() != 4) {
+            return;
+        }
+        // a file where the log's folder goes: nothing can be written there until it is taken away
+        Path dir = folder(server);
+        try {
+            if (Files.isDirectory(dir)) {
+                try (Stream<Path> s = Files.walk(dir)) {
+                    s.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+                }
+            }
+            Files.createDirectories(dir.getParent());
+            Files.writeString(dir, "in the way");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        TaczSpray.LOG.info("[logcheck] the log's folder cannot be written: {}", dir);
+    }
+
+    private void stopping(MinecraftServer server) {
+        if (run() == 4) {
+            try {
+                Files.deleteIfExists(folder(server));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            TaczSpray.LOG.info("[logcheck] the log's folder can be written again, as the server stops");
+        }
+    }
+
+    private void saved(LevelEvent.Save event) {
+        if (killInSave && event.getLevel() instanceof ServerLevel level && level.dimension() == Level.OVERWORLD) {
+            TaczSpray.LOG.info("[logcheck] in the overworld's save, before level.dat: killing the process");
+            Runtime.getRuntime().halt(3);
+        }
+    }
+
+    private static Path folder(MinecraftServer server) {
+        return server.getWorldPath(LevelResource.ROOT).resolve(TaczSpray.MOD_ID).resolve("drawlog").normalize();
+    }
+
+    private static void want(MinecraftServer server, UUID who, String... lines) {
+        want(server.getWorldPath(LevelResource.ROOT).normalize(), who, lines);
+    }
+
+    private static void want(Path world, UUID who, String... lines) {
+        StringBuilder b = new StringBuilder("who " + who + "\n");
+        for (String l : lines) {
+            b.append(l).append('\n');
+        }
+        try {
+            Files.writeString(world.resolve(WANT), b.toString());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** A spray-mode row, the finish's pattern its name. */
+    private static void sprayRow(ServerPlayer player, String key) {
+        DrawLog.sprayed(player, Payment.CAN, "tacz:ak47", "plain",
+                List.of(new Finish("ak47_" + key, key, 2, 1, 0.1, 1, 1)), null, null);
+    }
+
+    /** An unlock-mode row, another mod's cause its name. */
+    private static void unlockRow(UUID player, String key) {
+        if (!UnlockBalances.give(player, UnlockBalances.CREDITS, 3, key)) {
+            throw new IllegalStateException("could not give " + player + " credits");
+        }
+    }
+
+    private void tick(ServerTickEvent.Post event) {
+        MinecraftServer server = event.getServer();
+        if (ticks < 0) {
+            return;
+        }
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
+        boolean dedicated = server.isDedicatedServer();
+        if (!dedicated && players.isEmpty()) {
+            return;
+        }
+        ticks++;
+        ServerPlayer player = dedicated ? null : players.get(0);
+        switch (run()) {
+            case 1 -> {
+                if (ticks == SETTLE) {
+                    sprayRow(player, "logcheck_a");
+                    server.saveEverything(false, true, true);
+                } else if (ticks == SETTLE + 10) {
+                    sprayRow(player, "logcheck_b");
+                    want(server, player.getUUID(), "row logcheck_a ok", "row logcheck_b void", "crash");
+                    TaczSpray.LOG.info("[logcheck] a row saved, a row not: killing the process");
+                    Runtime.getRuntime().halt(3);
+                }
+            }
+            case 2 -> {
+                if (ticks == SETTLE) {
+                    unlockRow(player.getUUID(), "logcheck_a");
+                    server.saveEverything(false, true, true);
+                } else if (ticks == SETTLE + 10) {
+                    unlockRow(player.getUUID(), "logcheck_b");
+                    want(server, player.getUUID(), "row logcheck_a ok", "row logcheck_b unchecked", "crash");
+                    TaczSpray.LOG.info("[logcheck] a row saved, a row in a full save killed before level.dat");
+                    killInSave = true;
+                    server.saveEverything(false, true, true);
+                    throw new IllegalStateException("the full save did not reach the overworld");
+                }
+            }
+            case 3 -> {
+                if (ticks == SETTLE) {
+                    sprayRow(player, "logcheck_a");
+                    want(server, player.getUUID(), "row logcheck_a unchecked", "crash");
+                    TaczSpray.LOG.info("[logcheck] a row; pausing the game, then killing it while paused");
+                    DrawLogCheckPause.pause();
+                }
+            }
+            case 4 -> {
+                if (ticks == SETTLE) {
+                    unlockRow(player.getUUID(), "logcheck_a");
+                    server.saveEverything(false, true, true);
+                } else if (ticks == SETTLE + 10) {
+                    unlockRow(player.getUUID(), "logcheck_b");
+                    want(server, player.getUUID(), "absent logcheck_a", "absent logcheck_b", "gaps",
+                            "nocrash");
+                    long credits = UnlockStore.get(player.getUUID()).balance(Wallet.CREDITS);
+                    TaczSpray.LOG.info("[logcheck] two rows the log could not take (credits now {}); stopping",
+                            credits);
+                    server.halt(false);
+                }
+            }
+            case 5 -> {
+                if (ticks == SETTLE) {
+                    unlockRow(player.getUUID(), "logcheck_a");
+                    server.saveEverything(false, true, true);
+                } else if (ticks == SETTLE + 5) {
+                    Path world = server.getWorldPath(LevelResource.ROOT).normalize();
+                    want(world, player.getUUID(), "row logcheck_a ok", "absent logcheck_b", "crash");
+                    backup(world);
+                    unlockRow(player.getUUID(), "logcheck_b");
+                    TaczSpray.LOG.info("[logcheck] a row, a save, the world copied aside, a row; stopping");
+                    server.halt(false);
+                }
+            }
+            case 6 -> bench(server, player);
+            case 7 -> {
+                if (ticks == SETTLE) {
+                    unlockRow(AWAY, "logcheck_a");
+                    server.saveEverything(false, true, true);
+                } else if (ticks == SETTLE + 10) {
+                    unlockRow(AWAY, "logcheck_b");
+                    want(server, AWAY, "row logcheck_a ok", "row logcheck_b void", "crash");
+                    TaczSpray.LOG.info("[logcheck] dedicated server: a row saved, a row not: killing the process");
+                    Runtime.getRuntime().halt(3);
+                }
+            }
+            case 9 -> {
+                if (ticks == SETTLE) {
+                    check(server);
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** The world folder copied beside it ({@code <name>-backup}), but for the lock. */
+    private static void backup(Path world) {
+        Path to = world.resolveSibling(world.getFileName() + "-backup");
+        try {
+            if (Files.exists(to)) {
+                try (Stream<Path> s = Files.walk(to)) {
+                    s.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+                }
+            }
+            try (Stream<Path> s = Files.walk(world)) {
+                for (Path p : s.toList()) {
+                    Path q = to.resolve(world.relativize(p).toString());
+                    if (Files.isDirectory(p)) {
+                        Files.createDirectories(q);
+                    } else if (!p.getFileName().toString().equals("session.lock")) {
+                        Files.copy(p, q);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        TaczSpray.LOG.info("[logcheck] the world copied aside to {}", to);
+    }
+
+    /** Run 6: a ten-draw every tick; the ticks' lengths alone, then with the queries kept busy. */
+    private void bench(MinecraftServer server, ServerPlayer player) {
+        long took = System.nanoTime() - tickStart;
+        if (ticks == SETTLE) {
+            UnlockBalances.give(player.getUUID(), UnlockBalances.CREDITS, 1_000_000_000L, "logcheck_bench");
+        }
+        if (ticks <= SETTLE) {
+            return;
+        }
+        if (ticks <= SETTLE + BENCH_TICKS) {
+            plain.add(took);
+        } else if (ticks <= SETTLE + 2 * BENCH_TICKS) {
+            busy.add(took);
+        }
+        DrawLogSession s = DrawLog.session();
+        if (ticks > SETTLE + BENCH_TICKS && s != null) {
+            // as many queries as there is room for: an admin's of anyone, stats of 30 days, the player's own
+            s.queries().rows(null, 100, null, true, r -> { });
+            s.queries().stats(java.time.LocalDate.now().minusDays(29), true, r -> { });
+            s.queries().rows(player.getUUID(), 10, java.time.Instant.now().minusSeconds(3 * 86400), false,
+                    r -> { });
+        }
+        UnlockActions.draw(player, 10, null);
+        if (ticks == SETTLE + 2 * BENCH_TICKS + 1) {
+            Checks checks = new Checks(TaczSpray.LOG::info);
+            String a = stats(plain);
+            String b = stats(busy);
+            TaczSpray.LOG.info("[logcheck] bench: a ten-draw a tick, ticks {}; with the log's queries busy {}", a, b);
+            checks.check("the bench ran", !plain.isEmpty() && !busy.isEmpty(), a + " / " + b);
+            checks.summary();
+            Runtime.getRuntime().halt(0);
+        }
+    }
+
+    private static String stats(List<Long> nanos) {
+        List<Long> s = new ArrayList<>(nanos);
+        s.sort(null);
+        double avg = s.stream().mapToLong(Long::longValue).average().orElse(0) / 1e6;
+        return String.format(java.util.Locale.ROOT, "avg %.2f ms, p95 %.2f ms, max %.2f ms (%d)", avg,
+                s.get((int) (s.size() * 0.95)) / 1e6, s.get(s.size() - 1) / 1e6, s.size());
+    }
+
+    /** Run 9: the whole log through the judge, as the commands see it, against what the run before wrote. */
+    private static void check(MinecraftServer server) {
+        Checks checks = new Checks(TaczSpray.LOG::info);
+        Path world = server.getWorldPath(LevelResource.ROOT).normalize();
+        List<String> want;
+        try {
+            want = Files.readAllLines(world.resolve(WANT), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        UUID who = UUID.fromString(want.get(0).substring(4));
+        List<Row> rows = new ArrayList<>();
+        int bad = 0;
+        try (Stream<Path> files = Files.list(folder(server))) {
+            for (DrawLogFormat.LogFile f : DrawLogFormat.files(files.map(p -> p.getFileName().toString()).toList())) {
+                List<String> lines = Files.readAllLines(folder(server).resolve(f.name()), StandardCharsets.UTF_8);
+                List<String> columns = DrawLogFormat.columns(lines.get(0), lines.get(1));
+                for (String l : lines.subList(2, lines.size())) {
+                    Row r = l.isEmpty() ? null : DrawLogFormat.parse(columns, l);
+                    if (r == null) {
+                        bad++;
+                    } else {
+                        rows.add(r);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        Map<Row, DrawLogJudge.Status> status = new IdentityHashMap<>();
+        DrawLogJudge judge = new DrawLogJudge((row, before, now) -> status.put(row, now), true);
+        rows.forEach(judge::feed);
+        judge.finish(true);
+        Map<String, DrawLogJudge.Status> byKey = new HashMap<>();
+        boolean crash = false;
+        for (Row r : rows) {
+            Kind k = r.kind();
+            crash |= k == Kind.CRASH;
+            if (k != null && k.result() && who.equals(r.uuid())) {
+                String key = r.has(DrawLogFormat.NOTE) ? r.get(DrawLogFormat.NOTE) : r.get(DrawLogFormat.LOOK);
+                byKey.put(key, status.get(r));
+            }
+        }
+        TaczSpray.LOG.info("[logcheck] {} rows ({} that do not read), {} gaps; {}: {}", rows.size(), bad,
+                judge.gaps(), who, byKey);
+        for (String l : want.subList(1, want.size())) {
+            String[] w = l.split(" ");
+            switch (w[0]) {
+                case "row" -> {
+                    DrawLogJudge.Status s = byKey.get(w[1]);
+                    checks.check("the log says " + w[1] + " is " + w[2],
+                            s != null && s.code().equals(w[2]), "it says " + (s == null ? "nothing" : s.code()));
+                }
+                case "absent" -> checks.check("the log has no row " + w[1], !byKey.containsKey(w[1]),
+                        String.valueOf(byKey.get(w[1])));
+                case "gaps" -> checks.check("the log says rows are missing", judge.gaps() > 0,
+                        judge.gaps() + " gaps");
+                case "crash" -> checks.check("the log says the run before was killed", crash, "");
+                case "nocrash" -> checks.check("the log says the run before stopped", !crash, "");
+                default -> checks.check("a line of what to find reads", false, l);
+            }
+        }
+        checks.summary();
+        Runtime.getRuntime().halt(0);
+    }
+}
