@@ -147,11 +147,14 @@ class DrawLogWriterTest {
         TestClock clock = new TestClock();
         DrawLogWriter w = writer(dir, clock, new Cleanup.Limits(180, 0));
         w.start(Row.of(Kind.START));
+        // the newest file before today's is that old one: the clock may be wrong, nothing goes yet
+        assertTrue(Files.exists(dir.resolve("draws-2026-06-01.tsv")));
+        clock.seconds(24 * 3600);
+        w.write(draw());
+        // a day later today's file of yesterday is the newest: the old one goes now
         assertFalse(Files.exists(dir.resolve("draws-2026-06-01.tsv")));
         assertTrue(Files.exists(dir.resolve("draws-2026-06-01.tsv.bak")));
         assertTrue(Files.exists(dir.resolve("notes.txt")));
-        clock.seconds(24 * 3600);
-        w.write(draw());
         w.stop();
         assertEquals(List.of("start"), kinds(rowsOf(dir.resolve("draws-2026-12-15.tsv"))));
         assertEquals(List.of("draw", "stop"), kinds(rowsOf(dir.resolve("draws-2026-12-16.tsv"))));
@@ -220,5 +223,84 @@ class DrawLogWriterTest {
             }
         }
         return out;
+    }
+
+    @Test
+    void aNewestFileWithOnlyItsHeaderDoesNotHideACrash() throws IOException {
+        Path dir = tmp.resolve("drawlog");
+        TestClock clock = new TestClock();
+        DrawLogWriter w = writer(dir, clock, Cleanup.Limits.NONE);
+        w.start(Row.of(Kind.START));
+        w.write(draw());
+        // killed; then a day later the next file got its header and nothing more (the disk filled)
+        Files.writeString(dir.resolve("draws-2026-12-16.tsv"), DrawLogFormat.header(DrawLogFormat.COLUMNS));
+        clock.seconds(2 * 24 * 3600);
+        DrawLogWriter again = writer(dir, clock, Cleanup.Limits.NONE);
+        again.start(Row.of(Kind.START));
+        List<Row> mine = rowsOf(dir.resolve("draws-2026-12-17.tsv"));
+        assertEquals(List.of("crash", "start"), kinds(mine));
+        assertEquals(3, mine.get(0).seq());
+    }
+
+    @Test
+    void aFileAnotherProgramHoldsIsLeftForTheNextOne() throws IOException {
+        Path dir = tmp.resolve("drawlog");
+        // a folder where the file would be: opening it to write fails, as a file a spreadsheet keeps locked does
+        Files.createDirectories(dir.resolve("draws-2026-12-15.tsv"));
+        TestClock clock = new TestClock();
+        DrawLogWriter w = writer(dir, clock, Cleanup.Limits.NONE);
+        w.start(Row.of(Kind.START));
+        assertFalse(w.failing());
+        w.stop();
+        assertEquals(List.of("start", "stop"), kinds(rowsOf(dir.resolve("draws-2026-12-15-2.tsv"))));
+    }
+
+    @Test
+    void aClockGoneBackNeverWritesAfterLaterRows() throws IOException {
+        Path dir = tmp.resolve("drawlog");
+        TestClock clock = new TestClock();
+        clock.seconds(24 * 3600);
+        DrawLogWriter w = writer(dir, clock, Cleanup.Limits.NONE);
+        w.start(Row.of(Kind.START));
+        w.write(draw());
+        clock.now = clock.now.minusSeconds(24 * 3600);
+        w.write(draw());
+        w.stop();
+        assertEquals(List.of("start", "draw"), kinds(rowsOf(dir.resolve("draws-2026-12-16.tsv"))));
+        assertEquals(List.of("draw", "stop"), kinds(rowsOf(dir.resolve("draws-2026-12-15.tsv"))));
+        // an old file of that day is not written into either
+        DrawLogWriter again = writer(dir, clock, Cleanup.Limits.NONE);
+        again.start(Row.of(Kind.START));
+        again.stop();
+        assertEquals(List.of("start", "stop"), kinds(rowsOf(dir.resolve("draws-2026-12-15-2.tsv"))));
+    }
+
+    @Test
+    void aClockFarAheadDeletesOnlyWhatIsOldForTheNewestFile() {
+        LocalDate today = LocalDate.of(2030, 1, 1);
+        DrawLogFormat.LogFile open = new DrawLogFormat.LogFile(today, 1);
+        LocalDate newest = LocalDate.of(2026, 12, 15);
+        List<Cleanup.Found> found = List.of(
+                new Cleanup.Found(new DrawLogFormat.LogFile(newest.minusDays(200), 1), 10),
+                new Cleanup.Found(new DrawLogFormat.LogFile(newest.minusDays(10), 1), 10),
+                new Cleanup.Found(new DrawLogFormat.LogFile(newest, 1), 10),
+                new Cleanup.Found(open, 10));
+        List<Cleanup.Delete> plan = Cleanup.plan(found, today, new Cleanup.Limits(180, 0), open);
+        assertEquals(List.of(newest.minusDays(200)), plan.stream().map(d -> d.file().date()).toList());
+    }
+
+    @Test
+    void heldRowsGoOutTogether() throws IOException {
+        Path dir = tmp.resolve("drawlog");
+        TestClock clock = new TestClock();
+        DrawLogWriter w = writer(dir, clock, Cleanup.Limits.NONE);
+        w.start(Row.of(Kind.START));
+        w.hold();
+        w.write(draw());
+        w.write(draw());
+        assertEquals(List.of("start"), kinds(rows(dir)));
+        w.release();
+        assertEquals(List.of("start", "draw", "draw"), kinds(rows(dir)));
+        w.stop();
     }
 }

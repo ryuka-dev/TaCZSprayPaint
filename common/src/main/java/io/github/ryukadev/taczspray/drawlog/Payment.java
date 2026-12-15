@@ -18,6 +18,8 @@ public enum Payment {
     SERIES_CASE,
     /** A can labelled with one finish. */
     LOOK_CAN,
+    /** A case labelled with one finish (spray mode; unlock mode refuses it). */
+    LOOK_CASE,
     /** One draw paid with paint credits. */
     CREDITS,
     /** Ten draws paid with paint credits. */
@@ -45,13 +47,13 @@ public enum Payment {
     /** A can or a case: an item the player used up (unless in creative mode). */
     public boolean item() {
         return this == CAN || this == CASE || this == SERIES_CAN || this == SERIES_CASE || this == LOOK_CAN
-                || this == REMOVER;
+                || this == LOOK_CASE || this == REMOVER;
     }
 
     /** The payment of a can or a case: plain, labelled with a series, or with one finish. */
     public static Payment ofCan(boolean caseOfTen, boolean series, boolean look) {
         if (look) {
-            return LOOK_CAN;
+            return caseOfTen ? LOOK_CASE : LOOK_CAN;
         }
         if (series) {
             return caseOfTen ? SERIES_CASE : SERIES_CAN;

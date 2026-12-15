@@ -26,7 +26,7 @@ class DrawRowsTest {
             pulls.add(new UnlockDraw.Pull(i == 0 ? "tiger" : "walnut", i == 0 ? 5 : 1, i == 0, i == 0 ? 0 : 1,
                     i == 0));
         }
-        List<Row> rows = DrawRows.told(WHO, Payment.CREDITS_TEN, false, "plain", pulls, before, after, l -> 1, null);
+        List<Row> rows = DrawRows.told(WHO, Payment.CREDITS_TEN, false, "plain", pulls, before, after, l -> 1, null, null);
         assertEquals(10, rows.size());
         Row first = rows.get(0);
         assertEquals(-900, first.number(DrawLogFormat.CREDITS, 0));
@@ -44,16 +44,16 @@ class DrawRowsTest {
     void whatTheLogDoesNotKeepMakesNoRow() {
         UnlockRecord r = UnlockRecord.empty(A).withBalance(Wallet.CREDITS, 10);
         assertEquals(List.of(), DrawRows.told(WHO, Payment.ADMIN, false, "", List.of(), r, r.nextRound(), l -> 1,
-                null));
+                null, null));
         assertEquals(List.of(), DrawRows.told(WHO, Payment.DEPOSIT, false, "", List.of(), r,
-                r.withBalance(Wallet.CREDITS, 20), l -> 1, null));
+                r.withBalance(Wallet.CREDITS, 20), l -> 1, null, null));
     }
 
     @Test
     void anAdminsChangeSaysWhatMoved() {
         UnlockRecord before = UnlockRecord.empty(A).unlock("old");
         UnlockRecord after = before.withBalance(Wallet.PIGMENT, 50).unlock("x").unlock("y").lock("old");
-        List<Row> rows = DrawRows.told(WHO, Payment.API, false, "", List.of(), before, after, l -> 3, "shop\tline");
+        List<Row> rows = DrawRows.told(WHO, Payment.API, false, "", List.of(), before, after, l -> 3, "shop\tline", null);
         assertEquals(List.of(Kind.BALANCE, Kind.UNLOCK, Kind.LOCK), rows.stream().map(Row::kind).toList());
         assertEquals(50, rows.get(0).number(DrawLogFormat.PIGMENT, 0));
         assertEquals("shop\tline", rows.get(0).get(DrawLogFormat.NOTE));
@@ -63,10 +63,22 @@ class DrawRowsTest {
     }
 
     @Test
+    void aRefundGoesWithItsDraw() {
+        UnlockRecord before = UnlockRecord.empty(A);
+        UnlockRecord after = before.withBalance(Wallet.PIGMENT, 4);
+        List<Row> rows = DrawRows.told(WHO, Payment.REFUND, false, "plain", List.of(), before, after, l -> 1, null,
+                "17");
+        assertEquals(Kind.REFUND, rows.get(0).kind());
+        assertEquals("17", rows.get(0).get(DrawLogFormat.REF));
+        assertEquals(4, rows.get(0).number(DrawLogFormat.PIGMENT, 0));
+        assertEquals(new Paid(Payment.ADMIN, "cmd:machine", false, null, null), Paid.admin("machine"));
+    }
+
+    @Test
     void anExchangeForAPatternNamesIt() {
         UnlockRecord before = UnlockRecord.empty(A).withBalance(Wallet.PIGMENT, 100);
         UnlockRecord after = before.withBalance(Wallet.PIGMENT, 50).unlock("tiger");
-        Row r = DrawRows.told(WHO, Payment.PIGMENT, false, "plain", List.of(), before, after, l -> 3, null).get(0);
+        Row r = DrawRows.told(WHO, Payment.PIGMENT, false, "plain", List.of(), before, after, l -> 3, null, null).get(0);
         assertEquals(Kind.EXCHANGE, r.kind());
         assertEquals("tiger", r.get(DrawLogFormat.LOOK));
         assertEquals("3", r.get(DrawLogFormat.GRADE));

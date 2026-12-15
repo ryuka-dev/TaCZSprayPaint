@@ -44,6 +44,12 @@ class DrawLogFormatTest {
         assertEquals(cause, DrawLogFormat.unescape(escaped));
         assertEquals("\u0001x", DrawLogFormat.unescape(DrawLogFormat.escape("\u0001x", false)));
         assertEquals("a\\u0001x", DrawLogFormat.escape("a\u0001x", false));
+        // C1 controls and the ones that turn text around are written so that they show
+        for (String c : List.of("\u0085", "\u202e", "\u2066", "\u200f", "\u061c")) {
+            String e = DrawLogFormat.escape("a" + c + "b", false);
+            assertFalse(e.contains(c), e);
+            assertEquals("a" + c + "b", DrawLogFormat.unescape(e));
+        }
     }
 
     @Test

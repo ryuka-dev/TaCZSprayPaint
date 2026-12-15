@@ -9,7 +9,7 @@ import java.util.TreeMap;
  * again ({@code sign}).
  */
 public final class Tally {
-    /** Payments, by {@link Payment#code()} (a payment's first row counts it). */
+    /** Payments, by {@link Payment#code()} ({@link #payment}). */
     public final Map<String, Long> payments = new TreeMap<>();
     /** Payments with an item that was not used up (creative mode). */
     public long free;
@@ -40,8 +40,7 @@ public final class Tally {
         }
         rows += sign;
         Payment pay = row.pay();
-        boolean first = !row.has(DrawLogFormat.SLOT) || row.number(DrawLogFormat.SLOT, 0) == 0;
-        if (first && pay != null && pay != Payment.NONE) {
+        if (payment(row) && pay != null) {
             payments.merge(pay.code(), (long) sign, Long::sum);
             if (row.flag(DrawLogFormat.FREE)) {
                 free += sign;
@@ -87,6 +86,24 @@ public final class Tally {
                 }
             }
         }
+    }
+
+    /**
+     * Whether a row counts as one payment: a draw's first result (a ten is one), an exchange, a deposit, and an
+     * admin's or another mod's change once (its first row). Not the pigment a draw's duplicates gave (that draw's), a
+     * pick from a ten (paid with the case), paint remover, or cans given.
+     */
+    public static boolean payment(Row row) {
+        Kind kind = row.kind();
+        if (kind == null) {
+            return false;
+        }
+        return switch (kind) {
+            case DRAW -> row.number(DrawLogFormat.SLOT, 0) == 0;
+            case EXCHANGE, DEPOSIT -> true;
+            case BALANCE, UNLOCK, LOCK -> row.get(DrawLogFormat.REF).equals(row.get(DrawLogFormat.SEQ));
+            default -> false;
+        };
     }
 
     /** All payments. */

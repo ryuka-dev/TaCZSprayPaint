@@ -25,19 +25,33 @@ public final class DrawRows {
     public static final String API = "api";
     /** A machine's player (a fake player): its items are in the world, saved with it. */
     public static final String MACHINE = "machine";
+    /** What a command source's name is written after: no name can be one of the fixed words above. */
+    static final String COMMAND = "cmd:";
 
     private DrawRows() {
+    }
+
+    /** {@link DrawLogFormat#BY} for a command, by its source's name. */
+    public static String command(String source) {
+        return COMMAND + source;
     }
 
     /**
      * Who a row is about, and how it came about.
      *
-     * @param mode {@link #SPRAY} or {@link #UNLOCK}
-     * @param by   {@link #PLAYER}, a command source's name, {@link #TEMPLATE}, {@link #API}, {@link #MACHINE}
+     * @param mode    {@link #SPRAY} or {@link #UNLOCK}
+     * @param by      {@link #PLAYER}, {@link #command} of a source's name, {@link #TEMPLATE}, {@link #API},
+     *                {@link #MACHINE}: shown only, never read back to decide anything
+     * @param machine a machine's player's (decides what the row needs, {@link Needs#of})
      */
-    public record Who(UUID uuid, String name, String mode, String by) {
+    public record Who(UUID uuid, String name, String mode, String by, boolean machine) {
+        public Who(UUID uuid, String name, String mode, String by) {
+            this(uuid, name, mode, by, false);
+        }
+
         public Row row(Kind kind) {
-            return Row.of(kind).player(uuid, name).set(DrawLogFormat.MODE, mode).set(DrawLogFormat.BY, by);
+            return Row.of(kind).player(uuid, name).set(DrawLogFormat.MODE, mode).set(DrawLogFormat.BY, by)
+                    .machine(machine);
         }
     }
 
@@ -52,7 +66,7 @@ public final class DrawRows {
      */
     public static List<Row> told(Who who, Payment pay, boolean free, String pool, List<UnlockDraw.Pull> pulls,
                                  UnlockRecord before, UnlockRecord after, ToIntFunction<String> gradeOf,
-                                 @Nullable String note) {
+                                 @Nullable String note, @Nullable String ref) {
         List<Row> rows = new ArrayList<>();
         switch (pay) {
             case DEPOSIT -> {
@@ -109,11 +123,16 @@ public final class DrawRows {
             if (note != null && !note.isEmpty()) {
                 rows.get(0).set(DrawLogFormat.NOTE, note);
             }
+            if (ref != null && !ref.isEmpty()) {
+                // a refund goes with the draw that owed it
+                rows.forEach(r -> r.set(DrawLogFormat.REF, ref));
+            }
         }
         return rows;
     }
 
     /** One deposit, summed: the objective, its batch, the players it gave to and the credits they got. */
+    /** @param by {@link #command} of the source's name, or {@link #TEMPLATE} */
     public static Row deposit(String objective, long batch, int players, long credits, String by) {
         return Row.of(Kind.DEPOSIT).set(DrawLogFormat.MODE, UNLOCK).set(DrawLogFormat.PAY, Payment.DEPOSIT.code())
                 .set(DrawLogFormat.POOL, objective).set(DrawLogFormat.CREDITS, credits).set(DrawLogFormat.BY, by)

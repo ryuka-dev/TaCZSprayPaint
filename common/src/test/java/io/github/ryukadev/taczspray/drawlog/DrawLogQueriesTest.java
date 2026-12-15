@@ -189,4 +189,41 @@ class DrawLogQueriesTest {
         assertNotNull(got.get(0));
         assertEquals(List.of(), got.get(0).rows());
     }
+
+    @Test
+    void aPlayerIsFoundByTheNameInTheirNewestRow() throws IOException {
+        TestClock clock = new TestClock();
+        Path dir = twoRuns(clock);
+        DrawLogQueries q = new DrawLogQueries(dir, clock, NOPLogger.NOP_LOGGER);
+        List<DrawLogQueries.RowsResult> got = new ArrayList<>();
+        q.rowsByName("A", 10, true, got::add);
+        q.rowsByName("nobody", 10, true, got::add);
+        drain(q, clock);
+        assertEquals(A, got.get(0).who());
+        assertEquals(List.of("a2", "a1"), got.get(0).rows().stream().map(f -> f.row().get(DrawLogFormat.LOOK))
+                .toList());
+        assertNull(got.get(1).who());
+        assertEquals(List.of(), got.get(1).rows());
+    }
+
+    @Test
+    void onlyPaymentsCountAsPayments() {
+        Tally t = new Tally();
+        t.add(draw(A, "x", -10).set(DrawLogFormat.SEQ, 5).set(DrawLogFormat.REF, 5), 1);
+        t.add(draw(A, "y", 0).set(DrawLogFormat.SLOT, 1).set(DrawLogFormat.SEQ, 6).set(DrawLogFormat.REF, 5), 1);
+        t.add(Row.of(Kind.REFUND).set(DrawLogFormat.PAY, "refund").set(DrawLogFormat.REF, 5)
+                .set(DrawLogFormat.SEQ, 7).set(DrawLogFormat.PIGMENT, 3), 1);
+        // one admin change of a balance and an unlock: once
+        t.add(Row.of(Kind.BALANCE).set(DrawLogFormat.PAY, "admin").set(DrawLogFormat.SEQ, 8)
+                .set(DrawLogFormat.REF, 8).set(DrawLogFormat.CREDITS, 5), 1);
+        t.add(Row.of(Kind.UNLOCK).set(DrawLogFormat.PAY, "admin").set(DrawLogFormat.SEQ, 9)
+                .set(DrawLogFormat.REF, 8), 1);
+        t.add(Row.of(Kind.PICK).set(DrawLogFormat.PAY, "none").set(DrawLogFormat.SLOT, 0).set(DrawLogFormat.SEQ, 10),
+                1);
+        t.add(Row.of(Kind.GIVE).set(DrawLogFormat.PAY, "admin").set(DrawLogFormat.SEQ, 11)
+                .set(DrawLogFormat.REF, 11), 1);
+        assertEquals(java.util.Map.of("credits", 1L, "admin", 1L), t.payments);
+        assertEquals(3, t.pigmentRefunded);
+        assertEquals(5, t.creditsAdded);
+    }
 }

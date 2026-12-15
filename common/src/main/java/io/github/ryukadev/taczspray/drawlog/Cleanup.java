@@ -7,8 +7,9 @@ import java.util.List;
 
 /**
  * Which of the draw log's files go: those older than {@code keep_days}, then the oldest while all of them together are
- * over {@code max_total_mb}. Only files named exactly as the log names them are ever counted or deleted, never the one
- * being written, and only when the server starts or the day changes (the writer's caller).
+ * over {@code max_total_mb}. Days are counted back from today, or from the day after the newest other file's when that is earlier.
+ * Only files named exactly as the log names them are ever counted or deleted, never the one being written, and only
+ * when the server starts or the day changes (the writer's caller).
  */
 public final class Cleanup {
     /**
@@ -37,7 +38,17 @@ public final class Cleanup {
         left.sort((a, b) -> a.file().compareTo(b.file()));
         List<Delete> out = new ArrayList<>();
         if (limits.keepDays() > 0) {
-            LocalDate first = today.minusDays(limits.keepDays() - 1L);
+            // counted back from the day after the newest file (other than the one being written) when that is
+            // earlier than today: a clock run far ahead (a machine started with a wrong date) would otherwise take
+            // every file at once; after a long stop, old files go one day change later
+            LocalDate newest = null;
+            for (Found f : left) {
+                if (!f.file().equals(open) && (newest == null || f.file().date().isAfter(newest))) {
+                    newest = f.file().date();
+                }
+            }
+            LocalDate from = newest != null && newest.plusDays(1).isBefore(today) ? newest.plusDays(1) : today;
+            LocalDate first = from.minusDays(limits.keepDays() - 1L);
             for (java.util.Iterator<Found> it = left.iterator(); it.hasNext(); ) {
                 Found f = it.next();
                 if (f.file().date().isBefore(first) && !f.file().equals(open)) {

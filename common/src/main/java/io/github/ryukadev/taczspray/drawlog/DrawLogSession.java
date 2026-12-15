@@ -67,10 +67,14 @@ public final class DrawLogSession {
         queries.clear();
     }
 
-    /** The rows of one payment (or one row); each result row is told which saves confirm it ({@link Needs#of}). */
-    public void write(List<Row> rows) {
+    /**
+     * The rows of one payment (or one row); each result row is told which saves confirm it ({@link Needs#of}). Gives
+     * the payment's {@code ref} (null when nothing was written).
+     */
+    @Nullable
+    public String write(List<Row> rows) {
         if (rows.isEmpty()) {
-            return;
+            return null;
         }
         for (Row r : rows) {
             UUID u = r.uuid();
@@ -84,11 +88,29 @@ public final class DrawLogSession {
                 }
             }
         }
-        writer.write(rows);
+        return writer.write(rows);
     }
 
-    public void write(Row row) {
-        write(List.of(row));
+    @Nullable
+    public String write(Row row) {
+        return write(List.of(row));
+    }
+
+    /** Rows written until {@link #release} go out in one flush (an admin's change of many players). */
+    public void hold() {
+        writer.hold();
+    }
+
+    public void release() {
+        writer.release();
+    }
+
+    /**
+     * The server is stopping as asked: a save left begun (the game paused, its save row waiting for a tick that never
+     * came) is forgotten, so that the save on the way down takes in every row up to then.
+     */
+    public void stopping() {
+        saving = false;
     }
 
     /** Minecraft wrote the player's own file. */
@@ -164,15 +186,15 @@ public final class DrawLogSession {
         queries.tick(BUDGET_NANOS);
     }
 
-    /** Whether the player may look at their history now (at most once every 30 seconds); counts it when so. */
-    public boolean historyNow(UUID player) {
-        long now = clock.nanos();
+    /** Whether the player may look at their history now (at most once every 30 seconds). */
+    public boolean historyAllowed(UUID player) {
         Long last = lastHistory.get(player);
-        if (last != null && now - last < HISTORY_COOLDOWN_NANOS) {
-            return false;
-        }
-        lastHistory.put(player, now);
-        return true;
+        return last == null || clock.nanos() - last >= HISTORY_COOLDOWN_NANOS;
+    }
+
+    /** The player's look at their history was queued: the 30 seconds start now. */
+    public void historyQueued(UUID player) {
+        lastHistory.put(player, clock.nanos());
     }
 
     /** Seconds until the player may look at their history again. */

@@ -13,6 +13,8 @@ import java.util.UUID;
  */
 public final class Row {
     private final Map<String, String> values;
+    /** A machine's player's row: known as it is made, never read from what is written ({@link Needs#of}). */
+    private boolean machine;
 
     private Row(Map<String, String> values) {
         this.values = values;
@@ -38,6 +40,16 @@ public final class Row {
             values.put(column, value.toString());
         }
         return this;
+    }
+
+    /** Marks the row a machine's player's (a fake player: its items are in the world). */
+    public Row machine(boolean machine) {
+        this.machine = machine;
+        return this;
+    }
+
+    public boolean machine() {
+        return machine;
     }
 
     public Row player(@Nullable UUID uuid, @Nullable String name) {

@@ -36,7 +36,7 @@ public record Needs(boolean inv, boolean rec, boolean world, boolean known) {
             return null;
         }
         UUID uuid = row.uuid();
-        if (uuid == null || kind == Kind.DEPOSIT || row.get(DrawLogFormat.BY).equals(DrawRows.MACHINE)) {
+        if (uuid == null || kind == Kind.DEPOSIT || row.machine()) {
             return new Needs(false, false, true, true);
         }
         boolean unlock = row.get(DrawLogFormat.MODE).equals(DrawRows.UNLOCK);

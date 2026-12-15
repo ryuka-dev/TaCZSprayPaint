@@ -75,4 +75,35 @@ class DrawLogSessionTest {
         assertEquals("upto=2", rows.get(2).get(DrawLogFormat.NOTE));
         assertTrue(DrawLogJudge.collect(rows, true, false).get(2L) == Status.OK);
     }
+
+    @Test
+    void aSaveLeftBegunByAPauseIsForgottenWhenTheServerStops() throws IOException {
+        Path dir = tmp.resolve("drawlog");
+        DrawLogSession s = new DrawLogSession(dir, new TestClock(), NOPLogger.NOP_LOGGER, () -> Cleanup.Limits.NONE);
+        s.start(HOST, "host", DrawRows.SPRAY);
+        s.saveGoingOn();
+        // drawn while paused, then saved and quit without the game going on
+        s.write(spray(HOST));
+        s.stopping();
+        s.saveGoingOn();
+        s.worldClosed();
+        s.stop();
+        List<Row> rows = DrawLogWriterTest.rows(dir);
+        assertEquals("upto=3", rows.get(rows.size() - 2).get(DrawLogFormat.NOTE));
+        assertEquals(Status.OK, DrawLogJudge.collect(rows, true, false).get(3L));
+    }
+
+    @Test
+    void theCooldownStartsOnlyOnceALookIsQueued() {
+        TestClock clock = new TestClock();
+        DrawLogSession s = new DrawLogSession(tmp.resolve("x"), clock, NOPLogger.NOP_LOGGER,
+                () -> Cleanup.Limits.NONE);
+        assertTrue(s.historyAllowed(GUEST));
+        assertTrue(s.historyAllowed(GUEST));
+        s.historyQueued(GUEST);
+        assertFalse(s.historyAllowed(GUEST));
+        assertEquals(30, s.historyWait(GUEST));
+        clock.seconds(30);
+        assertTrue(s.historyAllowed(GUEST));
+    }
 }

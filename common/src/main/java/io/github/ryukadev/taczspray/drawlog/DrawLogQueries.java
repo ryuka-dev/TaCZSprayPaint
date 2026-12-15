@@ -54,8 +54,11 @@ public final class DrawLogQueries {
      * @param bad      lines that could not be read
      * @param gaps     gaps seen after the rows (rows missing from the log)
      * @param error    why the read failed, or null
+     * @param who      the player the rows are of (found by name when asked by name); null for anyone's, or a name
+     *                 no row of the log has
      */
-    public record RowsResult(List<Found> rows, boolean complete, long bad, long gaps, @Nullable String error) {
+    public record RowsResult(List<Found> rows, boolean complete, long bad, long gaps, @Nullable String error,
+                             @Nullable UUID who) {
     }
 
     /**
@@ -90,7 +93,15 @@ public final class DrawLogQueries {
     /** Rows of one player ({@code who}) or of anyone, newest first, at most {@code most}, none before {@code since}. */
     public boolean rows(@Nullable UUID who, int most, @Nullable Instant since, boolean byAdmin,
                        Consumer<RowsResult> done) {
-        return submit(new RowsJob(who, most, since, done), byAdmin);
+        return submit(new RowsJob(who, null, most, since, done), byAdmin);
+    }
+
+    /**
+     * Rows of the player whose newest row has this name (in any case), as {@link #rows}: the log is read back to that
+     * row for the player's UUID, then from the end again for their rows. Nothing outside the log is asked.
+     */
+    public boolean rowsByName(String name, int most, boolean byAdmin, Consumer<RowsResult> done) {
+        return submit(new RowsJob(null, name, most, null, done), byAdmin);
     }
 
     /** The sums of every row from {@code from} on. */
@@ -188,8 +199,11 @@ public final class DrawLogQueries {
     }
 
     private final class RowsJob extends Job {
-        final UUID who;
-        final byte[] whoBytes;
+        UUID who;
+        byte[] whoBytes;
+        /** Looked for first, when the player was asked by name; null once found (or when not by name). */
+        @Nullable
+        String name;
         final int most;
         final Instant since;
         final Consumer<RowsResult> done;
@@ -202,8 +216,10 @@ public final class DrawLogQueries {
         boolean complete = true;
         boolean finished;
 
-        RowsJob(@Nullable UUID who, int most, @Nullable Instant since, Consumer<RowsResult> done) {
+        RowsJob(@Nullable UUID who, @Nullable String name, int most, @Nullable Instant since,
+                Consumer<RowsResult> done) {
             this.who = who;
+            this.name = who == null ? name : null;
             this.whoBytes = who == null ? null : who.toString().getBytes(StandardCharsets.US_ASCII);
             this.most = Math.max(1, most);
             this.since = since;
@@ -233,6 +249,16 @@ public final class DrawLogQueries {
                 }
                 bytes += reader.lastRead;
                 for (int[] l : lines) {
+                    if (name != null) {
+                        if (named(reader, l[0], l[1])) {
+                            // found: read again from the end, for the player's rows and the markers after them
+                            reader.close();
+                            reader = null;
+                            file = 0;
+                            break;
+                        }
+                        continue;
+                    }
                     line(reader, l[0], l[1]);
                     if (finished) {
                         break;
@@ -244,6 +270,25 @@ public final class DrawLogQueries {
                 }
             }
             return finished;
+        }
+
+        /** Whether this is a result row with the name asked for; takes its player when so. */
+        boolean named(Lines r, int from, int to) {
+            String kindCode = r.field(from, to, r.kind);
+            Kind kind = kindCode == null ? null : Kind.of(kindCode);
+            String n = kind != null && kind.result() ? r.field(from, to, r.name) : null;
+            if (n == null || !DrawLogFormat.unescape(n).equalsIgnoreCase(name)) {
+                return false;
+            }
+            Row row = r.row(from, to);
+            UUID u = row == null ? null : row.uuid();
+            if (u == null) {
+                return false;
+            }
+            who = u;
+            whoBytes = u.toString().getBytes(StandardCharsets.US_ASCII);
+            name = null;
+            return true;
         }
 
         void line(Lines r, int from, int to) {
@@ -290,6 +335,11 @@ public final class DrawLogQueries {
 
         @Override
         void answer() {
+            if (name != null) {
+                // no row of the log has the name
+                done.accept(new RowsResult(List.of(), complete, bad, 0, null, null));
+                return;
+            }
             Map<Row, DrawLogJudge.Status> status = new IdentityHashMap<>();
             DrawLogJudge judge = new DrawLogJudge((row, before, now) -> status.put(row, now), false);
             for (int i = kept.size() - 1; i >= 0; i--) {
@@ -303,12 +353,12 @@ public final class DrawLogQueries {
                     out.add(new Found(row, status.getOrDefault(row, DrawLogJudge.Status.UNCHECKED)));
                 }
             }
-            done.accept(new RowsResult(out, complete, bad, judge.gaps(), null));
+            done.accept(new RowsResult(out, complete, bad, judge.gaps(), null, who));
         }
 
         @Override
         void failed(String error) {
-            done.accept(new RowsResult(List.of(), false, bad, 0, error));
+            done.accept(new RowsResult(List.of(), false, bad, 0, error, who));
         }
 
         @Override
@@ -340,7 +390,7 @@ public final class DrawLogQueries {
         }
 
         void status(Row row, @Nullable DrawLogJudge.Status before, DrawLogJudge.Status now) {
-            boolean first = !row.has(DrawLogFormat.SLOT) || row.number(DrawLogFormat.SLOT, 0) == 0;
+            boolean first = Tally.payment(row);
             if (before != null) {
                 bucket(before).add(row, -1);
                 if (first) {
@@ -434,6 +484,7 @@ public final class DrawLogQueries {
         final byte[] columnsLine;
         final int kind;
         final int uuid;
+        final int name;
         final boolean backwards;
         final long size;
         long pos;
@@ -449,6 +500,7 @@ public final class DrawLogQueries {
             this.columnsLine = String.join("\t", columns).getBytes(StandardCharsets.UTF_8);
             this.kind = columns.indexOf(DrawLogFormat.KIND);
             this.uuid = columns.indexOf(DrawLogFormat.UUID);
+            this.name = columns.indexOf(DrawLogFormat.NAME);
             this.backwards = backwards;
             this.size = ch.size();
             this.pos = backwards ? size : 0;

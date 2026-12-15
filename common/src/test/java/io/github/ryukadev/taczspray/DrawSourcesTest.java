@@ -61,6 +61,31 @@ class DrawSourcesTest {
         assertEquals(List.of(), found);
     }
 
+    /** The draw log's clock (let through above) is used by the draw log alone, never to reach a clock elsewhere. */
+    @Test
+    void theLogsClockStaysInTheLog() throws IOException {
+        Pattern clock = Pattern.compile("LogClock|\\.nanos\\(\\)");
+        List<String> found = new ArrayList<>();
+        for (String loader : List.of("common", "forge-1.20.1", "neoforge-1.21.1")) {
+            Path root = Path.of("..", loader, "src", "main", "java");
+            try (Stream<Path> all = Files.walk(root)) {
+                for (Path p : all.filter(f -> f.toString().endsWith(".java")).toList()) {
+                    String rel = root.relativize(p).toString().replace('\\', '/');
+                    if (rel.contains("/taczspray/drawlog/") || rel.endsWith("/taczspray/DrawLog.java")) {
+                        continue;
+                    }
+                    List<String> lines = Files.readAllLines(p, StandardCharsets.UTF_8);
+                    for (int i = 0; i < lines.size(); i++) {
+                        if (clock.matcher(lines.get(i)).find()) {
+                            found.add(loader + "/" + rel + ":" + (i + 1) + ": " + lines.get(i).strip());
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(List.of(), found);
+    }
+
     @Test
     void fixedSeedsRepeatAndSecureOnesDoNot() {
         try {

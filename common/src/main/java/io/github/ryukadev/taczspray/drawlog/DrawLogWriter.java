@@ -37,6 +37,8 @@ import java.util.function.Supplier;
 public final class DrawLogWriter {
     static final long RETRY_NANOS = 5_000_000_000L;
     static final long ERROR_EVERY_NANOS = 60_000_000_000L;
+    /** Files of one day tried in turn when one cannot be opened. */
+    static final int MOST_PARTS_TRIED = 8;
 
     private final Path dir;
     private final LogClock clock;
@@ -58,6 +60,8 @@ public final class DrawLogWriter {
     private long lastTry;
     private long lastError;
     private boolean erred;
+    /** Writes held in the buffer until {@link #release} (one flush for an admin's change of many players). */
+    private int held;
 
     public DrawLogWriter(Path dir, LogClock clock, Logger log, Supplier<Cleanup.Limits> limits) {
         this.dir = dir;
@@ -130,28 +134,51 @@ public final class DrawLogWriter {
         close();
     }
 
-    /** Closes the file without a {@code stop} row (the run ends as if killed: only for a log turned off mid-run). */
+    /**
+     * Closes the file without a {@code stop} row: the run reads as killed. Only for a run whose server never said it
+     * stopped (a new one started over it).
+     */
     public void abandon() {
         stopped = true;
         close();
     }
 
-    /** One row. */
-    public void write(Row row) {
-        write(List.of(row), false);
+    /** Holds writes in the buffer (not flushed) until as many {@link #release}s: one flush for many rows. */
+    public void hold() {
+        held++;
+    }
+
+    public void release() {
+        if (held > 0 && --held == 0 && out != null && !failing) {
+            try {
+                out.flush();
+            } catch (IOException | RuntimeException e) {
+                failed(e);
+                lost(seq);
+            }
+        }
+    }
+
+    /** One row; its {@code ref} (or null). */
+    @Nullable
+    public String write(Row row) {
+        return write(List.of(row), false);
     }
 
     /**
      * The rows of one payment (or one marker), in one write: each gets the next number, the time and the run; a result
-     * row without a {@code ref} gets the first row's number, so that the rows of one payment share one.
+     * row without a {@code ref} gets the first row's number, so that the rows of one payment share one. Gives the first
+     * row's {@code ref} (null for a marker, or when nothing was written: not started, stopped).
      */
-    public void write(List<Row> rows) {
-        write(rows, false);
+    @Nullable
+    public String write(List<Row> rows) {
+        return write(rows, false);
     }
 
-    private void write(List<Row> rows, boolean isStart) {
+    @Nullable
+    private String write(List<Row> rows, boolean isStart) {
         if (!started || stopped || rows.isEmpty()) {
-            return;
+            return null;
         }
         Instant now = clock.now();
         LocalDate day = LocalDate.ofInstant(now, clock.zone());
@@ -176,13 +203,16 @@ public final class DrawLogWriter {
             }
             bytes.writeBytes(DrawLogFormat.bytes(r));
         }
+        String ref = rows.get(0).has(DrawLogFormat.REF) ? rows.get(0).get(DrawLogFormat.REF) : null;
         if (!ready) {
             lost(firstThisTime);
-            return;
+            return ref;
         }
         try {
             Objects.requireNonNull(out).write(bytes.toByteArray());
-            out.flush();
+            if (held == 0) {
+                out.flush();
+            }
             if (lostFrom >= 0) {
                 log.warn("The draw log is written again ({}); rows {} to {} are missing from it", open == null ? dir
                         : dir.resolve(open.name()), lostFrom, firstThisTime - 1);
@@ -193,6 +223,7 @@ public final class DrawLogWriter {
             failed(e);
             lost(firstThisTime);
         }
+        return ref;
     }
 
     private Row stamp(Row r, String time) {
@@ -250,22 +281,43 @@ public final class DrawLogWriter {
         }
     }
 
-    /** Opens the day's file for appending: the last of that day's files when it has these columns, else a new one. */
+    /**
+     * Opens the day's file for appending: the last of that day's files when it has these columns. A new one instead
+     * when it has other columns (another version's: never written into), when another program holds it (a spreadsheet
+     * keeps a file it shows locked), or when a file of a later day is there (the clock went back): rows are never put
+     * after rows that read as later.
+     */
     private void openFor(LocalDate day) throws IOException {
         Files.createDirectories(dir);
-        DrawLogFormat.LogFile file = new DrawLogFormat.LogFile(day, 1);
+        int last = 0;
+        boolean later = false;
         for (DrawLogFormat.LogFile f : LogFiles.list(dir)) {
-            if (f.date().equals(day) && f.part() > file.part()) {
-                file = f;
+            if (f.date().equals(day)) {
+                last = Math.max(last, f.part());
+            } else if (f.date().isAfter(day)) {
+                later = true;
             }
         }
-        Path path = dir.resolve(file.name());
-        while (Files.exists(path) && Files.size(path) > 0
-                && !DrawLogFormat.COLUMNS.equals(LogFiles.columns(path))) {
-            // another version's columns (or not a log at all): a file of our own beside it, never written into it
-            file = new DrawLogFormat.LogFile(day, file.part() + 1);
-            path = dir.resolve(file.name());
+        int part = later ? last + 1 : Math.max(1, last);
+        IOException failure = null;
+        for (int tried = 0; tried < MOST_PARTS_TRIED; tried++, part++) {
+            DrawLogFormat.LogFile file = new DrawLogFormat.LogFile(day, part);
+            Path path = dir.resolve(file.name());
+            try {
+                if (Files.exists(path) && Files.size(path) > 0
+                        && !DrawLogFormat.COLUMNS.equals(LogFiles.columns(path))) {
+                    continue;
+                }
+                openAt(file, path);
+                return;
+            } catch (IOException e) {
+                failure = e;
+            }
         }
+        throw failure != null ? failure : new IOException("no file of the draw log could be opened for " + day);
+    }
+
+    private void openAt(DrawLogFormat.LogFile file, Path path) throws IOException {
         boolean fresh = !Files.exists(path) || Files.size(path) == 0;
         boolean endsLine = fresh || lastByte(path) == '\n';
         OutputStream o = new BufferedOutputStream(Files.newOutputStream(path, StandardOpenOption.CREATE,
@@ -309,17 +361,14 @@ public final class DrawLogWriter {
     }
 
     /**
-     * The row the last run ended with: the last that reads, of the newest file by name and the newest by time written
-     * (whichever has the higher number). Null when the folder has none.
+     * The row the last run ended with: the last that reads, of the newest file by time written and of the newest by
+     * name that has one (a file with only its header, cut off by a crash or a full disk, is passed over), whichever has
+     * the higher number. Null when the folder has none.
      */
     @Nullable
     private Row lastRow() throws IOException {
         List<DrawLogFormat.LogFile> files = LogFiles.list(dir);
-        if (files.isEmpty()) {
-            return null;
-        }
-        List<Path> candidates = new ArrayList<>();
-        candidates.add(dir.resolve(files.get(files.size() - 1).name()));
+        Row best = null;
         Path newest = null;
         FileTime newestTime = null;
         for (DrawLogFormat.LogFile f : files) {
@@ -330,14 +379,16 @@ public final class DrawLogWriter {
                 newest = p;
             }
         }
-        if (newest != null && !candidates.contains(newest)) {
-            candidates.add(newest);
+        if (newest != null) {
+            best = LogFiles.lastRow(newest);
         }
-        Row best = null;
-        for (Path p : candidates) {
-            Row r = LogFiles.lastRow(p);
-            if (r != null && (best == null || r.seq() > best.seq())) {
-                best = r;
+        for (int i = files.size() - 1; i >= 0; i--) {
+            Row r = LogFiles.lastRow(dir.resolve(files.get(i).name()));
+            if (r != null) {
+                if (best == null || r.seq() > best.seq()) {
+                    best = r;
+                }
+                break;
             }
         }
         return best;

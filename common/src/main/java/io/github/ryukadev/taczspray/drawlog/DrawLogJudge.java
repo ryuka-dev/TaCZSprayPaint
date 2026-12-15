@@ -5,11 +5,12 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -70,10 +71,8 @@ public final class DrawLogJudge {
         boolean inv;
         boolean rec;
         boolean world;
-        /** A full world save that takes it in began (and may not have finished). */
-        boolean saving;
-        /** Rows may be missing after it: not voided, but unchecked, when its run was killed. */
-        boolean afterGap;
+        /** No longer waiting (it may still be in an index, passed over there). */
+        boolean settled;
         Status status = Status.PENDING;
 
         Waiting(Row row, @Nullable UUID uuid, Needs needs) {
@@ -92,7 +91,19 @@ public final class DrawLogJudge {
 
     private final Listener listener;
     private final boolean everyRow;
-    private final List<Waiting> waiting = new ArrayList<>();
+    /**
+     * The rows waiting, and indexes into them, so that each row costs about the same however many wait: by player
+     * for their file and their record (a {@code saved} row settles a player's list at once), and in order for the world
+     * (a {@code save} takes rows from the front up to its {@code upto}).
+     */
+    private final Set<Waiting> waiting = new LinkedHashSet<>();
+    private final Map<UUID, List<Waiting>> waitingInv = new HashMap<>();
+    private final Map<UUID, List<Waiting>> waitingRec = new HashMap<>();
+    private final Deque<Waiting> waitingWorld = new ArrayDeque<>();
+    /** The highest {@code upto} of a full save that began this run: rows up to it are in a save, maybe unfinished. */
+    private long savingUpto = -1;
+    /** Rows before this number were waiting when rows went missing this run. */
+    private long gapAt = -1;
     /** Rows that went void needing the player's record, kept until the record says whether it went back too. */
     private final Map<UUID, List<Waiting>> voidForRecord = new HashMap<>();
     private final Deque<Waiting> voidOrder = new ArrayDeque<>();
@@ -127,7 +138,7 @@ public final class DrawLogJudge {
         long seq = row.seq();
         // a gap row says itself which numbers are missing
         if (everyRow && kind != Kind.GAP && lastSeq >= 0 && seq > lastSeq + 1) {
-            gap(seq - lastSeq - 1);
+            gap(seq - lastSeq - 1, seq);
         }
         // a number lower than the last (the log carried on from nothing after its end could not be read) starts again
         lastSeq = seq;
@@ -136,64 +147,56 @@ public final class DrawLogJudge {
             // a start with rows still waiting: the run before did not stop, whether or not its crash row is here
             case START, CRASH -> killed();
             case STOP -> stopped();
-            case SAVING -> {
-                long upto = upto(row);
-                for (Waiting w : waiting) {
-                    if (w.world && w.seq <= upto) {
-                        w.saving = true;
-                    }
-                }
-            }
+            case SAVING -> savingUpto = Math.max(savingUpto, upto(row));
             case SAVE -> {
                 long upto = upto(row);
-                for (Waiting w : waiting) {
-                    if (w.seq <= upto) {
+                while (!waitingWorld.isEmpty() && waitingWorld.peekFirst().seq <= upto) {
+                    Waiting w = waitingWorld.pollFirst();
+                    if (!w.settled) {
                         w.world = false;
+                        settle(w);
                     }
                 }
-                settle();
             }
             case SAVED -> {
                 if (uuid != null) {
-                    boolean rec = row.get(DrawLogFormat.NOTE).equals(Needs.REC);
-                    boolean inv = row.get(DrawLogFormat.NOTE).equals(Needs.INV);
-                    for (Waiting w : waiting) {
-                        if (uuid.equals(w.uuid)) {
-                            w.inv &= !inv;
-                            w.rec &= !rec;
+                    String what = row.get(DrawLogFormat.NOTE);
+                    if (what.equals(Needs.INV)) {
+                        for (Waiting w : take(waitingInv, uuid)) {
+                            w.inv = false;
+                            settle(w);
                         }
-                    }
-                    if (rec) {
+                    } else if (what.equals(Needs.REC)) {
+                        for (Waiting w : take(waitingRec, uuid)) {
+                            w.rec = false;
+                            settle(w);
+                        }
                         // written again this run: its stamps were matched when it was read, before
                         voidForRecord.remove(uuid);
                     }
-                    settle();
                 }
             }
             case MISMATCH -> {
                 if (uuid != null) {
-                    List<Waiting> back = voidForRecord.remove(uuid);
-                    if (back != null) {
-                        for (Waiting w : back) {
-                            if (w.status == Status.VOID) {
-                                change(w, Status.UNCHECKED);
-                            }
+                    for (Waiting w : take(voidForRecord, uuid)) {
+                        if (w.status == Status.VOID) {
+                            change(w, Status.UNCHECKED);
                         }
                     }
                 }
             }
             case DROPPED -> {
                 if (uuid != null) {
-                    for (Iterator<Waiting> it = waiting.iterator(); it.hasNext(); ) {
-                        Waiting w = it.next();
-                        if (uuid.equals(w.uuid) && w.rec) {
-                            it.remove();
+                    for (Waiting w : take(waitingRec, uuid)) {
+                        if (!w.settled && w.rec) {
+                            w.settled = true;
+                            waiting.remove(w);
                             change(w, Status.DROPPED);
                         }
                     }
                 }
             }
-            case GAP -> gap(missingIn(row.get(DrawLogFormat.NOTE)));
+            case GAP -> gap(missingIn(row.get(DrawLogFormat.NOTE)), seq);
             default -> {
                 Needs needs = Needs.parse(row.get(DrawLogFormat.NEEDS));
                 Waiting w = new Waiting(row, uuid, needs);
@@ -205,10 +208,24 @@ public final class DrawLogJudge {
                     listener.status(row, null, Status.OK);
                 } else {
                     waiting.add(w);
+                    if (w.inv && uuid != null) {
+                        waitingInv.computeIfAbsent(uuid, u -> new ArrayList<>()).add(w);
+                    }
+                    if (w.rec && uuid != null) {
+                        waitingRec.computeIfAbsent(uuid, u -> new ArrayList<>()).add(w);
+                    }
+                    if (w.world) {
+                        waitingWorld.addLast(w);
+                    }
                     listener.status(row, null, Status.PENDING);
                 }
             }
         }
+    }
+
+    private static List<Waiting> take(Map<UUID, List<Waiting>> index, UUID uuid) {
+        List<Waiting> l = index.remove(uuid);
+        return l == null ? List.of() : l;
     }
 
     /**
@@ -222,13 +239,13 @@ public final class DrawLogJudge {
         for (Waiting w : waiting) {
             change(w, Status.UNCHECKED);
         }
-        waiting.clear();
+        clearRun();
     }
 
     private void killed() {
         for (Waiting w : waiting) {
-            boolean onlyTheWorldBegun = !w.inv && !w.rec && w.world && w.saving;
-            if (w.afterGap || onlyTheWorldBegun) {
+            boolean onlyTheWorldBegun = !w.inv && !w.rec && w.world && w.seq <= savingUpto;
+            if (w.seq < gapAt || onlyTheWorldBegun) {
                 change(w, Status.UNCHECKED);
             } else {
                 change(w, Status.VOID);
@@ -238,7 +255,7 @@ public final class DrawLogJudge {
                 }
             }
         }
-        waiting.clear();
+        clearRun();
         while (voidOrder.size() > MOST_KEPT_VOID) {
             Waiting old = voidOrder.poll();
             List<Waiting> of = voidForRecord.get(old.uuid);
@@ -256,25 +273,34 @@ public final class DrawLogJudge {
         for (Waiting w : waiting) {
             change(w, Status.UNCHECKED);
         }
-        waiting.clear();
+        clearRun();
     }
 
-    private void settle() {
-        for (Iterator<Waiting> it = waiting.iterator(); it.hasNext(); ) {
-            Waiting w = it.next();
-            if (w.done()) {
-                it.remove();
-                change(w, Status.OK);
-            }
+    private void clearRun() {
+        for (Waiting w : waiting) {
+            w.settled = true;
+        }
+        waiting.clear();
+        waitingInv.clear();
+        waitingRec.clear();
+        waitingWorld.clear();
+        savingUpto = -1;
+        gapAt = -1;
+    }
+
+    private void settle(Waiting w) {
+        if (!w.settled && w.done()) {
+            w.settled = true;
+            waiting.remove(w);
+            change(w, Status.OK);
         }
     }
 
-    private void gap(long rows) {
+    /** {@code rows} went missing just before {@code at}: whatever waits then may have had its save among them. */
+    private void gap(long rows, long at) {
         gaps++;
         missing += Math.max(0, rows);
-        for (Waiting w : waiting) {
-            w.afterGap = true;
-        }
+        gapAt = Math.max(gapAt, at);
     }
 
     private void change(Waiting w, Status now) {

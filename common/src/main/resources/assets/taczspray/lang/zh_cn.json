@@ -195,7 +195,7 @@
   "taczspray.unlock.deposited_seen": "从 %s 存入（第 %s 批）：%s %s 给 %s 名玩家；跳过 %s 个；%7$s 人回档前已存过这一批，分已扣、未入账（见日志）",
   "taczspray.log.off": "本服务器没有开抽取记录",
   "taczspray.log.busy": "等待中的抽取记录查询太多，请稍后再试",
-  "taczspray.log.unknown_player": "这里没有叫 %s 的玩家",
+  "taczspray.log.unknown_player": "这里和抽取记录里都没有叫 %s 的玩家",
   "taczspray.log.head": "%s 的抽取记录（最新的在最下面）：",
   "taczspray.log.head_recent": "本服最近的抽取（最新的在最下面）：",
   "taczspray.log.reading": "正在读最近 %s 天的抽取记录……",
@@ -250,5 +250,7 @@
   "taczspray.log.stats.back": "已回档或丢失：%s 次付款（花掉的漆券 %s，重复返还的颜料 %s）",
   "taczspray.log.stats.open": "无法核对：%s 次付款；还没存盘：%s 次",
   "taczspray.log.stats.gaps": "缺口：%s 处（缺 %s 行）；读不出的行：%s",
-  "taczspray.log.stats.partial": "只读到 %s：其余超过了一次查询读取的上限"
+  "taczspray.log.stats.partial": "只读到 %s：其余超过了一次查询读取的上限",
+  "taczspray.log.failed_player": "现在读不了你的抽取记录",
+  "taczspray.log.pay.look_case": "指定外观箱"
 }

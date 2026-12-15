@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * or reorder columns and older files still read.
  *
  * <p>Every value is cut to {@link #MOST_CHARS} characters, then {@code \ tab newline return} are escaped
- * ({@code \\ \t \n \r}, other control characters {@code \}{@code uXXXX}), and a value that would start with
+ * ({@code \\ \t \n \r}, other control characters and bidirectional controls {@code \}{@code uXXXX}), and a value that would start with
  * {@code = + - @ '} gets a {@code '} in front, so that a spreadsheet does not take it for a formula (reading takes one
  * off). The number columns ({@link #NUMBERS}) are written as they are when they are plain numbers.
  */
@@ -155,7 +155,7 @@ public final class DrawLogFormat {
                 case '\n' -> b.append("\\n");
                 case '\r' -> b.append("\\r");
                 default -> {
-                    if (c < 0x20 || c == 0x7f) {
+                    if (hidden(c)) {
                         b.append(String.format("\\u%04x", (int) c));
                     } else {
                         b.append(c);
@@ -167,6 +167,16 @@ public final class DrawLogFormat {
             b.insert(0, '\'');
         }
         return b.toString();
+    }
+
+    /**
+     * Characters written as {@code \}{@code uXXXX}: control characters (C0, DEL, C1), and the ones that turn the order
+     * text is shown in around (bidirectional marks, embeddings, overrides, isolates), which could make a line in an
+     * editor or a console look like another.
+     */
+    static boolean hidden(char c) {
+        return c < 0x20 || c >= 0x7f && c <= 0x9f || c == 0x200e || c == 0x200f || c >= 0x202a && c <= 0x202e
+                || c >= 0x2066 && c <= 0x2069 || c == 0x061c;
     }
 
     /** {@link #escape} undone (an escape it does not know is kept as written). */

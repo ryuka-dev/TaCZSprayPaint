@@ -195,7 +195,7 @@
   "taczspray.unlock.deposited_seen": "Deposited from %s (batch %s): %s %s to %s players; %s skipped; %7$s had this batch before a rollback: their points were taken, nothing entered (see the log)",
   "taczspray.log.off": "The draw log is off on this server",
   "taczspray.log.busy": "Too many draw log lookups are waiting; try again in a moment",
-  "taczspray.log.unknown_player": "No player %s is known here",
+  "taczspray.log.unknown_player": "No player %s is known here or in the draw log",
   "taczspray.log.head": "Draw log of %s (newest last):",
   "taczspray.log.head_recent": "Latest on this server (newest last):",
   "taczspray.log.reading": "Reading the draw log of the last %s days...",
@@ -250,5 +250,7 @@
   "taczspray.log.stats.back": "Rolled back or lost: %s payments (%s paint credits spent, %s pigment from duplicates)",
   "taczspray.log.stats.open": "Cannot be told: %s payments; not saved yet: %s",
   "taczspray.log.stats.gaps": "Gaps: %s (%s rows missing); lines that could not be read: %s",
-  "taczspray.log.stats.partial": "Read only up to %s: the rest is more than one lookup reads"
+  "taczspray.log.stats.partial": "Read only up to %s: the rest is more than one lookup reads",
+  "taczspray.log.failed_player": "Your draws cannot be read right now",
+  "taczspray.log.pay.look_case": "Finish case"
 }

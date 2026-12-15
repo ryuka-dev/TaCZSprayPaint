@@ -11,7 +11,10 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** The judge on the cases of the design's review (critique-2 S1 to S13) and of the decisions on hosts and saves. */
+/**
+ * The judge on crashes and saves: players' own files and records on a dedicated server, a host's full saves, gaps,
+ * mismatched and dropped records.
+ */
 class DrawLogJudgeTest {
     private static final UUID A = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID B = UUID.fromString("00000000-0000-0000-0000-00000000000b");
@@ -419,10 +422,41 @@ class DrawLogJudgeTest {
         assertEquals("inv+rec", Needs.of(can, false).format());
         assertEquals("rec+world", Needs.of(can, true).format());
         Row machine = Row.of(Kind.DRAW).player(A, "a").set(DrawLogFormat.MODE, DrawRows.SPRAY)
-                .set(DrawLogFormat.BY, DrawRows.MACHINE);
+                .set(DrawLogFormat.BY, DrawRows.MACHINE).machine(true);
         assertEquals("world", Needs.of(machine, false).format());
+        // the text says nothing: an admin named machine is an admin
+        Row named = Row.of(Kind.BALANCE).player(A, "a").set(DrawLogFormat.MODE, DrawRows.UNLOCK)
+                .set(DrawLogFormat.BY, DrawRows.MACHINE);
+        assertEquals("rec", Needs.of(named, false).format());
         assertNull(Needs.of(Row.of(Kind.SAVE), false));
         assertEquals(new Needs(true, true, true, true), Needs.parse("inv+rec+world"));
         assertEquals(Needs.UNKNOWN, Needs.parse("inv,rec"));
+    }
+
+    @Test
+    void manyRowsWaitingForeverCostNoMoreEach() {
+        // a player whose record is never written: their rows wait to the end while everyone else's are saved
+        Log log = new Log();
+        log.start();
+        List<Long> never = new ArrayList<>();
+        List<Long> saved = new ArrayList<>();
+        long started = System.currentTimeMillis();
+        for (int i = 0; i < 60_000; i++) {
+            never.add(log.credits(A));
+            saved.add(log.credits(B));
+            log.saved(B, "rec");
+            if (i % 20 == 0) {
+                log.save(log.saving());
+            }
+        }
+        log.marker(Kind.DROPPED, A);
+        log.stop();
+        Map<Long, Status> s = log.judge(false);
+        long took = System.currentTimeMillis() - started;
+        assertEquals(Status.DROPPED, s.get(never.get(0)));
+        assertEquals(Status.DROPPED, s.get(never.get(never.size() - 1)));
+        assertEquals(Status.OK, s.get(saved.get(saved.size() - 1)));
+        // waiting rows are indexed: linear in the rows, not in rows times markers (which would take minutes here)
+        org.junit.jupiter.api.Assertions.assertTrue(took < 20_000, "took " + took + " ms");
     }
 }
