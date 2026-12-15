@@ -129,7 +129,7 @@ public final class SyncCheck {
         steps.add(new Step("a draw", () -> new UnlockWire.Draw(0, false, null), null, () -> { }));
         steps.add(new Step("pigment to credits", () -> new UnlockWire.ExchangeCredits(0, 1), null, () -> { }));
         steps.add(new Step("the round went up once", null, UnlockWire.Status.DONE, () -> checks.check(
-                "[sync] the choices and the reroll raised the round", UnlockStore.get(player).round()
+                "[sync] the reroll raised the round", UnlockStore.get(player).round()
                         > round, round + " -> " + UnlockStore.get(player).round())));
     }
 

@@ -8,8 +8,8 @@ import java.util.Objects;
  * the client's. A request names no player, so it can only ever change the sender's record. Draws and exchanges are
  * not here: they go through the same functions as the commands.
  *
- * <p>A change of choices (or favourites) starts a new round of random picks, as the spec has it; asking for what the
- * player already has changes nothing, not even the round.
+ * <p>A change of choices or favourites keeps the round: only a respawn and a reroll start a new round of random picks,
+ * so setting one gun leaves the random looks on the player's other guns where they were.
  */
 public final class RequestCheck {
     private RequestCheck() {
@@ -140,6 +140,6 @@ public final class RequestCheck {
     }
 
     private static Outcome changed(UnlockRecord before, UnlockRecord after) {
-        return new Changed(after.equals(before) ? before : after.nextRound());
+        return new Changed(after.equals(before) ? before : after);
     }
 }

@@ -560,9 +560,11 @@ class UnlockSyncTest {
         UnlockRecord r = changed(ask(mine(), new UnlockWire.Choose(1, UnlockWire.Layer.GUN, gun,
                 new UnlockRecord.Look(pattern))));
         assertEquals(new UnlockRecord.Look(pattern), r.guns().get(gun));
-        assertEquals(1, r.round(), "a change of choice is a new round");
+        assertEquals(0, r.round(), "a change of choice keeps the round: the player's other random guns stay");
         assertEquals(r, changed(ask(r, new UnlockWire.Choose(2, UnlockWire.Layer.GUN, gun,
-                new UnlockRecord.Look(pattern)))), "asking for what is there changes nothing, not the round");
+                new UnlockRecord.Look(pattern)))), "asking for what is there changes nothing");
+        assertEquals(0, changed(ask(r, new UnlockWire.Favorites(3, List.of(pattern)))).round(),
+                "a change of favourites keeps the round");
 
         assertEquals(RequestCheck.Reason.NO_GUN, refused(ask(mine(), new UnlockWire.Choose(1, UnlockWire.Layer.GUN,
                 "tacz:not_here", new UnlockRecord.Look(pattern)))));

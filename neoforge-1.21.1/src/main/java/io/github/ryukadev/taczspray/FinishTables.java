@@ -143,6 +143,21 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
      * painted one's picture after it in parts. The list goes at once; the finishes, which can be megabytes, go a
      * measured amount a tick ({@link Outbox}), in place of whatever of an earlier telling had not gone yet.
      */
+    /** The table and offer last reported as too large: told once a table is built, not once a player joins. */
+    private static Object reportedTable;
+    private static Object reportedOffer;
+
+    private static void tableTooLarge(String problem) {
+        Object table = UnlockSync.table();
+        if (table == reportedTable && offer == reportedOffer) {
+            return;
+        }
+        reportedTable = table;
+        reportedOffer = offer;
+        TaczSpray.LOG.error("Unlock mode: {}. Players' random looks have nothing to pick from on any client until the "
+                + "server has fewer guns or looks (told again after a reload)", problem);
+    }
+
     @SubscribeEvent
     public static void sync(OnDatapackSyncEvent event) {
         FinishOffer now = offer;
@@ -153,8 +168,7 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         }
         double[] bands = now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers();
         CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(), bands, WorldMode.current(),
-                WorldMode.current() == Mode.UNLOCK ? UnlockSync.table() : new byte[0],
-                problem -> TaczSpray.LOG.error("Unlock mode: {}", problem));
+                WorldMode.current() == Mode.UNLOCK ? UnlockSync.table() : new byte[0], FinishTables::tableTooLarge);
         List<CustomPacketPayload> messages = new ArrayList<>();
         for (CustomFinish c : now.custom().values()) {
             messages.add(CustomLookMessage.of(c.look()));
