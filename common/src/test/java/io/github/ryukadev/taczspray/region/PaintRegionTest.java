@@ -72,7 +72,7 @@ class PaintRegionTest {
         return PaintRegion.mark(alpha, geo, PaintRegion.Selection.bones(bones, exclude, moving));
     }
 
-    /** One cube alone: every texel of its six faces, each at its texel's centre on its face, none shared. */
+    /** One cube alone: every texel of its six faces, each at its texel's centre on its face, none shared, exposed. */
     @Test
     void oneCube() {
         JsonObject g = geo(bone("body", null, cube(xyz(0, 0, 0), xyz(2, 3, 4), 0, 0)));
@@ -86,7 +86,9 @@ class PaintRegionTest {
             assertNull(t.owner());
             assertFalse(t.shared());
             assertFalse(t.hidden());
-            assertEquals(0.0, t.exposure());
+            // on the outline (the cube is its own hull): fully exposed, plus the edge bonus
+            assertEquals(Exposure.of(new double[][]{t.p()}, r.hull().planes())[0], t.exposure(), 0.0);
+            assertTrue(t.exposure() >= 0.35 && t.exposure() <= 1, "exposure " + t.exposure());
             Face f = t.face();
             double a = ((t.x() + 0.5) - f.u1()) / (f.u2() - f.u1());
             double b = ((t.y() + 0.5) - f.v1()) / (f.v2() - f.v1());

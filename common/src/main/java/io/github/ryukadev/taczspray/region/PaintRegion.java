@@ -19,7 +19,7 @@ import java.util.TreeSet;
  * Which texels of a gun's texture a region paints, and how each is drawn: the face it is on, the face it takes its
  * position from where faces lie on one another (the owner), whether it is so shared, and whether it is left
  * transparent under an owner that covers it. As the generator the shipped regions were made with marks them
- * ({@code paint_region}), to the last bit; the exposure of each texel is not computed here and is 0.
+ * ({@code paint_region}), to the last bit, with how exposed each is ({@link Exposure}).
  *
  * <p>Not painted: decals (faces mostly transparent on the texture: lettering, markings), texels a face that is not
  * painted also uses, and places a face that is not painted lies on in the same plane.
@@ -84,7 +84,7 @@ public final class PaintRegion {
      * @param shared   whether it lies on other painted faces
      * @param hidden   whether it is left transparent, covered by its owner in the same plane
      * @param p        its centre in the model, on its owner's texel grid where it has one other than its face
-     * @param exposure 0..1, how exposed the place is; not computed yet: 0
+     * @param exposure 0..1, how exposed the place is ({@link Exposure}, against the corners of every face seen)
      */
     public record Texel(int x, int y, Face face, @Nullable Face owner, boolean shared, boolean hidden, double[] p,
                         double exposure) {
@@ -109,8 +109,9 @@ public final class PaintRegion {
     /**
      * @param texels    in the order the generator first marked each texel
      * @param texelSize the median size of a painted texel on the model (model units)
+     * @param hull      the outline the exposures were measured from; null when no texel is painted
      */
-    public record Result(List<Texel> texels, double texelSize, Report report) {
+    public record Result(List<Texel> texels, double texelSize, Report report, @Nullable Hull3.Result hull) {
     }
 
     /** A texel being marked: its record may yet lose its transparency to a later face that uses it too. */
@@ -392,12 +393,30 @@ public final class PaintRegion {
             texelSize = sorted[sorted.length / 2];
         }
         List<Texel> out = new ArrayList<>(texels.size());
-        for (Mark t : texels.values()) {
-            out.add(new Texel(t.x, t.y, t.face, t.owner, t.shared, t.hidden, t.p, 0.0));
+        Hull3.Result hull = null;
+        if (!texels.isEmpty()) {
+            // the corners of every face seen (in the model's order, four each): the outline the exposure measures from
+            List<double[]> corners = new ArrayList<>();
+            for (Face f : faces) {
+                if (!unseen.contains(f.bone())) {
+                    corners.addAll(Arrays.asList(f.v()));
+                }
+            }
+            double[][] points = new double[texels.size()][];
+            int i = 0;
+            for (Mark t : texels.values()) {
+                points[i++] = t.p;
+            }
+            hull = Hull3.of(corners.toArray(new double[0][]));
+            double[] e = Exposure.of(points, hull.planes());
+            i = 0;
+            for (Mark t : texels.values()) {
+                out.add(new Texel(t.x, t.y, t.face, t.owner, t.shared, t.hidden, t.p, e[i++]));
+            }
         }
         Report report = new Report(m, decals, sharedUv, zFight, Collections.unmodifiableSet(zFightBones), shared,
                 hiddenCount, texels.size());
-        return new Result(Collections.unmodifiableList(out), texelSize, report);
+        return new Result(Collections.unmodifiableList(out), texelSize, report, hull);
     }
 
     /** The texture's width in the model's texture units, which the texture's own width is a multiple of. */
