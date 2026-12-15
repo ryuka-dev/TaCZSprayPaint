@@ -75,8 +75,13 @@ public final class DrawLogCheck {
 
     private int ticks = -1;
     private boolean killInSave;
-    private final List<Long> plain = new ArrayList<>();
-    private final List<Long> busy = new ArrayList<>();
+    private final List<List<Long>> tickTimes = List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+    private final List<Long> draws = new ArrayList<>();
+    /** The end-of-tick handlers of normal priority, less the draw (the log's reading, mostly), by stretch. */
+    private final List<List<Long>> endTimes = List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+    private long endStart;
+    private long drawNow;
+    private int answered;
     private long tickStart;
 
     private DrawLogCheck() {
@@ -89,6 +94,26 @@ public final class DrawLogCheck {
     public static void start() {
         DrawLogCheck check = new DrawLogCheck();
         MinecraftForge.EVENT_BUS.addListener(check::tick);
+        // last at the end of the tick, after the log has read for its queries: the tick's whole length
+        MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST,
+                (TickEvent.ServerTickEvent e) -> {
+                    if (e.phase == TickEvent.Phase.END) {
+                        check.timed();
+                    }
+                });
+        // around the end-of-tick handlers of normal priority (the log's reading among them)
+        MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.HIGH,
+                (TickEvent.ServerTickEvent e) -> {
+                    if (e.phase == TickEvent.Phase.END) {
+                        check.endStart = System.nanoTime();
+                    }
+                });
+        MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOW,
+                (TickEvent.ServerTickEvent e) -> {
+                    if (e.phase == TickEvent.Phase.END) {
+                        check.endTimed();
+                    }
+                });
         MinecraftForge.EVENT_BUS.addListener((LevelEvent.Save e) -> check.saved(e));
         MinecraftForge.EVENT_BUS.addListener((ServerAboutToStartEvent e) -> check.aboutToStart(e.getServer()));
         MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent e) -> check.ticks = 0);
@@ -96,6 +121,8 @@ public final class DrawLogCheck {
         MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST,
                 (ServerStoppedEvent e) -> {
                     if (run() == 4 || run() == 5) {
+                        // the log's own handler is as late, in no set order: its stop row first, then the end
+                        DrawLog.stopped(e);
                         TaczSpray.LOG.info("[logcheck] the server stopped");
                         Runtime.getRuntime().halt(0);
                     }
@@ -299,37 +326,65 @@ public final class DrawLogCheck {
         TaczSpray.LOG.info("[logcheck] the world copied aside to {}", to);
     }
 
-    /** Run 6: a ten-draw every tick; the ticks' lengths alone, then with the queries kept busy. */
+    /**
+     * Run 6, three stretches of ticks: a ten-draw a tick; that and the log's queries kept busy; the queries alone. The
+     * ticks' whole lengths, and the draws' own.
+     */
     private void bench(MinecraftServer server, ServerPlayer player) {
-        long took = System.nanoTime() - tickStart;
         if (ticks == SETTLE) {
             UnlockBalances.give(player.getUUID(), UnlockBalances.CREDITS, 1_000_000_000L, "logcheck_bench");
         }
         if (ticks <= SETTLE) {
             return;
         }
-        if (ticks <= SETTLE + BENCH_TICKS) {
-            plain.add(took);
-        } else if (ticks <= SETTLE + 2 * BENCH_TICKS) {
-            busy.add(took);
-        }
+        int phase = (ticks - SETTLE - 1) / BENCH_TICKS;
         DrawLogSession s = DrawLog.session();
-        if (ticks > SETTLE + BENCH_TICKS && s != null) {
+        if (phase >= 1 && s != null) {
             // as many queries as there is room for: an admin's of anyone, stats of 30 days, the player's own
-            s.queries().rows(null, 100, null, true, r -> { });
-            s.queries().stats(java.time.LocalDate.now().minusDays(29), true, r -> { });
+            s.queries().rows(null, 100, null, true, r -> answered++);
+            s.queries().stats(java.time.LocalDate.now().minusDays(29), true, r -> answered++);
             s.queries().rows(player.getUUID(), 10, java.time.Instant.now().minusSeconds(3 * 86400), false,
-                    r -> { });
+                    r -> answered++);
         }
-        UnlockActions.draw(player, 10, null);
-        if (ticks == SETTLE + 2 * BENCH_TICKS + 1) {
+        if (phase <= 1) {
+            long t = System.nanoTime();
+            UnlockActions.draw(player, 10, null);
+            drawNow = System.nanoTime() - t;
+            draws.add(drawNow);
+        }
+        if (phase == 3) {
             Checks checks = new Checks(TaczSpray.LOG::info);
-            String a = stats(plain);
-            String b = stats(busy);
-            TaczSpray.LOG.info("[logcheck] bench: a ten-draw a tick, ticks {}; with the log's queries busy {}", a, b);
-            checks.check("the bench ran", !plain.isEmpty() && !busy.isEmpty(), a + " / " + b);
+            String a = stats(tickTimes.get(0));
+            String b = stats(tickTimes.get(1));
+            String c = stats(tickTimes.get(2));
+            TaczSpray.LOG.info("[logcheck] bench, ticks: a ten-draw a tick {}; and the queries busy {}; the queries "
+                    + "alone {}; the draws themselves {}; {} queries answered", a, b, c, stats(draws), answered);
+            TaczSpray.LOG.info("[logcheck] bench, the end of the tick less the draw: {}; {}; {}",
+                    stats(endTimes.get(0)), stats(endTimes.get(1)), stats(endTimes.get(2)));
+            checks.check("the bench ran", answered > 0, a + " / " + b + " / " + c);
             checks.summary();
             Runtime.getRuntime().halt(0);
+        }
+    }
+
+    private void endTimed() {
+        if (run() != 6 || ticks <= SETTLE) {
+            return;
+        }
+        int phase = (ticks - SETTLE - 1) / BENCH_TICKS;
+        if (phase < 3) {
+            endTimes.get(phase).add(System.nanoTime() - endStart - drawNow);
+        }
+        drawNow = 0;
+    }
+
+    private void timed() {
+        if (run() != 6 || ticks <= SETTLE) {
+            return;
+        }
+        int phase = (ticks - SETTLE - 1) / BENCH_TICKS;
+        if (phase < 3) {
+            tickTimes.get(phase).add(System.nanoTime() - tickStart);
         }
     }
 
