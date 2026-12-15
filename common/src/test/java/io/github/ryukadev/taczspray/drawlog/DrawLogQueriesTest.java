@@ -36,7 +36,7 @@ class DrawLogQueriesTest {
     /** Two runs: the first killed (A's last draw not saved), the second going on. */
     private Path twoRuns(TestClock clock) throws IOException {
         Path dir = tmp.resolve("drawlog");
-        DrawLogSession first = new DrawLogSession(dir, clock, NOPLogger.NOP_LOGGER, () -> Cleanup.Limits.NONE, true);
+        DrawLogSession first = new DrawLogSession(dir, clock, NOPLogger.NOP_LOGGER, () -> Cleanup.Limits.NONE);
         first.start(null, null, DrawRows.UNLOCK);
         first.write(draw(A, "a1", -100));
         first.write(draw(B, "b1", -100));
@@ -61,7 +61,7 @@ class DrawLogQueriesTest {
     void aPlayersRowsComeNewestFirstWithWhetherTheyStayed() throws IOException {
         TestClock clock = new TestClock();
         Path dir = twoRuns(clock);
-        DrawLogSession now = new DrawLogSession(dir, clock, NOPLogger.NOP_LOGGER, () -> Cleanup.Limits.NONE, true);
+        DrawLogSession now = new DrawLogSession(dir, clock, NOPLogger.NOP_LOGGER, () -> Cleanup.Limits.NONE);
         now.start(null, null, DrawRows.UNLOCK);
         now.write(draw(A, "a3", -100));
         List<DrawLogQueries.RowsResult> got = new ArrayList<>();
@@ -79,7 +79,7 @@ class DrawLogQueriesTest {
     void recentIsAnyonesAndStopsAtAsManyAsAsked() throws IOException {
         TestClock clock = new TestClock();
         Path dir = twoRuns(clock);
-        DrawLogQueries q = new DrawLogQueries(dir, clock, NOPLogger.NOP_LOGGER, true);
+        DrawLogQueries q = new DrawLogQueries(dir, clock, NOPLogger.NOP_LOGGER);
         List<DrawLogQueries.RowsResult> got = new ArrayList<>();
         q.rows(null, 2, null, true, got::add);
         drain(q, clock);
@@ -93,7 +93,7 @@ class DrawLogQueriesTest {
     void sinceLeavesOutOlderRows() throws IOException {
         TestClock clock = new TestClock();
         Path dir = twoRuns(clock);
-        DrawLogQueries q = new DrawLogQueries(dir, clock, NOPLogger.NOP_LOGGER, true);
+        DrawLogQueries q = new DrawLogQueries(dir, clock, NOPLogger.NOP_LOGGER);
         List<DrawLogQueries.RowsResult> got = new ArrayList<>();
         q.rows(A, 10, clock.now().minusSeconds(90), false, got::add);
         drain(q, clock);
@@ -104,7 +104,7 @@ class DrawLogQueriesTest {
     void manyRowsAreReadInPiecesUnderTheBudget() throws IOException {
         Path dir = tmp.resolve("drawlog");
         TestClock clock = new TestClock();
-        DrawLogSession s = new DrawLogSession(dir, clock, NOPLogger.NOP_LOGGER, () -> Cleanup.Limits.NONE, true);
+        DrawLogSession s = new DrawLogSession(dir, clock, NOPLogger.NOP_LOGGER, () -> Cleanup.Limits.NONE);
         s.start(null, null, DrawRows.UNLOCK);
         for (int i = 0; i < 3000; i++) {
             s.write(draw(i % 3 == 0 ? A : B, "l" + i, -10));
@@ -134,7 +134,7 @@ class DrawLogQueriesTest {
     void adminsAreAnsweredFirstAndTheQueuesAreBounded() throws IOException {
         TestClock clock = new TestClock();
         Path dir = twoRuns(clock);
-        DrawLogQueries q = new DrawLogQueries(dir, clock, NOPLogger.NOP_LOGGER, true);
+        DrawLogQueries q = new DrawLogQueries(dir, clock, NOPLogger.NOP_LOGGER);
         List<String> order = new ArrayList<>();
         for (int i = 0; i < DrawLogQueries.MOST_PLAYER_WAITING; i++) {
             assertTrue(q.rows(A, 1, null, false, r -> order.add("player")));
@@ -156,7 +156,7 @@ class DrawLogQueriesTest {
     void statsSumWhatStayedApartFromWhatWentBack() throws IOException {
         TestClock clock = new TestClock();
         Path dir = twoRuns(clock);
-        DrawLogSession now = new DrawLogSession(dir, clock, NOPLogger.NOP_LOGGER, () -> Cleanup.Limits.NONE, true);
+        DrawLogSession now = new DrawLogSession(dir, clock, NOPLogger.NOP_LOGGER, () -> Cleanup.Limits.NONE);
         now.start(null, null, DrawRows.UNLOCK);
         now.write(Row.of(Kind.REFUND).player(A, "a").set(DrawLogFormat.MODE, DrawRows.UNLOCK)
                 .set(DrawLogFormat.PAY, Payment.REFUND.code()).set(DrawLogFormat.PIGMENT, 7));
@@ -182,7 +182,7 @@ class DrawLogQueriesTest {
     @Test
     void aFolderWithoutALogAnswersEmpty() {
         TestClock clock = new TestClock();
-        DrawLogQueries q = new DrawLogQueries(tmp.resolve("none"), clock, NOPLogger.NOP_LOGGER, true);
+        DrawLogQueries q = new DrawLogQueries(tmp.resolve("none"), clock, NOPLogger.NOP_LOGGER);
         List<DrawLogQueries.RowsResult> got = new ArrayList<>();
         q.rows(A, 5, null, true, got::add);
         drain(q, clock);

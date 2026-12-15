@@ -32,11 +32,20 @@ public enum Kind {
 
     /** The server started: the run the rows after it belong to ({@code run} is this row's {@code seq}). */
     START(false),
-    /** The server stopped and saved everything (also after a crash that threw: the server still stops and saves). */
+    /** The server stopped (its world save, when it worked, is the {@link #SAVE} before this). */
     STOP(false),
     /** Written as the server starts: the run before did not stop (it was killed); nothing it had not saved is kept. */
     CRASH(false),
-    /** The world saved (decision A says exactly when; see the writer's caller). */
+    /**
+     * A full world save began ({@code note} {@code upto=<seq>}: the rows up to that one are in it). Killed before its
+     * {@link #SAVE}, the server may or may not have written level.dat: those rows cannot be told.
+     */
+    SAVING(false),
+    /**
+     * A full world save finished, level.dat and all ({@code note} {@code upto=<seq>}: only rows up to that one are in
+     * it). Written at the end of the first tick after the save returned, or as the server closes the overworld after
+     * saving it on the way down.
+     */
     SAVE(false),
     /** A player's own file ({@code note} {@code inv}) or unlock record ({@code note} {@code rec}) was written. */
     SAVED(false),

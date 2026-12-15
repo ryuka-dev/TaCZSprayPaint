@@ -15,14 +15,19 @@ import java.util.UUID;
 /**
  * Whether each row of the draw log stayed: worked out when the log is read, from the markers after the row (the log is
  * never changed afterwards). Rows go in in the order they were written; each is told to the listener as it goes in
- * ({@link Status#PENDING} or already settled) and again whenever its status changes.
+ * ({@link Status#PENDING}, or already settled) and again whenever its status changes.
  *
  * <ul>
- * <li>A row is {@link Status#OK} once the saves it needs came after it ({@link #needs}): the player's own file
- * ({@code saved inv}), their unlock record ({@code saved rec}), world saves ({@code save}). A {@code stop} is every
- * world save; a row still waiting then for its player's file or record was not written: {@link Status#UNCHECKED}.</li>
+ * <li>A row is {@link Status#OK} once every save it needs ({@link Needs}, its {@code needs} column) came after it: the
+ * player's own file ({@code saved <uuid> inv}), their unlock record ({@code saved <uuid> rec}), a full world save
+ * that took it in ({@code save upto=<seq>} with {@code upto} at or after the row). A row whose {@code needs} is empty or
+ * unknown is {@link Status#UNCHECKED}.</li>
  * <li>A run that did not stop (the next {@code start}, or {@code crash}) was killed: what it had not saved is
- * {@link Status#VOID}, rolled back with the world.</li>
+ * {@link Status#VOID}, rolled back with the world; except a row that only waited for a world save that had begun
+ * ({@code saving upto=<seq>}) and not finished: level.dat may or may not have been written ({@link Status#UNCHECKED}).
+ * </li>
+ * <li>{@code stop} confirms nothing itself (the world save on the way down is its own {@code save}): what still waits
+ * then was not written, or cannot be told ({@link Status#UNCHECKED}).</li>
  * <li>{@code dropped}: the player's record changed and was not written before the server stopped:
  * {@link Status#DROPPED}.</li>
  * <li>{@code mismatch}: the player's record did not go with their own data after a crash and was kept as it was, so
@@ -54,41 +59,34 @@ public final class DrawLogJudge {
         void status(Row row, @Nullable Status before, Status now);
     }
 
-    /**
-     * The saves that confirm a row.
-     *
-     * @param inv   the player's own file ({@code saved <uuid> inv})
-     * @param rec   the player's unlock record ({@code saved <uuid> rec})
-     * @param saves how many world saves ({@code save}) after it
-     */
-    public record Needs(boolean inv, boolean rec, int saves) {
-        public static final Needs NONE = new Needs(false, false, 0);
-
-        public boolean none() {
-            return !inv && !rec && saves <= 0;
-        }
-    }
-
     /** Rows kept for a later {@code mismatch}, at most (the oldest go first). */
     static final int MOST_KEPT_VOID = 100_000;
 
     private static final class Waiting {
         final Row row;
+        final long seq;
         @Nullable
         final UUID uuid;
         boolean inv;
         boolean rec;
-        int saves;
+        boolean world;
+        /** A full world save that takes it in began (and may not have finished). */
+        boolean saving;
         /** Rows may be missing after it: not voided, but unchecked, when its run was killed. */
         boolean afterGap;
         Status status = Status.PENDING;
 
         Waiting(Row row, @Nullable UUID uuid, Needs needs) {
             this.row = row;
+            this.seq = row.seq();
             this.uuid = uuid;
             this.inv = needs.inv();
             this.rec = needs.rec();
-            this.saves = needs.saves();
+            this.world = needs.world();
+        }
+
+        boolean done() {
+            return !inv && !rec && !world;
         }
     }
 
@@ -98,8 +96,6 @@ public final class DrawLogJudge {
     /** Rows that went void needing the player's record, kept until the record says whether it went back too. */
     private final Map<UUID, List<Waiting>> voidForRecord = new HashMap<>();
     private final Deque<Waiting> voidOrder = new ArrayDeque<>();
-    @Nullable
-    private UUID host;
     private long lastSeq = -1;
     private long gaps;
     private long missing;
@@ -137,25 +133,30 @@ public final class DrawLogJudge {
         lastSeq = seq;
         UUID uuid = row.uuid();
         switch (kind) {
-            case START -> {
-                // a start with rows still waiting: the run before did not stop, whether or not its crash row is here
-                killed();
-                host = uuid;
-            }
-            case CRASH -> killed();
+            // a start with rows still waiting: the run before did not stop, whether or not its crash row is here
+            case START, CRASH -> killed();
             case STOP -> stopped();
-            case SAVE -> {
+            case SAVING -> {
+                long upto = upto(row);
                 for (Waiting w : waiting) {
-                    if (w.saves > 0) {
-                        w.saves--;
+                    if (w.world && w.seq <= upto) {
+                        w.saving = true;
+                    }
+                }
+            }
+            case SAVE -> {
+                long upto = upto(row);
+                for (Waiting w : waiting) {
+                    if (w.seq <= upto) {
+                        w.world = false;
                     }
                 }
                 settle();
             }
             case SAVED -> {
                 if (uuid != null) {
-                    boolean rec = row.get(DrawLogFormat.NOTE).equals("rec");
-                    boolean inv = row.get(DrawLogFormat.NOTE).equals("inv");
+                    boolean rec = row.get(DrawLogFormat.NOTE).equals(Needs.REC);
+                    boolean inv = row.get(DrawLogFormat.NOTE).equals(Needs.INV);
                     for (Waiting w : waiting) {
                         if (uuid.equals(w.uuid)) {
                             w.inv &= !inv;
@@ -194,9 +195,12 @@ public final class DrawLogJudge {
             }
             case GAP -> gap(missingIn(row.get(DrawLogFormat.NOTE)));
             default -> {
-                Needs needs = needs(row, host);
+                Needs needs = Needs.parse(row.get(DrawLogFormat.NEEDS));
                 Waiting w = new Waiting(row, uuid, needs);
-                if (needs.none()) {
+                if (!needs.known()) {
+                    w.status = Status.UNCHECKED;
+                    listener.status(row, null, Status.UNCHECKED);
+                } else if (w.done()) {
                     w.status = Status.OK;
                     listener.status(row, null, Status.OK);
                 } else {
@@ -223,7 +227,8 @@ public final class DrawLogJudge {
 
     private void killed() {
         for (Waiting w : waiting) {
-            if (w.afterGap) {
+            boolean onlyTheWorldBegun = !w.inv && !w.rec && w.world && w.saving;
+            if (w.afterGap || onlyTheWorldBegun) {
                 change(w, Status.UNCHECKED);
             } else {
                 change(w, Status.VOID);
@@ -246,10 +251,10 @@ public final class DrawLogJudge {
         }
     }
 
-    /** The server stopped and saved everything: what still waits for a player's file or record was not written. */
+    /** The server stopped: what still waits was not written on the way down, or cannot be told. */
     private void stopped() {
         for (Waiting w : waiting) {
-            change(w, w.inv || w.rec ? Status.UNCHECKED : Status.OK);
+            change(w, Status.UNCHECKED);
         }
         waiting.clear();
     }
@@ -257,7 +262,7 @@ public final class DrawLogJudge {
     private void settle() {
         for (Iterator<Waiting> it = waiting.iterator(); it.hasNext(); ) {
             Waiting w = it.next();
-            if (!w.inv && !w.rec && w.saves <= 0) {
+            if (w.done()) {
                 it.remove();
                 change(w, Status.OK);
             }
@@ -280,6 +285,19 @@ public final class DrawLogJudge {
         }
     }
 
+    /** The last row a {@code saving} or {@code save} row takes in ({@code upto=<seq>}); -1 when it does not say. */
+    static long upto(Row row) {
+        String note = row.get(DrawLogFormat.NOTE);
+        if (!note.startsWith("upto=")) {
+            return -1;
+        }
+        try {
+            return Long.parseLong(note.substring(5));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
     /** How many rows a gap row says are missing ({@code missing <from>-<to>}); 0 when it does not say. */
     static long missingIn(String note) {
         String s = note.startsWith("missing ") ? note.substring(8) : "";
@@ -294,85 +312,6 @@ public final class DrawLogJudge {
         } catch (NumberFormatException e) {
             return 0;
         }
-    }
-
-    // --- which saves a row needs
-
-    /**
-     * Which saves confirm a row: what the row says ({@link DrawLogFormat#NEEDS}, when its file has the column), else
-     * worked out here.
-     *
-     * <p>TODO(decision A, decision B): this is the one place the open decisions land. B: whether rows say it themselves
-     * (then {@link #needs(Row, UUID)} only reads the column, and {@link #byKind} moves to where rows are written). A:
-     * when a single-player or LAN host's rows count as saved; for now as the design has it (only the second world save
-     * after the row, or a stop: the save after one shows that one's level.dat was written), see {@link #HOST_SAVES}.
-     */
-    static Needs needs(Row row, @Nullable UUID host) {
-        String said = row.get(DrawLogFormat.NEEDS);
-        if (!said.isEmpty()) {
-            return parse(said);
-        }
-        UUID uuid = row.uuid();
-        if (uuid != null && uuid.equals(host)) {
-            // TODO(decision A): the host's own file is not what the host is loaded from (level.dat is)
-            return new Needs(false, false, HOST_SAVES);
-        }
-        return byKind(row);
-    }
-
-    /** TODO(decision A): how many world saves after a row confirm a host's row. */
-    static final int HOST_SAVES = 2;
-
-    /** The {@code needs} column read: {@code inv}, {@code rec}, {@code world}, comma-separated. */
-    static Needs parse(String said) {
-        boolean inv = false;
-        boolean rec = false;
-        int saves = 0;
-        for (String part : said.split(",")) {
-            switch (part.trim()) {
-                case "inv" -> inv = true;
-                case "rec" -> rec = true;
-                case "world" -> saves = HOST_SAVES;
-                default -> {
-                }
-            }
-        }
-        return new Needs(inv, rec, saves);
-    }
-
-    /**
-     * What a row of a player who is not the host needs, by what it changed: their own file when it changed their
-     * inventory (an item used up, a gun sprayed, cans given), their unlock record when it changed that (a draw,
-     * an exchange, a balance, an unlock), a world save when it changed neither of a player's (a deposit's summary, the
-     * scoreboard; a machine's player, whose items are in the world).
-     */
-    static Needs byKind(Row row) {
-        Kind kind = row.kind();
-        UUID uuid = row.uuid();
-        if (kind == null || !kind.result()) {
-            return Needs.NONE;
-        }
-        if (uuid == null || kind == Kind.DEPOSIT || row.get(DrawLogFormat.BY).equals("machine")) {
-            return new Needs(false, false, 1);
-        }
-        boolean unlock = row.get(DrawLogFormat.MODE).equals("unlock");
-        Payment pay = row.pay();
-        boolean usedItem = pay != null && pay.item() && !row.flag(DrawLogFormat.FREE);
-        return switch (kind) {
-            case DRAW -> unlock ? new Needs(usedItem, true, 0) : new Needs(true, false, 0);
-            case PICK, STRIP, GIVE -> new Needs(true, false, 0);
-            case EXCHANGE, REFUND, BALANCE, UNLOCK, LOCK -> new Needs(false, true, 0);
-            default -> new Needs(false, false, 1);
-        };
-    }
-
-    /** The rows waiting now, for a reader that stops early. */
-    List<Row> waiting() {
-        List<Row> out = new ArrayList<>();
-        for (Waiting w : waiting) {
-            out.add(w.row);
-        }
-        return out;
     }
 
     /** For tests: the status of each row fed, by seq, as it is now. */

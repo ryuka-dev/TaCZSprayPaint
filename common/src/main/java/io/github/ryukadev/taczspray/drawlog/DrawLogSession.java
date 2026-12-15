@@ -37,12 +37,16 @@ public final class DrawLogSession {
     private long lastTick;
     private boolean ticked;
     private int putOff;
+    @Nullable
+    private UUID host;
+    /** A full world save began and its {@code save} row is not written yet. */
+    private boolean saving;
+    private long savingUpto;
 
-    /** @param hostless a dedicated server */
-    public DrawLogSession(Path dir, LogClock clock, Logger log, Supplier<Cleanup.Limits> limits, boolean hostless) {
+    public DrawLogSession(Path dir, LogClock clock, Logger log, Supplier<Cleanup.Limits> limits) {
         this.clock = clock;
         this.writer = new DrawLogWriter(dir, clock, log, limits);
-        this.queries = new DrawLogQueries(dir, clock, log, hostless);
+        this.queries = new DrawLogQueries(dir, clock, log);
     }
 
     /**
@@ -52,6 +56,7 @@ public final class DrawLogSession {
      * @param mode {@link DrawRows#SPRAY} or {@link DrawRows#UNLOCK}
      */
     public void start(@Nullable UUID host, @Nullable String hostName, String mode) {
+        this.host = host;
         writer.start(Row.of(Kind.START).player(host, hostName).set(DrawLogFormat.MODE, mode));
         queries.liveRun(writer.run());
     }
@@ -62,7 +67,7 @@ public final class DrawLogSession {
         queries.clear();
     }
 
-    /** The rows of one payment (or one row). */
+    /** The rows of one payment (or one row); each result row is told which saves confirm it ({@link Needs#of}). */
     public void write(List<Row> rows) {
         if (rows.isEmpty()) {
             return;
@@ -70,9 +75,13 @@ public final class DrawLogSession {
         for (Row r : rows) {
             UUID u = r.uuid();
             Kind k = r.kind();
-            if (u != null && k != null && k.result()) {
-                awaitingInv.add(u);
-                awaitingRec.add(u);
+            if (k != null && k.result()) {
+                Needs needs = Needs.of(r, u != null && u.equals(host));
+                r.set(DrawLogFormat.NEEDS, needs == null ? null : needs.format());
+                if (u != null) {
+                    awaitingInv.add(u);
+                    awaitingRec.add(u);
+                }
             }
         }
         writer.write(rows);
@@ -106,9 +115,35 @@ public final class DrawLogSession {
         writer.write(Row.of(Kind.DROPPED).set(DrawLogFormat.UUID, player));
     }
 
-    /** A world save ({@link Kind#SAVE}); when it is written is the caller's (decision A). */
-    public void saved() {
-        writer.write(Row.of(Kind.SAVE));
+    /**
+     * A full world save is going on (the server says it is saving as a player's file or the overworld is written):
+     * the first time in a save, a {@link Kind#SAVING} row takes in the rows written so far. Rows written after this
+     * (by handlers running during the save) are not in its snapshot of the host.
+     */
+    public void saveGoingOn() {
+        if (!saving) {
+            saving = true;
+            savingUpto = writer.lastSeq();
+            writer.write(Row.of(Kind.SAVING).set(DrawLogFormat.NOTE, "upto=" + savingUpto));
+        }
+    }
+
+    /** The end of a tick when the server is not saving: a full save that began has returned, level.dat and all. */
+    public void saveDone() {
+        if (saving) {
+            saving = false;
+            writer.write(Row.of(Kind.SAVE).set(DrawLogFormat.NOTE, "upto=" + savingUpto));
+        }
+    }
+
+    /**
+     * The overworld is closed as the server stops, which it only does once its last save returned: that save is
+     * written. A save not seen begin takes in every row so far.
+     */
+    public void worldClosed() {
+        long upto = saving ? savingUpto : writer.lastSeq();
+        saving = false;
+        writer.write(Row.of(Kind.SAVE).set(DrawLogFormat.NOTE, "upto=" + upto));
     }
 
     /** Reads for the queries waiting, unless the server is behind (the last tick was late). Each tick's end. */

@@ -72,17 +72,13 @@ public final class DrawLogFormat {
     /** 1 when the item was not used up (creative mode). */
     public static final String FREE = "free";
     public static final String NOTE = "note";
-    /**
-     * TODO(decision B): whether each row says which saves confirm it ({@code inv}, {@code rec}, {@code world}). Not
-     * written yet; when it is, add it to {@link #COLUMNS} and fill it in where rows are made. {@link DrawLogJudge}
-     * already reads it when a file has it.
-     */
+    /** Which saves confirm the row ({@link Needs}): {@code inv}, {@code rec}, {@code world}, joined with {@code +}. */
     public static final String NEEDS = "needs";
 
     /** The columns written, in order. Reading goes by each file's own header, so changing this keeps old files readable. */
     public static final List<String> COLUMNS = List.of(TIME, SEQ, RUN, KIND, UUID, NAME, MODE, PAY, POOL, REF, SLOT,
             LOOK, GRADE, WEAR, NOS, NEW, PITY, OWED, CREDITS, CREDITS_AFTER, PIGMENT, PIGMENT_AFTER, GUN, REPLACED, BY,
-            FREE, NOTE);
+            FREE, NEEDS, NOTE);
     static final Set<String> NUMBERS = Set.of(SEQ, RUN, SLOT, GRADE, WEAR, NEW, PITY, OWED, CREDITS, CREDITS_AFTER,
             PIGMENT, PIGMENT_AFTER, FREE);
     private static final Pattern NUMBER = Pattern.compile("-?[0-9]{1,19}(\\.[0-9]{1,12})?");

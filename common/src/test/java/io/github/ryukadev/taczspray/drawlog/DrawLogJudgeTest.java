@@ -9,22 +9,34 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
-/**
- * The judge on the cases of the design's review (critique-2 S1 to S13) that do not depend on the two open decisions
- * (a host's rows, and whether rows say what they need): every run here is a dedicated server's, no row says.
- */
+/** The judge on the cases of the design's review (critique-2 S1 to S13) and of the decisions on hosts and saves. */
 class DrawLogJudgeTest {
     private static final UUID A = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID B = UUID.fromString("00000000-0000-0000-0000-00000000000b");
+    private static final UUID HOST = UUID.fromString("00000000-0000-0000-0000-0000000000ff");
 
-    /** A log being made, numbered as the writer numbers it. */
+    /** A log being made, numbered as the writer numbers it, each result row told its needs as the session does. */
     private static final class Log {
         final List<Row> rows = new ArrayList<>();
         long seq;
+        UUID host;
+
+        /** As written, its needs as it says. */
+        Row raw(Row r) {
+            r.set(DrawLogFormat.SEQ, ++seq);
+            rows.add(r);
+            return r;
+        }
 
         Row add(Row r) {
             r.set(DrawLogFormat.SEQ, ++seq);
+            Kind k = r.kind();
+            if (k != null && k.result() && !r.has(DrawLogFormat.NEEDS)) {
+                Needs n = Needs.of(r, r.uuid() != null && r.uuid().equals(host));
+                r.set(DrawLogFormat.NEEDS, n.format());
+            }
             rows.add(r);
             return r;
         }
@@ -41,8 +53,15 @@ class DrawLogJudgeTest {
             add(Row.of(Kind.CRASH));
         }
 
-        void save() {
-            add(Row.of(Kind.SAVE));
+        /** A full save that began after the rows so far (and finished, unless killed first). */
+        long saving() {
+            long upto = seq;
+            add(Row.of(Kind.SAVING).set(DrawLogFormat.NOTE, "upto=" + upto));
+            return upto;
+        }
+
+        void save(long upto) {
+            add(Row.of(Kind.SAVE).set(DrawLogFormat.NOTE, "upto=" + upto));
         }
 
         void saved(UUID u, String what) {
@@ -82,6 +101,8 @@ class DrawLogJudgeTest {
         }
     }
 
+    // --- dedicated servers: the players' own files and records
+
     @Test
     void s1KilledWhileOnAfterADraw() {
         Log log = new Log();
@@ -107,11 +128,13 @@ class DrawLogJudgeTest {
     }
 
     @Test
-    void s3ACrashThatThrowsStillStopsAndSaves() {
+    void s3ACrashThatThrowsStillSavesOnTheWayDown() {
         Log log = new Log();
         log.start();
         long draw = log.spray(A);
+        log.saving();
         log.saved(A, "inv");
+        log.save(log.seq);
         log.stop();
         log.start();
         assertEquals(Status.OK, log.judge(true).get(draw));
@@ -124,7 +147,7 @@ class DrawLogJudgeTest {
         long can = log.can(A, false);
         log.saved(A, "inv");
         log.start();
-        // the known limit: the can was taken, the record went back; the row says rolled back
+        // no state of its own for half: the can was taken, the record went back; the row says rolled back
         assertEquals(Status.VOID, log.judge(true).get(can));
     }
 
@@ -180,7 +203,7 @@ class DrawLogJudgeTest {
         log.start();
         long admin = log.add(Row.of(Kind.BALANCE).player(A, "a").set(DrawLogFormat.MODE, DrawRows.UNLOCK)
                 .set(DrawLogFormat.PAY, Payment.ADMIN.code())).seq();
-        log.save();
+        log.save(log.saving());
         log.start();
         assertEquals(Status.VOID, log.judge(true).get(admin));
     }
@@ -267,11 +290,11 @@ class DrawLogJudgeTest {
     }
 
     @Test
-    void aDepositSummaryNeedsAWorldSave() {
+    void aDepositSummaryNeedsAFullSave() {
         Log log = new Log();
         log.start();
         long dep = log.add(DrawRows.deposit("kills", 3, 2, 50, "Server")).seq();
-        log.save();
+        log.save(log.saving());
         long late = log.add(DrawRows.deposit("kills", 4, 2, 50, "Server")).seq();
         log.start();
         Map<Long, Status> s = log.judge(true);
@@ -280,13 +303,126 @@ class DrawLogJudgeTest {
     }
 
     @Test
-    void whatEachRowNeedsWhenItIsNotTheHosts() {
-        assertEquals(new DrawLogJudge.Needs(true, false, 0), DrawLogJudge.byKind(Row.of(Kind.STRIP).player(A, "a")
-                .set(DrawLogFormat.MODE, DrawRows.SPRAY).set(DrawLogFormat.PAY, Payment.REMOVER.code())));
-        assertEquals(new DrawLogJudge.Needs(false, true, 0), DrawLogJudge.byKind(Row.of(Kind.EXCHANGE)
-                .player(A, "a").set(DrawLogFormat.MODE, DrawRows.UNLOCK)));
-        assertEquals(new DrawLogJudge.Needs(false, false, 1), DrawLogJudge.byKind(Row.of(Kind.DRAW).player(A, "a")
-                .set(DrawLogFormat.MODE, DrawRows.SPRAY).set(DrawLogFormat.BY, DrawRows.MACHINE)));
-        assertEquals(DrawLogJudge.Needs.NONE, DrawLogJudge.byKind(Row.of(Kind.SAVE)));
+    void aRowThatDoesNotSayWhatItNeedsCannotBeTold() {
+        Log log = new Log();
+        log.start();
+        long none = log.raw(Row.of(Kind.DRAW).player(A, "a")).seq();
+        long later = log.raw(Row.of(Kind.DRAW).player(A, "a").set(DrawLogFormat.NEEDS, "inv+moon")).seq();
+        long ok = log.raw(Row.of(Kind.DRAW).player(A, "a").set(DrawLogFormat.NEEDS, "inv")).seq();
+        log.saved(A, "inv");
+        Map<Long, Status> s = log.judge(true);
+        assertEquals(Status.UNCHECKED, s.get(none));
+        assertEquals(Status.UNCHECKED, s.get(later));
+        assertEquals(Status.OK, s.get(ok));
+    }
+
+    // --- a single-player or LAN host: only a full save that took the row in
+
+    @Test
+    void aHostsRowIsSavedByTheFullSaveThatTookItIn() {
+        Log log = new Log();
+        log.host = HOST;
+        log.start();
+        long draw = log.can(HOST, false);
+        long upto = log.saving();
+        log.saved(HOST, "inv");
+        log.saved(HOST, "rec");
+        log.save(upto);
+        log.start();
+        assertEquals(Status.OK, log.judge(true).get(draw));
+    }
+
+    @Test
+    void theHostsOwnFileIsNotWhatTheHostIsLoadedFrom() {
+        Log log = new Log();
+        log.host = HOST;
+        log.start();
+        long draw = log.spray(HOST);
+        log.saved(HOST, "inv");
+        log.start();
+        assertEquals(Status.VOID, log.judge(true).get(draw));
+    }
+
+    @Test
+    void aRowWrittenDuringOrAfterTheSaveIsNotInIt() {
+        // a template the owner set up runs at the end of the saving tick, or the host draws in the pause menu
+        Log log = new Log();
+        log.host = HOST;
+        log.start();
+        long upto = log.saving();
+        long during = log.credits(HOST);
+        log.saved(HOST, "rec");
+        log.save(upto);
+        log.start();
+        assertEquals(Status.VOID, log.judge(true).get(during));
+    }
+
+    @Test
+    void killedWhileASaveWasGoingOnOrPausedCannotBeTold() {
+        // pausing saves at once and then no tick ends until the game goes on: the save row never came
+        Log log = new Log();
+        log.host = HOST;
+        log.start();
+        long before = log.spray(HOST);
+        long rec = log.credits(HOST);
+        log.saving();
+        log.saved(HOST, "rec");
+        long whilePaused = log.spray(HOST);
+        log.start();
+        Map<Long, Status> s = log.judge(true);
+        assertEquals(Status.UNCHECKED, s.get(before));
+        assertEquals(Status.UNCHECKED, s.get(rec));
+        assertEquals(Status.VOID, s.get(whilePaused));
+    }
+
+    @Test
+    void aRecordNotWrittenInTheSaveGoesBackEvenIfLevelDatMayHaveBeen() {
+        Log log = new Log();
+        log.host = HOST;
+        log.start();
+        long rec = log.credits(HOST);
+        log.saving();
+        log.start();
+        assertEquals(Status.VOID, log.judge(true).get(rec));
+    }
+
+    @Test
+    void theStopConfirmsNothingWithoutTheSaveOnTheWayDown() {
+        Log log = new Log();
+        log.host = HOST;
+        log.start();
+        long draw = log.spray(HOST);
+        long upto = log.saving();
+        log.stop();
+        assertEquals(Status.UNCHECKED, log.judge(false).get(draw));
+        log.rows.remove(log.rows.size() - 1);
+        log.seq--;
+        // the overworld closed after its last save returned
+        log.save(upto);
+        log.stop();
+        assertEquals(Status.OK, log.judge(false).get(draw));
+    }
+
+    // --- needs
+
+    @Test
+    void whatEachRowNeeds() {
+        Row strip = Row.of(Kind.STRIP).player(A, "a").set(DrawLogFormat.MODE, DrawRows.SPRAY)
+                .set(DrawLogFormat.PAY, Payment.REMOVER.code());
+        assertEquals("inv", Needs.of(strip, false).format());
+        assertEquals("world", Needs.of(strip, true).format());
+        Row exchange = Row.of(Kind.EXCHANGE).player(A, "a").set(DrawLogFormat.MODE, DrawRows.UNLOCK);
+        assertEquals("rec", Needs.of(exchange, false).format());
+        assertEquals("rec+world", Needs.of(exchange, true).format());
+        Row can = Row.of(Kind.DRAW).player(A, "a").set(DrawLogFormat.MODE, DrawRows.UNLOCK)
+                .set(DrawLogFormat.PAY, Payment.SERIES_CASE.code());
+        assertEquals("inv+rec", Needs.of(can, false).format());
+        assertEquals("rec+world", Needs.of(can, true).format());
+        Row machine = Row.of(Kind.DRAW).player(A, "a").set(DrawLogFormat.MODE, DrawRows.SPRAY)
+                .set(DrawLogFormat.BY, DrawRows.MACHINE);
+        assertEquals("world", Needs.of(machine, false).format());
+        assertNull(Needs.of(Row.of(Kind.SAVE), false));
+        assertEquals(new Needs(true, true, true, true), Needs.parse("inv+rec+world"));
+        assertEquals(Needs.UNKNOWN, Needs.parse("inv,rec"));
     }
 }

@@ -18,11 +18,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -74,18 +72,15 @@ public final class DrawLogQueries {
     private final Path dir;
     private final LogClock clock;
     private final Logger log;
-    private final boolean hostless;
     private final Deque<Job> admin = new ArrayDeque<>();
     private final Deque<Job> players = new ArrayDeque<>();
     /** The run going now (rows of it not yet saved are pending); -1 when the log is not being written. */
     private long liveRun = -1;
 
-    /** @param hostless a dedicated server: no run has a host, so no query looks back for the runs' starts */
-    public DrawLogQueries(Path dir, LogClock clock, Logger log, boolean hostless) {
+    public DrawLogQueries(Path dir, LogClock clock, Logger log) {
         this.dir = dir;
         this.clock = clock;
         this.log = log;
-        this.hostless = hostless;
     }
 
     public void liveRun(long run) {
@@ -204,9 +199,6 @@ public final class DrawLogQueries {
         /** Newest first. */
         final List<Row> kept = new ArrayList<>();
         int found;
-        boolean starts;
-        final Set<Long> runs = new HashSet<>();
-        final Set<Long> started = new HashSet<>();
         boolean complete = true;
         boolean finished;
 
@@ -247,8 +239,7 @@ public final class DrawLogQueries {
                     }
                 }
                 if (bytes >= MOST_ROW_BYTES && !finished) {
-                    // looking back for starts only: the rows are all there
-                    complete = starts;
+                    complete = false;
                     finished = true;
                 }
             }
@@ -265,18 +256,6 @@ public final class DrawLogQueries {
                 }
                 return;
             }
-            if (starts) {
-                if (kind == Kind.START) {
-                    Row row = r.row(from, to);
-                    if (row != null && runs.remove(row.seq())) {
-                        keep(row);
-                    }
-                    if (runs.isEmpty()) {
-                        finished = true;
-                    }
-                }
-                return;
-            }
             boolean mine = who == null || r.fieldIs(from, to, r.uuid, whoBytes);
             if (!mine && (kind.result() || kind.playerMarker())) {
                 return;
@@ -289,33 +268,14 @@ public final class DrawLogQueries {
             if (since != null) {
                 OffsetDateTime t = DrawLogFormat.time(row.get(DrawLogFormat.TIME));
                 if (t != null && t.toInstant().isBefore(since)) {
-                    lookBackForStarts();
+                    finished = true;
                     return;
                 }
             }
             keep(row);
-            if (kind == Kind.START) {
-                started.add(row.seq());
-            }
-            if (kind.result()) {
-                found++;
-                long run = row.number(DrawLogFormat.RUN, -1);
-                if (run >= 0 && !started.contains(run)) {
-                    runs.add(run);
-                }
-                if (found >= most) {
-                    lookBackForStarts();
-                }
-            }
-        }
-
-        /** Enough rows: on a server with a host, read on back for their runs' starts (which say who the host was). */
-        void lookBackForStarts() {
-            runs.removeAll(started);
-            if (hostless || runs.isEmpty()) {
+            if (kind.result() && ++found >= most) {
+                // what is kept is every marker after its oldest row: enough to tell whether each stayed
                 finished = true;
-            } else {
-                starts = true;
             }
         }
 
