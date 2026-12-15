@@ -6,6 +6,7 @@ import io.github.ryukadev.taczspray.UnlockRecord;
 import io.github.ryukadev.taczspray.UnlockStore;
 import io.github.ryukadev.taczspray.Wallet;
 import io.github.ryukadev.taczspray.WorldMode;
+import io.github.ryukadev.taczspray.drawlog.Paid;
 
 import java.util.List;
 import java.util.UUID;
@@ -35,7 +36,7 @@ public final class UnlockBalances {
         }
         return Bank.change(player, r -> Wallet.add(r, currency, Math.min(amount, UnlockRecord.MOST - r.balance(currency))))
                 .map(c -> {
-                    Bank.tell(c, cause, "command", "", List.of(), 0);
+                    Bank.tell(c, cause, "command", "", List.of(), 0, Paid.api(cause));
                     return true;
                 }).orElse(false);
     }
@@ -53,7 +54,7 @@ public final class UnlockBalances {
             return after != null ? after : r;
         }).map(c -> {
             if (taken[0]) {
-                Bank.tell(c, cause, "command", "", List.of(), 0);
+                Bank.tell(c, cause, "command", "", List.of(), 0, Paid.api(cause));
             }
             return taken[0];
         }).orElse(false);

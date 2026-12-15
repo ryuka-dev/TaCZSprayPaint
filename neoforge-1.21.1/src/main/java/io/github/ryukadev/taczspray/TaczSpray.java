@@ -68,6 +68,9 @@ public final class TaczSpray {
         if (CrashCheck.run() > 0) {
             CrashCheck.start();
         }
+        if (io.github.ryukadev.taczspray.dev.DrawLogCheck.run() > 0) {
+            io.github.ryukadev.taczspray.dev.DrawLogCheck.start();
+        }
         if (UnlockCheck.on()) {
             UnlockCheck.start();
         }

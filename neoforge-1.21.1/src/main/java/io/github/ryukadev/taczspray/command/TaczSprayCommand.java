@@ -10,6 +10,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import io.github.ryukadev.taczspray.CustomLook;
+import io.github.ryukadev.taczspray.DrawLog;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.item.CanLabel;
@@ -66,6 +67,7 @@ public final class TaczSprayCommand {
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(TaczSpray.MOD_ID);
         UnlockCommands.addTo(root);
+        LogCommands.addTo(root);
         dispatcher.register(root
                 .then(Commands.literal("choose")
                         .executes(c -> TenPullChoices.reopen(c.getSource().getPlayerOrException())))
@@ -120,7 +122,11 @@ public final class TaczSprayCommand {
     private static int give(CommandContext<CommandSourceStack> c, Item item, CanLabel label, int count)
             throws CommandSyntaxException {
         Collection<ServerPlayer> players = EntityArgument.getPlayers(c, "players");
+        String itemName = item == ModItems.SPRAY_CASE.get() ? "spray_case" : "spray_can";
+        String labelName = label.look() != null ? "look:" + label.look()
+                : label.series() != null ? "series:" + label.series() : "plain";
         for (ServerPlayer player : players) {
+            DrawLog.given(player, c.getSource().getTextName(), itemName, labelName, count);
             int left = count;
             while (left > 0) {
                 ItemStack stack = new ItemStack(item, Math.min(left, PaintingItem.STACK));

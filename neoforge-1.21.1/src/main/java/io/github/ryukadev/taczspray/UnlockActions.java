@@ -9,6 +9,8 @@ import io.github.ryukadev.taczspray.UnlockOutcome.Refused;
 import io.github.ryukadev.taczspray.UnlockOutcome.Rerolled;
 import io.github.ryukadev.taczspray.UnlockOutcome.Text;
 import io.github.ryukadev.taczspray.UnlockOutcome.Unavailable;
+import io.github.ryukadev.taczspray.drawlog.Paid;
+import io.github.ryukadev.taczspray.drawlog.Payment;
 import net.minecraft.server.level.ServerPlayer;
 
 import javax.annotation.Nullable;
@@ -67,8 +69,9 @@ public final class UnlockActions {
         UnlockDraw.Done d = (UnlockDraw.Done) result[0];
         // other mods have their say on the pigment, the draw is told, then the pigment is added and told
         List<UnlockDraw.Pull> pulls = Bank.refundAmounts(player.getUUID(), key, d.pulls());
-        Bank.tell(done.get(), "draw", "draw", key, pulls, d.cost());
-        Bank.payRefund(player.getUUID(), key, pulls);
+        String ref = Bank.tell(done.get(), "draw", "draw", key, pulls, d.cost(),
+                Paid.player(count == 10 ? Payment.CREDITS_TEN : Payment.CREDITS));
+        Bank.payRefund(player.getUUID(), key, pulls, ref);
         return new Drawn(key, pulls, d.cost());
     }
 
@@ -86,7 +89,7 @@ public final class UnlockActions {
             return refusal(no);
         }
         Exchange.Done d = (Exchange.Done) result[0];
-        Bank.tell(done.get(), "exchange", "exchange", "", List.of(), 0);
+        Bank.tell(done.get(), "exchange", "exchange", "", List.of(), 0, Paid.player(Payment.PIGMENT));
         return new Exchanged(d.pigment(), d.credits(), null);
     }
 
@@ -108,7 +111,7 @@ public final class UnlockActions {
             return refusal(no);
         }
         Exchange.Done d = (Exchange.Done) result[0];
-        Bank.tell(done.get(), "exchange", "exchange", from.key(), List.of(), 0);
+        Bank.tell(done.get(), "exchange", "exchange", from.key(), List.of(), 0, Paid.player(Payment.PIGMENT));
         return new Exchanged(d.pigment(), 0, look);
     }
 

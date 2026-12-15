@@ -10,6 +10,8 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import io.github.ryukadev.taczspray.Bank;
 import io.github.ryukadev.taczspray.DepositBatch;
+import io.github.ryukadev.taczspray.DrawLog;
+import io.github.ryukadev.taczspray.drawlog.Paid;
 import io.github.ryukadev.taczspray.Deposits;
 import io.github.ryukadev.taczspray.FinishTable;
 import io.github.ryukadev.taczspray.FinishTables;
@@ -323,7 +325,8 @@ final class UnlockCommands {
             Bank.change(e.getKey(), r -> planned).ifPresent(changes::add);
             total = Math.min(Long.MAX_VALUE / 2, total + planned.balance(currency));
         }
-        changes.forEach(ch -> Bank.tell(ch, "command", "command", "", List.of(), 0));
+        Paid paid = Paid.admin(c.getSource().getTextName());
+        DrawLog.batch(() -> changes.forEach(ch -> Bank.tell(ch, "command", "command", "", List.of(), 0, paid)));
         TaczSpray.LOG.info("{} {} {} {} for {}", c.getSource().getTextName(), verb, amount, currency,
                 targets.stream().map(Target::label).toList());
         Component what = currency(currency, c.getSource());
@@ -385,7 +388,7 @@ final class UnlockCommands {
         Deposits.apply(scores, planned, UnlockStore.depositSources());
         UnlockStore.depositSourcesChanged();
         for (Bank.Change ch : changes) {
-            Bank.tell(ch, "deposit", "command", "", List.of(), 0, objective);
+            Bank.tell(ch, "deposit", "command", "", List.of(), 0, objective, Paid.deposit(source.getTextName()));
             UUID id = ch.after().player();
             long got = planned.plan().entered().getOrDefault(id, 0L);
             ServerPlayer p = server.getPlayerList().getPlayer(id);
@@ -400,6 +403,10 @@ final class UnlockCommands {
                 planned.batch(), id, UnlockStore.get(id).batches().get(objective), points));
         long credits = planned.plan().credits();
         int players = planned.plan().entered().size();
+        if (!changes.isEmpty()) {
+            // one row for the whole deposit: one a player would outgrow the draws a timed deposit runs beside
+            DrawLog.deposited(objective, planned.batch(), players, credits, DrawLog.by(source.getTextName()));
+        }
         Map<DepositBatch.Skip, Integer> skipped = new LinkedHashMap<>(planned.plan().skipped());
         int seen = planned.plan().seen().size();
         skipped.remove(DepositBatch.Skip.SEEN);
@@ -541,7 +548,8 @@ final class UnlockCommands {
         }
         List<Bank.Change> changes = new ArrayList<>();
         next.forEach((id, after) -> Bank.change(id, r -> after).ifPresent(changes::add));
-        changes.forEach(ch -> Bank.tell(ch, "command", "command", "", List.of(), 0));
+        Paid paid = Paid.admin(c.getSource().getTextName());
+        DrawLog.batch(() -> changes.forEach(ch -> Bank.tell(ch, "command", "command", "", List.of(), 0, paid)));
         int n = next.size();
         TaczSpray.LOG.info("{}: {} {} for {} players", c.getSource().getTextName(), said, what, n);
         c.getSource().sendSuccess(() -> Component.translatable("taczspray.unlock." + said, what, n), true);
