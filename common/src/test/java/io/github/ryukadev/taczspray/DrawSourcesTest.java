@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Draws take their numbers from {@link DrawRandom} only: an entity's or a level's random numbers, which vanilla shows
  * its clients, must not decide what a player gets. The shared code and both loaders' server-side code are searched (the
  * client's and the development kit's numbers decide nothing a player keeps); the few lines where a level's numbers
- * only pick a sound's pitch, a particle's place or a mist's colour are listed one by one.
+ * only pick a sound's pitch, a particle's place or a mist's colour, or time something, are listed one by one.
  */
 class DrawSourcesTest {
     private static final Pattern GAME_RANDOM = Pattern.compile("getRandom\\b|\\.random\\b|\\bnew\\s+(?:[\\w.]+\\.)?Random\\(|RandomSource|"
@@ -28,7 +28,9 @@ class DrawSourcesTest {
             "item/PaintingItem.java|0.35f, 1.4f + level.random.nextFloat() * 0.3f, false);",
             "item/PaintingItem.java|level.addParticle(dust, at.x + (level.random.nextDouble() - 0.5) * 0.25,",
             "item/PaintingItem.java|at.y + (level.random.nextDouble() - 0.5) * 0.15, at.z + (level.random.nextDouble() - 0.5) * 0.25,",
-            "item/SprayCanItem.java|return MIST[level.random.nextInt(MIST.length)];");
+            "item/SprayCanItem.java|return MIST[level.random.nextInt(MIST.length)];",
+            // the draw log's clock: how long it reads, and how often it retries a file; never a draw's number
+            "drawlog/LogClock.java|return System.nanoTime();");
 
     @Test
     void serverCodeDrawsOnlyFromDrawRandom() throws IOException {
