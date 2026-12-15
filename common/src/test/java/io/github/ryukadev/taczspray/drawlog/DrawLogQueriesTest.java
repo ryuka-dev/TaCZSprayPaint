@@ -1,0 +1,192 @@
+package io.github.ryukadev.taczspray.drawlog;
+
+import io.github.ryukadev.taczspray.drawlog.DrawLogJudge.Status;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.helpers.NOPLogger;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class DrawLogQueriesTest {
+    private static final UUID A = UUID.fromString("00000000-0000-0000-0000-00000000000a");
+    private static final UUID B = UUID.fromString("00000000-0000-0000-0000-00000000000b");
+
+    @TempDir
+    Path tmp;
+
+    private static Row draw(UUID u, String look, long credits) {
+        return Row.of(Kind.DRAW).player(u, u.equals(A) ? "a" : "b").set(DrawLogFormat.MODE, DrawRows.UNLOCK)
+                .set(DrawLogFormat.PAY, Payment.CREDITS.code()).set(DrawLogFormat.LOOK, look)
+                .set(DrawLogFormat.GRADE, 2).set(DrawLogFormat.SLOT, 0).set(DrawLogFormat.CREDITS, credits);
+    }
+
+    /** Two runs: the first killed (A's last draw not saved), the second going on. */
+    private Path twoRuns(TestClock clock) throws IOException {
+        Path dir = tmp.resolve("drawlog");
+        DrawLogSession first = new DrawLogSession(dir, clock, NOPLogger.NOP_LOGGER, () -> Cleanup.Limits.NONE, true);
+        first.start(null, null, DrawRows.UNLOCK);
+        first.write(draw(A, "a1", -100));
+        first.write(draw(B, "b1", -100));
+        first.recordWritten(A);
+        first.recordWritten(B);
+        clock.seconds(60);
+        first.write(draw(A, "a2", -100));
+        // killed
+        clock.seconds(60);
+        return dir;
+    }
+
+    private static void drain(DrawLogQueries q, TestClock clock) {
+        for (int i = 0; i < 10_000 && q.waiting() > 0; i++) {
+            q.tick(1_000_000);
+            clock.nanos += 50_000_000;
+        }
+        assertEquals(0, q.waiting());
+    }
+
+    @Test
+    void aPlayersRowsComeNewestFirstWithWhetherTheyStayed() throws IOException {
+        TestClock clock = new TestClock();
+        Path dir = twoRuns(clock);
+        DrawLogSession now = new DrawLogSession(dir, clock, NOPLogger.NOP_LOGGER, () -> Cleanup.Limits.NONE, true);
+        now.start(null, null, DrawRows.UNLOCK);
+        now.write(draw(A, "a3", -100));
+        List<DrawLogQueries.RowsResult> got = new ArrayList<>();
+        assertTrue(now.queries().rows(A, 10, null, true, got::add));
+        drain(now.queries(), clock);
+        DrawLogQueries.RowsResult r = got.get(0);
+        assertNull(r.error());
+        assertTrue(r.complete());
+        assertEquals(List.of("a3", "a2", "a1"), r.rows().stream().map(f -> f.row().get(DrawLogFormat.LOOK)).toList());
+        assertEquals(List.of(Status.PENDING, Status.VOID, Status.OK),
+                r.rows().stream().map(DrawLogQueries.Found::status).toList());
+    }
+
+    @Test
+    void recentIsAnyonesAndStopsAtAsManyAsAsked() throws IOException {
+        TestClock clock = new TestClock();
+        Path dir = twoRuns(clock);
+        DrawLogQueries q = new DrawLogQueries(dir, clock, NOPLogger.NOP_LOGGER, true);
+        List<DrawLogQueries.RowsResult> got = new ArrayList<>();
+        q.rows(null, 2, null, true, got::add);
+        drain(q, clock);
+        assertEquals(List.of("a2", "b1"), got.get(0).rows().stream().map(f -> f.row().get(DrawLogFormat.LOOK))
+                .toList());
+        // not running: what the last run had not saved cannot be told
+        assertEquals(Status.UNCHECKED, got.get(0).rows().get(0).status());
+    }
+
+    @Test
+    void sinceLeavesOutOlderRows() throws IOException {
+        TestClock clock = new TestClock();
+        Path dir = twoRuns(clock);
+        DrawLogQueries q = new DrawLogQueries(dir, clock, NOPLogger.NOP_LOGGER, true);
+        List<DrawLogQueries.RowsResult> got = new ArrayList<>();
+        q.rows(A, 10, clock.now().minusSeconds(90), false, got::add);
+        drain(q, clock);
+        assertEquals(List.of("a2"), got.get(0).rows().stream().map(f -> f.row().get(DrawLogFormat.LOOK)).toList());
+    }
+
+    @Test
+    void manyRowsAreReadInPiecesUnderTheBudget() throws IOException {
+        Path dir = tmp.resolve("drawlog");
+        TestClock clock = new TestClock();
+        DrawLogSession s = new DrawLogSession(dir, clock, NOPLogger.NOP_LOGGER, () -> Cleanup.Limits.NONE, true);
+        s.start(null, null, DrawRows.UNLOCK);
+        for (int i = 0; i < 3000; i++) {
+            s.write(draw(i % 3 == 0 ? A : B, "l" + i, -10));
+        }
+        // a line cut short at the end is not read
+        Files.writeString(dir.resolve("draws-2026-12-15.tsv"), "2026-12-15T18:00:00+08:00\t9999\t1\tdraw\t" + A,
+                StandardOpenOption.APPEND);
+        assertTrue(Files.size(dir.resolve("draws-2026-12-15.tsv")) > 5 * DrawLogQueries.CHUNK);
+        // each read of the clock costs a millisecond: one piece a tick
+        clock.step = 1_000_000;
+        List<DrawLogQueries.RowsResult> got = new ArrayList<>();
+        s.queries().rows(A, 2000, null, true, got::add);
+        int ticks = 0;
+        while (s.queries().waiting() > 0) {
+            s.queries().tick(3_000_000);
+            ticks++;
+        }
+        assertTrue(ticks > 5, "ticks " + ticks);
+        List<String> looks = got.get(0).rows().stream().map(f -> f.row().get(DrawLogFormat.LOOK)).toList();
+        assertEquals(1000, looks.size());
+        assertEquals("l2997", looks.get(0));
+        assertEquals("l0", looks.get(999));
+        assertEquals(0, got.get(0).bad());
+    }
+
+    @Test
+    void adminsAreAnsweredFirstAndTheQueuesAreBounded() throws IOException {
+        TestClock clock = new TestClock();
+        Path dir = twoRuns(clock);
+        DrawLogQueries q = new DrawLogQueries(dir, clock, NOPLogger.NOP_LOGGER, true);
+        List<String> order = new ArrayList<>();
+        for (int i = 0; i < DrawLogQueries.MOST_PLAYER_WAITING; i++) {
+            assertTrue(q.rows(A, 1, null, false, r -> order.add("player")));
+        }
+        assertFalse(q.rows(A, 1, null, false, r -> order.add("player")));
+        assertTrue(q.rows(A, 1, null, true, r -> order.add("admin")));
+        clock.step = 0;
+        q.tick(1);
+        clock.nanos += 1;
+        drain(q, clock);
+        assertEquals("admin", order.get(0));
+        q.rows(A, 1, null, true, r -> order.add("dropped"));
+        q.clear();
+        assertEquals(0, q.waiting());
+        assertFalse(order.contains("dropped"));
+    }
+
+    @Test
+    void statsSumWhatStayedApartFromWhatWentBack() throws IOException {
+        TestClock clock = new TestClock();
+        Path dir = twoRuns(clock);
+        DrawLogSession now = new DrawLogSession(dir, clock, NOPLogger.NOP_LOGGER, () -> Cleanup.Limits.NONE, true);
+        now.start(null, null, DrawRows.UNLOCK);
+        now.write(Row.of(Kind.REFUND).player(A, "a").set(DrawLogFormat.MODE, DrawRows.UNLOCK)
+                .set(DrawLogFormat.PAY, Payment.REFUND.code()).set(DrawLogFormat.PIGMENT, 7));
+        now.write(DrawRows.deposit("kills", 1, 3, 90, "Server"));
+        List<DrawLogQueries.StatsResult> got = new ArrayList<>();
+        now.queries().stats(LocalDate.of(2026, 12, 1), true, got::add);
+        drain(now.queries(), clock);
+        DrawLogQueries.StatsResult r = got.get(0);
+        assertNull(r.error());
+        assertNull(r.readUntil());
+        // a1, b1 stayed; a2 went back with the killed run
+        assertEquals(2L, r.kept().payments.get("credits"));
+        assertEquals(200, r.kept().creditsSpent);
+        assertEquals(1L, r.back().payments.get("credits"));
+        assertEquals(100, r.back().creditsSpent);
+        assertEquals(7, r.kept().pigmentRefunded);
+        assertEquals(90, r.kept().creditsDeposited);
+        assertEquals(2, r.kept().grades[2]);
+        assertEquals(1L, r.payments().get(Status.VOID));
+        assertEquals(0, r.gaps());
+    }
+
+    @Test
+    void aFolderWithoutALogAnswersEmpty() {
+        TestClock clock = new TestClock();
+        DrawLogQueries q = new DrawLogQueries(tmp.resolve("none"), clock, NOPLogger.NOP_LOGGER, true);
+        List<DrawLogQueries.RowsResult> got = new ArrayList<>();
+        q.rows(A, 5, null, true, got::add);
+        drain(q, clock);
+        assertNotNull(got.get(0));
+        assertEquals(List.of(), got.get(0).rows());
+    }
+}
