@@ -501,6 +501,12 @@ public final class Hull3 {
                         double lb = Math.sqrt((bx * bx + by * by) + bz * bz);
                         boolean exact = !(ln > SLIVER * la * lb) || ln < FAINT;
                         double[] u = null;
+                        // the exact length is within a few ulps of ln plus the error of ln (far less than 2^-48 of
+                        // la lb, while nothing falls below the normal range): a triple that cannot reach the longest
+                        // so far is passed over without computing it
+                        if (exact && la * lb > 0x1.0p-900 && (ln + 0x1.0p-48 * la * lb) * (1 + 0x1.0p-48) < longest) {
+                            continue;
+                        }
                         if (exact) {
                             // nearly on one line: the length and direction from the exact cross product
                             u = exactNormal(p0, p1, p2);
@@ -509,7 +515,9 @@ public final class Hull3 {
                             }
                             ln = u[3];
                         }
-                        if (ln == 0 || !(ln > longest)) {
+                        // an exact length of 0 is a length too small for doubles (the corners are not on one line):
+                        // it may still be the longest there is, so it takes part
+                        if (!exact && ln == 0 || !(ln > longest)) {
                             continue;
                         }
                         longest = ln;
@@ -529,7 +537,8 @@ public final class Hull3 {
                 }
             }
             if (best == null) {
-                throw new IllegalStateException("a facet without three corners off one line");
+                // extreme corners of a facet are never all on one line; refused all the same, as input, not a fault
+                throw new BadModelException("a facet of the hull without three corners off one line");
             }
             if (bestExact) {
                 exactNormals++;

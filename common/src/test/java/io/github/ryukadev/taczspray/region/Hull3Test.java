@@ -209,6 +209,30 @@ class Hull3Test {
             p[0] = new double[]{tiny, 0, 0};
             assertEquals(want, table(Hull3.of(p).planes()), "coordinate " + tiny);
         }
+        // a whole hull too small for the lengths of its cross products in doubles
+        for (double side : new double[]{0x1p-540, 0x1p-1000, Double.MIN_VALUE}) {
+            double[][] planes = Hull3.of(box(0, 0, 0, side, side, side)).planes();
+            assertEquals(6, planes.length, "side " + side + ": " + table(planes));
+        }
+        double s = 0x1p-560;
+        assertEquals(4, Hull3.of(new double[][]{{0, 0, 0}, {s, 0, 0}, {0, s, 0}, {0, 0, s}}).planes().length);
+    }
+
+    /** Many corners of one facet nearly on one line (a flat parabola): the exact lengths are not all computed. */
+    @Test
+    void flatParabolaFacet() {
+        List<double[]> p = new ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            double x = i / 200.0;
+            p.add(new double[]{x, 1e-12 * x * x, 0});
+            p.add(new double[]{x, 1e-12 * x * x, 1});
+        }
+        p.add(new double[]{0.5, -1, 0.5});
+        double[][] pts = p.toArray(new double[0][]);
+        long start = System.nanoTime();
+        Hull3.Result r = Hull3.of(pts);
+        assertBehind(pts, r.planes());
+        assertTrue(System.nanoTime() - start < 20_000_000_000L, "took " + (System.nanoTime() - start) / 1e9 + " s");
     }
 
     /**
