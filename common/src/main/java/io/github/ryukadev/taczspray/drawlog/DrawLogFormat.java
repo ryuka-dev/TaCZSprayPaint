@@ -170,13 +170,14 @@ public final class DrawLogFormat {
     }
 
     /**
-     * Characters written as {@code \}{@code uXXXX}: control characters (C0, DEL, C1), and the ones that turn the order
-     * text is shown in around (bidirectional marks, embeddings, overrides, isolates), which could make a line in an
-     * editor or a console look like another.
+     * Characters written as {@code \}{@code uXXXX}: control characters (C0, DEL, C1), the ones that turn the order
+     * text is shown in around (bidirectional marks, embeddings, overrides, isolates), the line and paragraph separators
+     * some editors break lines at, and the byte order mark: any of them could make a line in an editor or a console
+     * look like another.
      */
     static boolean hidden(char c) {
         return c < 0x20 || c >= 0x7f && c <= 0x9f || c == 0x200e || c == 0x200f || c >= 0x202a && c <= 0x202e
-                || c >= 0x2066 && c <= 0x2069 || c == 0x061c;
+                || c >= 0x2066 && c <= 0x2069 || c == 0x061c || c == 0x2028 || c == 0x2029 || c == 0xfeff;
     }
 
     /** {@link #escape} undone (an escape it does not know is kept as written). */
