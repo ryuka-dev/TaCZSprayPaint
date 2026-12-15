@@ -36,15 +36,22 @@ final class LogFiles {
     /** A file's columns, from its first two lines; null when it does not start as a draw log does. */
     @Nullable
     static List<String> columns(Path file) throws IOException {
-        byte[] head;
         try (FileChannel ch = FileChannel.open(file, StandardOpenOption.READ)) {
-            int n = (int) Math.min(ch.size(), HEAD);
-            ByteBuffer buf = ByteBuffer.allocate(n);
-            while (buf.hasRemaining() && ch.read(buf) >= 0) {
-                // read on
-            }
-            head = buf.array();
+            return columns(ch);
         }
+    }
+
+    /** The same from a file open to read (read where it is, the channel's place untouched). */
+    @Nullable
+    static List<String> columns(FileChannel ch) throws IOException {
+        int n = (int) Math.min(ch.size(), HEAD);
+        ByteBuffer buf = ByteBuffer.allocate(n);
+        while (buf.hasRemaining()) {
+            if (ch.read(buf, buf.position()) < 0) {
+                break;
+            }
+        }
+        byte[] head = buf.array();
         int first = indexOf(head, 0);
         int second = first < 0 ? -1 : indexOf(head, first + 1);
         if (second < 0) {

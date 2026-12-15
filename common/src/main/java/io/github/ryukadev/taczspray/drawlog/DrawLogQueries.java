@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -36,6 +37,8 @@ import java.util.function.Consumer;
  */
 public final class DrawLogQueries {
     static final int CHUNK = 32 * 1024;
+    /** Lines read between looks at the clock. */
+    static final int LINES_PER_LOOK = 16;
     /** The most a query for rows reads, and the most {@code stats} reads. */
     public static final long MOST_ROW_BYTES = 64L << 20;
     public static final long MOST_STATS_BYTES = 256L << 20;
@@ -138,6 +141,7 @@ public final class DrawLogQueries {
             } catch (IOException | RuntimeException e) {
                 q.poll();
                 job.close();
+                forget();
                 log.warn("Could not read the draw log: {}", e.toString());
                 answer(() -> job.failed(e.toString()));
                 continue;
@@ -158,12 +162,71 @@ public final class DrawLogQueries {
         }
     }
 
-    /** Drops every query (the server stops). */
+    /** Drops every query (the server stops), and lets go of the files. */
     public void clear() {
         admin.forEach(Job::close);
         players.forEach(Job::close);
         admin.clear();
         players.clear();
+        forget();
+    }
+
+    /** A file, opened once and kept for the queries after: opening a file being written can take milliseconds. */
+    private record Opened(FileChannel ch, List<String> columns) {
+    }
+
+    /** The files opened to read, most recently used last. */
+    private final Map<Path, Opened> opened = new java.util.LinkedHashMap<>(8, 0.75f, true);
+    static final int MOST_OPEN = 4;
+
+    /** A file's lines; null when the file is gone or is not a draw log. */
+    @Nullable
+    private Lines lines(Path file, boolean backwards) throws IOException {
+        Opened o = opened.get(file);
+        if (o != null && (!o.ch().isOpen() || !Files.exists(file))) {
+            close(o.ch());
+            opened.remove(file);
+            o = null;
+        }
+        if (o == null) {
+            FileChannel ch;
+            try {
+                ch = FileChannel.open(file, StandardOpenOption.READ);
+            } catch (NoSuchFileException e) {
+                return null;
+            }
+            List<String> columns;
+            try {
+                columns = LogFiles.columns(ch);
+            } catch (IOException | RuntimeException e) {
+                close(ch);
+                throw e;
+            }
+            if (columns == null) {
+                close(ch);
+                return null;
+            }
+            o = new Opened(ch, columns);
+            opened.put(file, o);
+            for (var it = opened.entrySet().iterator(); opened.size() > MOST_OPEN && it.hasNext(); ) {
+                close(it.next().getValue().ch());
+                it.remove();
+            }
+        }
+        return new Lines(o.ch(), o.columns(), backwards);
+    }
+
+    private void forget() {
+        opened.values().forEach(o -> close(o.ch()));
+        opened.clear();
+    }
+
+    private static void close(FileChannel ch) {
+        try {
+            ch.close();
+        } catch (IOException e) {
+            // only read
+        }
     }
 
     // --- jobs
@@ -171,6 +234,9 @@ public final class DrawLogQueries {
     private abstract class Job {
         long bytes;
         long bad;
+        /** The piece of the file being read, and the next of its lines. */
+        List<int[]> lines;
+        int at;
 
         /** Reads on until done (true) or the deadline. */
         abstract boolean step(long deadline) throws IOException;
@@ -236,37 +302,42 @@ public final class DrawLogQueries {
                     if (file >= files.size()) {
                         return true;
                     }
-                    reader = Lines.open(dir.resolve(files.get(file++).name()), true);
+                    reader = lines(dir.resolve(files.get(file++).name()), true);
+                    lines = null;
                     if (reader == null) {
                         continue;
                     }
                 }
-                List<int[]> lines = reader.next();
-                if (lines == null) {
-                    reader.close();
-                    reader = null;
-                    continue;
+                if (lines == null || at >= lines.size()) {
+                    lines = reader.next();
+                    at = 0;
+                    if (lines == null) {
+                        reader.close();
+                        reader = null;
+                        continue;
+                    }
+                    bytes += reader.lastRead;
+                    if (bytes >= MOST_ROW_BYTES) {
+                        complete = false;
+                        finished = true;
+                        break;
+                    }
                 }
-                bytes += reader.lastRead;
-                for (int[] l : lines) {
+                // a few lines between looks at the clock: a piece of the file may take longer than the budget
+                for (int end = Math.min(lines.size(), at + LINES_PER_LOOK); at < end && !finished; at++) {
+                    int[] l = lines.get(at);
                     if (name != null) {
                         if (named(reader, l[0], l[1])) {
                             // found: read again from the end, for the player's rows and the markers after them
                             reader.close();
                             reader = null;
+                            lines = null;
                             file = 0;
                             break;
                         }
                         continue;
                     }
                     line(reader, l[0], l[1]);
-                    if (finished) {
-                        break;
-                    }
-                }
-                if (bytes >= MOST_ROW_BYTES && !finished) {
-                    complete = false;
-                    finished = true;
                 }
             }
             return finished;
@@ -418,20 +489,29 @@ public final class DrawLogQueries {
                         return true;
                     }
                     DrawLogFormat.LogFile f = files.get(file++);
-                    reader = Lines.open(dir.resolve(f.name()), false);
+                    reader = lines(dir.resolve(f.name()), false);
                     reading = f.date();
+                    lines = null;
                     if (reader == null) {
                         continue;
                     }
                 }
-                List<int[]> lines = reader.next();
-                if (lines == null) {
-                    reader.close();
-                    reader = null;
-                    continue;
+                if (lines == null || at >= lines.size()) {
+                    if (bytes >= MOST_STATS_BYTES) {
+                        readUntil = reading;
+                        return true;
+                    }
+                    lines = reader.next();
+                    at = 0;
+                    if (lines == null) {
+                        reader.close();
+                        reader = null;
+                        continue;
+                    }
+                    bytes += reader.lastRead;
                 }
-                bytes += reader.lastRead;
-                for (int[] l : lines) {
+                for (int end = Math.min(lines.size(), at + LINES_PER_LOOK); at < end; at++) {
+                    int[] l = lines.get(at);
                     String kindCode = reader.field(l[0], l[1], reader.kind);
                     if (kindCode == null || Kind.of(kindCode) == null) {
                         if (!reader.headerLine(l[0], l[1]) && kindCode == null) {
@@ -445,10 +525,6 @@ public final class DrawLogQueries {
                     } else {
                         judge.feed(row);
                     }
-                }
-                if (bytes >= MOST_STATS_BYTES) {
-                    readUntil = reading;
-                    return true;
                 }
             }
             return false;
@@ -504,27 +580,6 @@ public final class DrawLogQueries {
             this.backwards = backwards;
             this.size = ch.size();
             this.pos = backwards ? size : 0;
-        }
-
-        /** Null when the file is gone or is not a draw log. */
-        @Nullable
-        static Lines open(Path file, boolean backwards) throws IOException {
-            List<String> columns;
-            try {
-                columns = LogFiles.columns(file);
-            } catch (NoSuchFileException e) {
-                return null;
-            }
-            if (columns == null) {
-                return null;
-            }
-            FileChannel ch;
-            try {
-                ch = FileChannel.open(file, StandardOpenOption.READ);
-            } catch (NoSuchFileException e) {
-                return null;
-            }
-            return new Lines(ch, columns, backwards);
         }
 
         /**
@@ -671,12 +726,8 @@ public final class DrawLogQueries {
             return r == null || r.seq() < 0 || r.kind() == null ? null : r;
         }
 
+        /** Done with: the file stays open for the next query ({@link DrawLogQueries#clear} closes it). */
         void close() {
-            try {
-                ch.close();
-            } catch (IOException e) {
-                // only read
-            }
         }
     }
 }
