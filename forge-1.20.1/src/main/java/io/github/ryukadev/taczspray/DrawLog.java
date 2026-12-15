@@ -17,6 +17,7 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -54,6 +55,11 @@ public final class DrawLog {
     /** After the world's mode is read (WorldMode, at about-to-start) and before anyone joins or anything ticks. */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void starting(ServerStartingEvent event) {
+        if (session != null) {
+            // the last server never said it stopped: its run ends as if killed
+            DrawLogSession old = session;
+            guard(old.writer()::abandon);
+        }
         session = null;
         server = event.getServer();
         if (!Settings.drawLogOn()) {
@@ -68,6 +74,18 @@ public final class DrawLog {
             s.start(host == null ? null : host.getId(), host == null ? null : host.getName(), mode());
             session = s;
         });
+    }
+
+    /**
+     * The server is stopping as asked (not after a tick that threw): a save the game paused in and never finished is
+     * forgotten, so the save on the way down takes in every row.
+     */
+    @SubscribeEvent
+    public static void stopping(ServerStoppingEvent event) {
+        DrawLogSession s = session;
+        if (s != null) {
+            guard(s::stopping);
+        }
     }
 
     /** Last, after {@link UnlockStore} said which records it could not write. */
@@ -173,19 +191,37 @@ public final class DrawLog {
 
     // --- what players get
 
-    /** Unlock mode: a committed change of a record, as {@link Bank#tell} tells it. */
-    static void told(UUID player, @Nullable ServerPlayer online, Bank.Change change, Paid paid, String pool,
-                     List<UnlockDraw.Pull> pulls) {
+    /** Unlock mode: a committed change of a record, as {@link Bank#tell} tells it; the payment's ref, or null. */
+    @Nullable
+    static String told(UUID player, @Nullable ServerPlayer online, Bank.Change change, Paid paid, String pool,
+                       List<UnlockDraw.Pull> pulls) {
         DrawLogSession s = session;
         if (s == null) {
-            return;
+            return null;
         }
+        String[] ref = {null};
         guard(() -> {
             String name = online != null ? online.getGameProfile().getName() : change.after().name();
             DrawRows.Who who = new DrawRows.Who(player, name, DrawRows.UNLOCK, paid.by());
-            s.write(DrawRows.told(who, paid.pay(), paid.free(), pool, pulls, change.before(), change.after(),
-                    Bank::gradeOf, paid.note()));
+            ref[0] = s.write(DrawRows.told(who, paid.pay(), paid.free(), pool, pulls, change.before(),
+                    change.after(), Bank::gradeOf, paid.note(), paid.ref()));
         });
+        return ref[0];
+    }
+
+    /** Runs {@code changes}; the rows they write go out in one flush (an admin's change of many players). */
+    public static void batch(Runnable changes) {
+        DrawLogSession s = session;
+        if (s == null) {
+            changes.run();
+            return;
+        }
+        guard(s::hold);
+        try {
+            changes.run();
+        } finally {
+            guard(s::release);
+        }
     }
 
     /** Unlock mode: one deposit, summed. */
@@ -226,18 +262,24 @@ public final class DrawLog {
         }
     }
 
-    /** Cans or cases given with {@code /taczspray give}, by {@code by} (the command source's name). */
-    public static void given(ServerPlayer player, String by, String item, String label, int count) {
+    /** Cans or cases given with {@code /taczspray give}, by the command source named {@code source}. */
+    public static void given(ServerPlayer player, String source, String item, String label, int count) {
         DrawLogSession s = session;
         if (s != null) {
             guard(() -> s.write(DrawRows.given(new DrawRows.Who(player.getUUID(), player.getGameProfile().getName(),
-                    mode(), Bank.runningTemplates() ? DrawRows.TEMPLATE : by), item, label, count)));
+                    mode(), by(source)), item, label, count)));
         }
     }
 
+    /** What started a command's change: one of the owner's templates, else the command source by name. */
+    public static String by(String source) {
+        return Bank.runningTemplates() ? DrawRows.TEMPLATE : DrawRows.command(source);
+    }
+
     private static DrawRows.Who who(ServerPlayer player) {
+        boolean machine = player instanceof FakePlayer;
         return new DrawRows.Who(player.getUUID(), player.getGameProfile().getName(), mode(),
-                player instanceof FakePlayer ? DrawRows.MACHINE : DrawRows.PLAYER);
+                machine ? DrawRows.MACHINE : DrawRows.PLAYER, machine);
     }
 
     private static String mode() {

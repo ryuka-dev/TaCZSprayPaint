@@ -1,6 +1,5 @@
 package io.github.ryukadev.taczspray.command;
 
-import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -35,7 +34,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -94,14 +92,20 @@ final class LogCommands {
         DrawLogSession s = session();
         String name = StringArgumentType.getString(c, "player");
         UUID who = resolve(c.getSource().getServer(), name);
-        if (who == null) {
-            throw fail(Component.translatable("taczspray.log.unknown_player", name));
-        }
         CommandSourceStack source = c.getSource();
-        if (!s.queries().rows(who, count, null, true, answer(source, r -> {
+        Consumer<DrawLogQueries.RowsResult> give = answer(source, r -> {
+            if (r.who() == null && r.error() == null) {
+                source.sendSystemMessage(Component.translatable("taczspray.log.unknown_player", name)
+                        .withStyle(ChatFormatting.RED));
+                return;
+            }
             source.sendSystemMessage(Component.translatable("taczspray.log.head", name));
             rows(source, r, true, false);
-        }))) {
+        });
+        // a name nobody on has and this world's names do not know: the log's own rows say whose it was
+        boolean queued = who != null ? s.queries().rows(who, count, null, true, give)
+                : s.queries().rowsByName(name, count, true, give);
+        if (!queued) {
             throw BUSY.create();
         }
         return 1;
@@ -139,7 +143,7 @@ final class LogCommands {
             throw fail(Component.translatable("taczspray.log.history_off"));
         }
         DrawLogSession s = session();
-        if (!s.historyNow(player.getUUID())) {
+        if (!s.historyAllowed(player.getUUID())) {
             throw fail(Component.translatable("taczspray.log.history_wait", s.historyWait(player.getUUID())));
         }
         CommandSourceStack source = c.getSource();
@@ -154,6 +158,7 @@ final class LogCommands {
         }))) {
             throw BUSY.create();
         }
+        s.historyQueued(player.getUUID());
         return 1;
     }
 
@@ -171,8 +176,9 @@ final class LogCommands {
 
     private static void rows(CommandSourceStack source, DrawLogQueries.RowsResult r, boolean admin, boolean names) {
         if (r.error() != null) {
-            source.sendSystemMessage(Component.translatable("taczspray.log.failed", r.error())
-                    .withStyle(ChatFormatting.RED));
+            // the details (a path, the exception) are in the server's log, for the owner
+            source.sendSystemMessage((admin ? Component.translatable("taczspray.log.failed", r.error())
+                    : Component.translatable("taczspray.log.failed_player")).withStyle(ChatFormatting.RED));
             return;
         }
         if (r.rows().isEmpty()) {
@@ -355,7 +361,10 @@ final class LogCommands {
         return source.getEntity() instanceof ServerPlayer p ? p.getLanguage() : "en_us";
     }
 
-    /** A player by UUID, by the name they are on with, or by a name this server or world has seen. */
+    /**
+     * A player by UUID, by the name they are on with, or by a name this world's unlock records know; null when none
+     * (then the log is searched by name). Never asks anyone outside the server: a name lookup can wait on the network.
+     */
     @Nullable
     private static UUID resolve(MinecraftServer server, String name) {
         try {
@@ -366,12 +375,6 @@ final class LogCommands {
         ServerPlayer on = server.getPlayerList().getPlayerByName(name);
         if (on != null) {
             return on.getUUID();
-        }
-        if (server.getProfileCache() != null) {
-            Optional<GameProfile> known = server.getProfileCache().get(name);
-            if (known.isPresent() && known.get().getId() != null) {
-                return known.get().getId();
-            }
         }
         return UnlockStore.names().findIgnoringCase(name);
     }

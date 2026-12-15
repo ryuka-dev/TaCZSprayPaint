@@ -69,9 +69,9 @@ public final class UnlockActions {
         UnlockDraw.Done d = (UnlockDraw.Done) result[0];
         // other mods have their say on the pigment, the draw is told, then the pigment is added and told
         List<UnlockDraw.Pull> pulls = Bank.refundAmounts(player.getUUID(), key, d.pulls());
-        Bank.tell(done.get(), "draw", "draw", key, pulls, d.cost(),
+        String ref = Bank.tell(done.get(), "draw", "draw", key, pulls, d.cost(),
                 Paid.player(count == 10 ? Payment.CREDITS_TEN : Payment.CREDITS));
-        Bank.payRefund(player.getUUID(), key, pulls);
+        Bank.payRefund(player.getUUID(), key, pulls, ref);
         return new Drawn(key, pulls, d.cost());
     }
 

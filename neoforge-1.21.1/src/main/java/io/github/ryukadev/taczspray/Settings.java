@@ -136,8 +136,8 @@ public final class Settings {
                 .define("enabled", (Object) true, Settings::present);
         DRAW_LOG_DAYS = b.comment("Days of files kept, today being one; older ones are deleted as the server starts and",
                 "as the day changes. 0 keeps every day.").define("keep_days", (Object) 180, Settings::present);
-        DRAW_LOG_MB = b.comment("All the files together at most, in MB: past it the oldest are deleted (never today's).",
-                "0: no limit.").define("max_total_mb", (Object) 1024, Settings::present);
+        DRAW_LOG_MB = b.comment("All the files together at most, in MB: past it the oldest are deleted (never the one",
+                "being written). 0: no limit.").define("max_total_mb", (Object) 1024, Settings::present);
         DRAW_LOG_HISTORY = b.comment("Whether players can look at their own draws of the last 3 days with",
                 "/taczspray history (at most once every 30 seconds).")
                 .define("player_history", (Object) true, Settings::present);
@@ -251,6 +251,9 @@ public final class Settings {
         return SPEC.isLoaded();
     }
 
+    /** The draw log's wrong values already logged (asked for at every command tree and completion: once is enough). */
+    private static final java.util.Set<String> TOLD = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     /** Whether the draw log is written; read as the server starts. */
     public static boolean drawLogOn() {
         return flag(DRAW_LOG_ON, "draw_log.enabled", true);
@@ -276,7 +279,9 @@ public final class Settings {
         if (v instanceof Boolean on) {
             return on;
         }
-        TaczSpray.LOG.error("settings.toml {} = {}: should be true or false; using {}", key, v, otherwise);
+        if (TOLD.add(key + "=" + v)) {
+            TaczSpray.LOG.error("settings.toml {} = {}: should be true or false; using {}", key, v, otherwise);
+        }
         return otherwise;
     }
 
@@ -290,8 +295,10 @@ public final class Settings {
                 && n.doubleValue() <= most) {
             return n.longValue();
         }
-        TaczSpray.LOG.error("settings.toml {} = {}: should be a whole number from 0 to {}; using {}", key, v, most,
-                otherwise);
+        if (TOLD.add(key + "=" + v)) {
+            TaczSpray.LOG.error("settings.toml {} = {}: should be a whole number from 0 to {}; using {}", key, v,
+                    most, otherwise);
+        }
         return otherwise;
     }
 
