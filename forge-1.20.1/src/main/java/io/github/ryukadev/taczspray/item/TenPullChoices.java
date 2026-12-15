@@ -1,5 +1,8 @@
 package io.github.ryukadev.taczspray.item;
 
+import io.github.ryukadev.taczspray.DrawLog;
+import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.TenPull;
 import io.github.ryukadev.taczspray.net.ChoiceMessage;
@@ -26,9 +29,12 @@ public final class TenPullChoices {
             ItemStack stack = inventory.getItem(i);
             TenPull pull = TenPull.of(stack);
             if (pull != null && pull.nonce() == nonce) {
-                FinishTag.write(pull.finishes().get(index), stack);
+                Finish picked = pull.finishes().get(index);
+                Finish replaced = FinishTag.of(stack);
+                FinishTag.write(picked, stack);
                 TenPull.remove(stack);
                 inventory.setChanged();
+                DrawLog.picked(player, FinishTables.gunId(stack), picked, index, nonce, replaced);
                 return;
             }
         }

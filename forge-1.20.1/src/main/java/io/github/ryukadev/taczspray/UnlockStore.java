@@ -214,6 +214,7 @@ public final class UnlockStore {
         if (TOLD.add(player)) {
             TaczSpray.LOG.error("{}'s unlock record (stamp {}) does not go with their own data (stamp {}) and no version of "
                     + "it does: keeping the record as it is", player, slot.next, theirs);
+            DrawLog.mismatch(player);
         }
         ServerPlayer on = server.getPlayerList().getPlayer(player);
         if (on != null) {
@@ -459,6 +460,7 @@ public final class UnlockStore {
         } else {
             TaczSpray.LOG.error("{}'s unlock record (stamp {}) does not go with their inventory (stamp {}) and no "
                     + "version of it does: keeping the record as it is", id, slot.next, theirs);
+            DrawLog.mismatch(id);
             player.getPersistentData().putLong(STAMP, slot.next);
         }
     }
@@ -564,6 +566,7 @@ public final class UnlockStore {
             if (e.getValue().dirty) {
                 TaczSpray.LOG.error("{}'s unlock record changed after the world last saved; that change is lost",
                         e.getKey());
+                DrawLog.dropped(e.getKey());
             }
         }
         SLOTS.clear();
@@ -595,6 +598,7 @@ public final class UnlockStore {
             slot.written = slot.next;
             slot.ceiling = Math.max(slot.ceiling, slot.next);
             slot.dirty = false;
+            DrawLog.recordWritten(slot.record.player());
         } catch (IOException e) {
             TaczSpray.LOG.error("Could not write {}'s unlock record (tried again at the next save): {}",
                     slot.record.player(), e.toString());

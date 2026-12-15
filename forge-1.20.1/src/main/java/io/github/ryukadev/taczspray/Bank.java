@@ -19,6 +19,9 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
+import io.github.ryukadev.taczspray.drawlog.Paid;
+import io.github.ryukadev.taczspray.drawlog.Payment;
+
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -78,16 +81,21 @@ public final class Bank {
      * @param how   how patterns were unlocked ({@code can}, {@code draw}, {@code exchange}, {@code command})
      */
     public static void tell(Change change, String cause, String how, String pool, List<UnlockDraw.Pull> pulls,
-                            long cost) {
-        tell(change, cause, how, pool, pulls, cost, pool);
+                            long cost, Paid paid) {
+        tell(change, cause, how, pool, pulls, cost, pool, paid);
     }
 
-    /** @param detail what {@link BalanceChangedEvent#getDetail()} says: the objective of a deposit, else the pool */
+    /**
+     * @param detail what {@link BalanceChangedEvent#getDetail()} says: the objective of a deposit, else the pool
+     * @param paid   how it was paid and who started it, for the draw log (written first, before anyone else hears of
+     *               it, so that a handler that throws cannot keep it out)
+     */
     public static void tell(Change change, String cause, String how, String pool, List<UnlockDraw.Pull> pulls,
-                            long cost, String detail) {
+                            long cost, String detail, Paid paid) {
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         UUID id = change.after().player();
         ServerPlayer online = server == null ? null : server.getPlayerList().getPlayer(id);
+        DrawLog.told(id, online, change, running ? paid.byTemplate() : paid, pool, pulls);
         UnlockHooks hooks = FinishTables.hooks();
         if (pulls.isEmpty()) {
             Set<String> fresh = new LinkedHashSet<>(change.after().unlocked());
@@ -185,7 +193,7 @@ public final class Bank {
         if (total > 0) {
             long add = total;
             change(player, r -> Wallet.add(r, Wallet.PIGMENT, Math.min(add, UnlockRecord.MOST - r.balance(Wallet.PIGMENT))))
-                    .ifPresentOrElse(c -> tell(c, "refund", "draw", pool, List.of(), 0),
+                    .ifPresentOrElse(c -> tell(c, "refund", "draw", pool, List.of(), 0, Paid.player(Payment.REFUND)),
                             () -> TaczSpray.LOG.error("{}'s record could not take the {} pigment a draw gave", player,
                                     add));
         }
@@ -204,7 +212,7 @@ public final class Bank {
         }
     }
 
-    private static int gradeOf(String look) {
+    static int gradeOf(String look) {
         FinishTable table = FinishTables.current();
         return UnlockPool.of("look", table, FinishTable.Pool.of(look), p -> { }).gradeOf(look);
     }
@@ -232,6 +240,11 @@ public final class Bank {
             }
             QUEUE.add(new Queued(player, trigger, Templates.fill(c, values)));
         }
+    }
+
+    /** Whether the owner's command templates are running now (what they change is theirs, not a player's). */
+    public static boolean runningTemplates() {
+        return running;
     }
 
     @SubscribeEvent

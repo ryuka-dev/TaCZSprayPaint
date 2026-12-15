@@ -23,6 +23,10 @@ public final class Settings {
     private static final ForgeConfigSpec.ConfigValue<Object> DEFAULT_MODE;
     /** The {@code [unlock]} values, keyed as {@link UnlockRules#read} takes them. */
     private static final Map<String, ForgeConfigSpec.ConfigValue<?>> UNLOCK = new LinkedHashMap<>();
+    private static final ForgeConfigSpec.ConfigValue<Object> DRAW_LOG_ON;
+    private static final ForgeConfigSpec.ConfigValue<Object> DRAW_LOG_DAYS;
+    private static final ForgeConfigSpec.ConfigValue<Object> DRAW_LOG_MB;
+    private static final ForgeConfigSpec.ConfigValue<Object> DRAW_LOG_HISTORY;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -124,7 +128,20 @@ public final class Settings {
         UNLOCK.put("commands.on_balance", b.comment("When paint credits or pigment change: {currency} (credits or",
                 "pigment) {amount} {change} (signed) {balance} {source} (why: draw, refund, exchange, deposit or",
                 "command) {cost} {pool}.").<Object>defineList("on_balance", List.of(), Settings::anything));
-        b.pop().pop();
+        b.pop().pop().push("draw_log");
+        b.comment("The draw log: each draw, exchange and admin change, one line each, in <world>/taczspray/drawlog/",
+                "(a tab-separated file a day). Admins read it with /taczspray log; the game never reads it to decide",
+                "anything. It goes back with the world when a backup is restored: copy the folder aside first.");
+        DRAW_LOG_ON = b.comment("Whether the draw log is written. Takes effect when the server starts.")
+                .define("enabled", (Object) true, Settings::present);
+        DRAW_LOG_DAYS = b.comment("Days of files kept, today being one; older ones are deleted as the server starts and",
+                "as the day changes. 0 keeps every day.").define("keep_days", (Object) 180, Settings::present);
+        DRAW_LOG_MB = b.comment("All the files together at most, in MB: past it the oldest are deleted (never today's).",
+                "0: no limit.").define("max_total_mb", (Object) 1024, Settings::present);
+        DRAW_LOG_HISTORY = b.comment("Whether players can look at their own draws of the last 3 days with",
+                "/taczspray history (at most once every 30 seconds).")
+                .define("player_history", (Object) true, Settings::present);
+        b.pop();
         SPEC = b.build();
     }
 
@@ -232,6 +249,50 @@ public final class Settings {
 
     private static boolean loaded() {
         return SPEC.isLoaded();
+    }
+
+    /** Whether the draw log is written; read as the server starts. */
+    public static boolean drawLogOn() {
+        return flag(DRAW_LOG_ON, "draw_log.enabled", true);
+    }
+
+    /** Whether players may look at their own draws ({@code /taczspray history}). */
+    public static boolean playerHistory() {
+        return flag(DRAW_LOG_HISTORY, "draw_log.player_history", true);
+    }
+
+    /** How much of the draw log is kept; read each time old files are looked for. */
+    public static io.github.ryukadev.taczspray.drawlog.Cleanup.Limits drawLogLimits() {
+        long days = whole(DRAW_LOG_DAYS, "draw_log.keep_days", 180, 36_500);
+        long mb = whole(DRAW_LOG_MB, "draw_log.max_total_mb", 1024, 1L << 20);
+        return new io.github.ryukadev.taczspray.drawlog.Cleanup.Limits((int) days, mb * 1024 * 1024);
+    }
+
+    private static boolean flag(ForgeConfigSpec.ConfigValue<Object> value, String key, boolean otherwise) {
+        if (!loaded()) {
+            return otherwise;
+        }
+        Object v = value.get();
+        if (v instanceof Boolean on) {
+            return on;
+        }
+        TaczSpray.LOG.error("settings.toml {} = {}: should be true or false; using {}", key, v, otherwise);
+        return otherwise;
+    }
+
+    /** A whole number from 0 to {@code most}; a wrong one is logged and gives {@code otherwise}. */
+    private static long whole(ForgeConfigSpec.ConfigValue<Object> value, String key, long otherwise, long most) {
+        if (!loaded()) {
+            return otherwise;
+        }
+        Object v = value.get();
+        if (v instanceof Number n && n.doubleValue() == Math.rint(n.doubleValue()) && n.doubleValue() >= 0
+                && n.doubleValue() <= most) {
+            return n.longValue();
+        }
+        TaczSpray.LOG.error("settings.toml {} = {}: should be a whole number from 0 to {}; using {}", key, v, most,
+                otherwise);
+        return otherwise;
     }
 
     @Nullable

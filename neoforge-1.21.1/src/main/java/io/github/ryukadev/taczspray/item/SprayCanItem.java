@@ -4,6 +4,9 @@ import io.github.ryukadev.taczspray.UnlockPool;
 import io.github.ryukadev.taczspray.Bank;
 import io.github.ryukadev.taczspray.DrawRandom;
 import io.github.ryukadev.taczspray.Draws;
+import io.github.ryukadev.taczspray.DrawLog;
+import io.github.ryukadev.taczspray.drawlog.Paid;
+import io.github.ryukadev.taczspray.drawlog.Payment;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishOffer;
 import io.github.ryukadev.taczspray.FinishTable;
@@ -131,12 +134,15 @@ public final class SprayCanItem extends PaintingItem {
             TenPull pull = new TenPull(random.nextLong(), rolled);
             pull.writeTo(gun);
             player.getInventory().setChanged();
+            DrawLog.sprayed(player, payment(self), id, pool(self), rolled, null, pull.nonce());
             Network.sendTo(player, new ChoiceMessage(gun, pull, true));
             return 1;
         }
         Finish finish = DevKit.rigged(id, table, random::nextDouble).orElse(rolled.get(0));
+        Finish replaced = FinishTag.of(gun);
         FinishTag.write(finish, gun);
         player.getInventory().setChanged();
+        DrawLog.sprayed(player, payment(self), id, pool(self), List.of(finish), replaced, null);
         Network.sendTo(player, new RevealMessage(gun, finish, table.reel(id, draw.pool(), finish, random::nextDouble)));
         return 1;
     }
@@ -186,15 +192,30 @@ public final class SprayCanItem extends PaintingItem {
             return 0;
         }
         List<UnlockDraw.Pull> pulls = ((UnlockCan.Done) result[0]).pulls();
-        String pool = label.get().look() != null ? "" : label.get().series() != null
-                ? UnlockPool.seriesKey(label.get().series()) : UnlockPool.PLAIN;
-        Bank.tell(kept.get(), "draw", "can", pool, pulls, 0);
+        Bank.tell(kept.get(), "draw", "can", pool(self), pulls, 0,
+                Paid.item(payment(self), player.getAbilities().instabuild));
         for (UnlockDraw.Pull p : pulls) {
             player.sendSystemMessage(Component.translatable(p.fresh() ? "taczspray.message.unlocked"
                     : "taczspray.message.duplicate", FinishTables.lookName(p.look(), language),
                     Component.translatable("taczspray.grade." + p.grade())));
         }
         return 1;
+    }
+
+    /** How this can (or case) pays, for the draw log. */
+    private Payment payment(ItemStack self) {
+        Optional<CanLabel> l = CanLabel.of(self);
+        return Payment.ofCan(rolls == TenPull.SIZE, l.map(CanLabel::series).orElse(null) != null,
+                l.map(CanLabel::look).orElse(null) != null);
+    }
+
+    /** The pool a can draws from as the log names it: plain, a series, or "" for one finish. */
+    private static String pool(ItemStack self) {
+        Optional<CanLabel> l = CanLabel.of(self);
+        if (l.isEmpty() || l.get().look() != null) {
+            return "";
+        }
+        return l.get().series() != null ? UnlockPool.seriesKey(l.get().series()) : UnlockPool.PLAIN;
     }
 
     private static Component refusal(UnlockCan.Refused no, String language) {
