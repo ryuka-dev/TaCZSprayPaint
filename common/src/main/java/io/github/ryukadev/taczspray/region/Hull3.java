@@ -24,12 +24,22 @@ import java.util.Map;
  * a {@link BadModelException}, as is a coordinate that is not finite or outside the range {@link Orient} is exact for.
  */
 public final class Hull3 {
+    /**
+     * Below this sine of the angle between the two edges from the first corner, a facet's normal is computed exactly
+     * (in doubles it would be off by about 2^-53 over this, a ten-millionth of a radian at most). The default gun packs'
+     * thinnest chosen corners have a sine of 2e-9: their normals are computed in doubles as before.
+     */
+    static final double SLIVER = 0x1.0p-33;
+    /** Below this length of the cross product, the doubles have lost precision to the bottom of their range. */
+    private static final double FAINT = 0x1.0p-500;
+
     private Hull3() {
     }
 
     /**
      * The plane table, with what tells how near it is to coming out otherwise (for checks; nothing depends on them).
      *
+     * @param points       how many points came in (duplicates counted)
      * @param planes       the rows, as described above
      * @param facets       the hull's triangles before merging
      * @param groups       the merged facets (the rows before duplicates are dropped)
@@ -38,8 +48,15 @@ public final class Hull3 {
      *                     facets give them: they round the same everywhere); {@link Double#POSITIVE_INFINITY} for none
      * @param nearestFold  over every two neighbouring facets not on one plane: the least distance of the far corner of
      *                     one from the other's plane; {@link Double#POSITIVE_INFINITY} when there are none
+     * @param exactNormals how many merged facets had their normal computed exactly: their three corners so nearly on one
+     *                     line ({@link #SLIVER}) that the normal in doubles would be rounding noise. None of the default
+     *                     gun packs' facets is such; the generator the shipped regions were made with never met one
+     *                     (qhull merges such slivers into their neighbours, this hull keeps them, with a true plane)
+     *
+     * <p>A record of arrays: {@code equals} and {@code hashCode} are by identity, never a key.
      */
-    public record Result(double[][] planes, int facets, int groups, double roundMargin, double nearestFold) {
+    public record Result(int points, double[][] planes, int facets, int groups, double roundMargin, double nearestFold,
+                         int exactNormals) {
     }
 
     /**
@@ -49,7 +66,7 @@ public final class Hull3 {
      */
     public static Result of(double[][] points) {
         Points p = Points.of(points);
-        Mesh mesh = new Mesh(p);
+        Mesh mesh = new Mesh(p, points.length);
         mesh.build();
         return mesh.planes();
     }
@@ -64,7 +81,7 @@ public final class Hull3 {
                 double[] q = points[i];
                 for (int k = 0; k < 3; k++) {
                     double c = Math.abs(q[k]);
-                    if (!(c <= Orient.LIMIT) || c != 0.0 && c < Orient.TINY) {
+                    if (!(c <= Orient.LIMIT)) {
                         throw new BadModelException("a corner at " + q[0] + " " + q[1] + " " + q[2]
                                 + " is out of the range the region generator takes");
                     }
@@ -103,11 +120,24 @@ public final class Hull3 {
         private boolean[] alive = new boolean[64];
         private int[][] outside = new int[64][];
         private int[] outsideCount = new int[64];
+        /** When each face was last taken in by a search for visible faces ({@link #visit}). */
+        private int[] visited = new int[64];
+        private int visit;
+        /** When each point was last taken as a corner of a merged facet ({@link #tally}). */
+        private int[] tallied;
+        private int tally;
+        /** The first tetrahedron's corners: no plane holds all four. */
+        private int[] seeds;
+        private int exactNormals;
         private int count;
 
-        Mesh(Points p) {
+        private final int points;
+
+        Mesh(Points p, int points) {
+            this.points = points;
             this.pt = p.at();
             this.first = p.first();
+            this.tallied = new int[pt.length];
         }
 
         void build() {
@@ -116,6 +146,7 @@ public final class Hull3 {
                 throw new BadModelException("the hull needs four different corners, there are " + n);
             }
             int[] s = simplex();
+            seeds = s;
             int v0 = s[0];
             int v1 = s[1];
             int v2 = s[2];
@@ -201,6 +232,7 @@ public final class Hull3 {
                 alive = Arrays.copyOf(alive, m);
                 outside = Arrays.copyOf(outside, m);
                 outsideCount = Arrays.copyOf(outsideCount, m);
+                visited = Arrays.copyOf(visited, m);
             }
             a[count] = i;
             b[count] = j;
@@ -286,16 +318,20 @@ public final class Hull3 {
             }
             // every face p is outside of, from f across neighbours (they are one connected patch)
             List<Integer> visible = new ArrayList<>();
-            boolean[] isVisible = new boolean[count];
+            int round = ++visit;
             visible.add(f);
-            isVisible[f] = true;
+            visited[f] = round;
+            // a face looked at and found not visible is marked -round, so that it is not tested twice
             for (int i = 0; i < visible.size(); i++) {
                 int g = visible.get(i);
                 for (int e = 0; e < 3; e++) {
                     int h = neighbour(g, e);
-                    if (!isVisible[h] && side(h, p) < 0) {
-                        isVisible[h] = true;
-                        visible.add(h);
+                    if (visited[h] != round && visited[h] != -round) {
+                        boolean seen = side(h, p) < 0;
+                        visited[h] = seen ? round : -round;
+                        if (seen) {
+                            visible.add(h);
+                        }
                     }
                 }
             }
@@ -306,7 +342,7 @@ public final class Hull3 {
             for (int g : visible) {
                 for (int e = 0; e < 3; e++) {
                     int h = neighbour(g, e);
-                    if (isVisible[h]) {
+                    if (visited[h] == round) {
                         continue;
                     }
                     int u = corner(g, e);
@@ -370,8 +406,11 @@ public final class Hull3 {
                     if (side(f, far) == 0) {
                         parent[find(parent, g)] = find(parent, f);
                     } else {
-                        fold = Math.min(fold, Math.abs(volume(pt[a[f]], pt[b[f]], pt[c[f]], pt[far]))
-                                / Math.sqrt(crossLength2(pt[a[f]], pt[b[f]], pt[c[f]])));
+                        double area2 = crossLength2(pt[a[f]], pt[b[f]], pt[c[f]]);
+                        if (area2 > 0) {
+                            fold = Math.min(fold, Math.abs(volume(pt[a[f]], pt[b[f]], pt[c[f]], pt[far]))
+                                    / Math.sqrt(area2));
+                        }
                     }
                 }
             }
@@ -382,11 +421,10 @@ public final class Hull3 {
                     groups.computeIfAbsent(find(parent, f), k -> new ArrayList<>()).add(f);
                 }
             }
-            int inner = anyCorner();
             List<double[]> rows = new ArrayList<>();
             double margin = Double.POSITIVE_INFINITY;
             for (List<Integer> group : groups.values()) {
-                double[] row = plane(group, inner);
+                double[] row = plane(group);
                 for (int k = 0; k < 4; k++) {
                     double x = row[k] * 1e4;
                     double off = Math.abs(x - Math.floor(x) - 0.5);
@@ -404,7 +442,8 @@ public final class Hull3 {
                     unique.add(r);
                 }
             }
-            return new Result(unique.toArray(new double[0][]), facets, groups.size(), margin, fold);
+            return new Result(points, unique.toArray(new double[0][]), facets, groups.size(), margin, fold,
+                    exactNormals);
         }
 
         private int farCorner(int g, int f) {
@@ -417,26 +456,16 @@ public final class Hull3 {
             throw new IllegalStateException("two neighbouring faces with the same corners");
         }
 
-        /** A corner of the hull (used to tell which side is inside; any corner off a plane will do). */
-        private int anyCorner() {
-            for (int f = 0; f < count; f++) {
-                if (alive[f]) {
-                    return a[f];
-                }
-            }
-            throw new IllegalStateException("no face");
-        }
-
         /** The plane of one merged facet, before rounding, outward. */
-        private double[] plane(List<Integer> group, int anyCorner) {
+        private double[] plane(List<Integer> group) {
             int f0 = group.get(0);
-            boolean[] in = new boolean[pt.length];
+            int round = ++tally;
             List<Integer> corners = new ArrayList<>();
             for (int f : group) {
                 for (int e = 0; e < 3; e++) {
                     int v = corner(f, e);
-                    if (!in[v]) {
-                        in[v] = true;
+                    if (tallied[v] != round) {
+                        tallied[v] = round;
                         corners.add(v);
                     }
                 }
@@ -451,6 +480,7 @@ public final class Hull3 {
             double[] best = null;
             double longest = -1.0;
             int[] bestCorners = null;
+            boolean bestExact = false;
             for (int i = 0; i < order.length; i++) {
                 for (int j = i + 1; j < order.length; j++) {
                     for (int k = j + 1; k < order.length; k++) {
@@ -467,23 +497,45 @@ public final class Hull3 {
                         double ny = az * bx - ax * bz;
                         double nz = ax * by - ay * bx;
                         double ln = Math.sqrt((nx * nx + ny * ny) + nz * nz);
+                        double la = Math.sqrt((ax * ax + ay * ay) + az * az);
+                        double lb = Math.sqrt((bx * bx + by * by) + bz * bz);
+                        boolean exact = !(ln > SLIVER * la * lb) || ln < FAINT;
+                        double[] u = null;
+                        if (exact) {
+                            // nearly on one line: the length and direction from the exact cross product
+                            u = exactNormal(p0, p1, p2);
+                            if (u == null) {
+                                continue;   // exactly on one line
+                            }
+                            ln = u[3];
+                        }
                         if (ln == 0 || !(ln > longest)) {
                             continue;
                         }
                         longest = ln;
-                        nx /= ln;
-                        ny /= ln;
-                        nz /= ln;
+                        if (exact) {
+                            nx = u[0];
+                            ny = u[1];
+                            nz = u[2];
+                        } else {
+                            nx /= ln;
+                            ny /= ln;
+                            nz /= ln;
+                        }
                         best = new double[]{nx, ny, nz, -((nx * p0[0] + ny * p0[1]) + nz * p0[2])};
                         bestCorners = new int[]{order[i], order[j], order[k]};
+                        bestExact = exact;
                     }
                 }
             }
             if (best == null) {
                 throw new IllegalStateException("a facet without three corners off one line");
             }
+            if (bestExact) {
+                exactNormals++;
+            }
             // outward: the hull's inside behind the normal (p1 - p0) x (p2 - p0), told exactly
-            if (outsideIsAgainst(bestCorners, anyCorner, group)) {
+            if (outsideIsAgainst(bestCorners)) {
                 for (int k = 0; k < 4; k++) {
                     best[k] = -best[k];
                 }
@@ -492,26 +544,55 @@ public final class Hull3 {
         }
 
         /**
-         * Whether the normal of the three corners (in that order) points inwards: checked against a corner of the hull
-         * off their plane, which is inside (behind every facet).
+         * Whether the normal of the three corners (in that order) points inwards: checked against a point off their
+         * plane, which is behind it as every point is behind every facet. One of the first tetrahedron's corners is.
          */
-        private boolean outsideIsAgainst(int[] t, int anyCorner, List<Integer> group) {
+        private boolean outsideIsAgainst(int[] t) {
             double[] p0 = pt[t[0]];
             double[] p1 = pt[t[1]];
             double[] p2 = pt[t[2]];
-            int s = Orient.orient3d(p0, p1, p2, pt[anyCorner]);
-            for (int f = 0; s == 0 && f < count; f++) {
-                if (alive[f]) {
-                    for (int e = 0; e < 3 && s == 0; e++) {
-                        s = Orient.orient3d(p0, p1, p2, pt[corner(f, e)]);
-                    }
-                }
+            int s = 0;
+            for (int k = 0; k < seeds.length && s == 0; k++) {
+                s = Orient.orient3d(p0, p1, p2, pt[seeds[k]]);
             }
             if (s == 0) {
-                throw new IllegalStateException("every corner of the hull on one plane");
+                throw new IllegalStateException("the first tetrahedron on one plane");
             }
             // s > 0: the corner is behind the normal (orient3d's sign convention), so the normal points out
             return s < 0;
+        }
+
+        /**
+         * The unit normal of {@code (p1 - p0) x (p2 - p0)} from the exact cross product, and its length: {nx, ny, nz,
+         * length}; null when the three are exactly on one line. The exact components are scaled by the largest so that
+         * nothing falls out of the range of doubles, then rounded (correctly rounded decimal conversion, the same on
+         * every Java) and normalized in doubles.
+         */
+        private static double[] exactNormal(double[] p0, double[] p1, double[] p2) {
+            java.math.BigDecimal[] d = new java.math.BigDecimal[6];
+            for (int k = 0; k < 3; k++) {
+                d[k] = new java.math.BigDecimal(p1[k]).subtract(new java.math.BigDecimal(p0[k]));
+                d[3 + k] = new java.math.BigDecimal(p2[k]).subtract(new java.math.BigDecimal(p0[k]));
+            }
+            java.math.BigDecimal[] n = {
+                    d[1].multiply(d[5]).subtract(d[2].multiply(d[4])),
+                    d[2].multiply(d[3]).subtract(d[0].multiply(d[5])),
+                    d[0].multiply(d[4]).subtract(d[1].multiply(d[3]))};
+            java.math.BigDecimal m = n[0].abs().max(n[1].abs()).max(n[2].abs());
+            if (m.signum() == 0) {
+                return null;
+            }
+            java.math.MathContext mc = new java.math.MathContext(40, java.math.RoundingMode.HALF_EVEN);
+            double[] u = new double[3];
+            for (int k = 0; k < 3; k++) {
+                u[k] = toDouble(n[k].divide(m, mc));
+            }
+            double l = Math.sqrt((u[0] * u[0] + u[1] * u[1]) + u[2] * u[2]);
+            return new double[]{u[0] / l, u[1] / l, u[2] / l, toDouble(m) * l};
+        }
+
+        private static double toDouble(java.math.BigDecimal x) {
+            return Double.parseDouble(x.round(new java.math.MathContext(40, java.math.RoundingMode.HALF_EVEN)).toString());
         }
 
         /**

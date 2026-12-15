@@ -193,10 +193,77 @@ class Hull3Test {
     @Test
     void refusesCoordinatesOutOfRange() {
         double[][] p = box(0, 0, 0, 1, 1, 1);
-        for (double bad : new double[]{Double.NaN, Double.POSITIVE_INFINITY, 1e40, 1e-40}) {
+        for (double bad : new double[]{Double.NaN, Double.POSITIVE_INFINITY, 1e40}) {
             double[][] q = Arrays.stream(p).map(double[]::clone).toArray(double[][]::new);
             q[3][1] = bad;
             assertThrows(BadModelException.class, () -> Hull3.of(q), "coordinate " + bad);
+        }
+    }
+
+    /** Tiny coordinates (rounding noise of rotations, products of two of them) are taken, not refused. */
+    @Test
+    void tinyCoordinatesAreTaken() {
+        String want = table(Hull3.of(box(0, 0, 0, 1, 1, 1)).planes());
+        for (double tiny : new double[]{1e-40, 1.5e-32, Double.MIN_VALUE, -1e-300}) {
+            double[][] p = box(0, 0, 0, 1, 1, 1);
+            p[0] = new double[]{tiny, 0, 0};
+            assertEquals(want, table(Hull3.of(p).planes()), "coordinate " + tiny);
+        }
+    }
+
+    /**
+     * Facets whose three corners are not on one line but so nearly that their cross product in doubles is 0 or noise:
+     * the normal comes from the exact cross product, and every point is behind the plane.
+     */
+    @Test
+    void sliverFacets() {
+        double e = Math.ulp(1.0);
+        double[][][] cases = {
+                {{0, 0, 0}, {1 + e, 1, 0}, {1 + 2 * e, 1 + e, 0}, {0, 0, 1}},
+                {{0, 0, 0}, {1 + e, 1, 0}, {1 + 2 * e, 1 + e, 0}, {0.5, 0.5, 1}},
+                {{0, 0, 0}, {1 + e, 1, 0}, {1 + 2 * e, 1 + e, 0}, {0.5, 0.5, 1}, {0.5, 0.5, -1}}};
+        int exact = 0;
+        for (double[][] c : cases) {
+            Hull3.Result r = Hull3.of(c);
+            exact += r.exactNormals();
+            assertBehind(c, r.planes());
+        }
+        // the third, a thin wedge between two apexes, has no facet with its three corners so nearly on one line
+        assertEquals(2, exact);
+    }
+
+    /** Cubes rotated about two axes and set end to end, as a bone of a model gives them: no failure, no wrong plane. */
+    @Test
+    void rotatedCubeRows() {
+        Random rnd = new Random(5);
+        for (int round = 0; round < 3000; round++) {
+            double ax = Math.toRadians(rnd.nextInt(8) * 22.5);
+            double ay = Math.toRadians(rnd.nextInt(8) * 22.5 + (round % 3 == 0 ? rnd.nextDouble() : 0));
+            double unit = 1 / 16.0;
+            int n = 1 + rnd.nextInt(8);
+            List<double[]> p = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                for (double[] q : box(i * 2 * unit, 0, 0, (i * 2 + 2) * unit, unit * (1 + rnd.nextInt(3)), unit)) {
+                    double y = q[1] * Math.cos(ax) - q[2] * Math.sin(ax);
+                    double z = q[1] * Math.sin(ax) + q[2] * Math.cos(ax);
+                    double x = q[0] * Math.cos(ay) + z * Math.sin(ay);
+                    z = -q[0] * Math.sin(ay) + z * Math.cos(ay);
+                    p.add(new double[]{x, y, z});
+                }
+            }
+            double[][] pts = p.toArray(new double[0][]);
+            assertBehind(pts, Hull3.of(pts).planes());
+        }
+    }
+
+    /** Every point behind every row, but for the rows' rounding to four decimals. */
+    private static void assertBehind(double[][] pts, double[][] planes) {
+        for (double[] q : planes) {
+            for (double[] p : pts) {
+                double slack = 5e-5 * (1 + Math.abs(p[0]) + Math.abs(p[1]) + Math.abs(p[2]));
+                double v = q[0] * p[0] + q[1] * p[1] + q[2] * p[2] + q[3];
+                assertTrue(v <= slack, "a point " + v + " in front of " + Arrays.toString(q));
+            }
         }
     }
 

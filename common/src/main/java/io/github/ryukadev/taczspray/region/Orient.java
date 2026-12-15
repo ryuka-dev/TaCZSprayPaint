@@ -9,20 +9,21 @@ import java.math.BigDecimal;
  * Floating-Point Arithmetic and Fast Robust Geometric Predicates", 1997); otherwise it computes the determinant again
  * exactly ({@link BigDecimal}, which holds every double exactly and adds and multiplies without rounding).
  *
- * <p>The bounds hold for finite coordinates whose products neither overflow nor fall below the normal range; the region
- * generator's coordinates are model units, and {@link Hull3} refuses coordinates outside {@link #LIMIT}.
+ * <p>Shewchuk's bounds are relative and assume no result falls below the normal range; each bound here adds an absolute
+ * term that covers every rounding below it (a product rounded there is off by at most 2^-1075, and the largest factor it
+ * is multiplied by afterwards is 2^101), so the tests hold for any finite coordinates up to {@link #LIMIT} in size,
+ * however small. {@link Hull3} refuses larger ones.
  */
 final class Orient {
     /** Shewchuk's epsilon: half an ulp of 1. */
     private static final double EPS = 0x1.0p-53;
     private static final double O3D_BOUND = (7.0 + 56.0 * EPS) * EPS;
     private static final double O2D_BOUND = (3.0 + 16.0 * EPS) * EPS;
-    /**
-     * The largest coordinate the filters are trusted for, and the smallest non-zero one: products of three differences
-     * stay far inside the normal range of doubles.
-     */
+    /** The absolute terms: far above the rounding below the normal range, far below anything else that matters. */
+    private static final double O3D_UNDER = 0x1.0p-960;
+    private static final double O2D_UNDER = 0x1.0p-1000;
+    /** The largest coordinate the filters are trusted for: products of three differences stay far from overflowing. */
     static final double LIMIT = 0x1.0p100;
-    static final double TINY = 0x1.0p-100;
 
     private Orient() {
     }
@@ -52,12 +53,19 @@ final class Orient {
         double permanent = (Math.abs(bdxcdy) + Math.abs(cdxbdy)) * Math.abs(adz)
                 + (Math.abs(cdxady) + Math.abs(adxcdy)) * Math.abs(bdz)
                 + (Math.abs(adxbdy) + Math.abs(bdxady)) * Math.abs(cdz);
-        double bound = O3D_BOUND * permanent;
+        double bound = O3D_BOUND * permanent + O3D_UNDER;
         if (det > bound) {
             return 1;
         }
         if (-det > bound) {
             return -1;
+        }
+        // a difference is 0 only when the coordinates are equal, a product with a factor 0 is exactly 0: a term with
+        // those is exactly 0, and when all three are the determinant is (four points on an axis-aligned plane, often)
+        if ((adz == 0 || (bdx == 0 || cdy == 0) && (cdx == 0 || bdy == 0))
+                && (bdz == 0 || (cdx == 0 || ady == 0) && (adx == 0 || cdy == 0))
+                && (cdz == 0 || (adx == 0 || bdy == 0) && (bdx == 0 || ady == 0))) {
+            return 0;
         }
         return orient3dExact(a, b, c, d);
     }
@@ -91,7 +99,7 @@ final class Orient {
         double left = acx * bcy;
         double right = acy * bcx;
         double det = left - right;
-        double bound = O2D_BOUND * (Math.abs(left) + Math.abs(right));
+        double bound = O2D_BOUND * (Math.abs(left) + Math.abs(right)) + O2D_UNDER;
         if (det > bound) {
             return 1;
         }

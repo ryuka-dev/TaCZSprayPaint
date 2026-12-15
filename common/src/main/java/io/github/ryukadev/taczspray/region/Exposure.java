@@ -6,8 +6,9 @@ package io.github.ryukadev.taczspray.region;
  * {@link Hull3}), the more exposed, and more still near two of the hull's planes at once (its edges and corners, the
  * parts that stand out); recesses are not exposed. The wear of a finish follows it.
  *
- * <p>Per place, the distance to each plane is {@code fma(z, nz, fma(y, ny, x * nx)) + offset} (the fused order the
- * library's matrix product takes for three terms), the two largest (nearest the outline) give {@code d1} and
+ * <p>Per place, the distance to each plane is {@code fma(z, nz, fma(y, ny, x * nx)) + offset}: the fused order the
+ * library's matrix product takes for three terms. For a single place the library takes a matrix-vector product instead,
+ * in another order, {@code fma(z, nz, fma(x, nx, y * ny))}, and so does this. The two largest (nearest the outline) give {@code d1} and
  * {@code d2}, and the exposure is {@code clip(1 - d1 / 0.75) * (0.35 + 0.65 * clip(1 - d2 / 1.5))}.
  */
 public final class Exposure {
@@ -28,13 +29,15 @@ public final class Exposure {
             throw new IllegalArgumentException("a hull has four planes at least, not " + planes.length);
         }
         double[] out = new double[points.length];
+        boolean single = points.length == 1;
         for (int i = 0; i < points.length; i++) {
             double[] p = points[i];
             // the largest and the second largest signed distance (numpy sorts the row and takes the last two)
             double first = Double.NEGATIVE_INFINITY;
             double second = Double.NEGATIVE_INFINITY;
             for (double[] q : planes) {
-                double v = (0.0 + Math.fma(p[2], q[2], Math.fma(p[1], q[1], p[0] * q[0]))) + q[3];
+                double v = (0.0 + (single ? Math.fma(p[2], q[2], Math.fma(p[0], q[0], p[1] * q[1]))
+                        : Math.fma(p[2], q[2], Math.fma(p[1], q[1], p[0] * q[0])))) + q[3];
                 if (v > first) {
                     second = first;
                     first = v;

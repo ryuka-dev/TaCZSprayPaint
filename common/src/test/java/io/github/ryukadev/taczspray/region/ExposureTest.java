@@ -40,10 +40,12 @@ class ExposureTest {
             double[] n = {rnd.nextDouble() - 0.5, rnd.nextDouble() - 0.5, rnd.nextDouble() - 0.5};
             double[][] planes = {{n[0], n[1], n[2], 0.3}, {0, 0, -1, -100}};
             double fused = Math.fma(p[2], n[2], Math.fma(p[1], n[1], p[0] * n[0])) + 0.3;
+            double single = Math.fma(p[2], n[2], Math.fma(p[0], n[0], p[1] * n[1])) + 0.3;
             double plain = ((p[0] * n[0] + p[1] * n[1]) + p[2] * n[2]) + 0.3;
-            double got = Exposure.of(new double[][]{p}, planes)[0];
-            assertEquals(expose(fused), got, 0.0);
-            if (expose(plain) != expose(fused)) {
+            // two places: the matrix product's order; one place alone: the matrix-vector product's
+            assertEquals(expose(fused), Exposure.of(new double[][]{p, {9, 9, -9}}, planes)[0], 0.0);
+            assertEquals(expose(single), Exposure.of(new double[][]{p}, planes)[0], 0.0);
+            if (expose(plain) != expose(fused) && expose(single) != expose(fused)) {
                 differs++;
             }
         }

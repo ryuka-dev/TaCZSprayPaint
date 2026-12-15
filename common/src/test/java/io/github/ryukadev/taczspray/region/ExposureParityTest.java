@@ -47,6 +47,7 @@ class ExposureParityTest {
         long texels = 0;
         long texelsWrong = 0;
         int runsWrong = 0;
+        int exactNormals = 0;
         long nanos = 0;
         double margin = Double.POSITIVE_INFINITY;
         String marginAt = "";
@@ -73,6 +74,8 @@ class ExposureParityTest {
                 }
                 JsonObject want = JsonParser.parseString(h3.substring(2)).getAsJsonObject();
                 if (!want.get("gun").getAsString().equals(gun) || !want.get("kind").getAsString().equals(kind)
+                        || !want.get("cover").equals(head.get("cover"))
+                        || !want.get("mag_level").equals(head.get("mag_level"))
                         || want.get("count").getAsInt() != count) {
                     throw new IllegalStateException(name + ": the exposure export is out of step: " + h3);
                 }
@@ -110,7 +113,17 @@ class ExposureParityTest {
                 }
                 texels += count;
                 int before = wrong.size();
+                if (got.texels().size() != count) {
+                    wrong.add(name + ": " + got.texels().size() + " texels, not " + count);
+                    runsWrong++;
+                    continue;
+                }
                 Hull3.Result hull = got.hull();
+                if (hull.points() != want.get("vertices").getAsInt()) {
+                    wrong.add(name + ": the hull of " + hull.points() + " corners, not "
+                            + want.get("vertices").getAsInt() + " (the faces seen are not the generator's)");
+                }
+                exactNormals += hull.exactNormals();
                 String planes = planes(hull.planes());
                 String wantPlanes = planes(want.getAsJsonArray("planes"));
                 if (!planes.equals(wantPlanes)) {
@@ -148,6 +161,12 @@ class ExposureParityTest {
                 throw new IllegalStateException("the exposure export has more runs than the marked regions");
             }
         }
+        if (runs == 0) {
+            wrong.add("no run at all: the exports are empty");
+        }
+        if (exactNormals != 0) {
+            wrong.add(exactNormals + " facets took the exact normal: the default packs have none");
+        }
         String what = release + ": " + runs + " runs (" + empty + " with nothing painted), " + texels + " texels; "
                 + runsWrong + " runs and " + texelsWrong + " exposures differ; least rounding margin "
                 + margin + " (" + marginAt + "), nearest fold " + fold + " (" + foldAt + "); Java " + nanos / 1_000_000
@@ -177,7 +196,7 @@ class ExposureParityTest {
         StringBuilder s = new StringBuilder();
         for (var r : rows) {
             for (var x : r.getAsJsonArray()) {
-                // np.unique takes -0.0 and +0.0 for one number and keeps whichever came first; Hull3 gives +0.0
+                // np.unique takes -0.0 and +0.0 for one number and keeps one of the rows; Hull3 gives +0.0
                 s.append(Double.toHexString(Double.parseDouble(x.getAsString()) + 0.0)).append(' ');
             }
             s.append('\n');
