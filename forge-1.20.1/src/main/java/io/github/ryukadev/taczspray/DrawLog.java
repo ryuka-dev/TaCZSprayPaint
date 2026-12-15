@@ -58,7 +58,7 @@ public final class DrawLog {
         if (session != null) {
             // the last server never said it stopped: its run ends as if killed
             DrawLogSession old = session;
-            guard(old.writer()::abandon);
+            guard(old::abandon);
         }
         session = null;
         server = event.getServer();

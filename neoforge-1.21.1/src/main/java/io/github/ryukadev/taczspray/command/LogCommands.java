@@ -95,8 +95,9 @@ final class LogCommands {
         CommandSourceStack source = c.getSource();
         Consumer<DrawLogQueries.RowsResult> give = answer(source, r -> {
             if (r.who() == null && r.error() == null) {
-                source.sendSystemMessage(Component.translatable("taczspray.log.unknown_player", name)
-                        .withStyle(ChatFormatting.RED));
+                // a name not found in as much as one query reads is not "no such player"
+                source.sendSystemMessage(Component.translatable(r.complete() ? "taczspray.log.unknown_player"
+                        : "taczspray.log.unknown_player_partial", name).withStyle(ChatFormatting.RED));
                 return;
             }
             source.sendSystemMessage(Component.translatable("taczspray.log.head", name));

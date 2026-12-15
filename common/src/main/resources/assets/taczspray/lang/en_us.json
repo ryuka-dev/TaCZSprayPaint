@@ -252,5 +252,6 @@
   "taczspray.log.stats.gaps": "Gaps: %s (%s rows missing); lines that could not be read: %s",
   "taczspray.log.stats.partial": "Read only up to %s: the rest is more than one lookup reads",
   "taczspray.log.failed_player": "Your draws cannot be read right now",
-  "taczspray.log.pay.look_case": "Finish case"
+  "taczspray.log.pay.look_case": "Finish case",
+  "taczspray.log.unknown_player_partial": "%s is not in the newest part of the draw log (as much as one lookup reads); try their UUID"
 }

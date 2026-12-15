@@ -252,5 +252,6 @@
   "taczspray.log.stats.gaps": "缺口：%s 处（缺 %s 行）；读不出的行：%s",
   "taczspray.log.stats.partial": "只读到 %s：其余超过了一次查询读取的上限",
   "taczspray.log.failed_player": "现在读不了你的抽取记录",
-  "taczspray.log.pay.look_case": "指定外观箱"
+  "taczspray.log.pay.look_case": "指定外观箱",
+  "taczspray.log.unknown_player_partial": "抽取记录最新的一段里（一次查询读得到的范围）没有 %s；可以改用 UUID 查"
 }

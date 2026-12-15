@@ -61,6 +61,13 @@ public final class DrawLogSession {
         queries.liveRun(writer.run());
     }
 
+    /** Ends the run without a stop row (it reads as killed), and lets go of every file: a run never told it stopped. */
+    public void abandon() {
+        writer.abandon();
+        queries.liveRun(-1);
+        queries.clear();
+    }
+
     public void stop() {
         writer.stop();
         queries.liveRun(-1);
