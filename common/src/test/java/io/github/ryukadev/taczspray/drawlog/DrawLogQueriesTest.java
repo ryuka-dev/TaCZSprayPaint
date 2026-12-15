@@ -226,4 +226,81 @@ class DrawLogQueriesTest {
         assertEquals(3, t.pigmentRefunded);
         assertEquals(5, t.creditsAdded);
     }
+
+    /** Day files with the header and rows given, as the writer would leave them. */
+    private static void file(Path dir, String name, List<Row> rows) throws IOException {
+        Files.createDirectories(dir);
+        StringBuilder b = new StringBuilder(DrawLogFormat.header(DrawLogFormat.COLUMNS));
+        rows.forEach(r -> b.append(DrawLogFormat.format(r)));
+        Files.writeString(dir.resolve(name), b.toString());
+    }
+
+    @Test
+    void aPlayersQueryReadingOnWhileAnAdminsOpensManyFilesKeepsItsFile() throws IOException {
+        Path dir = tmp.resolve("drawlog");
+        long seq = 0;
+        for (int day = 9; day <= 15; day++) {
+            List<Row> rows = new ArrayList<>();
+            for (int i = 0; i < 400; i++) {
+                Row r = draw(i == 0 ? A : B, "d" + day + "_" + i, -1).set(DrawLogFormat.SEQ, ++seq)
+                        .set(DrawLogFormat.NEEDS, "rec");
+                rows.add(r);
+            }
+            file(dir, "draws-2026-12-" + (day < 10 ? "0" : "") + day + ".tsv", rows);
+        }
+        TestClock clock = new TestClock();
+        DrawLogQueries q = new DrawLogQueries(dir, clock, NOPLogger.NOP_LOGGER);
+        List<DrawLogQueries.RowsResult> mine = new ArrayList<>();
+        // the player's own rows are few: their query reads file after file
+        q.rows(A, 7, null, false, mine::add);
+        clock.step = 400_000;
+        q.tick(1_000_000);
+        assertTrue(mine.isEmpty());
+        List<DrawLogQueries.StatsResult> stats = new ArrayList<>();
+        q.stats(LocalDate.of(2026, 12, 1), true, stats::add);
+        for (int i = 0; i < 10_000 && q.waiting() > 0; i++) {
+            q.tick(1_000_000);
+        }
+        assertEquals(1, stats.size());
+        assertNull(mine.get(0).error());
+        assertEquals(7, mine.get(0).rows().size());
+        assertEquals("d15_0", mine.get(0).rows().get(0).row().get(DrawLogFormat.LOOK));
+    }
+
+    @Test
+    void playersGetATurnWhileAdminsKeepAsking() throws IOException {
+        TestClock clock = new TestClock();
+        Path dir = twoRuns(clock);
+        DrawLogQueries q = new DrawLogQueries(dir, clock, NOPLogger.NOP_LOGGER);
+        List<DrawLogQueries.RowsResult> mine = new ArrayList<>();
+        q.rows(A, 1, null, false, mine::add);
+        clock.step = 200_000;
+        for (int i = 0; i < 50 && mine.isEmpty(); i++) {
+            q.stats(LocalDate.of(2026, 12, 1), true, r -> { });
+            q.tick(1_000_000);
+        }
+        assertEquals(1, mine.size());
+    }
+
+    @Test
+    void rowsAreJudgedInTheOrderTheyWereWrittenWhateverTheFilesAreCalled() throws IOException {
+        // the clock went back across midnight: rows 3 to 5 went into a file of the day before rows 1 and 2
+        Path dir = tmp.resolve("drawlog");
+        file(dir, "draws-2026-12-16.tsv", List.of(Row.of(Kind.START).set(DrawLogFormat.SEQ, 1).set(DrawLogFormat.RUN, 1),
+                draw(A, "before", -1).set(DrawLogFormat.SEQ, 2).set(DrawLogFormat.NEEDS, "world")));
+        file(dir, "draws-2026-12-15.tsv", List.of(draw(A, "after", -1).set(DrawLogFormat.SEQ, 3)
+                        .set(DrawLogFormat.NEEDS, "world"),
+                Row.of(Kind.SAVING).set(DrawLogFormat.SEQ, 4).set(DrawLogFormat.NOTE, "upto=3"),
+                Row.of(Kind.SAVE).set(DrawLogFormat.SEQ, 5).set(DrawLogFormat.NOTE, "upto=3")));
+        TestClock clock = new TestClock();
+        DrawLogQueries q = new DrawLogQueries(dir, clock, NOPLogger.NOP_LOGGER);
+        q.liveRun(1);
+        List<DrawLogQueries.RowsResult> got = new ArrayList<>();
+        q.rows(A, 10, null, true, got::add);
+        drain(q, clock);
+        assertEquals(List.of("after", "before"), got.get(0).rows().stream().map(f -> f.row().get(DrawLogFormat.LOOK))
+                .toList());
+        assertEquals(List.of(Status.OK, Status.OK), got.get(0).rows().stream().map(DrawLogQueries.Found::status)
+                .toList());
+    }
 }

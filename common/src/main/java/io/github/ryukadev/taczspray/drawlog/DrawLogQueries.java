@@ -126,11 +126,25 @@ public final class DrawLogQueries {
         return admin.size() + players.size();
     }
 
-    /** Reads for at most {@code budgetNanos}, admins' queries first; each query is answered as it finishes. */
+    /** Admins' turns in a row, at most, while players' queries wait: then a player's. */
+    static final int ADMIN_TURNS = 3;
+    private int adminTurns;
+
+    /**
+     * Reads for at most {@code budgetNanos}; each query is answered as it finishes. Admins' queries go first, but a
+     * player's gets a turn after every {@link #ADMIN_TURNS} of theirs (a command block asking every tick cannot keep
+     * players waiting for ever).
+     */
     public void tick(long budgetNanos) {
         long deadline = clock.nanos() + budgetNanos;
         while (clock.nanos() < deadline) {
-            Deque<Job> q = !admin.isEmpty() ? admin : players;
+            Deque<Job> q;
+            if (!admin.isEmpty() && !players.isEmpty()) {
+                q = adminTurns >= ADMIN_TURNS ? players : admin;
+            } else {
+                q = !admin.isEmpty() ? admin : players;
+            }
+            adminTurns = q == admin ? adminTurns + 1 : 0;
             Job job = q.peek();
             if (job == null) {
                 return;
@@ -141,7 +155,8 @@ public final class DrawLogQueries {
             } catch (IOException | RuntimeException e) {
                 q.poll();
                 job.close();
-                forget();
+                // a file that failed is opened afresh next time; one another query is reading is left to it
+                forget(false);
                 log.warn("Could not read the draw log: {}", e.toString());
                 answer(() -> job.failed(e.toString()));
                 continue;
@@ -168,11 +183,26 @@ public final class DrawLogQueries {
         players.forEach(Job::close);
         admin.clear();
         players.clear();
-        forget();
+        forget(true);
     }
 
-    /** A file, opened once and kept for the queries after: opening a file being written can take milliseconds. */
-    private record Opened(FileChannel ch, List<String> columns) {
+    /**
+     * A file, opened once and kept for the queries after: opening a file being written can take milliseconds. Never
+     * closed while a query is reading it ({@code users}).
+     */
+    private static final class Opened {
+        final FileChannel ch;
+        final List<String> columns;
+        int users;
+
+        Opened(FileChannel ch, List<String> columns) {
+            this.ch = ch;
+            this.columns = columns;
+        }
+
+        FileChannel ch() {
+            return ch;
+        }
     }
 
     /** The files opened to read, most recently used last. */
@@ -183,7 +213,7 @@ public final class DrawLogQueries {
     @Nullable
     private Lines lines(Path file, boolean backwards) throws IOException {
         Opened o = opened.get(file);
-        if (o != null && (!o.ch().isOpen() || !Files.exists(file))) {
+        if (o != null && (!o.ch().isOpen() || !Files.exists(file)) && o.users == 0) {
             close(o.ch());
             opened.remove(file);
             o = null;
@@ -208,17 +238,30 @@ public final class DrawLogQueries {
             }
             o = new Opened(ch, columns);
             opened.put(file, o);
+            // the least used first; one a query is reading stays (there may be more than MOST_OPEN for a while)
             for (var it = opened.entrySet().iterator(); opened.size() > MOST_OPEN && it.hasNext(); ) {
-                close(it.next().getValue().ch());
+                Opened old = it.next().getValue();
+                if (old.users == 0 && old != o) {
+                    close(old.ch());
+                    it.remove();
+                }
+            }
+        }
+        Opened using = o;
+        Lines lines = new Lines(using.ch(), using.columns, backwards, () -> using.users--);
+        using.users++;
+        return lines;
+    }
+
+    /** Closes the files no query is reading; {@code all}: every one (the server stops, every query was dropped). */
+    private void forget(boolean all) {
+        for (var it = opened.values().iterator(); it.hasNext(); ) {
+            Opened o = it.next();
+            if (all || o.users == 0) {
+                close(o.ch());
                 it.remove();
             }
         }
-        return new Lines(o.ch(), o.columns(), backwards);
-    }
-
-    private void forget() {
-        opened.values().forEach(o -> close(o.ch()));
-        opened.clear();
     }
 
     private static void close(FileChannel ch) {
@@ -413,12 +456,16 @@ public final class DrawLogQueries {
             }
             Map<Row, DrawLogJudge.Status> status = new IdentityHashMap<>();
             DrawLogJudge judge = new DrawLogJudge((row, before, now) -> status.put(row, now), false);
-            for (int i = kept.size() - 1; i >= 0; i--) {
-                judge.feed(kept.get(i));
-            }
+            // in the order they were written, whatever the files' names say (a clock that went back across midnight
+            // writes later rows into a file of an earlier day)
+            List<Row> written = new ArrayList<>(kept);
+            Collections.reverse(written);
+            written.sort(java.util.Comparator.comparingLong(Row::seq));
+            written.forEach(judge::feed);
             judge.finish(liveRun >= 0);
             List<Found> out = new ArrayList<>();
-            for (Row row : kept) {
+            for (int i = written.size() - 1; i >= 0; i--) {
+                Row row = written.get(i);
                 Kind k = row.kind();
                 if (k != null && k.result() && out.size() < most) {
                     out.add(new Found(row, status.getOrDefault(row, DrawLogJudge.Status.UNCHECKED)));
@@ -569,8 +616,11 @@ public final class DrawLogQueries {
         byte[] carry = new byte[0];
         long lastRead;
         boolean first = true;
+        private final Runnable done;
+        private boolean closed;
 
-        private Lines(FileChannel ch, List<String> columns, boolean backwards) throws IOException {
+        private Lines(FileChannel ch, List<String> columns, boolean backwards, Runnable done) throws IOException {
+            this.done = done;
             this.ch = ch;
             this.columns = columns;
             this.columnsLine = String.join("\t", columns).getBytes(StandardCharsets.UTF_8);
@@ -728,6 +778,10 @@ public final class DrawLogQueries {
 
         /** Done with: the file stays open for the next query ({@link DrawLogQueries#clear} closes it). */
         void close() {
+            if (!closed) {
+                closed = true;
+                done.run();
+            }
         }
     }
 }
