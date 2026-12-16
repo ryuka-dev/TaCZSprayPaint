@@ -1,0 +1,68 @@
+package io.github.ryukadev.taczspray.region;
+
+import com.google.gson.JsonObject;
+
+import javax.annotation.Nullable;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * One region of one gun, as the files the mod has shipped: {@code main.bin} (the near model), {@code lod.bin} (the far
+ * model, where the gun has one) and, for the whole gun, {@code mags.bin} (the longer magazines' own texels, where it has
+ * any). The generator these were made with is {@code pack._main_and_lod} and {@code pack._mags}; this gives the same
+ * bytes from the same files.
+ */
+public final class RegionGenerator {
+    /**
+     * Raised whenever what is generated from the same inputs changes, so that regions kept from an earlier one are not
+     * taken for this one's.
+     */
+    public static final int VERSION = 1;
+
+    private RegionGenerator() {
+    }
+
+    /**
+     * @param main the near model's texels
+     * @param lod  the far model's, or null when the gun has no far model
+     * @param mags the longer magazines' own, or null for the shell or a gun without
+     */
+    public record Bins(byte[] main, @Nullable byte[] lod, @Nullable byte[] mags) {
+    }
+
+    /**
+     * @param release the release whose shell the file writes ({@link GunSpec#RELEASES})
+     * @throws BadModelException     when the gun's files cannot be made into a region
+     * @throws IllegalArgumentException when the spec has no such gun
+     */
+    public static Bins generate(GunInputs in, GunSpec spec, GunSpec.Cover cover, String release) {
+        JsonObject geometry = in.geometry();
+        TextureAlpha alpha = TextureAlpha.read(in.texture());
+        GunSpec.Region region = spec.region(in.gun(), cover, release, geometry);
+        Set<String> moving = in.moving();
+        double scale = alpha.width() / PaintRegion.textureWidth(geometry);
+        PaintRegion.Result near = PaintRegion.mark(alpha, geometry,
+                PaintRegion.Selection.bones(region.include(), region.exclude(), moving));
+        byte[] main = TexelsWriter.write(near.texels(), alpha.width(), alpha.height(), near.texelSize(), scale);
+
+        byte[] lod = null;
+        JsonObject far = in.farGeometry();
+        if (far != null) {
+            TextureAlpha farAlpha = TextureAlpha.read(in.farTexture());
+            Set<Integer> faces = LodMap.map(geometry, far, region, spec.lodFit(in.gun(), cover, release));
+            PaintRegion.Result r = PaintRegion.mark(farAlpha, far, PaintRegion.Selection.faces(faces, moving));
+            lod = TexelsWriter.write(r.texels(), farAlpha.width(), farAlpha.height(), r.texelSize(),
+                    farAlpha.width() / PaintRegion.textureWidth(far));
+        }
+
+        byte[] mags = null;
+        if (cover == GunSpec.Cover.FULL) {
+            List<PaintRegion.Texel> texels = MagRegion.mark(alpha, geometry, GunSpec.roots(geometry), moving);
+            if (!texels.isEmpty()) {
+                mags = TexelsWriter.write(texels, alpha.width(), alpha.height(), TexelsWriter.f32(near.texelSize()),
+                        TexelsWriter.magnification(near.texelSize(), alpha.width(), alpha.height()), scale);
+            }
+        }
+        return new Bins(main, lod, mags);
+    }
+}

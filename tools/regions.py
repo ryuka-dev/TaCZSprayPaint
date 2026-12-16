@@ -5,7 +5,7 @@
     python tools/regions.py sheet ak47 m4a1  # 出检查图：近处的外壳、整把，远处的外壳、整把 → out/regions/<枪>.png
     python tools/regions.py sheet --all      # 全部枪
 
-区域写在 tools/guns.json（提交）：{"<枪>": {"shell": {"include": [...], "exclude": [...]}, "note": "..."}}。
+区域写在 common/src/main/resources/taczspray-region/guns.json（提交，随 jar 发：mod 里的生成器 GunSpec 也读它）：{"<枪>": {"shell": {"include": [...], "exclude": [...]}, "note": "..."}}。
 整把是根骨骼扣掉看不见与不上漆的（skingen.HIDDEN、UNPAINTED），不用写；只有弹药露在外面的枪写
 "full": {"exclude": [...]}（m320 的榴弹、左轮转轮里的子弹）。外壳先由 propose 按名字提，再逐把看图改。
 某个 TaCZ 版本模型不同时写 "shell@<版本>"（版本是 build/tacz-pack 下的目录名，如 1.1.6）。
@@ -27,7 +27,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 import render  # noqa: E402
 import skingen  # noqa: E402
 
-SPEC = Path(__file__).with_name("guns.json")
+# carried in the mod's jar: the generator there reads it too (GunSpec)
+SPEC = Path(__file__).resolve().parents[1] / "common/src/main/resources/taczspray-region/guns.json"
 OUT = skingen.ROOT / "build/regions"
 
 # 外壳不要的部件（骨骼或它的上级名字含这些）：枪管与枪口、弹匣、瞄具与导轨、枪机与拉机柄、扳机与快慢机、各种小件
