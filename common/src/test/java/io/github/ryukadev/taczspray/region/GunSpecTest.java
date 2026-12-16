@@ -79,10 +79,8 @@ class GunSpecTest {
                 "{\"g\": {}}",
                 "{\"g\": {\"shel\": {\"include\": []}}}",
                 "{\"g\": {\"shell\": {\"include\": []}, \"shell@1.3.0\": {\"include\": []}}}",
-                "{\"g\": {\"shell\": {\"include\": []}, \"shell@\": {\"include\": []}}}",
                 "{\"g\": {\"shell\": {\"exclude\": []}}}",
                 "{\"g\": {\"shell\": {\"include\": [], \"also\": []}}}",
-                "{\"g\": {\"shell\": {\"include\": [3]}}}",
                 "{\"g\": {\"shell\": {\"include\": []}, \"full@1.2.0\": {\"exclude\": []}}}",
                 "{\"g\": {\"shell\": {\"include\": []}, \"full\": {\"exclude\": [], \"x\": 1}}}",
                 "{\"g\": {\"shell\": {\"include\": []}, \"lod\": null}}",
@@ -94,6 +92,17 @@ class GunSpecTest {
             assertThrows(IllegalArgumentException.class, () -> spec(bad), bad);
         }
         assertTrue(spec("{\"g\": {\"shell\": {\"include\": []}, \"note\": [1], \"note@1.2.0\": 2}}").has("g"));
+    }
+
+    /** Stricter than the generator, which let these by (a key no lookup reaches, a bone that is not a name). */
+    @Test
+    void whatTheGeneratorLetByIsRefusedToo() {
+        for (String bad : new String[]{
+                "{\"g\": {\"shell\": {\"include\": []}, \"shell@\": {\"include\": []}}}",
+                "{\"g\": {\"shell\": {\"include\": [3]}}}",
+                "{\"g\": {\"shell\": {\"include\": [], \"exclude\": \"barrel\"}}}"}) {
+            assertThrows(IllegalArgumentException.class, () -> spec(bad), bad);
+        }
     }
 
     @Test

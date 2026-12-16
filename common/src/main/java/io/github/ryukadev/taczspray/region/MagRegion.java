@@ -14,6 +14,11 @@ import java.util.Set;
  * The texels only the longer magazines use, for finishes painted by hand ({@code skingen.mag_region}): each level
  * marked as the gun looks with it on ({@link PaintRegion.Selection#magazine}), joined; a texel two levels use is the
  * lower level's. Texels the gun's body uses too are the body's and not here.
+ *
+ * <p>Each level reads the model anew, as the generator did: a face the texels of two levels name (an owner on the gun's
+ * body, say) is two faces to {@link TexelsWriter}, which tells faces apart by identity, and is listed twice. 16 of the
+ * shipped {@code mags.bin} have such repeats (901 records); sharing one {@link ModelFaces#load} between the levels
+ * would change their bytes, which only {@code regionParity} would catch.
  */
 public final class MagRegion {
     private MagRegion() {

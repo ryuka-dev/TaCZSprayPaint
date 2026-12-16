@@ -90,6 +90,7 @@ class TexelsWriterTest {
         assertEquals(2, TexelsWriter.magnification(1.0, 512, 256), "no larger than 1024 a side");
         assertEquals(1, TexelsWriter.magnification(1.0, 1024, 16));
         assertEquals(1, TexelsWriter.magnification(0.2, 16, 16));
+        assertEquals(8, TexelsWriter.magnification(100, 1, 1), "no more than the client reads");
     }
 
     @Test
@@ -99,6 +100,7 @@ class TexelsWriterTest {
         assertEquals(0, TexelsWriter.exposure(0.0));
         assertEquals(255, TexelsWriter.exposure(1.0));
         assertThrows(BadModelException.class, () -> TexelsWriter.exposure(Double.NaN));
+        assertThrows(BadModelException.class, () -> TexelsWriter.f32(Double.NaN));
         assertEquals(1, TexelsWriter.axis(new double[]{0, -0.9, 0.9}));
         assertEquals(0, TexelsWriter.axis(new double[]{0, 0, 0}));
     }
@@ -106,5 +108,21 @@ class TexelsWriterTest {
     @Test
     void whatTheFormatCannotHoldIsRefused() {
         assertThrows(BadModelException.class, () -> TexelsWriter.write(List.of(), 70000, 4, 0.1, 1.0));
+        assertThrows(BadModelException.class, () -> TexelsWriter.write(List.of(), 4, 4, 0.3f, 16, 1.0));
+    }
+
+    /** A face whose texture rectangle leaves the texture, or is empty, would send the client past its texture. */
+    @Test
+    void aFaceOffTheTextureIsRefused() {
+        Face inside = face(0, 0);   // 0..2 by 0..2, times 2: 0..4
+        assertEquals(22 + 53 + 10, TexelsWriter.write(List.of(new PaintRegion.Texel(0, 0, inside, null, false, false,
+                ZERO, 0)), 4, 4, 0.1, 2.0).length, "up to the texture's edge is inside");
+        for (Face off : new Face[]{
+                Face.of(0, "b", new double[][]{{1, 0, 0}, {0, 0, 0}, {0, 1, 0}, {1, 1, 0}}, -1, 0, 2, 2),
+                Face.of(0, "b", new double[][]{{1, 0, 0}, {0, 0, 0}, {0, 1, 0}, {1, 1, 0}}, 0, 0, 2, 3),
+                Face.of(0, "b", new double[][]{{1, 0, 0}, {0, 0, 0}, {0, 1, 0}, {1, 1, 0}}, 1, 0, 1, 2)}) {
+            assertThrows(BadModelException.class, () -> TexelsWriter.write(List.of(new PaintRegion.Texel(0, 0,
+                    inside, off, true, true, ZERO, 0)), 4, 4, 0.1, 2.0));
+        }
     }
 }

@@ -91,7 +91,9 @@ public final class LodMap {
             boolean anyToward = false;
             if (toward != null) {
                 for (int j = 0; j < m; j++) {
-                    toward[j] = Blas.gemv3(main.get(j).n(), f.n()) >= facing;
+                    // numpy takes a single row as a plain dot product, left to right, and several as BLAS's gemv
+                    double dot = m == 1 ? Blas.dot3(main.get(j).n(), f.n()) : Blas.gemv3(main.get(j).n(), f.n());
+                    toward[j] = dot >= facing;
                     anyToward |= toward[j];
                 }
             }

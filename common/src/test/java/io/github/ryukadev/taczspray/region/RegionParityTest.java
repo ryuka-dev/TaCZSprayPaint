@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.region;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,7 +20,10 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -32,6 +36,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code build/tacz-pack/<release>/} under {@code -PparityRoot}; a release not unpacked is skipped. Each region's result
  * is a line of {@code build/reports/region-parity/<release>.tsv}: the directory, whether each file is the same, and for
  * one that is not, where the first byte that differs is (the header, which face's or texel's which field).
+ *
+ * <p>Nothing passes by being left out: with none of the four releases unpacked the gate is skipped, with only some it
+ * fails, and a whole run must have checked every directory the hashes name. A gun regions.json gives a directory for
+ * this release whose pack lacks it fails too.
  */
 @Tag("parity")
 class RegionParityTest {
@@ -39,13 +47,36 @@ class RegionParityTest {
     private static final Map<String, String> FAMILY = Map.of("1.1.6", "1.1.6", "1.1.7", "1.1.7", "1.1.8", "1.1.8",
             "1.2.0", "1.2");
     private static final String[] FILES = {"main.bin", "lod.bin", "mags.bin"};
+    private static final Set<String> RUN = new TreeSet<>();
+    private static final Set<String> MISSING = new TreeSet<>();
+    private static final Set<String> CHECKED = new TreeSet<>();
+
+    private static String only() {
+        return System.getProperty("taczspray.parity.guns", "");
+    }
+
+    /** After the four releases: all or none unpacked, and on a whole run every directory hashed was checked. */
+    @AfterAll
+    static void everyDirectory() throws IOException {
+        if (RUN.isEmpty()) {
+            return;   // no default gun pack on this machine
+        }
+        assertTrue(MISSING.isEmpty(), "not unpacked into build/tacz-pack: " + MISSING + " (tools/extract.py)");
+        if (only().isEmpty()) {
+            assertEquals(json("/regions-sha.json").keySet(), CHECKED, "the directories checked");
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"1.1.6", "1.1.7", "1.1.8", "1.2.0"})
     void everyRegion(String release) throws IOException {
         Path pack = PaintRegionParityTest.root().resolve("build/tacz-pack").resolve(release);
+        if (!Files.isDirectory(pack.resolve("pack"))) {
+            MISSING.add(release);
+        }
         Assumptions.assumeTrue(Files.isDirectory(pack.resolve("pack")), "not unpacked: " + pack);
-        String only = System.getProperty("taczspray.parity.guns", "");
+        RUN.add(release);
+        String only = only();
         GunInputs.Files files = PaintRegionParityTest.files(release);
         GunSpec spec = GunSpec.shipped();
         JsonObject sha = json("/regions-sha.json");
@@ -66,7 +97,14 @@ class RegionParityTest {
                 continue;
             }
             if (!Files.isRegularFile(pack.resolve("pack").resolve(GunInputs.displayPath(gun)))) {
-                continue;   // this release has no such gun
+                // this release has no such gun; regions.json says which releases have it only where they differ
+                g.getValue().getAsJsonObject().entrySet().forEach(c -> {
+                    if (c.getValue().isJsonObject() && c.getValue().getAsJsonObject().has(family)) {
+                        wrong.add(gun + "_" + c.getKey() + ": regions.json has a directory for " + family
+                                + ", whose pack lacks the gun");
+                    }
+                });
+                continue;
             }
             GunInputs in = GunInputs.read(gun, files);
             for (Map.Entry<String, JsonElement> c : g.getValue().getAsJsonObject().entrySet()) {
@@ -128,6 +166,7 @@ class RegionParityTest {
                 lines.add(line.toString());
                 if (all) {
                     same++;
+                    CHECKED.add(dir);
                 } else {
                     wrong.add(name + " (" + dir + "): " + first);
                 }

@@ -30,6 +30,12 @@ public final class TexelsWriter {
     static final double SAMPLE_SIZE = 0.25;
     /** No magnified texture past this on a side. */
     static final int MAX_SIZE = 1024;
+    /**
+     * The most the client takes ({@code SkinTexels.read}). The generator knew no such bound: a texture under 128 on a
+     * side could be magnified 16 times or more, into a file no client reads. No default gun pack's region comes near
+     * (4 at most), so this changes none of the shipped files.
+     */
+    static final int MAX_N = 8;
     private static final int NONE = 65535;
 
     private TexelsWriter() {
@@ -37,11 +43,13 @@ public final class TexelsWriter {
 
     /**
      * How many times the texture is magnified for a region whose texel is this large on the model: doubled while a
-     * sample would be more than 4% past {@link #SAMPLE_SIZE} and the result stays within {@link #MAX_SIZE}.
+     * sample would be more than 4% past {@link #SAMPLE_SIZE}, the result stays within {@link #MAX_SIZE} and n within
+     * {@link #MAX_N}.
      */
     public static int magnification(double texelSize, int width, int height) {
         int n = 1;
-        while (texelSize / n > SAMPLE_SIZE * 1.04 && (long) Math.max(width, height) * n * 2 <= MAX_SIZE) {
+        while (texelSize / n > SAMPLE_SIZE * 1.04 && (long) Math.max(width, height) * n * 2 <= MAX_SIZE
+                && n * 2 <= MAX_N) {
             n *= 2;
         }
         return n;
@@ -77,7 +85,7 @@ public final class TexelsWriter {
         if (faces.size() > 65535) {
             throw new BadModelException(faces.size() + " faces: the format holds 65535");
         }
-        if (width > 65535 || height > 65535 || n > 255) {
+        if (width > 65535 || height > 65535 || n < 1 || n > MAX_N) {
             throw new BadModelException("a " + width + " by " + height + " texture at " + n
                     + " times does not fit the format");
         }
@@ -93,6 +101,7 @@ public final class TexelsWriter {
             out.writeShort(faces.size());
             out.writeInt(sorted.size());
             for (Face f : faces) {
+                checkRect(f, scale, width, height);
                 for (double[] vec : new double[][]{f.v()[1], f.ea(), f.eb()}) {
                     for (double c : vec) {
                         out.writeFloat(f32(c));
@@ -133,13 +142,31 @@ public final class TexelsWriter {
     }
 
     /**
+     * A face's texture rectangle, as written, inside the texture and not empty either way: the client finds an owner's
+     * texel within it ({@code SkinTexels.snapToOwner}) and would index past the texture otherwise. Every face of the
+     * shipped files is so (448854 of them); a third party's model may not be.
+     */
+    private static void checkRect(Face f, double scale, int width, int height) {
+        float u1 = f32(f.u1() * scale);
+        float v1 = f32(f.v1() * scale);
+        float u2 = f32(f.u2() * scale);
+        float v2 = f32(f.v2() * scale);
+        if (!(Math.min(u1, u2) >= 0 && Math.max(u1, u2) <= width && Math.min(v1, v2) >= 0
+                && Math.max(v1, v2) <= height && u1 != u2 && v1 != v2)) {
+            throw new BadModelException(f.bone() + " has a face whose texture rectangle is not inside the "
+                    + width + " by " + height + " texture");
+        }
+    }
+
+    /**
      * A number as a 32-bit float, rounded to nearest as the generator's {@code struct.pack(">f")} did, which refuses a
-     * finite number too large for one.
+     * finite number too large for one. NaN is refused too: the generator kept its sign, Java's {@code writeFloat}
+     * does not (no shipped file has one).
      */
     static float f32(double v) {
         float f = (float) v;
-        if (Float.isInfinite(f) && !Double.isInfinite(v)) {
-            throw new BadModelException("a number too large for the format: " + v);
+        if ((Float.isInfinite(f) && !Double.isInfinite(v)) || Double.isNaN(v)) {
+            throw new BadModelException("a number the format cannot hold: " + v);
         }
         return f;
     }
