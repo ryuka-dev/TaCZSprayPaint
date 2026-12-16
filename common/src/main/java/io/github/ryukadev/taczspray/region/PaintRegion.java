@@ -420,7 +420,7 @@ public final class PaintRegion {
     }
 
     /** The texture's width in the model's texture units, which the texture's own width is a multiple of. */
-    private static double textureWidth(JsonObject geometry) {
+    static double textureWidth(JsonObject geometry) {
         JsonElement d = geometry.get("description");
         if (d == null || !d.isJsonObject()) {
             throw new BadModelException("the model has no description");

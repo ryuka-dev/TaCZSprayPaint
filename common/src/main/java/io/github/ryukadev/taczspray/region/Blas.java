@@ -40,6 +40,14 @@ public final class Blas {
         return ((0.0 + a[0] * b[0]) + a[1] * b[1]) + a[2] * b[2];
     }
 
+    /**
+     * One row of a matrix-vector product, {@code (M, 3) @ (3,)}, as numpy's BLAS took it: the products fused in the
+     * order 1, 0, 2.
+     */
+    public static double gemv3(double[] row, double[] x) {
+        return 0.0 + Math.fma(row[2], x[2], Math.fma(row[0], x[0], row[1] * x[1]));
+    }
+
     /** The length of a 3-vector: the root of its dot product with itself. */
     public static double norm3(double[] a) {
         return Math.sqrt(dot3(a, a));
