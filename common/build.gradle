@@ -131,6 +131,24 @@ tasks.register('regionCensus', Test) {
     outputs.upToDateWhen { false }
 }
 
+// Server owners' finishes made to order (FinishCorpus): every field and file a finish may have, every pair of features'
+// values, as folders to copy into a test game's config/taczspray/finishes/, one batch at a time; -PfinishOut=<empty
+// folder>, -PfinishSeed=<n> (1), -PfinishTacz=<TaCZ version the painted ones are for> (1.2.0)
+tasks.register('finishCorpus', JavaExec) {
+    description = 'Writes a corpus of server owners\' finishes covering every field and pair of features'
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.ryukadev.taczspray.FinishCorpus'
+    doFirst {
+        if (!project.findProperty('finishOut')) {
+            throw new GradleException('-PfinishOut=<empty folder> is needed')
+        }
+        args = [file(project.findProperty('finishOut')).absolutePath,
+                (project.findProperty('finishSeed') ?: '1').toString(),
+                (project.findProperty('finishTacz') ?: '1.2.0').toString()]
+    }
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
