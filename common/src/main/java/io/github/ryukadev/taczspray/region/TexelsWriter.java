@@ -1,9 +1,6 @@
 package io.github.ryukadev.taczspray.region;
 
-import java.io.ByteArrayOutputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -75,12 +72,12 @@ public final class TexelsWriter {
         sorted.sort(Comparator.comparingInt(PaintRegion.Texel::y).thenComparingInt(PaintRegion.Texel::x));
         Map<Face, Integer> index = new IdentityHashMap<>();
         List<Face> faces = new ArrayList<>();
-        int[][] rows = new int[sorted.size()][];
+        // each texel's face and owner (-1 for none), two to a texel
+        int[] rows = new int[2 * sorted.size()];
         for (int i = 0; i < sorted.size(); i++) {
             PaintRegion.Texel t = sorted.get(i);
-            int face = id(t.face(), index, faces);
-            int owner = t.owner() != null ? id(t.owner(), index, faces) : -1;
-            rows[i] = new int[]{face, owner};
+            rows[2 * i] = id(t.face(), index, faces);
+            rows[2 * i + 1] = t.owner() != null ? id(t.owner(), index, faces) : -1;
         }
         if (faces.size() > 65535) {
             throw new BadModelException(faces.size() + " faces: the format holds 65535");
@@ -89,46 +86,44 @@ public final class TexelsWriter {
             throw new BadModelException("a " + width + " by " + height + " texture at " + n
                     + " times does not fit the format");
         }
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream(22 + faces.size() * 53 + sorted.size() * 10);
-        try (DataOutputStream out = new DataOutputStream(bytes)) {
-            out.write(MAGIC);
-            out.writeShort(FORMAT);
-            out.writeShort(width);
-            out.writeShort(height);
-            out.writeByte(n);
-            out.writeByte(0);
-            out.writeFloat(texelSize);
-            out.writeShort(faces.size());
-            out.writeInt(sorted.size());
-            for (Face f : faces) {
-                checkRect(f, scale, width, height);
-                for (double[] vec : new double[][]{f.v()[1], f.ea(), f.eb()}) {
-                    for (double c : vec) {
-                        out.writeFloat(f32(c));
-                    }
+        // big-endian, as DataOutputStream writes; written in place, so the file is in memory once
+        ByteBuffer out = ByteBuffer.wrap(new byte[Math.addExact(22 + faces.size() * 53,
+                Math.multiplyExact(sorted.size(), 10))]);
+        out.put(MAGIC);
+        out.putShort((short) FORMAT);
+        out.putShort((short) width);
+        out.putShort((short) height);
+        out.put((byte) n);
+        out.put((byte) 0);
+        out.putFloat(texelSize);
+        out.putShort((short) faces.size());
+        out.putInt(sorted.size());
+        for (Face f : faces) {
+            checkRect(f, scale, width, height);
+            for (double[] vec : new double[][]{f.v()[1], f.ea(), f.eb()}) {
+                for (double c : vec) {
+                    out.putFloat(f32(c));
                 }
-                out.writeFloat(f32(f.u1() * scale));
-                out.writeFloat(f32(f.v1() * scale));
-                out.writeFloat(f32(f.u2() * scale));
-                out.writeFloat(f32(f.v2() * scale));
-                out.writeByte(axis(f.n()));
             }
-            for (int i = 0; i < sorted.size(); i++) {
-                PaintRegion.Texel t = sorted.get(i);
-                if (t.x() < 0 || t.x() > 65535 || t.y() < 0 || t.y() > 65535) {
-                    throw new BadModelException("a texel at " + t.x() + ", " + t.y() + " does not fit the format");
-                }
-                out.writeShort(t.x());
-                out.writeShort(t.y());
-                out.writeShort(rows[i][0]);
-                out.writeShort(rows[i][1] < 0 ? NONE : rows[i][1]);
-                out.writeByte((t.shared() ? 1 : 0) | (t.hidden() ? 2 : 0));
-                out.writeByte(exposure(t.exposure()));
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            out.putFloat(f32(f.u1() * scale));
+            out.putFloat(f32(f.v1() * scale));
+            out.putFloat(f32(f.u2() * scale));
+            out.putFloat(f32(f.v2() * scale));
+            out.put((byte) axis(f.n()));
         }
-        return bytes.toByteArray();
+        for (int i = 0; i < sorted.size(); i++) {
+            PaintRegion.Texel t = sorted.get(i);
+            if (t.x() < 0 || t.x() > 65535 || t.y() < 0 || t.y() > 65535) {
+                throw new BadModelException("a texel at " + t.x() + ", " + t.y() + " does not fit the format");
+            }
+            out.putShort((short) t.x());
+            out.putShort((short) t.y());
+            out.putShort((short) rows[2 * i]);
+            out.putShort((short) (rows[2 * i + 1] < 0 ? NONE : rows[2 * i + 1]));
+            out.put((byte) ((t.shared() ? 1 : 0) | (t.hidden() ? 2 : 0)));
+            out.put((byte) exposure(t.exposure()));
+        }
+        return out.array();
     }
 
     private static int id(Face f, Map<Face, Integer> index, List<Face> faces) {

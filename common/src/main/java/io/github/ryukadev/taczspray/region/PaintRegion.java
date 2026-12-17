@@ -260,6 +260,13 @@ public final class PaintRegion {
         }
 
         LinkedHashMap<Integer, Mark> texels = new LinkedHashMap<>();
+        // what each texel takes, made once: the least squares' solver, the four corner points, the faces covering it
+        Gelsd32 ls = new Gelsd32();
+        double[][] corners = new double[5][];
+        for (int k = 1; k < 5; k++) {
+            corners[k] = new double[3];
+        }
+        List<Face> covering = new ArrayList<>();
         double[] sizes = new double[64];
         int sizeCount = 0;
         int sharedUv = 0;
@@ -281,8 +288,10 @@ public final class PaintRegion {
             double fR = radius(f.v(), fC);
             List<Integer> cand = new ArrayList<>();
             for (int i = 0; i < m; i++) {
-                double[] dc = {mC[i][0] - fC[0], mC[i][1] - fC[1], mC[i][2] - fC[2]};
-                if (Blas.norm3(dc) <= (mR[i] + fR) + nearEps && i != fi
+                double dc0 = mC[i][0] - fC[0];
+                double dc1 = mC[i][1] - fC[1];
+                double dc2 = mC[i][2] - fC[2];
+                if (Math.sqrt(((0.0 + dc0 * dc0) + dc1 * dc1) + dc2 * dc2) <= (mR[i] + fR) + nearEps && i != fi
                         && Math.abs(Blas.dot3(f.n(), mine.get(i).n())) < PARALLEL && crosses(f, mine.get(i))) {
                     cand.add(i);
                 }
@@ -310,24 +319,23 @@ public final class PaintRegion {
                     double a = ((x + 0.5) / scale - f.u1()) / (f.u2() - f.u1());
                     double b = ((y + 0.5) / scale - f.v1()) / (f.v2() - f.v1());
                     double[] p = f.point(a, b);
-                    double[][] corners = new double[5][];
                     corners[0] = p;
                     int k = 1;
                     for (double sa : SIDES) {
                         for (double sb : SIDES) {
-                            corners[k++] = f.point(a + sa * du, b + sb * dv);
+                            f.point(a + sa * du, b + sb * dv, corners[k++]);
                         }
                     }
                     // a texel any corner of which a face that is not painted covers is left bare
-                    if (!coplanar.isEmpty() && anyCovers(coplanar, corners, scale, w, h, base)) {
+                    if (!coplanar.isEmpty() && anyCovers(coplanar, corners, scale, w, h, base, ls)) {
                         zFight++;
                         zFightBones.add(f.bone());
                         continue;
                     }
-                    List<Face> covering = new ArrayList<>();
+                    covering.clear();
                     for (Face g : twins) {
                         for (double[] c : corners) {
-                            if (inside(g, c)) {
+                            if (inside(g, c, ls)) {
                                 covering.add(g);
                                 break;
                             }
@@ -354,14 +362,14 @@ public final class PaintRegion {
                             }
                         }
                         if (owner != f) {
-                            p = snapTo(owner, p, scale);
+                            p = snapTo(owner, p, scale, ls);
                             isHidden = !fUnseen && !unseen.contains(owner.bone())
                                     && (moving == null || sameRig(f.bone(), owner.bone(), moving, parent))
                                     && uvUsers[y * w + x] == 1
                                     && Math.abs(Blas.dot3(owner.n(), f.v()[1]) - owner.d()) < PLANE_EPS
                                     && Blas.dot3(f.n(), owner.n()) > PARALLEL
-                                    && allInside(owner, corners)
-                                    && allOpaque(owner, corners, scale, w, h, base);
+                                    && allInside(owner, corners, ls)
+                                    && allOpaque(owner, corners, scale, w, h, base, ls);
                         }
                     }
                     Mark rec = new Mark(x, y, f, owner, isShared, isHidden, p);
@@ -396,10 +404,10 @@ public final class PaintRegion {
         Hull3.Result hull = null;
         if (!texels.isEmpty()) {
             // the corners of every face seen (in the model's order, four each): the outline the exposure measures from
-            List<double[]> corners = new ArrayList<>();
+            List<double[]> seen = new ArrayList<>();
             for (Face f : faces) {
                 if (!unseen.contains(f.bone())) {
-                    corners.addAll(Arrays.asList(f.v()));
+                    seen.addAll(Arrays.asList(f.v()));
                 }
             }
             double[][] points = new double[texels.size()][];
@@ -407,7 +415,7 @@ public final class PaintRegion {
             for (Mark t : texels.values()) {
                 points[i++] = t.p;
             }
-            hull = Hull3.of(corners.toArray(new double[0][]));
+            hull = Hull3.of(seen.toArray(new double[0][]));
             double[] e = Exposure.of(points, hull.planes());
             i = 0;
             for (Mark t : texels.values()) {
@@ -575,16 +583,18 @@ public final class PaintRegion {
     }
 
     /** {@code p} is on {@code g}, not merely at its edge. */
-    static boolean inside(Face g, double[] p) {
-        double[] ab = g.params(p);
-        return INSIDE_EPS < ab[0] && ab[0] < 1 - INSIDE_EPS && INSIDE_EPS < ab[1] && ab[1] < 1 - INSIDE_EPS;
+    static boolean inside(Face g, double[] p, Gelsd32 ls) {
+        g.params(p, ls);
+        double a = ls.a();
+        double b = ls.b();
+        return INSIDE_EPS < a && a < 1 - INSIDE_EPS && INSIDE_EPS < b && b < 1 - INSIDE_EPS;
     }
 
     /** Whether the texel under {@code p} on {@code g} is opaque. */
-    private static boolean opaqueAt(Face g, double[] p, double scale, int w, int h, TextureAlpha base) {
-        double[] ab = g.params(p);
-        double u = g.u1() + ab[0] * (g.u2() - g.u1());
-        double v = g.v1() + ab[1] * (g.v2() - g.v1());
+    private static boolean opaqueAt(Face g, double[] p, double scale, int w, int h, TextureAlpha base, Gelsd32 ls) {
+        g.params(p, ls);
+        double u = g.u1() + ls.a() * (g.u2() - g.u1());
+        double v = g.v1() + ls.b() * (g.v2() - g.v1());
         return base.at(clampIndex(u * scale, w), clampIndex(v * scale, h));
     }
 
@@ -602,10 +612,10 @@ public final class PaintRegion {
 
     /** A face that is not painted, really drawn at one of the corners (a transparent texel of a decal is not). */
     private static boolean anyCovers(List<Face> coplanar, double[][] corners, double scale, int w, int h,
-                                     TextureAlpha base) {
+                                     TextureAlpha base, Gelsd32 ls) {
         for (Face g : coplanar) {
             for (double[] q : corners) {
-                if (inside(g, q) && opaqueAt(g, q, scale, w, h, base)) {
+                if (inside(g, q, ls) && opaqueAt(g, q, scale, w, h, base, ls)) {
                     return true;
                 }
             }
@@ -613,18 +623,19 @@ public final class PaintRegion {
         return false;
     }
 
-    private static boolean allInside(Face g, double[][] corners) {
+    private static boolean allInside(Face g, double[][] corners, Gelsd32 ls) {
         for (double[] c : corners) {
-            if (!inside(g, c)) {
+            if (!inside(g, c, ls)) {
                 return false;
             }
         }
         return true;
     }
 
-    private static boolean allOpaque(Face g, double[][] corners, double scale, int w, int h, TextureAlpha base) {
+    private static boolean allOpaque(Face g, double[][] corners, double scale, int w, int h, TextureAlpha base,
+                                     Gelsd32 ls) {
         for (double[] c : corners) {
-            if (!opaqueAt(g, c, scale, w, h, base)) {
+            if (!opaqueAt(g, c, scale, w, h, base, ls)) {
                 return false;
             }
         }
@@ -634,16 +645,17 @@ public final class PaintRegion {
     /** Whether {@code p} is closer than {@code eps} to the rectangle {@code g}. */
     private static boolean near(double[] p, Face g, double la2, double lb2, double eps) {
         double[] v1 = g.v()[1];
-        double[] d = {p[0] - v1[0], p[1] - v1[1], p[2] - v1[2]};
-        double ua = clip01(Blas.dot3(d, g.ea()) / la2);
-        double ub = clip01(Blas.dot3(d, g.eb()) / lb2);
-        double[] e = new double[3];
-        for (int i = 0; i < 3; i++) {
-            double q = (v1[i] + ua * g.ea()[i]) + ub * g.eb()[i];
-            double diff = p[i] - q;
-            e[i] = diff;
-        }
-        return Blas.dot3(e, e) < eps * eps;
+        double[] ea = g.ea();
+        double[] eb = g.eb();
+        double d0 = p[0] - v1[0];
+        double d1 = p[1] - v1[1];
+        double d2 = p[2] - v1[2];
+        double ua = clip01(Blas.dot3(d0, d1, d2, ea) / la2);
+        double ub = clip01(Blas.dot3(d0, d1, d2, eb) / lb2);
+        double e0 = p[0] - ((v1[0] + ua * ea[0]) + ub * eb[0]);
+        double e1 = p[1] - ((v1[1] + ua * ea[1]) + ub * eb[1]);
+        double e2 = p[2] - ((v1[2] + ua * ea[2]) + ub * eb[2]);
+        return ((0.0 + e0 * e0) + e1 * e1) + e2 * e2 < eps * eps;
     }
 
     /** numpy's {@code clip(t, 0, 1)}. */
@@ -705,10 +717,10 @@ public final class PaintRegion {
      * Where {@code p} falls on {@code owner}'s texel grid: the centre of that texel, on the owner. Faces lying on one
      * another take their pattern, scratches and dirt from there, so each place is drawn alike on all of them.
      */
-    static double[] snapTo(Face owner, double[] p, double scale) {
-        double[] ab = owner.params(p);
-        double a = clamp01(ab[0]);
-        double b = clamp01(ab[1]);
+    static double[] snapTo(Face owner, double[] p, double scale, Gelsd32 ls) {
+        owner.params(p, ls);
+        double a = clamp01(ls.a());
+        double b = clamp01(ls.b());
         double u = owner.u1() + a * (owner.u2() - owner.u1());
         double v = owner.v1() + b * (owner.v2() - owner.v1());
         double[] r = owner.uvRect();

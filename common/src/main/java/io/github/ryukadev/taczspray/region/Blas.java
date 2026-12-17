@@ -35,6 +35,11 @@ public final class Blas {
         return out;
     }
 
+    /** {@link #dot3(double[], double[])} with the first vector's elements given one by one. */
+    public static double dot3(double a0, double a1, double a2, double[] b) {
+        return ((0.0 + a0 * b[0]) + a1 * b[1]) + a2 * b[2];
+    }
+
     /** {@code a @ b} for two 3-vectors, left to right from +0.0. */
     public static double dot3(double[] a, double[] b) {
         return ((0.0 + a[0] * b[0]) + a[1] * b[1]) + a[2] * b[2];
