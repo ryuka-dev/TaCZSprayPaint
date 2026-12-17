@@ -84,6 +84,15 @@ public final class ItemData {
             }
         }
 
+        /**
+         * The component as the item holds it, not a copy: only to read values from, for a diagnostic that must not
+         * allocate. Null when it is absent, also when the item still carries the entry from 1.20.1.
+         */
+        @Nullable
+        public CompoundTag peek(ItemStack stack) {
+            return stack.get(type.get());
+        }
+
         /** The 1.20.1 entry alone (not a copy of everything else in custom_data), or null. */
         @Nullable
         private CompoundTag legacy(ItemStack stack) {

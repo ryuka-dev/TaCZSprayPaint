@@ -1,0 +1,254 @@
+package io.github.ryukadev.taczspray.dev;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.tacz.guns.api.TimelessAPI;
+import io.github.ryukadev.taczspray.Checks;
+import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.FinishTables;
+import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.client.perf.SwapLog;
+import io.github.ryukadev.taczspray.item.ModItems;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.function.Consumer;
+
+/**
+ * Development check, off unless the game is started with {@code -Dtaczspray.swapcheck=true}: in a singleplayer world
+ * (a copy: it changes the player's hotbar), changes the gun in the hand the ways a player and a server do, each with a
+ * known kind and outcome, and checks that {@link SwapLog} recorded exactly those; and that {@code /taczspray perf} runs
+ * on the client (its lines are in the log) while {@code /taczspray give} and {@code /taczspray choose} still reach the
+ * server. Lines start
+ * {@code [swaps]}, verdicts {@code [check]}; then it quits. Not part of the mod's behaviour.
+ */
+public final class SwapCheck {
+    private static final int SETTLE = 60;
+    private static final int STEP = 40;
+    /** How far the time from a change to its showing may be from TaCZ's put-away time: a tick, and a frame or two. */
+    private static final long SLACK_MS = 80;
+    private static final String[] GUNS = {"tacz:ak47", "tacz:m4a1", "tacz:deagle", "tacz:hk_mp5a5", "tacz:glock_17",
+            "tacz:aug", "tacz:m700", "tacz:scar_l", "tacz:rpg7", "tacz:m870"};
+
+    private final Checks checks = new Checks(TaczSpray.LOG::info);
+    private final List<Expected> expected = new ArrayList<>();
+    /** The guns in hotbar slots 1 to 6 and the one given into a slot later, by slot (index 0 is slot 1). */
+    private final String[] guns = new String[8];
+    private int ticks = -1;
+    private int recordedBefore;
+
+    /** What a step should have recorded: its kind (null: any) and its outcome; the put-away to check, in ms, or -1. */
+    private record Expected(String step, SwapLog.Kind kind, SwapLog.Outcome outcome, long putAwayMs) {
+    }
+
+    private SwapCheck() {
+    }
+
+    public static boolean enabled() {
+        return Boolean.getBoolean("taczspray.swapcheck");
+    }
+
+    public static void start() {
+        SwapCheck check = new SwapCheck();
+        NeoForge.EVENT_BUS.addListener(check::tick);
+    }
+
+    private void tick(ClientTickEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) {
+            return;
+        }
+        ticks++;
+        if (ticks == SETTLE) {
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+            mc.options.hideGui = false;
+            onServer(mc, this::setUp);
+            return;
+        }
+        int at = ticks - SETTLE;
+        if (at <= 0 || at % STEP != 0) {
+            if (at == 5 * STEP + 1) {
+                // straight after the last press: TaCZ never draws the gun swapped past
+                press(mc, 5);
+            }
+            return;
+        }
+        switch (at / STEP) {
+            // the empty slot 9, so that the first change below is from an empty hand
+            case 1 -> press(mc, 9);
+            case 2 -> {
+                recordedBefore = (int) SwapLog.RENDER.written();
+                press(mc, 1);
+                expected.add(new Expected("from an empty hand", SwapLog.Kind.W2, SwapLog.Outcome.PAINTED_AT_ONCE, -1));
+            }
+            case 3 -> {
+                press(mc, 2);
+                expected.add(new Expected("another slot", SwapLog.Kind.W1, SwapLog.Outcome.PAINTED_AT_ONCE,
+                        putAwayMs(guns[0])));
+            }
+            case 4 -> {
+                press(mc, 3);
+                expected.add(new Expected("again", SwapLog.Kind.W1, SwapLog.Outcome.PAINTED_AT_ONCE,
+                        putAwayMs(guns[1])));
+            }
+            case 5 -> {
+                press(mc, 4);
+                expected.add(new Expected("swapped past", SwapLog.Kind.W1, SwapLog.Outcome.SKIPPED, -1));
+                // slot 5 a tick later (above): its kind depends on how far slot 4 got
+                expected.add(new Expected("after a quick swap", null, SwapLog.Outcome.PAINTED_AT_ONCE, -1));
+            }
+            case 6 -> {
+                // a gun given straight into the slot in the hand: slot 5 is index 4
+                onServer(mc, player -> player.getInventory().setItem(4, painted(guns[6])));
+                expected.add(new Expected("given into the hand", SwapLog.Kind.W3, SwapLog.Outcome.PAINTED_AT_ONCE,
+                        -1));
+            }
+            case 7 -> {
+                // the same gun handed back, as on firing: no change
+                onServer(mc, player -> player.getInventory().setItem(4, player.getInventory().getItem(4).copy()));
+            }
+            case 8 -> {
+                press(mc, 7);
+                expected.add(new Expected("a finish that cannot be drawn", SwapLog.Kind.W1,
+                        SwapLog.Outcome.UNSUPPORTED, -1));
+            }
+            // something else, then a gun from it
+            case 9 -> press(mc, 8);
+            case 10 -> {
+                press(mc, 6);
+                expected.add(new Expected("from something else", SwapLog.Kind.W2, SwapLog.Outcome.PAINTED_AT_ONCE,
+                        -1));
+            }
+            case 11 -> verify();
+            case 12 -> commands(mc);
+            case 13 -> {
+                // that perf ran on the client is read from the log by the script: its lines start [perf]
+                checks.check("give reached the server", count(mc) > cansBefore, cansBefore + " cans, now " + count(mc));
+                checks.summary();
+                TaczSpray.LOG.info("[swaps] done");
+                mc.stop();
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** Slots 1 to 6 painted guns, 7 a gun whose finish does not exist, 8 a stick, 9 empty; slot 9 selected. */
+    private void setUp(ServerPlayer player) {
+        List<String> there = new ArrayList<>();
+        for (String g : GUNS) {
+            if (DevGuns.exists(g) && FinishTables.current().roll(g, () -> 0.5).isPresent()) {
+                there.add(g);
+            }
+        }
+        for (int k = 0; k < 6; k++) {
+            guns[k] = there.get(k % there.size());
+        }
+        // the one given into slot 5 later is another gun than the one there
+        guns[6] = there.stream().filter(g -> !g.equals(guns[4])).findFirst().orElseThrow();
+        // neighbours differ, so that each change is to another gun
+        var inv = player.getInventory();
+        for (int k = 0; k < 9; k++) {
+            inv.setItem(k, ItemStack.EMPTY);
+        }
+        for (int k = 0; k < 6; k++) {
+            inv.setItem(k, painted(guns[k]));
+        }
+        ItemStack broken = DevGuns.make(guns[0]);
+        FinishTag.write(new Finish("selftest_no_such_finish", "selftest_no_such_finish", 1, 1, 0.1, 1, 1), broken);
+        inv.setItem(6, broken);
+        inv.setItem(7, new ItemStack(Items.STICK));
+        // /taczspray give needs an operator: the world may not allow commands
+        player.getServer().getPlayerList().op(player.getGameProfile());
+        TaczSpray.LOG.info("[swaps] guns {}", String.join(", ", there));
+    }
+
+    private static ItemStack painted(String gun) {
+        ItemStack stack = DevGuns.make(gun);
+        Finish finish = FinishTables.current().roll(gun, new Random(gun.hashCode())::nextDouble).orElseThrow();
+        FinishTag.write(finish, stack);
+        return stack;
+    }
+
+    /** Presses the number key for hotbar slot {@code n} (1 to 9), as the player would. */
+    private static void press(Minecraft mc, int n) {
+        InputConstants.Key key = mc.options.keyHotbarSlots[n - 1].getKey();
+        KeyMapping.click(key);
+    }
+
+    private static long putAwayMs(String gun) {
+        return TimelessAPI.getCommonGunIndex(ResourceLocation.tryParse(gun))
+                .map(i -> (long) (i.getGunData().getPutAwayTime() * 1000)).orElse(-1L);
+    }
+
+    private void verify() {
+        SwapLog log = SwapLog.RENDER;
+        int from = recordedBefore - (int) (log.written() - log.size());
+        int got = log.size() - from;
+        for (int k = 0; k < log.size(); k++) {
+            TaczSpray.LOG.info("[swaps] {} {} {} {} known->shown {} ms, plain {}", k, log.kind(k), log.outcome(k),
+                    log.gun(k), log.shownAt(k) < 0 ? -1 : (log.shownAt(k) - log.knownAt(k)) / 1_000_000,
+                    log.plainFrames(k));
+        }
+        checks.check("changes recorded", got == expected.size(), got + ", expected " + expected.size());
+        for (int i = 0; i < Math.min(got, expected.size()); i++) {
+            Expected e = expected.get(i);
+            int k = from + i;
+            boolean kind = e.kind() == null || e.kind() == log.kind(k);
+            checks.check(e.step(), kind && e.outcome() == log.outcome(k), log.kind(k) + " " + log.outcome(k)
+                    + ", expected " + (e.kind() == null ? "any" : e.kind()) + " " + e.outcome());
+            if (e.putAwayMs() >= 0) {
+                long window = (log.shownAt(k) - log.knownAt(k)) / 1_000_000;
+                checks.check(e.step() + ": window is the put-away", Math.abs(window - e.putAwayMs()) <= SLACK_MS,
+                        window + " ms, TaCZ puts the gun away in " + e.putAwayMs() + " ms");
+            }
+        }
+    }
+
+    private int cansBefore;
+
+    /** The client's own {@code /taczspray perf}, and two of the server's under the same name. */
+    private void commands(Minecraft mc) {
+        cansBefore = count(mc);
+        mc.player.connection.sendCommand("taczspray perf");
+        mc.player.connection.sendCommand("taczspray give @s");
+        mc.player.connection.sendCommand("taczspray choose");
+    }
+
+    private static int count(Minecraft mc) {
+        int n = 0;
+        var inv = mc.player.getInventory();
+        for (int k = 0; k < inv.getContainerSize(); k++) {
+            if (inv.getItem(k).is(ModItems.SPRAY_CAN.get())) {
+                n += inv.getItem(k).getCount();
+            }
+        }
+        return n;
+    }
+
+    private static void onServer(Minecraft mc, Consumer<ServerPlayer> work) {
+        MinecraftServer server = mc.getSingleplayerServer();
+        if (server == null) {
+            TaczSpray.LOG.error("[swaps] needs a singleplayer world");
+            return;
+        }
+        var uuid = mc.player.getUUID();
+        server.execute(() -> {
+            ServerPlayer player = server.getPlayerList().getPlayer(uuid);
+            if (player != null) {
+                work.accept(player);
+            }
+        });
+    }
+}

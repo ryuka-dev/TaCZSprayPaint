@@ -19,6 +19,7 @@ import io.github.ryukadev.taczspray.Timeline;
 import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.compat.Shaders;
+import io.github.ryukadev.taczspray.client.perf.Meter;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -273,6 +274,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             if (kind == Repainting.Kind.NONE) {
                 return;
             }
+            long started = System.nanoTime();
             SkinAlgo.Frame frame = new SkinAlgo.Frame(anim, now / 1000.0, prepared.zmin, prepared.zmax, glow, band);
             TilingFrames.Frame[] tiles = tilings == null ? null : TilingFrames.at(tilings, now);
             NativeImage image = texture.getPixels();
@@ -283,11 +285,22 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                     return;
                 }
                 // nothing moves but the tiles: those whose frame changed are painted again, each in its own box
-                for (int t : motion.due(tiles)) {
-                    int[] only = motion.texels(t);
+                long painting = 0;
+                long uploading = 0;
+                long t = started;
+                for (int at : motion.due(tiles)) {
+                    int[] only = motion.texels(at);
                     SkinAlgo.paint(prepared, tile, tileSize, frame, lit, tiles, only, argb);
-                    int[] box = motion.box(t);
+                    long painted = System.nanoTime();
+                    painting += painted - t;
+                    int[] box = motion.box(at);
                     upload(image, over, only, box[0], box[1], box[2], box[3]);
+                    t = System.nanoTime();
+                    uploading += t - painted;
+                }
+                if (painting + uploading > 0) {
+                    Meter.RENDER.add(Meter.Seg.REPAINT, painting);
+                    Meter.RENDER.add(Meter.Seg.REPAINT_UPLOAD, uploading);
                 }
                 return;
             }
@@ -295,10 +308,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             if (motion != null) {
                 motion.shown(tiles);
             }
+            long painted = Meter.RENDER.lap(Meter.Seg.REPAINT, started);
             if (image == null) {
                 return;
             }
             upload(image, over, null, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+            Meter.RENDER.lap(Meter.Seg.REPAINT_UPLOAD, painted);
         }
 
         /**
@@ -365,10 +380,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     }
     private int next;
     private long composedAt;
-    /** For a diagnostic only: how many textures were composed, and how long that took in all and at most. */
-    private long composed;
-    private long composeNanos;
-    private long composeMaxNanos;
+    /** Where the timing of the texture being composed has got to ({@link Meter#part}). */
+    private long lapAt;
+    /** For {@link #kept}: the compositions since it was last called. */
+    private final long[] window = new long[3];
     /** The server's finishes changed: forget everything before the next texture (once for a batch of messages). */
     private boolean stale;
 
@@ -384,13 +399,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * call and how long that took. For a diagnostic.
      */
     public String kept() {
-        String line = budget.size() + " textures, " + (budget.bytes() >> 20) + " MB; composed " + composed
-                + (composed == 0 ? "" : String.format(", mean %.1f ms, max %.1f ms", composeNanos / 1e6 / composed,
-                composeMaxNanos / 1e6));
-        composed = 0;
-        composeNanos = 0;
-        composeMaxNanos = 0;
-        return line;
+        Meter.RENDER.takeWindow(window);
+        long composed = window[0];
+        return textures() + "; composed " + composed
+                + (composed == 0 ? "" : String.format(", mean %.1f ms, max %.1f ms", window[1] / 1e6 / composed,
+                window[2] / 1e6));
+    }
+
+    /** How many composed textures are kept and how many bytes they take. For a diagnostic. */
+    public String textures() {
+        return budget.size() + " textures, " + (budget.bytes() >> 20) + " MB";
     }
 
     @Override
@@ -437,6 +455,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
         Finish finish = finishOf(gun);
         if (finish == null) {
+            Meter.RENDER.waited(Meter.Wait.NONE);
             return null;
         }
         if (stale) {
@@ -449,15 +468,18 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             // one new texture a frame at most: many guns seen at once are composed over the next frames instead of
             // all in one; until its turn, and while the textures kept are all being drawn and take all the bytes
             // there are, a gun is drawn with its own texture
-            if (now - composedAt < COMPOSE_GAP_MS || !budget.roomFor(now, ceiling)) {
+            if (now - composedAt < COMPOSE_GAP_MS) {
+                Meter.RENDER.waited(Meter.Wait.GAP);
                 return null;
             }
-            long started = System.nanoTime();
+            if (!budget.roomFor(now, ceiling)) {
+                Meter.RENDER.waited(Meter.Wait.BUDGET);
+                return null;
+            }
+            long started = Meter.RENDER.begin();
+            lapAt = started;
             found = make(key, finish.wear());
-            long took = System.nanoTime() - started;
-            composed++;
-            composeNanos += took;
-            composeMaxNanos = Math.max(composeMaxNanos, took);
+            Meter.RENDER.composed(started);
             // counted from the end: one that took longer than the gap does not let the next one into the same frame
             composedAt = Util.getMillis();
             made.put(key, found);
@@ -478,7 +500,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 made.put(key, found);
             }
         }
+        if (found.drawn() == null) {
+            Meter.RENDER.waited(Meter.Wait.FAILED);
+        } else {
+            Meter.RENDER.served();
+        }
         return found.drawn();
+    }
+
+    private void lap(Meter.Seg seg) {
+        lapAt = Meter.RENDER.part(seg, lapAt);
     }
 
     private static Key keyOf(Finish finish, ResourceLocation original, boolean lod) {
@@ -560,6 +591,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return NOTHING;
         }
         FinishData d = finish.get();
+        lap(Meter.Seg.READ);
         if (d.painted() != null) {
             try {
                 return makePainted(key, wear, d, texels, base.get()[0], width, height);
@@ -575,12 +607,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         SkinAlgo.Prepared prepared = SkinAlgo.prepare(base.get()[0], width, texels.expand(), texels.texelSize / n,
                 d.tileSize(), key.lod() ? d.lodPixel() : d.pixel(), SkinAlgo.strHash(key.finish()), wear,
                 key.pattern(), key.wearNo(), d.side());
+        lap(Meter.Seg.PREPARE);
         int[] argb = SkinAlgo.drawUp(base.get()[0], width, height, n);
+        lap(Meter.Seg.DRAW_UP);
         SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, argb);
         // the low-detail model is solid, and so is everything when glass is paint (Layers.asPaint)
         byte[] see = d.glass() == Layers.SOLID || key.lod() || key.solid() ? null
                 : Layers.see(prepared, d.glass(), width * n, height * n);
-        return register(key, d, prepared, argb, width * n, height * n, n, paintShowing(prepared), see, null);
+        BitSet showing = paintShowing(prepared);
+        lap(Meter.Seg.PAINT);
+        return register(key, d, prepared, argb, width * n, height * n, n, showing, see, null);
     }
 
     /**
@@ -656,7 +692,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         // worn as a pattern on this gun is, however finely the picture is drawn
         SkinAlgo.Prepared prepared = SkinAlgo.preparePicture(base, samples, texels.texelSize / texels.scale, picture,
                 pictureWidth, readiness, lit, tiling, tilingShade, SkinAlgo.strHash(key.finish()), wear, key.wearNo());
+        lap(Meter.Seg.PREPARE);
         int[] argb = SkinAlgo.drawUp(base, width, height, n);
+        lap(Meter.Seg.DRAW_UP);
         TilingFrames.Frame[] firsts = placed == null ? null : TilingFrames.first(placed);
         SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, rest, firsts, argb);
         BitSet showing = paintShowing(prepared);
@@ -683,6 +721,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 see = Layers.withoutGlass(see);
             }
         }
+        lap(Meter.Seg.PAINT);
         return register(key, d, prepared, argb, width * n, height * n, n, showing, see, placed);
     }
 
@@ -744,15 +783,21 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         int[] over = Layers.glass(argb, see);
         int number = next++;
         ResourceLocation id = TaczSpray.id("finish/" + number);
-        DynamicTexture texture = new FinishTexture(image(solid, width, height), key.original(), showing,
-                d.material());
+        NativeImage solidImage = image(solid, width, height);
+        lap(Meter.Seg.IMAGE);
+        // the image goes to the graphics card as the texture is made
+        DynamicTexture texture = new FinishTexture(solidImage, key.original(), showing, d.material());
         Minecraft.getInstance().getTextureManager().register(id, texture);
+        lap(Meter.Seg.UPLOAD);
         GunTextures.Glass glass = null;
         DynamicTexture glassTexture = null;
         if (over != null) {
             ResourceLocation glassId = TaczSpray.id("finish/" + number + "_glass");
-            glassTexture = new DynamicTexture(image(over, width, height));
+            NativeImage glassImage = image(over, width, height);
+            lap(Meter.Seg.IMAGE);
+            glassTexture = new DynamicTexture(glassImage);
             Minecraft.getInstance().getTextureManager().register(glassId, glassTexture);
+            lap(Meter.Seg.UPLOAD);
             glass = new GunTextures.Glass(glassId, new GlassMap(over, width / times, times));
         }
         // the items are inside the gun as it is seen close up; the low-detail model has no inside, nor shapes
@@ -771,8 +816,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         Moving moving = d.anim().isEmpty() && !reactions.lights() && !tilesMove ? null : new Moving(prepared,
                 d.tile(), d.tileSize(), d.anim(), texture, glassTexture, see, argb, width, reactions, tiles,
                 tilesMove);
-        return new Made(id, moving, new GunTextures.Drawn(id, glass, inside, reactions, added),
+        Made made = new Made(id, moving, new GunTextures.Drawn(id, glass, inside, reactions, added),
                 bytes(width, height, glass != null, moving != null));
+        lap(Meter.Seg.EXTRAS);
+        return made;
     }
 
     /** A finish's shapes made ready to draw, the first time any of its textures asks for them. */

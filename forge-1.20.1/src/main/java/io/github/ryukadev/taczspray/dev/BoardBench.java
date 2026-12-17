@@ -138,6 +138,10 @@ public final class BoardBench {
                     c -> {
                     });
         }
+        if (at == end + 39) {
+            // what the mod's own meter counted over the run, to set beside a profile of it
+            mc.player.connection.sendCommand("taczspray perf");
+        }
         if (at == end + 40) {
             TaczSpray.LOG.info("[boards] done");
             mc.options.framerateLimit().set(fpsBefore);

@@ -29,6 +29,11 @@ public final class Fma {
     }
 
     /** {@code a * b + c}, rounded once. */
+    /** Whether this machine does a fused multiply-add in one instruction; for a diagnostic. */
+    public static boolean inHardware() {
+        return HARDWARE;
+    }
+
     public static double fma(double a, double b, double c) {
         return HARDWARE ? Math.fma(a, b, c) : soft(a, b, c);
     }
