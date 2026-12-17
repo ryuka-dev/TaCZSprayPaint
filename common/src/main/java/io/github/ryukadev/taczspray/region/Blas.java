@@ -18,8 +18,8 @@ public final class Blas {
         double[] c = new double[16];
         for (int i = 0; i < 4; i++) {
             for (int j = 0; j < 4; j++) {
-                c[i * 4 + j] = 0.0 + Math.fma(a[i * 4 + 3], b[12 + j], Math.fma(a[i * 4 + 2], b[8 + j],
-                        Math.fma(a[i * 4 + 1], b[4 + j], a[i * 4] * b[j])));
+                c[i * 4 + j] = 0.0 + Fma.fma(a[i * 4 + 3], b[12 + j], Fma.fma(a[i * 4 + 2], b[8 + j],
+                        Fma.fma(a[i * 4 + 1], b[4 + j], a[i * 4] * b[j])));
             }
         }
         return c;
@@ -45,7 +45,7 @@ public final class Blas {
      * order 1, 0, 2.
      */
     public static double gemv3(double[] row, double[] x) {
-        return 0.0 + Math.fma(row[2], x[2], Math.fma(row[0], x[0], row[1] * x[1]));
+        return 0.0 + Fma.fma(row[2], x[2], Fma.fma(row[0], x[0], row[1] * x[1]));
     }
 
     /** The length of a 3-vector: the root of its dot product with itself. */

@@ -36,8 +36,8 @@ public final class Exposure {
             double first = Double.NEGATIVE_INFINITY;
             double second = Double.NEGATIVE_INFINITY;
             for (double[] q : planes) {
-                double v = (0.0 + (single ? Math.fma(p[2], q[2], Math.fma(p[0], q[0], p[1] * q[1]))
-                        : Math.fma(p[2], q[2], Math.fma(p[1], q[1], p[0] * q[0])))) + q[3];
+                double v = (0.0 + (single ? Fma.fma(p[2], q[2], Fma.fma(p[0], q[0], p[1] * q[1]))
+                        : Fma.fma(p[2], q[2], Fma.fma(p[1], q[1], p[0] * q[0])))) + q[3];
                 if (v > first) {
                     second = first;
                     first = v;

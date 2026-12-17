@@ -5,7 +5,7 @@ package io.github.ryukadev.taczspray.region;
  * LAPACK's {@code dgelsd} (3.11, through numpy's {@code linalg.lstsq} with its default {@code rcond}) takes it on such a
  * system, with the level-1 kernels of the OpenBLAS build the shipped regions were computed with: a Householder QR,
  * the 2 by 2 bidiagonal's singular value decomposition ({@code dlasv2}), the small path of {@code dlalsd}. Only
- * additions, multiplications, divisions, {@link Math#sqrt}, {@link Math#fma}, {@link Math#abs} and comparisons are
+ * additions, multiplications, divisions, {@link Math#sqrt}, {@link Fma#fma} (the same as {@link Math#fma}), {@link Math#abs} and comparisons are
  * used, each the same to the last bit on every Java 17 or later; Fortran's {@code SIGN} and {@code MAX} are written out,
  * as {@link Math#max} treats -0.0 otherwise.
  *
@@ -161,7 +161,7 @@ public final class Gelsd32 {
         // dgemm (transposed, plain), its output zeroed first; then scaled back
         double[] w = new double[2];
         for (int j = 0; j < 2; j++) {
-            w[j] = 0.0 + Math.fma(vt[1][j], c[1], vt[0][j] * c[0]);
+            w[j] = 0.0 + Fma.fma(vt[1][j], c[1], vt[0][j] * c[0]);
         }
         return new double[]{w[0] * down, w[1] * down};
     }
@@ -262,10 +262,10 @@ public final class Gelsd32 {
     /** OpenBLAS's {@code dgemv} (transposed) on a column of one to three rows. */
     private static double dgemvT(double[] col, double[] v, int m) {
         if (m == 3) {
-            return Math.fma(col[2], v[2], Math.fma(col[0], v[0], col[1] * v[1]));
+            return Fma.fma(col[2], v[2], Fma.fma(col[0], v[0], col[1] * v[1]));
         }
         if (m == 2) {
-            return Math.fma(col[0], v[0], col[1] * v[1]);
+            return Fma.fma(col[0], v[0], col[1] * v[1]);
         }
         return col[0] * v[0];
     }
@@ -300,7 +300,7 @@ public final class Gelsd32 {
 
     /** {c x + s y, c y - s x}, as OpenBLAS's {@code drot} takes them. */
     private static double[] drot(double x, double y, double c, double s) {
-        return new double[]{Math.fma(c, x, s * y), Math.fma(c, y, -(s * x))};
+        return new double[]{Fma.fma(c, x, s * y), Fma.fma(c, y, -(s * x))};
     }
 
     /** {@code dlasv2}: {ssmin, ssmax, snr, csr, snl, csl} of the upper triangular [[f, g], [0, h]]. */
