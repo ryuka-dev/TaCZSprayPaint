@@ -1,13 +1,14 @@
 package io.github.ryukadev.taczspray.dev;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.NativeImage;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.client.resource.GunDisplayInstance;
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.FinishTable;
+import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.client.FinishTexture;
 import io.github.ryukadev.taczspray.client.FinishTextures;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
@@ -18,8 +19,6 @@ import net.minecraftforge.event.TickEvent;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -32,8 +31,10 @@ import java.util.List;
 
 /**
  * Development check, off unless the game is started with {@code -Dtaczspray.texdump=<directory>}: in a singleplayer
- * world, with no input, composes the texture of every finish in the mod's finish table on the installed TaCZ, close-up
- * and far model, at two wears each, and writes the SHA-256 of each one's pixels to {@code <directory>/dump.tsv}
+ * world, with no input, composes the texture of every finish in the finish table the game runs with (the mod's own,
+ * the shipped paintings and the server owner's folder) on the installed TaCZ, close-up and far model, at two wears
+ * each, and writes the SHA-256 of each one's pixels to {@code <directory>/dump.tsv}, and of the specular map made from
+ * it under a shader pack, where the gun pack has one, on a line of its own ({@code <name>-specular})
  * ({@code [texdump]} in the log; then it quits). Two runs, or a run before and after a change, are then compared with
  * {@code private/tools/dumpcmp.py}: a change that should leave the pixels alone must leave every line alone. Moving
  * finishes are taken at {@link #AT} ms on their clock. {@code -Dtaczspray.texdump.png=true} also writes each texture
@@ -108,22 +109,19 @@ public final class TextureDump {
         }
     }
 
-    /** Every finish of the table on a gun the installed TaCZ has, close-up and far, at its least wear and half way. */
+    /**
+     * Every finish of the table the game runs with on a gun the installed TaCZ has, close-up and far, at its least wear
+     * and half way. The mod's own finishes give the same lines as when the jar's table alone was read.
+     */
     private void plan() {
-        try (InputStream in = TextureDump.class.getResourceAsStream("/data/taczspray/finish_table.json")) {
-            JsonObject table = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
-            for (JsonElement e : table.getAsJsonArray("finishes")) {
-                JsonObject f = e.getAsJsonObject();
-                String gun = f.get("gun").getAsString();
-                if (!DevGuns.exists(gun)) {
+        try {
+            for (FinishTable.Entry f : FinishTables.current().entries()) {
+                if (!DevGuns.exists(f.gun())) {
                     continue;
                 }
-                double min = f.get("wear_min").getAsDouble();
-                double max = f.get("wear_max").getAsDouble();
-                for (double wear : new double[]{min, (min + max) / 2}) {
+                for (double wear : new double[]{f.wearMin(), (f.wearMin() + f.wearMax()) / 2}) {
                     for (boolean far : new boolean[]{false, true}) {
-                        jobs.add(new Job(f.get("id").getAsString(), gun, f.get("look").getAsString(),
-                                f.get("grade").getAsInt(), wear, far));
+                        jobs.add(new Job(f.id(), f.gun(), f.look(), f.grade(), wear, far));
                     }
                 }
             }
@@ -162,6 +160,10 @@ public final class TextureDump {
             return false;
         }
         lines.add(job.name() + "\t" + describe(pixels[0]) + "\t" + describe(pixels[1]));
+        int[] specular = specular(gun, original, job.far());
+        if (specular != null) {
+            lines.add(job.name() + "-specular\t" + describe(specular));
+        }
         if (png) {
             write(job.name(), pixels[0]);
             if (pixels[1] != null) {
@@ -169,6 +171,35 @@ public final class TextureDump {
             }
         }
         return true;
+    }
+
+    /**
+     * The specular map a shader pack would be given for this texture ({@link FinishTexture#specular}), as {@link
+     * FinishTextures#snapshot} gives pixels; null when the gun pack has none for the gun.
+     */
+    private static int[] specular(ItemStack gun, ResourceLocation original, boolean far) {
+        ResourceLocation id = FinishTextures.instance().texture(gun, original, far);
+        Minecraft mc = Minecraft.getInstance();
+        if (id == null || !(mc.getTextureManager().getTexture(id) instanceof FinishTexture texture)) {
+            return null;
+        }
+        try (NativeImage image = texture.specular(mc.getResourceManager())) {
+            if (image == null) {
+                return null;
+            }
+            int[] out = new int[image.getWidth() * image.getHeight() + 2];
+            out[0] = image.getWidth();
+            out[1] = image.getHeight();
+            for (int y = 0; y < image.getHeight(); y++) {
+                for (int x = 0; x < image.getWidth(); x++) {
+                    out[2 + y * image.getWidth() + x] = image.getPixelRGBA(x, y);
+                }
+            }
+            return out;
+        } catch (IOException e) {
+            TaczSpray.LOG.warn("[texdump] specular of {}: {}", id, e.toString());
+            return null;
+        }
     }
 
     /** Width, height and the SHA-256 of the pixels; "-" for none. */
