@@ -31,7 +31,6 @@ import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -135,13 +134,12 @@ public final class PerfWatch {
 
     static String machine() {
         Runtime rt = Runtime.getRuntime();
-        List<String> gcs = new ArrayList<>();
-        for (GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) {
-            gcs.add(gc.getName());
-        }
-        return GlUtil.getCpuInfo() + ", " + rt.availableProcessors() + " threads, fma "
+        // the collector's family: the first word of its first bean ("G1 Young Generation", "ZGC Cycles", "PS Scavenge")
+        List<GarbageCollectorMXBean> beans = ManagementFactory.getGarbageCollectorMXBeans();
+        String gc = beans.isEmpty() ? "?" : beans.get(0).getName().split(" ")[0];
+        return GlUtil.getCpuInfo().trim() + ", " + rt.availableProcessors() + " threads, fma "
                 + (Fma.inHardware() ? "yes" : "no") + ", heap " + (rt.maxMemory() >> 20) + " MB, Java "
-                + System.getProperty("java.version") + ", " + String.join("+", gcs) + ", flags "
+                + System.getProperty("java.version") + ", " + gc + " GC, flags "
                 + PerfText.flags(ManagementFactory.getRuntimeMXBean().getInputArguments());
     }
 

@@ -58,9 +58,9 @@ public final class PerfText {
         out.add(header + "; counting for " + f1(seconds) + " s, " + m.frames() + " frames");
         out.add("machine: " + machine);
         out.add("graphics: " + graphics);
-        out.add("textures: " + textures + "; drawn plain while waiting: " + m.waits(Meter.Wait.GAP)
-                + " for their turn, " + m.waits(Meter.Wait.BUDGET) + " for memory; " + m.waits(Meter.Wait.FAILED)
-                + " that cannot be drawn");
+        out.add("textures: " + textures + "; painted guns drawn plain: " + m.waits(Meter.Wait.GAP)
+                + " times waiting their turn, " + m.waits(Meter.Wait.BUDGET) + " waiting for memory, "
+                + m.waits(Meter.Wait.FAILED) + " with a finish that cannot be drawn");
         out.add("composed: " + m.count(Meter.Seg.COMPOSE) + ", mean " + mean(m, Meter.Seg.COMPOSE) + " ms, max "
                 + ms(m.mostNanos(Meter.Seg.COMPOSE)) + " ms; mean ms: read " + mean(m, Meter.Seg.READ) + ", prepare "
                 + mean(m, Meter.Seg.PREPARE) + ", draw up " + mean(m, Meter.Seg.DRAW_UP) + ", paint "

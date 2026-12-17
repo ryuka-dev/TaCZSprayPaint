@@ -36,8 +36,13 @@ import java.util.function.Consumer;
 public final class SwapCheck {
     private static final int SETTLE = 60;
     private static final int STEP = 40;
-    /** How far the time from a change to its showing may be from TaCZ's put-away time: a tick, and a frame or two. */
-    private static final long SLACK_MS = 80;
+    /**
+     * How far the time from a change to its showing may be from TaCZ's put-away time: TaCZ notices the new slot on a
+     * client tick, so up to a tick early or late; after the put-away the game's own hand still lowers and rises to the
+     * new item, 0.4 of the way a tick, so up to three ticks more, and a frame.
+     */
+    private static final long EARLY_MS = 60;
+    private static final long LATE_MS = 210;
     private static final String[] GUNS = {"tacz:ak47", "tacz:m4a1", "tacz:deagle", "tacz:hk_mp5a5", "tacz:glock_17",
             "tacz:aug", "tacz:m700", "tacz:scar_l", "tacz:rpg7", "tacz:m870"};
 
@@ -210,7 +215,8 @@ public final class SwapCheck {
                     + ", expected " + (e.kind() == null ? "any" : e.kind()) + " " + e.outcome());
             if (e.putAwayMs() >= 0) {
                 long window = (log.shownAt(k) - log.knownAt(k)) / 1_000_000;
-                checks.check(e.step() + ": window is the put-away", Math.abs(window - e.putAwayMs()) <= SLACK_MS,
+                checks.check(e.step() + ": window is the put-away",
+                        window >= e.putAwayMs() - EARLY_MS && window <= e.putAwayMs() + LATE_MS,
                         window + " ms, TaCZ puts the gun away in " + e.putAwayMs() + " ms");
             }
         }
