@@ -47,6 +47,11 @@ public final class ModelFaces {
      * @throws BadModelException when the model is not as TaCZ writes them, or has box UV
      */
     public static List<Face> load(JsonObject geometry) {
+        return load(geometry, RegionWork.unpaused());
+    }
+
+    /** {@link #load(JsonObject)}, counted as work. */
+    public static List<Face> load(JsonObject geometry, RegionWork work) {
         List<JsonObject> bones = bones(geometry);
         Map<String, JsonObject> byName = new HashMap<>();
         for (JsonObject b : bones) {
@@ -63,6 +68,7 @@ public final class ModelFaces {
             }
             for (JsonElement c : cubes) {
                 JsonObject cube = object(c, bone + "'s cube");
+                work.add(RegionWork.Kind.CUBE, 1);
                 index++;
                 if (index > MAX_CUBES) {
                     throw new BadModelException("the model has more than " + MAX_CUBES + " cubes");

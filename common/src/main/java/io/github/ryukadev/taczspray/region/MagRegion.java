@@ -31,6 +31,12 @@ public final class MagRegion {
      */
     public static List<PaintRegion.Texel> mark(TextureAlpha base, JsonObject geometry, List<String> bones,
                                                @Nullable Set<String> moving) {
+        return mark(base, geometry, bones, moving, RegionWork.unpaused());
+    }
+
+    /** {@link #mark(TextureAlpha, JsonObject, List, Set)}, counted as work. */
+    public static List<PaintRegion.Texel> mark(TextureAlpha base, JsonObject geometry, List<String> bones,
+                                               @Nullable Set<String> moving, RegionWork work) {
         Set<String> names = new HashSet<>();
         for (JsonObject b : ModelFaces.bones(geometry)) {
             names.add(ModelFaces.name(b));
@@ -41,7 +47,7 @@ public final class MagRegion {
                 continue;
             }
             PaintRegion.Result found = PaintRegion.mark(base, geometry, PaintRegion.Selection.magazine(bones, level,
-                    moving));
+                    moving), work);
             for (PaintRegion.Texel t : found.texels()) {
                 texels.putIfAbsent(((long) t.x() << 32) | (t.y() & 0xffffffffL), t);
             }
