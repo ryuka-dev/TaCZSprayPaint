@@ -36,31 +36,42 @@ public final class RegionGenerator {
      * @throws IllegalArgumentException when the spec has no such gun
      */
     public static Bins generate(GunInputs in, GunSpec spec, GunSpec.Cover cover, String release) {
-        JsonObject geometry = in.geometry();
-        TextureAlpha alpha = TextureAlpha.read(in.texture());
+        return generate(in, spec, cover, release, RegionWork.unpaused());
+    }
+
+    /**
+     * {@link #generate(GunInputs, GunSpec, GunSpec.Cover, String)}, its work counted by {@code work} (which calls its
+     * checkpoint as it goes; one meter per region).
+     *
+     * @throws RegionWork.TooMuch          (a {@link BadModelException}) past {@link RegionLimits}
+     * @throws RegionCheckpoint.Stopped    when the checkpoint gives the region up
+     */
+    public static Bins generate(GunInputs in, GunSpec spec, GunSpec.Cover cover, String release, RegionWork work) {
+        JsonObject geometry = in.geometry(work);
+        TextureAlpha alpha = TextureAlpha.read(in.texture(), work);
         GunSpec.Region region = spec.region(in.gun(), cover, release, geometry);
-        Set<String> moving = in.moving();
+        Set<String> moving = in.moving(work);
         double scale = alpha.width() / PaintRegion.textureWidth(geometry);
         PaintRegion.Result near = PaintRegion.mark(alpha, geometry,
-                PaintRegion.Selection.bones(region.include(), region.exclude(), moving));
-        byte[] main = TexelsWriter.write(near.texels(), alpha.width(), alpha.height(), near.texelSize(), scale);
+                PaintRegion.Selection.bones(region.include(), region.exclude(), moving), work);
+        byte[] main = TexelsWriter.write(near.texels(), alpha.width(), alpha.height(), near.texelSize(), scale, work);
 
         byte[] lod = null;
-        JsonObject far = in.farGeometry();
+        JsonObject far = in.farGeometry(work);
         if (far != null) {
-            TextureAlpha farAlpha = TextureAlpha.read(in.farTexture());
-            Set<Integer> faces = LodMap.map(geometry, far, region, spec.lodFit(in.gun(), cover, release));
-            PaintRegion.Result r = PaintRegion.mark(farAlpha, far, PaintRegion.Selection.faces(faces, moving));
+            TextureAlpha farAlpha = TextureAlpha.read(in.farTexture(), work);
+            Set<Integer> faces = LodMap.map(geometry, far, region, spec.lodFit(in.gun(), cover, release), work);
+            PaintRegion.Result r = PaintRegion.mark(farAlpha, far, PaintRegion.Selection.faces(faces, moving), work);
             lod = TexelsWriter.write(r.texels(), farAlpha.width(), farAlpha.height(), r.texelSize(),
-                    farAlpha.width() / PaintRegion.textureWidth(far));
+                    farAlpha.width() / PaintRegion.textureWidth(far), work);
         }
 
         byte[] mags = null;
         if (cover == GunSpec.Cover.FULL) {
-            List<PaintRegion.Texel> texels = MagRegion.mark(alpha, geometry, GunSpec.roots(geometry), moving);
+            List<PaintRegion.Texel> texels = MagRegion.mark(alpha, geometry, GunSpec.roots(geometry), moving, work);
             if (!texels.isEmpty()) {
                 mags = TexelsWriter.write(texels, alpha.width(), alpha.height(), TexelsWriter.f32(near.texelSize()),
-                        TexelsWriter.magnification(near.texelSize(), alpha.width(), alpha.height()), scale);
+                        TexelsWriter.magnification(near.texelSize(), alpha.width(), alpha.height()), scale, work);
             }
         }
         return new Bins(main, lod, mags);

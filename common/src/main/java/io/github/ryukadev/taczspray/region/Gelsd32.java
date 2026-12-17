@@ -5,7 +5,7 @@ package io.github.ryukadev.taczspray.region;
  * LAPACK's {@code dgelsd} (3.11, through numpy's {@code linalg.lstsq} with its default {@code rcond}) takes it on such a
  * system, with the level-1 kernels of the OpenBLAS build the shipped regions were computed with: a Householder QR,
  * the 2 by 2 bidiagonal's singular value decomposition ({@code dlasv2}), the small path of {@code dlalsd}. Only
- * additions, multiplications, divisions, {@link Math#sqrt}, {@link Math#fma}, {@link Math#abs} and comparisons are
+ * additions, multiplications, divisions, {@link Math#sqrt}, {@link Fma#fma} (the same as {@link Math#fma}), {@link Math#abs} and comparisons are
  * used, each the same to the last bit on every Java 17 or later; Fortran's {@code SIGN} and {@code MAX} are written out,
  * as {@link Math#max} treats -0.0 otherwise.
  *
@@ -30,7 +30,26 @@ public final class Gelsd32 {
     private static final double SMLNUM = 0x1.0p-970;
     private static final double BIGNUM = 0x1.0p970;
 
-    private Gelsd32() {
+    /** The answer of the last {@link #solve(double[], double[], double, double, double)}. */
+    private double a;
+    private double b;
+    /** {@code dlasv2}'s answer. */
+    private double ssmin;
+    private double ssmax;
+    private double snr;
+    private double csr;
+    private double snl;
+    private double csl;
+    /** The column a reflector is being applied to. */
+    private double x0;
+    private double x1;
+    private double x2;
+
+    /**
+     * A solver: its fields hold the steps' values, so that solving allocates nothing. One thread at a time; the
+     * answers are those of {@link #solve(double[], double[], double[])}, to the last bit.
+     */
+    public Gelsd32() {
     }
 
     /**
@@ -48,62 +67,133 @@ public final class Gelsd32 {
      * @throws OutsideCopiedPath for numbers {@code dgelsd} would take another path for
      */
     public static double[] solve(double[] ea, double[] eb, double[] rhs) {
-        for (double[] v : new double[][]{ea, eb, rhs}) {
-            for (double x : v) {
-                if (!Double.isFinite(x)) {
-                    throw new OutsideCopiedPath("not finite");
-                }
-            }
+        Gelsd32 g = new Gelsd32();
+        g.solve(ea, eb, rhs[0], rhs[1], rhs[2]);
+        return new double[]{g.a, g.b};
+    }
+
+    /** The first unknown of the last solve. */
+    public double a() {
+        return a;
+    }
+
+    /** The second unknown of the last solve. */
+    public double b() {
+        return b;
+    }
+
+    /**
+     * Solves for {@code x} minimizing {@code |[ea eb] x - (r0, r1, r2)|}; {@link #a()} and {@link #b()} give it.
+     *
+     * @throws OutsideCopiedPath for numbers {@code dgelsd} would take another path for
+     */
+    public void solve(double[] ea, double[] eb, double r0, double r1, double r2) {
+        if (!finite(ea) || !finite(eb) || !Double.isFinite(r0) || !Double.isFinite(r1) || !Double.isFinite(r2)) {
+            throw new OutsideCopiedPath("not finite");
         }
         // dgelsd's own scaling of the matrix and of the right-hand side (by their largest entries) is not copied
-        double anrm = Math.max(largest(ea), largest(eb));
-        double bnrm = largest(rhs);
+        double anrm = Math.max(largest(ea[0], ea[1], ea[2]), largest(eb[0], eb[1], eb[2]));
+        double bnrm = largest(r0, r1, r2);
         if (anrm == 0.0) {
-            return new double[]{0.0, 0.0};
+            a = 0.0;
+            b = 0.0;
+            return;
         }
         if (anrm < SMLNUM || anrm > BIGNUM || (bnrm != 0.0 && (bnrm < SMLNUM || bnrm > BIGNUM))) {
             throw new OutsideCopiedPath("rescaled by dgelsd");
         }
-        double[] a1 = ea.clone();
-        double[] a2 = eb.clone();
-        double[] b = rhs.clone();
-        // dgeqr2: the first column's reflector, applied to the second; then the second's
-        double[] h1 = dlarfg(a1[0], new double[]{a1[1], a1[2]});
-        double beta1 = h1[0];
-        double tau1 = h1[1];
-        double[] v1 = {1.0, h1[2], h1[3]};
-        a2 = dlarfLeft(v1, tau1, a2);
-        double[] h2 = dlarfg(a2[1], new double[]{a2[2]});
-        double beta2 = h2[0];
-        double tau2 = h2[1];
-        double[] v2 = {1.0, h2[2]};
+        // dgeqr2: the first column's reflector (dlarfg), applied to the second; then the second's
+        double alpha = ea[0];
+        double beta1;
+        double tau1;
+        double v11;
+        double v12;
+        double xnorm = dnrm2(ea[1], ea[2]);
+        if (xnorm == 0.0) {
+            beta1 = alpha;
+            tau1 = 0.0;
+            v11 = ea[1];
+            v12 = ea[2];
+        } else {
+            beta1 = -sign(dlapy2(alpha, xnorm), alpha);
+            if (Math.abs(beta1) < SAFMIN) {
+                throw new OutsideCopiedPath("dlarfg would rescale");
+            }
+            tau1 = (beta1 - alpha) / beta1;
+            double sc = 1.0 / (alpha - beta1);
+            v11 = ea[1] * sc;
+            v12 = ea[2] * sc;
+        }
+        x0 = eb[0];
+        x1 = eb[1];
+        x2 = eb[2];
+        dlarf3(v11, v12, tau1);
+        double r12 = x0;
+        double alpha2 = x1;
+        double below = x2;
+        double beta2;
+        double tau2;
+        double v21;
+        double xnorm2 = Math.abs(below);   // dnrm2 of one element
+        if (xnorm2 == 0.0) {
+            beta2 = alpha2;
+            tau2 = 0.0;
+            v21 = below;
+        } else {
+            beta2 = -sign(dlapy2(alpha2, xnorm2), alpha2);
+            if (Math.abs(beta2) < SAFMIN) {
+                throw new OutsideCopiedPath("dlarfg would rescale");
+            }
+            tau2 = (beta2 - alpha2) / beta2;
+            double sc = 1.0 / (alpha2 - beta2);
+            v21 = below * sc;
+        }
         double r11 = beta1;
-        double r12 = a2[0];
         double r22 = beta2;
         // dorm2r (left, transposed): H1 then H2 on the right-hand side
-        b = dlarfLeft(v1, tau1, b);
-        double[] lower = dlarfLeft(v2, tau2, new double[]{b[1], b[2]});
-        double[] c = {b[0], lower[0]};
+        x0 = r0;
+        x1 = r1;
+        x2 = r2;
+        dlarf3(v11, v12, tau1);
+        double c0 = x0;
+        double c1 = x1;
+        double b2 = x2;
+        if (tau2 != 0.0) {
+            // dlarf from the left with v = (1, v21), its scan for the last non-zeros
+            int lastv = v21 != 0.0 ? 2 : 1;
+            if (c1 != 0.0 || (lastv > 1 && b2 != 0.0)) {
+                double w = (lastv == 2 ? Fma.fma(c1, 1.0, b2 * v21) : c1 * 1.0) + 0.0;
+                double t = (-tau2) * w;
+                c1 = c1 + t * 1.0;
+            }
+        }
         // dgebd2 on the upper triangular R takes no reflectors: d = (r11, r22), e = r12
-        double[] d = {r11, r22};
+        double d0 = r11;
+        double d1 = r22;
         double e = r12;
         // dlalsd: scaled by the largest
-        double orgnrm = max(max(Math.abs(d[1]), Math.abs(d[0])), Math.abs(e));
+        double orgnrm = max(max(Math.abs(d1), Math.abs(d0)), Math.abs(e));
         if (orgnrm == 0.0) {
-            return new double[]{0.0, 0.0};
+            a = 0.0;
+            b = 0.0;
+            return;
         }
         if (orgnrm < SFMIN || orgnrm > 0x1.0p1022) {
             throw new OutsideCopiedPath("dlascl would scale in steps");
         }
         double down = 1.0 / orgnrm;
-        d = new double[]{d[0] * down, d[1] * down};
+        d0 = d0 * down;
+        d1 = d1 * down;
         e = e * down;
-        double[][] vt = {{1.0, 0.0}, {0.0, 1.0}};
+        double vt00 = 1.0;
+        double vt01 = 0.0;
+        double vt10 = 0.0;
+        double vt11 = 1.0;
         // dbdsqr, n = 2
-        double sminoa = Math.abs(d[0]);
+        double sminoa = Math.abs(d0);
         if (sminoa != 0.0) {
             double mu = sminoa;
-            mu = Math.abs(d[1]) * (mu / (mu + Math.abs(e)));
+            mu = Math.abs(d1) * (mu / (mu + Math.abs(e)));
             sminoa = min(sminoa, mu);
         }
         sminoa = sminoa / SQRT2;
@@ -111,75 +201,114 @@ public final class Gelsd32 {
         if (Math.abs(e) <= thresh) {
             e = 0.0;
         } else {
-            double[] sv = dlasv2(d[0], e, d[1]);
-            double sigmn = sv[0];
-            double sigmx = sv[1];
-            double sinr = sv[2];
-            double cosr = sv[3];
-            double sinl = sv[4];
-            double cosl = sv[5];
-            d = new double[]{sigmx, sigmn};
-            for (int j = 0; j < 2; j++) {
-                double[] r = drot(vt[0][j], vt[1][j], cosr, sinr);
-                vt[0][j] = r[0];
-                vt[1][j] = r[1];
+            dlasv2(d0, e, d1);
+            d0 = ssmax;
+            d1 = ssmin;
+            // drot over each column of vt (cos csr, sin snr), then over c (csl, snl)
+            double t0 = Fma.fma(csr, vt00, snr * vt10);
+            double t1 = Fma.fma(csr, vt10, -(snr * vt00));
+            vt00 = t0;
+            vt10 = t1;
+            t0 = Fma.fma(csr, vt01, snr * vt11);
+            t1 = Fma.fma(csr, vt11, -(snr * vt01));
+            vt01 = t0;
+            vt11 = t1;
+            t0 = Fma.fma(csl, c0, snl * c1);
+            t1 = Fma.fma(csl, c1, -(snl * c0));
+            c0 = t0;
+            c1 = t1;
+        }
+        if (d0 < 0.0) {
+            d0 = -d0;
+            vt00 = -vt00;
+            vt01 = -vt01;
+        }
+        if (d1 < 0.0) {
+            d1 = -d1;
+            vt10 = -vt10;
+            vt11 = -vt11;
+        }
+        // dbdsqr sorts decreasing (its scan takes <=), then dlasdq's sort to ascending: each a swap of the two
+        // singular values with their rows of vt and their elements of c
+        for (int pass = 0; pass < 2; pass++) {
+            if (pass == 0 ? !(d1 <= d0) : d1 < d0) {
+                double t = d0;
+                d0 = d1;
+                d1 = t;
+                t = vt00;
+                vt00 = vt10;
+                vt10 = t;
+                t = vt01;
+                vt01 = vt11;
+                vt11 = t;
+                t = c0;
+                c0 = c1;
+                c1 = t;
             }
-            double[] r = drot(c[0], c[1], cosl, sinl);
-            c[0] = r[0];
-            c[1] = r[1];
-        }
-        for (int k = 0; k < 2; k++) {
-            if (d[k] < 0.0) {
-                d[k] = -d[k];
-                vt[k] = new double[]{-vt[k][0], -vt[k][1]};
-            }
-        }
-        // dbdsqr sorts decreasing (its scan takes <=), then dlasdq's sort to ascending
-        int isub = 0;
-        double smin = d[0];
-        if (d[1] <= smin) {
-            isub = 1;
-        }
-        if (isub != 1) {
-            swap(d, vt, c);
-        }
-        if (d[1] < d[0]) {
-            swap(d, vt, c);
         }
         // dlalsd's small path: below rcond times the largest, a singular value counts as nought
-        double tol = RCOND * Math.abs(Math.abs(d[0]) >= Math.abs(d[1]) ? d[0] : d[1]);
-        for (int k = 0; k < 2; k++) {
-            if (d[k] <= tol) {
-                c[k] = 0.0;
-            } else {
-                if (d[k] < SFMIN) {
-                    throw new OutsideCopiedPath("dlascl would scale in steps");
-                }
-                c[k] = c[k] * (1.0 / d[k]);
+        double tol = RCOND * Math.abs(Math.abs(d0) >= Math.abs(d1) ? d0 : d1);
+        if (d0 <= tol) {
+            c0 = 0.0;
+        } else {
+            if (d0 < SFMIN) {
+                throw new OutsideCopiedPath("dlascl would scale in steps");
             }
+            c0 = c0 * (1.0 / d0);
+        }
+        if (d1 <= tol) {
+            c1 = 0.0;
+        } else {
+            if (d1 < SFMIN) {
+                throw new OutsideCopiedPath("dlascl would scale in steps");
+            }
+            c1 = c1 * (1.0 / d1);
         }
         // dgemm (transposed, plain), its output zeroed first; then scaled back
-        double[] w = new double[2];
-        for (int j = 0; j < 2; j++) {
-            w[j] = 0.0 + Math.fma(vt[1][j], c[1], vt[0][j] * c[0]);
+        double w0 = 0.0 + Fma.fma(vt10, c1, vt00 * c0);
+        double w1 = 0.0 + Fma.fma(vt11, c1, vt01 * c0);
+        a = w0 * down;
+        b = w1 * down;
+    }
+
+    /**
+     * {@code dlarf} from the left with {@code v = (1, v1, v2)} on the column {@link #x0}, {@link #x1}, {@link #x2}:
+     * {@code (I - tau v v^T) x}, with its scan for the last non-zeros of v and for a column of noughts, and OpenBLAS's
+     * {@code dgemv} (transposed) for {@code v^T x}.
+     */
+    private void dlarf3(double v1, double v2, double tau) {
+        if (tau == 0.0) {
+            return;
         }
-        return new double[]{w[0] * down, w[1] * down};
+        int lastv = v2 != 0.0 ? 3 : v1 != 0.0 ? 2 : 1;
+        if (!(x0 != 0.0 || (lastv > 1 && x1 != 0.0) || (lastv > 2 && x2 != 0.0))) {
+            return;
+        }
+        double w;
+        if (lastv == 3) {
+            w = Fma.fma(x2, v2, Fma.fma(x0, 1.0, x1 * v1));
+        } else if (lastv == 2) {
+            w = Fma.fma(x0, 1.0, x1 * v1);
+        } else {
+            w = x0 * 1.0;
+        }
+        w = w + 0.0;
+        double t = (-tau) * w;
+        x0 = x0 + t * 1.0;
+        if (lastv > 1) {
+            x1 = x1 + t * v1;
+        }
+        if (lastv > 2) {
+            x2 = x2 + t * v2;
+        }
     }
 
-    private static double largest(double[] v) {
-        return Math.max(Math.max(Math.abs(v[0]), Math.abs(v[1])), Math.abs(v[2]));
+    private static boolean finite(double[] v) {
+        return Double.isFinite(v[0]) && Double.isFinite(v[1]) && Double.isFinite(v[2]);
     }
 
-    private static void swap(double[] d, double[][] vt, double[] c) {
-        double t = d[0];
-        d[0] = d[1];
-        d[1] = t;
-        double[] row = vt[0];
-        vt[0] = vt[1];
-        vt[1] = row;
-        t = c[0];
-        c[0] = c[1];
-        c[1] = t;
+    private static double largest(double x, double y, double z) {
+        return Math.max(Math.max(Math.abs(x), Math.abs(y)), Math.abs(z));
     }
 
     /** Fortran's {@code SIGN(a, b)}: |a| with b's sign, -0.0 counting as negative. */
@@ -198,28 +327,22 @@ public final class Gelsd32 {
     }
 
     /**
-     * OpenBLAS's {@code dnrm2} on one or two elements: the squares added in order, but over the elements brought to
-     * the largest one's binary exponent first, so that small and large elements neither underflow nor overflow when
+     * OpenBLAS's {@code dnrm2} on two elements: the squares added in order, but over the elements brought to the
+     * largest one's binary exponent first, so that small and large elements neither underflow nor overflow when
      * squared (the kernel works in extended range). Scaling by a power of two is exact, so in the range where squaring
      * is safe this is the plain sum of squares, to the last bit.
      */
-    private static double dnrm2(double[] x) {
-        if (x.length == 1) {
-            return Math.abs(x[0]);
-        }
-        double m = 0.0;
-        for (double v : x) {
-            m = Math.max(m, Math.abs(v));
-        }
+    private static double dnrm2(double x0, double x1) {
+        double m = Math.max(Math.max(0.0, Math.abs(x0)), Math.abs(x1));
         if (m == 0.0) {
             return 0.0;
         }
         int k = -Math.getExponent(m);
+        double y0 = Math.scalb(x0, k);
+        double y1 = Math.scalb(x1, k);
         double s = 0.0;
-        for (double v : x) {
-            double y = Math.scalb(v, k);
-            s = s + y * y;
-        }
+        s = s + y0 * y0;
+        s = s + y1 * y1;
         return Math.scalb(Math.sqrt(s), -k);
     }
 
@@ -235,76 +358,8 @@ public final class Gelsd32 {
         return w * Math.sqrt(1.0 + t * t);
     }
 
-    /** {@code dlarfg}: {beta (the new alpha), tau, x scaled...}. */
-    private static double[] dlarfg(double alpha, double[] x) {
-        double[] out = new double[2 + x.length];
-        double xnorm = dnrm2(x);
-        if (xnorm == 0.0) {
-            out[0] = alpha;
-            out[1] = 0.0;
-            System.arraycopy(x, 0, out, 2, x.length);
-            return out;
-        }
-        double beta = -sign(dlapy2(alpha, xnorm), alpha);
-        if (Math.abs(beta) < SAFMIN) {
-            throw new OutsideCopiedPath("dlarfg would rescale");
-        }
-        double tau = (beta - alpha) / beta;
-        double sc = 1.0 / (alpha - beta);
-        out[0] = beta;
-        out[1] = tau;
-        for (int i = 0; i < x.length; i++) {
-            out[2 + i] = x[i] * sc;
-        }
-        return out;
-    }
-
-    /** OpenBLAS's {@code dgemv} (transposed) on a column of one to three rows. */
-    private static double dgemvT(double[] col, double[] v, int m) {
-        if (m == 3) {
-            return Math.fma(col[2], v[2], Math.fma(col[0], v[0], col[1] * v[1]));
-        }
-        if (m == 2) {
-            return Math.fma(col[0], v[0], col[1] * v[1]);
-        }
-        return col[0] * v[0];
-    }
-
-    /** {@code dlarf} from the left on one column: {@code (I - tau v v^T) col}, with its scan for the last non-zeros. */
-    private static double[] dlarfLeft(double[] v, double tau, double[] col) {
-        if (tau == 0.0) {
-            return col;
-        }
-        int lastv = v.length;
-        while (lastv > 0 && v[lastv - 1] == 0.0) {
-            lastv--;
-        }
-        if (lastv == 0) {
-            return col;
-        }
-        boolean any = false;
-        for (int k = 0; k < lastv; k++) {
-            any |= col[k] != 0.0;
-        }
-        if (!any) {
-            return col;
-        }
-        double w = dgemvT(col, v, lastv) + 0.0;
-        double t = (-tau) * w;
-        double[] out = col.clone();
-        for (int k = 0; k < lastv; k++) {
-            out[k] = col[k] + t * v[k];
-        }
-        return out;
-    }
-
-    /** {c x + s y, c y - s x}, as OpenBLAS's {@code drot} takes them. */
-    private static double[] drot(double x, double y, double c, double s) {
-        return new double[]{Math.fma(c, x, s * y), Math.fma(c, y, -(s * x))};
-    }
-
-    /** {@code dlasv2}: {ssmin, ssmax, snr, csr, snl, csl} of the upper triangular [[f, g], [0, h]]. */
-    private static double[] dlasv2(double f, double g, double h) {
+    /** {@code dlasv2} of the upper triangular [[f, g], [0, h]], into {@link #ssmin} ... {@link #csl}. */
+    private void dlasv2(double f, double g, double h) {
         double ft = f;
         double fa = Math.abs(ft);
         double ht = h;
@@ -387,10 +442,6 @@ public final class Gelsd32 {
                 slt = (ht / ft) * srt / a;
             }
         }
-        double csl;
-        double snl;
-        double csr;
-        double snr;
         if (swap) {
             csl = srt;
             snl = crt;
@@ -410,8 +461,7 @@ public final class Gelsd32 {
         } else {
             tsign = sign(1.0, snr) * sign(1.0, snl) * sign(1.0, h);
         }
-        ssmax = sign(ssmax, tsign);
-        ssmin = sign(ssmin, tsign * sign(1.0, f) * sign(1.0, h));
-        return new double[]{ssmin, ssmax, snr, csr, snl, csl};
+        this.ssmax = sign(ssmax, tsign);
+        this.ssmin = sign(ssmin, tsign * sign(1.0, f) * sign(1.0, h));
     }
 }

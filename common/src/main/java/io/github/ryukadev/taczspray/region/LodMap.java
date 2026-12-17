@@ -36,9 +36,15 @@ public final class LodMap {
      */
     public static Set<Integer> map(JsonObject near, JsonObject far, GunSpec.Region region,
                                    @Nullable GunSpec.LodFit fit) {
+        return map(near, far, region, fit, RegionWork.unpaused());
+    }
+
+    /** {@link #map(JsonObject, JsonObject, GunSpec.Region, GunSpec.LodFit)}, counted as work. */
+    public static Set<Integer> map(JsonObject near, JsonObject far, GunSpec.Region region,
+                                   @Nullable GunSpec.LodFit fit, RegionWork work) {
         Set<String> chosen = GunSpec.paintedBones(near, region);
-        List<Face> main = visible(near, ModelFaces.load(near));
-        List<Face> lod = ModelFaces.load(far);
+        List<Face> main = visible(near, ModelFaces.load(near, work));
+        List<Face> lod = ModelFaces.load(far, work);
         Set<String> hide = unseen(far);
         List<Face> shown = new ArrayList<>();
         for (Face f : lod) {
@@ -80,6 +86,8 @@ public final class LodMap {
         for (int i = 0; i < GRID; i++) {
             grid[i] = (i + 0.5) / GRID;
         }
+        // every shown far face's points against every near face, refused before it starts when it would take too much
+        work.expect(RegionWork.Kind.LOD, (long) shown.size() * (GRID * GRID + (facing == null ? 0 : 1)) * m);
         boolean[] toward = facing == null ? null : new boolean[m];
         Set<Integer> out = new HashSet<>();
         double[] c = new double[3];
@@ -90,6 +98,7 @@ public final class LodMap {
             }
             boolean anyToward = false;
             if (toward != null) {
+                work.add(RegionWork.Kind.LOD, m);
                 for (int j = 0; j < m; j++) {
                     // numpy takes a single row as a plain dot product, left to right, and several as BLAS's gemv
                     double dot = m == 1 ? Blas.dot3(main.get(j).n(), f.n()) : Blas.gemv3(main.get(j).n(), f.n());
@@ -101,6 +110,7 @@ public final class LodMap {
             int votes = 0;
             for (double ga : grid) {
                 for (double gb : grid) {
+                    work.add(RegionWork.Kind.LOD, m);
                     double[] p = f.point(ga, gb);
                     for (int k = 0; k < 3; k++) {
                         c[k] = (p[k] - loL[k]) * scale[k] + loM[k];
@@ -125,21 +135,23 @@ public final class LodMap {
         int best = -1;
         double bestDist = 0;
         for (int j = 0; j < main.size(); j++) {
-            Face g = main.get(j);
-            double[] v1 = g.v()[1];
-            double[] ea = g.ea();
-            double[] eb = g.eb();
-            double d0 = c[0] - v1[0];
-            double d1 = c[1] - v1[1];
-            double d2 = c[2] - v1[2];
-            double a = clip01((((d0 * ea[0]) + d1 * ea[1]) + d2 * ea[2]) / la2[j]);
-            double b = clip01((((d0 * eb[0]) + d1 * eb[1]) + d2 * eb[2]) / lb2[j]);
-            double e0 = c[0] - ((v1[0] + a * ea[0]) + b * eb[0]);
-            double e1 = c[1] - ((v1[1] + a * ea[1]) + b * eb[1]);
-            double e2 = c[2] - ((v1[2] + a * ea[2]) + b * eb[2]);
-            double dist = ((e0 * e0) + e1 * e1) + e2 * e2;
+            double dist;
             if (only != null && !only[j]) {
-                dist = Double.POSITIVE_INFINITY;
+                dist = Double.POSITIVE_INFINITY;   // what the distance would have been replaced by
+            } else {
+                Face g = main.get(j);
+                double[] v1 = g.v()[1];
+                double[] ea = g.ea();
+                double[] eb = g.eb();
+                double d0 = c[0] - v1[0];
+                double d1 = c[1] - v1[1];
+                double d2 = c[2] - v1[2];
+                double a = clip01((((d0 * ea[0]) + d1 * ea[1]) + d2 * ea[2]) / la2[j]);
+                double b = clip01((((d0 * eb[0]) + d1 * eb[1]) + d2 * eb[2]) / lb2[j]);
+                double e0 = c[0] - ((v1[0] + a * ea[0]) + b * eb[0]);
+                double e1 = c[1] - ((v1[1] + a * ea[1]) + b * eb[1]);
+                double e2 = c[2] - ((v1[2] + a * ea[2]) + b * eb[2]);
+                dist = ((e0 * e0) + e1 * e1) + e2 * e2;
             }
             // numpy's argmin: the first NaN, else the first of the smallest
             if (best < 0 || (!Double.isNaN(bestDist) && (Double.isNaN(dist) || dist < bestDist))) {

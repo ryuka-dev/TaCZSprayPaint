@@ -231,18 +231,34 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
 
     /** The model's geometry (its {@code minecraft:geometry}'s first entry). */
     public JsonObject geometry() {
-        return geometry(model, "the model");
+        return geometry(RegionWork.unpaused());
+    }
+
+    /** {@link #geometry()}, its parsing counted as work as it goes. */
+    public JsonObject geometry(RegionWork work) {
+        return geometry(model, "the model", work);
     }
 
     @Nullable
     public JsonObject farGeometry() {
-        return farModel == null ? null : geometry(farModel, "the far model");
+        return farGeometry(RegionWork.unpaused());
+    }
+
+    /** {@link #farGeometry()}, its parsing counted as work as it goes. */
+    @Nullable
+    public JsonObject farGeometry(RegionWork work) {
+        return farModel == null ? null : geometry(farModel, "the far model", work);
     }
 
     /** The bones the gun's animations move ({@link Animations}): one file's tree at a time. */
     public Set<String> moving() {
+        return moving(RegionWork.unpaused());
+    }
+
+    /** {@link #moving()}, each file's parsing counted as work as it is parsed. */
+    public Set<String> moving(RegionWork work) {
         Set<String> names = new java.util.HashSet<>();
-        animations.forEach((path, bytes) -> names.addAll(Animations.moving(path, json(bytes, path))));
+        animations.forEach((path, bytes) -> names.addAll(Animations.moving(path, json(bytes, path, work))));
         return names;
     }
 
@@ -285,8 +301,8 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         return e.getAsJsonObject();
     }
 
-    private static JsonObject geometry(byte[] bytes, String what) {
-        JsonElement file = json(bytes, what);
+    private static JsonObject geometry(byte[] bytes, String what, RegionWork work) {
+        JsonElement file = json(bytes, what, work);
         if (file.isJsonObject()) {
             JsonElement all = file.getAsJsonObject().get("minecraft:geometry");
             if (all != null && all.isJsonArray() && !all.getAsJsonArray().isEmpty()
@@ -302,35 +318,86 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
      * trailing commas allowed; nested at most {@link #MAX_JSON_DEPTH} deep.
      */
     static JsonElement json(byte[] bytes, String what) {
+        return json(bytes, what, RegionWork.unpaused());
+    }
+
+    /**
+     * {@link #json(byte[], String)}, counted as work as it goes: a {@link RegionWork.Kind#PARSE} for each character
+     * each pass goes through (decoding, counting how deep it nests, taking out what strict JSON lacks, parsing), and
+     * one for each array and object of what was read.
+     */
+    static JsonElement json(byte[] bytes, String what, RegionWork work) {
+        work.expect(RegionWork.Kind.PARSE, 4L * bytes.length);
         String text;
         try {
-            text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
+            text = utf8(bytes, work);
         } catch (CharacterCodingException e) {
             throw new BadModelException(what + " is not UTF-8", e);
         }
         if (text.startsWith("\uFEFF")) {
             text = text.substring(1);
         }
-        int depth = depth(text);
+        int depth = depth(text, work);
         if (depth > MAX_JSON_DEPTH) {
             throw new BadModelException(what + " nests " + depth + " deep, past " + MAX_JSON_DEPTH);
         }
         JsonElement parsed;
+        // what the meter or its checkpoint throws (too much, stopped, or anything else) comes out as it is: only what
+        // the parser finds in the text is the file's fault
+        RuntimeException[] counted = new RuntimeException[1];
         try {
-            parsed = StudioFiles.loose(text);
-        } catch (RuntimeException | StackOverflowError e) {
+            parsed = StudioFiles.loose(text, read -> {
+                try {
+                    work.add(RegionWork.Kind.PARSE, read);
+                } catch (RuntimeException e) {
+                    counted[0] = e;
+                    throw e;
+                }
+            });
+        } catch (RuntimeException e) {
+            if (counted[0] != null) {
+                throw counted[0];
+            }
             throw new BadModelException(what + " is not JSON: " + shown(String.valueOf(e.getMessage())), e);
         }
         // counted again on what was read: the scan above passes over a lenient literal's quote as a string's start
-        if (treeDepth(parsed) > MAX_JSON_DEPTH) {
+        if (treeDepth(parsed, work) > MAX_JSON_DEPTH) {
             throw new BadModelException(what + " nests past " + MAX_JSON_DEPTH);
         }
         return parsed;
     }
 
+    /**
+     * UTF-8, strictly (what {@code CharsetDecoder.decode} does in one go), a piece at a time, each piece counted as it
+     * is decoded.
+     */
+    static String utf8(byte[] bytes, RegionWork work) throws CharacterCodingException {
+        java.nio.charset.CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT);
+        ByteBuffer in = ByteBuffer.wrap(bytes);
+        java.nio.CharBuffer out = java.nio.CharBuffer.allocate(bytes.length);   // UTF-8 has a byte or more a char
+        while (true) {
+            int from = in.position();
+            in.limit(Math.min(bytes.length, from + (1 << 16)));
+            boolean last = in.limit() == bytes.length;
+            java.nio.charset.CoderResult r = decoder.decode(in, out, last);
+            if (r.isError()) {
+                r.throwException();
+            }
+            work.add(RegionWork.Kind.PARSE, in.position() - from);
+            if (last) {
+                break;
+            }
+        }
+        java.nio.charset.CoderResult r = decoder.flush(out);
+        if (r.isError()) {
+            r.throwException();
+        }
+        return out.flip().toString();
+    }
+
     /** How deep arrays and objects nest in a tree, walked without recursion; past the limit it stops. */
-    static int treeDepth(JsonElement root) {
+    static int treeDepth(JsonElement root, RegionWork work) {
         java.util.ArrayDeque<JsonElement> stack = new java.util.ArrayDeque<>();
         java.util.ArrayDeque<Integer> depths = new java.util.ArrayDeque<>();
         stack.push(root);
@@ -339,6 +406,7 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         while (!stack.isEmpty()) {
             JsonElement e = stack.pop();
             int d = depths.pop();
+            work.add(RegionWork.Kind.PARSE, 1);
             if (!e.isJsonArray() && !e.isJsonObject()) {
                 continue;
             }
@@ -346,11 +414,16 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
             if (deepest > MAX_JSON_DEPTH) {
                 return deepest;
             }
-            Iterable<JsonElement> children = e.isJsonArray() ? e.getAsJsonArray()
-                    : e.getAsJsonObject().entrySet().stream().map(java.util.Map.Entry::getValue).toList();
-            for (JsonElement child : children) {
-                stack.push(child);
-                depths.push(d + 1);
+            if (e.isJsonArray()) {
+                for (JsonElement child : e.getAsJsonArray()) {
+                    stack.push(child);
+                    depths.push(d + 1);
+                }
+            } else {
+                for (java.util.Map.Entry<String, JsonElement> child : e.getAsJsonObject().entrySet()) {
+                    stack.push(child.getValue());
+                    depths.push(d + 1);
+                }
             }
         }
         return deepest;
@@ -361,10 +434,19 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
      * {@link #MAX_JSON_DEPTH} it stops counting.
      */
     static int depth(String text) {
+        return depth(text, RegionWork.unpaused());
+    }
+
+    static int depth(String text, RegionWork work) {
         int n = text.length();
         int depth = 0;
         int deepest = 0;
+        int told = 0;
         for (int i = 0; i < n; i++) {
+            if (i - told >= 1 << 16) {
+                work.add(RegionWork.Kind.PARSE, i - told);
+                told = i;
+            }
             char c = text.charAt(i);
             if (c == '"') {
                 for (i++; i < n && text.charAt(i) != '"'; i++) {

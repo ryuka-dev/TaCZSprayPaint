@@ -57,6 +57,15 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
      *                           way or {@link #MAX_BYTES} long
      */
     public static TextureAlpha read(byte[] png) {
+        return read(png, RegionWork.unpaused());
+    }
+
+    /**
+     * {@link #read(byte[])}, its pixels counted as work.
+     *
+     * @throws RegionWork.TooMuch when decoding it would take more than a region may
+     */
+    public static TextureAlpha read(byte[] png, RegionWork work) {
         if (png.length > MAX_BYTES) {
             throw new BadModelException("the texture is " + png.length + " bytes, past " + MAX_BYTES);
         }
@@ -82,6 +91,7 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
             }
             int len = (int) length;
             int body = at + 8;
+            work.add(RegionWork.Kind.PNG, RegionWork.Kind.CHUNK + 4L + len);
             crc.reset();
             crc.update(png, at + 4, 4 + len);
             if (crc.getValue() != u32(png, body + len)) {
@@ -118,19 +128,20 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
             throw new BadModelException("the texture has no image data");
         }
         Transparent rule = Transparent.of(h, trns);
+        work.expect(RegionWork.Kind.DECODE, (long) h.width * h.height);
         boolean[] opaque = new boolean[h.width * h.height];
         Inflater inflater = new Inflater();
-        try (InputStream in = new InflaterInputStream(new ImageData(png, firstData), inflater)) {
+        try (InputStream in = new InflaterInputStream(new ImageData(png, firstData, work), inflater)) {
             if (h.interlaced) {
                 for (int[] p : ADAM7) {
                     int w = (h.width - p[0] + p[2] - 1) / p[2];
                     int rows = (h.height - p[1] + p[3] - 1) / p[3];
                     if (w > 0 && rows > 0) {
-                        pass(in, h, rule, opaque, p[0], p[1], p[2], p[3], w, rows);
+                        pass(in, h, rule, opaque, p[0], p[1], p[2], p[3], w, rows, work);
                     }
                 }
             } else {
-                pass(in, h, rule, opaque, 0, 0, 1, 1, h.width, h.height);
+                pass(in, h, rule, opaque, 0, 0, 1, 1, h.width, h.height, work);
             }
         } catch (EOFException e) {
             throw new BadModelException("the texture's image data stops short", e);
@@ -144,17 +155,22 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
 
     /**
      * The image data: the bodies of the run of {@code IDAT} chunks from {@code at} on, read in place (the chunks were
-     * checked already). Empty chunks cost nothing.
+     * checked already). Each chunk moved to and each byte given out is counted as work: the inflating takes some
+     * nanoseconds a byte of it, and a run of empty chunks or of empty blocks is still a run.
      */
     private static final class ImageData extends InputStream {
+        /** {@link RegionWork.Kind#PNG}s for a byte inflated. */
+        private static final int INFLATE = 4;
         private final byte[] png;
+        private final RegionWork work;
         private int next;
         private int pos;
         private int end;
 
-        ImageData(byte[] png, int at) {
+        ImageData(byte[] png, int at, RegionWork work) {
             this.png = png;
             this.next = at;
+            this.work = work;
         }
 
         /** Moves to the next chunk with something in it; false past the run. */
@@ -164,6 +180,7 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
                     return false;
                 }
                 int len = (int) u32(png, next);
+                work.add(RegionWork.Kind.PNG, RegionWork.Kind.CHUNK);
                 pos = next + 8;
                 end = pos + len;
                 next = end + 4;
@@ -173,7 +190,11 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
 
         @Override
         public int read() {
-            return advance() ? png[pos++] & 0xff : -1;
+            if (!advance()) {
+                return -1;
+            }
+            work.add(RegionWork.Kind.PNG, INFLATE);
+            return png[pos++] & 0xff;
         }
 
         @Override
@@ -185,6 +206,7 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
                 return -1;
             }
             int n = Math.min(len, end - pos);
+            work.add(RegionWork.Kind.PNG, (long) INFLATE * n);
             System.arraycopy(png, pos, b, off, n);
             pos += n;
             return n;
@@ -193,7 +215,7 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
 
     /** One pass of rows, {@code w} pixels each, placed from (x0, y0) every (dx, dy). */
     private static void pass(InputStream in, Header h, Transparent rule, boolean[] opaque, int x0, int y0, int dx,
-                             int dy, int w, int rows) throws IOException {
+                             int dy, int w, int rows, RegionWork work) throws IOException {
         int bits = h.channels * h.depth;
         int rowBytes = (int) (((long) w * bits + 7) / 8);
         int step = Math.max(1, bits / 8);
@@ -210,6 +232,7 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
             for (int i = 0; i < w; i++) {
                 opaque[y * h.width + x0 + i * dx] = rule.opaque(row, i);
             }
+            work.add(RegionWork.Kind.DECODE, w);
             byte[] t = prev;
             prev = row;
             row = t;

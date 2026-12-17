@@ -25,9 +25,15 @@ public final class Exposure {
      * the corners of every face seen).
      */
     public static double[] of(double[][] points, double[][] planes) {
+        return of(points, planes, RegionWork.unpaused());
+    }
+
+    /** {@link #of(double[][], double[][])}, counted as work. */
+    public static double[] of(double[][] points, double[][] planes, RegionWork work) {
         if (planes.length < 2) {
             throw new IllegalArgumentException("a hull has four planes at least, not " + planes.length);
         }
+        work.expect(RegionWork.Kind.EXPOSURE, (long) points.length * planes.length);
         double[] out = new double[points.length];
         boolean single = points.length == 1;
         for (int i = 0; i < points.length; i++) {
@@ -36,8 +42,8 @@ public final class Exposure {
             double first = Double.NEGATIVE_INFINITY;
             double second = Double.NEGATIVE_INFINITY;
             for (double[] q : planes) {
-                double v = (0.0 + (single ? Math.fma(p[2], q[2], Math.fma(p[0], q[0], p[1] * q[1]))
-                        : Math.fma(p[2], q[2], Math.fma(p[1], q[1], p[0] * q[0])))) + q[3];
+                double v = (0.0 + (single ? Fma.fma(p[2], q[2], Fma.fma(p[0], q[0], p[1] * q[1]))
+                        : Fma.fma(p[2], q[2], Fma.fma(p[1], q[1], p[0] * q[0])))) + q[3];
                 if (v > first) {
                     second = first;
                     first = v;
@@ -50,6 +56,7 @@ public final class Exposure {
             double inner = clip(1 - d1 / DEPTH);
             double corner = clip(1 - d2 / CORNER);
             out[i] = inner * (0.35 + 0.65 * corner);
+            work.add(RegionWork.Kind.EXPOSURE, planes.length);
         }
         return out;
     }

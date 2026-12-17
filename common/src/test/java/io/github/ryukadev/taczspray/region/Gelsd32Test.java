@@ -122,6 +122,77 @@ class Gelsd32Test {
         assertTrue(p[0] == 0.1 && p[1] == -0.7 && p[2] == 2.5);
     }
 
+    /**
+     * The solver that keeps its steps in fields gives what the one written with arrays gave ({@link Gelsd32Arrays}),
+     * to the last bit, refusals included: on the shapes faces have (edges along the axes, so many noughts and -0.0),
+     * on parallel and nearly parallel edges, and on numbers of every size.
+     */
+    @Test
+    void theSameAsWrittenWithArrays() {
+        java.util.SplittableRandom r = new java.util.SplittableRandom(5);
+        Gelsd32 g = new Gelsd32();
+        long refused = 0;
+        for (int k = 0; k < 2_000_000; k++) {
+            int shape = k % 5;
+            double[] a = new double[3];
+            double[] b = new double[3];
+            double[] p = new double[3];
+            for (int i = 0; i < 3; i++) {
+                a[i] = pick(r, shape);
+                b[i] = pick(r, shape);
+                p[i] = pick(r, shape);
+            }
+            if (shape == 4) {
+                double s = r.nextDouble() * 4 - 2;
+                for (int i = 0; i < 3; i++) {
+                    b[i] = a[i] * s + (r.nextInt(4) == 0 ? Math.scalb(r.nextDouble() - 0.5, -r.nextInt(20, 60)) : 0.0);
+                }
+            }
+            String want;
+            try {
+                double[] x = Gelsd32Arrays.solve(a, b, p);
+                want = Double.doubleToRawLongBits(x[0]) + " " + Double.doubleToRawLongBits(x[1]);
+            } catch (Gelsd32Arrays.Refused e) {
+                want = "refused: " + e.getMessage();
+                refused++;
+            }
+            String got;
+            try {
+                g.solve(a, b, p[0], p[1], p[2]);
+                got = Double.doubleToRawLongBits(g.a()) + " " + Double.doubleToRawLongBits(g.b());
+            } catch (Gelsd32.OutsideCopiedPath e) {
+                got = "refused: " + e.getMessage();
+            }
+            if (!want.equals(got)) {
+                assertEquals(want, got, java.util.Arrays.toString(a) + " " + java.util.Arrays.toString(b) + " "
+                        + java.util.Arrays.toString(p));
+            }
+        }
+        assertTrue(refused > 0, "some refusals were tried");
+    }
+
+    private static double pick(java.util.SplittableRandom r, int shape) {
+        switch (shape) {
+            case 0:   // a face's edges and points: whole and sixteenths, noughts of both signs
+                int k = r.nextInt(6);
+                if (k == 0) {
+                    return 0.0;
+                }
+                if (k == 1) {
+                    return -0.0;
+                }
+                return (r.nextInt(-512, 512)) / 16.0;
+            case 1:
+                return r.nextDouble() * 2 - 1;
+            case 2:   // every size
+                return Math.scalb(r.nextDouble() * 2 - 1, r.nextInt(-1100, 1030));
+            case 3:   // near the edges of the copied path
+                return Math.scalb(r.nextDouble() * 2 - 1, r.nextInt(-1000, -940) * (r.nextBoolean() ? 1 : -1));
+            default:
+                return r.nextDouble() * 64 - 32;
+        }
+    }
+
     private static BigDecimal dot(double[] a, double[] b) {
         BigDecimal s = BigDecimal.ZERO;
         for (int i = 0; i < 3; i++) {

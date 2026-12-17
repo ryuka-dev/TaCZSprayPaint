@@ -8,11 +8,14 @@ import com.google.gson.JsonParser;
 import io.github.ryukadev.taczspray.region.BoneRules;
 
 import javax.annotation.Nullable;
+import java.io.Reader;
+import java.io.StringReader;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
 
 /**
@@ -71,10 +74,28 @@ public final class StudioFiles {
      * @throws IllegalArgumentException when it is not JSON even so
      */
     public static JsonElement loose(String text) {
+        return loose(text, read -> {
+        });
+    }
+
+    /** How many characters {@link #loose(String, IntConsumer)} goes through between telling how far it is. */
+    private static final int PROGRESS_EVERY = 1 << 16;
+
+    /**
+     * {@link #loose(String)}, telling {@code progress} how many characters it has gone through as it goes: once over
+     * the text to take out what strict JSON lacks, once more to parse it, a few thousand characters at a time. What
+     * {@code progress} throws comes out as it is, not as "not JSON".
+     */
+    public static JsonElement loose(String text, IntConsumer progress) {
         StringBuilder out = new StringBuilder(text.length());
         int n = text.length();
         boolean inString = false;
+        int told = 0;
         for (int i = text.startsWith("\uFEFF") ? 1 : 0; i < n; i++) {
+            if (i - told >= PROGRESS_EVERY) {
+                progress.accept(i - told);
+                told = i;
+            }
             char c = text.charAt(i);
             if (inString) {
                 out.append(c);
@@ -106,10 +127,54 @@ public final class StudioFiles {
                 out.append(c);
             }
         }
+        progress.accept(n - told);
+        // what JsonParser.parseString does, through a reader that tells how far the parsing is
+        Telling reader = new Telling(new StringReader(out.toString()), progress);
         try {
-            return JsonParser.parseString(out.toString());
+            return JsonParser.parseReader(reader);
         } catch (RuntimeException e) {
+            if (reader.thrown != null) {
+                throw reader.thrown;
+            }
+            // Gson turns running out of memory or stack into a parse error: it is the machine's, not the text's
+            for (Throwable cause = e.getCause(); cause != null; cause = cause.getCause()) {
+                if (cause instanceof Error error) {
+                    throw error;
+                }
+            }
             throw new IllegalArgumentException("not JSON: " + e.getMessage());
+        }
+    }
+
+    /** A reader that tells how many characters have been read; what that throws it keeps, to be thrown as it is. */
+    private static final class Telling extends Reader {
+        private final Reader in;
+        private final IntConsumer progress;
+        @Nullable
+        RuntimeException thrown;
+
+        Telling(Reader in, IntConsumer progress) {
+            this.in = in;
+            this.progress = progress;
+        }
+
+        @Override
+        public int read(char[] buffer, int off, int len) throws java.io.IOException {
+            int n = in.read(buffer, off, len);
+            if (n > 0) {
+                try {
+                    progress.accept(n);
+                } catch (RuntimeException e) {
+                    thrown = e;
+                    throw e;
+                }
+            }
+            return n;
+        }
+
+        @Override
+        public void close() throws java.io.IOException {
+            in.close();
         }
     }
 

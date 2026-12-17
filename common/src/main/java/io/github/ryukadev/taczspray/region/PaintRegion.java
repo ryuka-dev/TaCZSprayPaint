@@ -42,6 +42,11 @@ public final class PaintRegion {
     /** How far in from a texel's corners its four corner points are, as a share of the texel. */
     private static final double CORNER_IN = 0.45;
     private static final double[] SIDES = {-1.0, 1.0};
+    /**
+     * A development check, never on in play: each least squares {@link FaceBounds} passes over is solved all the same
+     * and its answer checked to be the one taken.
+     */
+    private static final boolean CHECK_BOUNDS = Boolean.getBoolean("taczspray.dev.regionBoundsCheck");
 
     private PaintRegion() {
     }
@@ -58,8 +63,9 @@ public final class PaintRegion {
         public Selection {
             bones = List.copyOf(bones);
             exclude = List.copyOf(exclude);
-            only = only == null ? null : Set.copyOf(only);
-            moving = moving == null ? null : Set.copyOf(moving);
+            // HashSet, not Set.copyOf: its probing goes quadratic on names of one hash, which a file can be full of
+            only = only == null ? null : Collections.unmodifiableSet(new HashSet<>(only));
+            moving = moving == null ? null : Collections.unmodifiableSet(new HashSet<>(moving));
         }
 
         public static Selection bones(List<String> bones, List<String> exclude, @Nullable Set<String> moving) {
@@ -142,7 +148,17 @@ public final class PaintRegion {
      *                           or a least squares leaves the copied path
      */
     public static Result mark(TextureAlpha base, JsonObject geometry, Selection sel) {
-        List<Face> faces = ModelFaces.load(geometry);
+        return mark(base, geometry, sel, RegionWork.unpaused());
+    }
+
+    /**
+     * {@link #mark(TextureAlpha, JsonObject, Selection)}, counted as work.
+     *
+     * @throws RegionWork.TooMuch when it would take more work than a region may, or mark more than
+     *                            {@link RegionLimits#TEXELS} texels
+     */
+    public static Result mark(TextureAlpha base, JsonObject geometry, Selection sel, RegionWork work) {
+        List<Face> faces = ModelFaces.load(geometry, work);
         Set<String> hidden = BoneRules.hidden(geometry, BoneRules.HIDDEN);
         Set<String> cut = BoneRules.hidden(geometry, BoneRules.UNPAINTED);
         if (!sel.exclude().isEmpty()) {
@@ -192,10 +208,16 @@ public final class PaintRegion {
                 }
             }
         }
+        // the passes over every face's texels, refused before they start when they would take too much
+        long spans = 0;
+        for (Face f : faces) {
+            spans += opaqueRect(f.uvRect(), scale, w, h).area() + span(f.uvRect(), scale, w, h).area();
+        }
+        work.expect(RegionWork.Kind.SPAN, spans);
         double[] opaque = new double[n];
         boolean[] painted = new boolean[n];
         for (int i = 0; i < n; i++) {
-            opaque[i] = opaqueShare(base, faces.get(i).uvRect(), scale);
+            opaque[i] = opaqueShare(base, faces.get(i).uvRect(), scale, work);
             painted[i] = chosen[i] && opaque[i] >= 0.5;
         }
         Set<String> unseen = new HashSet<>(hidden);
@@ -218,6 +240,7 @@ public final class PaintRegion {
             throw new BadModelException("the region has no faces to paint");
         }
         Map<String, String> parent = parents(geometry);
+        Map<String, String> rigs = new HashMap<>();
 
         // how many faces use each texel, painted or not, drawn or not: a transparent texel is a hole in each of them
         int[] uvUsers = new int[w * h];
@@ -227,6 +250,7 @@ public final class PaintRegion {
                 for (int x = s.x0; x < s.x1; x++) {
                     uvUsers[y * w + x]++;
                 }
+                work.add(RegionWork.Kind.SPAN, Math.max(0, s.x1 - s.x0));   // a slice across 0 is empty
             }
         }
         // the texels the faces that are not painted take
@@ -235,13 +259,13 @@ public final class PaintRegion {
             if (opaque[g.index()] < 0.5 && chosen[g.index()]) {
                 continue;   // a decal of the region: its texels hold only its lettering
             }
-            reserve(reserved, span(g.uvRect(), scale, w, h), w);
+            reserve(reserved, span(g.uvRect(), scale, w, h), w, work);
         }
         if (emit != null) {
             // marking a longer magazine only: what the whole gun paints (body, standard magazine) keeps its texels
             for (Face g : faces) {
                 if (whole.contains(g.bone())) {
-                    reserve(reserved, span(g.uvRect(), scale, w, h), w);
+                    reserve(reserved, span(g.uvRect(), scale, w, h), w, work);
                 }
             }
         }
@@ -260,8 +284,34 @@ public final class PaintRegion {
         }
 
         LinkedHashMap<Integer, Mark> texels = new LinkedHashMap<>();
-        double[] sizes = new double[64];
-        int sizeCount = 0;
+        // what each texel takes, made once: the least squares' solver, the four corner points, the faces covering it,
+        // each face's box (by its place in the list)
+        Gelsd32 ls = new Gelsd32();
+        FaceBounds[] boxes = new FaceBounds[n];
+        for (int i = 0; i < n; i++) {
+            boxes[i] = new FaceBounds(faces.get(i));
+        }
+        double[][] corners = new double[5][];
+        for (int k = 1; k < 5; k++) {
+            corners[k] = new double[3];
+        }
+        List<Face> covering = new ArrayList<>();
+        // which faces are in covering, by their place in the model: covering[...] holds them when stamped this texel's
+        int[] coveringStamp = new int[n];
+        int stamp = 0;
+        // the texels the marking will look at, refused before it starts when they would take too much
+        long pixels = 0;
+        for (Face f : mine) {
+            if (emit == null || emit.contains(f.bone())) {
+                pixels += markRect(f.uvRect(), scale, w, h);
+            }
+        }
+        work.expect(RegionWork.Kind.PIXEL, pixels);
+        // each face's texel size and how many texels it gave (puts over another's count too, as the generator's list
+        // had one entry for each): the median is taken of that many of each
+        double[] faceTexel = new double[m];
+        long[] faceGave = new long[m];
+        long sizeCount = 0;
         int sharedUv = 0;
         int zFight = 0;
         int shared = 0;
@@ -273,16 +323,20 @@ public final class PaintRegion {
             if (emit != null && !emit.contains(f.bone())) {
                 continue;   // a longer magazine's own texels only
             }
+            work.add(RegionWork.Kind.PAIR, others.size() + 2L * m);
             List<Face> coplanar = overlapping(f, others, PLANE_EPS);
             List<Face> twins = overlapping(f, mine, TWIN_EPS);
             double fTexel = texelSize(f, scale);
+            faceTexel[fi] = fTexel;
             double nearEps = NEAR_TEXELS * fTexel;
             double[] fC = mean4(f.v());
             double fR = radius(f.v(), fC);
             List<Integer> cand = new ArrayList<>();
             for (int i = 0; i < m; i++) {
-                double[] dc = {mC[i][0] - fC[0], mC[i][1] - fC[1], mC[i][2] - fC[2]};
-                if (Blas.norm3(dc) <= (mR[i] + fR) + nearEps && i != fi
+                double dc0 = mC[i][0] - fC[0];
+                double dc1 = mC[i][1] - fC[1];
+                double dc2 = mC[i][2] - fC[2];
+                if (Math.sqrt(((0.0 + dc0 * dc0) + dc1 * dc1) + dc2 * dc2) <= (mR[i] + fR) + nearEps && i != fi
                         && Math.abs(Blas.dot3(f.n(), mine.get(i).n())) < PARALLEL && crosses(f, mine.get(i))) {
                     cand.add(i);
                 }
@@ -298,6 +352,7 @@ public final class PaintRegion {
             boolean fUnseen = unseen.contains(f.bone());
             for (long yl = ys0; yl < ys1; yl++) {
                 for (long xl = xs0; xl < xs1; xl++) {
+                    work.add(RegionWork.Kind.PIXEL, 1);
                     int x = (int) xl;
                     int y = (int) yl;
                     if (!base.at(x, y)) {
@@ -310,35 +365,38 @@ public final class PaintRegion {
                     double a = ((x + 0.5) / scale - f.u1()) / (f.u2() - f.u1());
                     double b = ((y + 0.5) / scale - f.v1()) / (f.v2() - f.v1());
                     double[] p = f.point(a, b);
-                    double[][] corners = new double[5][];
                     corners[0] = p;
                     int k = 1;
                     for (double sa : SIDES) {
                         for (double sb : SIDES) {
-                            corners[k++] = f.point(a + sa * du, b + sb * dv);
+                            f.point(a + sa * du, b + sb * dv, corners[k++]);
                         }
                     }
                     // a texel any corner of which a face that is not painted covers is left bare
-                    if (!coplanar.isEmpty() && anyCovers(coplanar, corners, scale, w, h, base)) {
+                    if (!coplanar.isEmpty() && anyCovers(coplanar, corners, scale, w, h, base, ls, boxes, work)) {
                         zFight++;
                         zFightBones.add(f.bone());
                         continue;
                     }
-                    List<Face> covering = new ArrayList<>();
+                    covering.clear();
+                    stamp++;
                     for (Face g : twins) {
                         for (double[] c : corners) {
-                            if (inside(g, c)) {
+                            if (inside(g, c, ls, boxes, work)) {
                                 covering.add(g);
+                                coveringStamp[g.index()] = stamp;
                                 break;
                             }
                         }
                     }
                     if (!cand.isEmpty()) {
+                        work.add(RegionWork.Kind.NEAR, cand.size());
                         double[] centre = p;
                         for (int i : cand) {
                             Face g = mine.get(i);
-                            if (near(centre, g, mLa2[i], mLb2[i], nearEps) && !containsSame(covering, g)) {
+                            if (near(centre, g, mLa2[i], mLb2[i], nearEps) && coveringStamp[g.index()] != stamp) {
                                 covering.add(g);
+                                coveringStamp[g.index()] = stamp;
                             }
                         }
                     }
@@ -354,14 +412,14 @@ public final class PaintRegion {
                             }
                         }
                         if (owner != f) {
-                            p = snapTo(owner, p, scale);
+                            p = snapTo(owner, p, scale, ls, work);
                             isHidden = !fUnseen && !unseen.contains(owner.bone())
-                                    && (moving == null || sameRig(f.bone(), owner.bone(), moving, parent))
+                                    && (moving == null || sameRig(f.bone(), owner.bone(), moving, parent, rigs))
                                     && uvUsers[y * w + x] == 1
                                     && Math.abs(Blas.dot3(owner.n(), f.v()[1]) - owner.d()) < PLANE_EPS
                                     && Blas.dot3(f.n(), owner.n()) > PARALLEL
-                                    && allInside(owner, corners)
-                                    && allOpaque(owner, corners, scale, w, h, base);
+                                    && allInside(owner, corners, ls, boxes, work)
+                                    && allOpaque(owner, corners, scale, w, h, base, ls, work);
                         }
                     }
                     Mark rec = new Mark(x, y, f, owner, isShared, isHidden, p);
@@ -378,39 +436,42 @@ public final class PaintRegion {
                         }
                     }
                     texels.put(key, rec);
-                    hiddenCount += rec.hidden ? 1 : 0;
-                    if (sizeCount == sizes.length) {
-                        sizes = Arrays.copyOf(sizes, sizeCount * 2);
+                    if (texels.size() > RegionLimits.TEXELS) {
+                        throw new RegionWork.TooMuch("more than " + RegionLimits.TEXELS + " texels to paint");
                     }
-                    sizes[sizeCount++] = fTexel;
+                    hiddenCount += rec.hidden ? 1 : 0;
+                    faceGave[fi]++;
+                    sizeCount++;
                 }
             }
         }
         double texelSize = NO_TEXEL_SIZE;
         if (sizeCount > 0) {
-            double[] sorted = Arrays.copyOf(sizes, sizeCount);
-            Arrays.sort(sorted);
-            texelSize = sorted[sorted.length / 2];
+            work.add(RegionWork.Kind.PASS, m);
+            texelSize = median(faceTexel, faceGave, sizeCount);
         }
         List<Texel> out = new ArrayList<>(texels.size());
         Hull3.Result hull = null;
         if (!texels.isEmpty()) {
             // the corners of every face seen (in the model's order, four each): the outline the exposure measures from
-            List<double[]> corners = new ArrayList<>();
+            List<double[]> seen = new ArrayList<>();
+            work.add(RegionWork.Kind.PASS, faces.size());
             for (Face f : faces) {
                 if (!unseen.contains(f.bone())) {
-                    corners.addAll(Arrays.asList(f.v()));
+                    seen.addAll(Arrays.asList(f.v()));
                 }
             }
             double[][] points = new double[texels.size()][];
             int i = 0;
             for (Mark t : texels.values()) {
+                work.add(RegionWork.Kind.PASS, 1);
                 points[i++] = t.p;
             }
-            hull = Hull3.of(corners.toArray(new double[0][]));
-            double[] e = Exposure.of(points, hull.planes());
+            hull = Hull3.of(seen.toArray(new double[0][]), work);
+            double[] e = Exposure.of(points, hull.planes(), work);
             i = 0;
             for (Mark t : texels.values()) {
+                work.add(RegionWork.Kind.PASS, 1);
                 out.add(new Texel(t.x, t.y, t.face, t.owner, t.shared, t.hidden, t.p, e[i++]));
             }
         }
@@ -455,27 +516,47 @@ public final class PaintRegion {
     }
 
     /** The share of the face's texture rectangle that is opaque (rounded to whole texels; none: 0). */
-    private static double opaqueShare(TextureAlpha base, double[] uv, double scale) {
-        long x0 = Math.max(0, (long) Math.rint(uv[0] * scale));
-        long y0 = Math.max(0, (long) Math.rint(uv[1] * scale));
-        long x1 = Math.min(base.width(), Math.max(0, (long) Math.rint(uv[2] * scale)));
-        long y1 = Math.min(base.height(), Math.max(0, (long) Math.rint(uv[3] * scale)));
-        if (x0 >= x1 || y0 >= y1) {
+    private static double opaqueShare(TextureAlpha base, double[] uv, double scale, RegionWork work) {
+        Span s = opaqueRect(uv, scale, base.width(), base.height());
+        if (s.x0 >= s.x1 || s.y0 >= s.y1) {
             return 0.0;
         }
         long count = 0;
-        for (long y = y0; y < y1; y++) {
-            for (long x = x0; x < x1; x++) {
-                if (base.at((int) x, (int) y)) {
+        for (int y = s.y0; y < s.y1; y++) {
+            for (int x = s.x0; x < s.x1; x++) {
+                if (base.at(x, y)) {
                     count++;
                 }
             }
+            work.add(RegionWork.Kind.SPAN, s.x1 - s.x0);
         }
-        return (double) count / (double) ((x1 - x0) * (y1 - y0));
+        return (double) count / (double) ((long) (s.x1 - s.x0) * (s.y1 - s.y0));
+    }
+
+    /** The texels {@link #opaqueShare} counts: the rectangle rounded to whole texels, within the texture. */
+    private static Span opaqueRect(double[] uv, double scale, int w, int h) {
+        long x0 = Math.max(0, (long) Math.rint(uv[0] * scale));
+        long y0 = Math.max(0, (long) Math.rint(uv[1] * scale));
+        long x1 = Math.min(w, Math.max(0, (long) Math.rint(uv[2] * scale)));
+        long y1 = Math.min(h, Math.max(0, (long) Math.rint(uv[3] * scale)));
+        // x0 and y0 may be past the texture: an empty rectangle then (x0 >= x1), kept within an int
+        return new Span((int) Math.min(x0, w), (int) Math.min(y0, h), (int) x1, (int) y1);
+    }
+
+    /** How many texels the marking walks for a face: {@code int(x0*s)..ceil(x1*s)} within the texture, each way. */
+    private static long markRect(double[] r, double scale, int w, int h) {
+        long xs0 = Math.max(0, (long) (r[0] * scale));
+        long xs1 = Math.min(w, (long) Math.ceil(r[2] * scale));
+        long ys0 = Math.max(0, (long) (r[1] * scale));
+        long ys1 = Math.min(h, (long) Math.ceil(r[3] * scale));
+        return Math.max(0, xs1 - xs0) * Math.max(0, ys1 - ys0);
     }
 
     /** A face's texels, as the generator's slice {@code [int(y0*s):ceil(y1*s), int(x0*s):ceil(x1*s)]} takes them. */
     private record Span(int x0, int y0, int x1, int y1) {
+        long area() {
+            return x1 > x0 && y1 > y0 ? (long) (x1 - x0) * (y1 - y0) : 0;
+        }
     }
 
     private static Span span(double[] uv, double scale, int w, int h) {
@@ -492,11 +573,12 @@ public final class PaintRegion {
         return (int) Math.min(i, length);
     }
 
-    private static void reserve(boolean[] reserved, Span s, int w) {
+    private static void reserve(boolean[] reserved, Span s, int w, RegionWork work) {
         for (int y = s.y0; y < s.y1; y++) {
             for (int x = s.x0; x < s.x1; x++) {
                 reserved[y * w + x] = true;
             }
+            work.add(RegionWork.Kind.SPAN, Math.max(0, s.x1 - s.x0));
         }
     }
 
@@ -574,17 +656,43 @@ public final class PaintRegion {
         return out;
     }
 
+    /** {@link #inside(Face, double[], Gelsd32, RegionWork)}, without solving where the face's box says no. */
+    static boolean inside(Face g, double[] p, Gelsd32 ls, FaceBounds[] boxes, RegionWork work) {
+        if (boxes[g.index()].certainlyOff(p)) {
+            work.add(RegionWork.Kind.BOX, 1);
+            if (CHECK_BOUNDS) {
+                boolean in;
+                try {
+                    // on a meter of its own: the check must not move the checkpoints or the limit
+                    in = inside(g, p, ls, RegionWork.unpaused());
+                } catch (Gelsd32.OutsideCopiedPath e) {
+                    throw new AssertionError("passed over a least squares that refuses: " + e.getMessage(), e);
+                }
+                if (in) {
+                    throw new AssertionError("passed over a point on a face");
+                }
+            }
+            return false;
+        }
+        return inside(g, p, ls, work);
+    }
+
     /** {@code p} is on {@code g}, not merely at its edge. */
-    static boolean inside(Face g, double[] p) {
-        double[] ab = g.params(p);
-        return INSIDE_EPS < ab[0] && ab[0] < 1 - INSIDE_EPS && INSIDE_EPS < ab[1] && ab[1] < 1 - INSIDE_EPS;
+    static boolean inside(Face g, double[] p, Gelsd32 ls, RegionWork work) {
+        work.add(RegionWork.Kind.SOLVE, 1);
+        g.params(p, ls);
+        double a = ls.a();
+        double b = ls.b();
+        return INSIDE_EPS < a && a < 1 - INSIDE_EPS && INSIDE_EPS < b && b < 1 - INSIDE_EPS;
     }
 
     /** Whether the texel under {@code p} on {@code g} is opaque. */
-    private static boolean opaqueAt(Face g, double[] p, double scale, int w, int h, TextureAlpha base) {
-        double[] ab = g.params(p);
-        double u = g.u1() + ab[0] * (g.u2() - g.u1());
-        double v = g.v1() + ab[1] * (g.v2() - g.v1());
+    private static boolean opaqueAt(Face g, double[] p, double scale, int w, int h, TextureAlpha base, Gelsd32 ls,
+                                    RegionWork work) {
+        work.add(RegionWork.Kind.SOLVE, 1);
+        g.params(p, ls);
+        double u = g.u1() + ls.a() * (g.u2() - g.u1());
+        double v = g.v1() + ls.b() * (g.v2() - g.v1());
         return base.at(clampIndex(u * scale, w), clampIndex(v * scale, h));
     }
 
@@ -602,10 +710,10 @@ public final class PaintRegion {
 
     /** A face that is not painted, really drawn at one of the corners (a transparent texel of a decal is not). */
     private static boolean anyCovers(List<Face> coplanar, double[][] corners, double scale, int w, int h,
-                                     TextureAlpha base) {
+                                     TextureAlpha base, Gelsd32 ls, FaceBounds[] boxes, RegionWork work) {
         for (Face g : coplanar) {
             for (double[] q : corners) {
-                if (inside(g, q) && opaqueAt(g, q, scale, w, h, base)) {
+                if (inside(g, q, ls, boxes, work) && opaqueAt(g, q, scale, w, h, base, ls, work)) {
                     return true;
                 }
             }
@@ -613,18 +721,19 @@ public final class PaintRegion {
         return false;
     }
 
-    private static boolean allInside(Face g, double[][] corners) {
+    private static boolean allInside(Face g, double[][] corners, Gelsd32 ls, FaceBounds[] boxes, RegionWork work) {
         for (double[] c : corners) {
-            if (!inside(g, c)) {
+            if (!inside(g, c, ls, boxes, work)) {
                 return false;
             }
         }
         return true;
     }
 
-    private static boolean allOpaque(Face g, double[][] corners, double scale, int w, int h, TextureAlpha base) {
+    private static boolean allOpaque(Face g, double[][] corners, double scale, int w, int h, TextureAlpha base,
+                                     Gelsd32 ls, RegionWork work) {
         for (double[] c : corners) {
-            if (!opaqueAt(g, c, scale, w, h, base)) {
+            if (!opaqueAt(g, c, scale, w, h, base, ls, work)) {
                 return false;
             }
         }
@@ -634,16 +743,17 @@ public final class PaintRegion {
     /** Whether {@code p} is closer than {@code eps} to the rectangle {@code g}. */
     private static boolean near(double[] p, Face g, double la2, double lb2, double eps) {
         double[] v1 = g.v()[1];
-        double[] d = {p[0] - v1[0], p[1] - v1[1], p[2] - v1[2]};
-        double ua = clip01(Blas.dot3(d, g.ea()) / la2);
-        double ub = clip01(Blas.dot3(d, g.eb()) / lb2);
-        double[] e = new double[3];
-        for (int i = 0; i < 3; i++) {
-            double q = (v1[i] + ua * g.ea()[i]) + ub * g.eb()[i];
-            double diff = p[i] - q;
-            e[i] = diff;
-        }
-        return Blas.dot3(e, e) < eps * eps;
+        double[] ea = g.ea();
+        double[] eb = g.eb();
+        double d0 = p[0] - v1[0];
+        double d1 = p[1] - v1[1];
+        double d2 = p[2] - v1[2];
+        double ua = clip01(Blas.dot3(d0, d1, d2, ea) / la2);
+        double ub = clip01(Blas.dot3(d0, d1, d2, eb) / lb2);
+        double e0 = p[0] - ((v1[0] + ua * ea[0]) + ub * eb[0]);
+        double e1 = p[1] - ((v1[1] + ua * ea[1]) + ub * eb[1]);
+        double e2 = p[2] - ((v1[2] + ua * ea[2]) + ub * eb[2]);
+        return ((0.0 + e0 * e0) + e1 * e1) + e2 * e2 < eps * eps;
     }
 
     /** numpy's {@code clip(t, 0, 1)}. */
@@ -655,13 +765,24 @@ public final class PaintRegion {
         return lo < 1.0 ? lo : 1.0;
     }
 
-    private static boolean containsSame(List<Face> faces, Face g) {
-        for (Face f : faces) {
-            if (f == g) {
-                return true;
-            }
+    /**
+     * The element at {@code total / 2} of the list sorted ({@link Arrays#sort(double[])}'s order) that has
+     * {@code count[i]} of each {@code value[i]}.
+     */
+    static double median(double[] value, long[] count, long total) {
+        Integer[] order = new Integer[value.length];
+        for (int i = 0; i < order.length; i++) {
+            order[i] = i;
         }
-        return false;
+        Arrays.sort(order, (i, j) -> Double.compare(value[i], value[j]));
+        long want = total / 2;
+        for (int i : order) {
+            if (want < count[i]) {
+                return value[i];
+            }
+            want -= count[i];
+        }
+        throw new IllegalArgumentException("fewer than " + total);
     }
 
     /** {@code g} takes the lead over {@code than}: drawn by default where the other is not, else the lower number. */
@@ -683,13 +804,24 @@ public final class PaintRegion {
     }
 
     /** Both bones follow the same moving bone (themselves or their nearest moving ancestor), or neither moves. */
-    private static boolean sameRig(String a, String b, Set<String> moving, Map<String, String> parent) {
-        String ra = rig(a, moving, parent);
-        String rb = rig(b, moving, parent);
+    private static boolean sameRig(String a, String b, Set<String> moving, Map<String, String> parent,
+                                   Map<String, String> rigs) {
+        String ra = rig(a, moving, parent, rigs);
+        String rb = rig(b, moving, parent, rigs);
         return ra == null ? rb == null : ra.equals(rb);
     }
 
     @Nullable
+    /** {@link #rig(String, Set, Map)}, each bone's worked out once (moving and parent do not change in a marking). */
+    private static String rig(String name, Set<String> moving, Map<String, String> parent, Map<String, String> rigs) {
+        if (rigs.containsKey(name)) {
+            return rigs.get(name);
+        }
+        String r = rig(name, moving, parent);
+        rigs.put(name, r);
+        return r;
+    }
+
     private static String rig(String name, Set<String> moving, Map<String, String> parent) {
         int steps = 0;
         while (name != null && !moving.contains(name)) {
@@ -705,10 +837,11 @@ public final class PaintRegion {
      * Where {@code p} falls on {@code owner}'s texel grid: the centre of that texel, on the owner. Faces lying on one
      * another take their pattern, scratches and dirt from there, so each place is drawn alike on all of them.
      */
-    static double[] snapTo(Face owner, double[] p, double scale) {
-        double[] ab = owner.params(p);
-        double a = clamp01(ab[0]);
-        double b = clamp01(ab[1]);
+    static double[] snapTo(Face owner, double[] p, double scale, Gelsd32 ls, RegionWork work) {
+        work.add(RegionWork.Kind.SOLVE, 1);
+        owner.params(p, ls);
+        double a = clamp01(ls.a());
+        double b = clamp01(ls.b());
         double u = owner.u1() + a * (owner.u2() - owner.u1());
         double v = owner.v1() + b * (owner.v2() - owner.v1());
         double[] r = owner.uvRect();

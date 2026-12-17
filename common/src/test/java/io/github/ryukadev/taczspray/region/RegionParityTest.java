@@ -37,6 +37,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * is a line of {@code build/reports/region-parity/<release>.tsv}: the directory, whether each file is the same, and for
  * one that is not, where the first byte that differs is (the header, which face's or texel's which field).
  *
+ * <p>{@code -Pcheckpoints=random} generates each region with a checkpoint that, at random (seeded) checkpoints,
+ * sleeps, generates one of {@link RegionFixtures}' guns on the same thread in the middle of it, or gives the region up
+ * to generate it again from the start; meanwhile another thread generates the made-up guns over and over. Every
+ * region must still come out byte for byte, and every made-up gun as it does alone.
+ *
  * <p>Nothing passes by being left out: with none of the four releases unpacked the gate is skipped, with only some it
  * fails, and a whole run must have checked every directory the hashes name. A gun regions.json gives a directory for
  * this release whose pack lacks it fails too.
@@ -51,13 +56,115 @@ class RegionParityTest {
     private static final Set<String> MISSING = new TreeSet<>();
     private static final Set<String> CHECKED = new TreeSet<>();
 
+    /** The made-up guns' outcomes, generated alone, for the random checkpoints to hold theirs to. */
+    private static List<String> fixtures;
+    private static Thread beside;
+    private static volatile String besideWrong;
+    private static volatile boolean besideStop;
+
+    private static boolean randomCheckpoints() {
+        return System.getProperty("taczspray.parity.checkpoints", "").equals("random");
+    }
+
+    /** A checkpoint that sleeps, generates a made-up gun in between, or stops the region, at random. */
+    private static final class Unsettling implements RegionCheckpoint {
+        private final java.util.SplittableRandom random;
+        private final boolean mayStop;
+        int stops;
+        int nested;
+
+        Unsettling(long seed, boolean mayStop) {
+            this.random = new java.util.SplittableRandom(seed);
+            this.mayStop = mayStop;
+        }
+
+        @Override
+        public void reached() {
+            int k = random.nextInt(64);
+            if (k < 6) {
+                try {
+                    Thread.sleep(1 + random.nextInt(3));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new Stopped();
+                }
+            } else if (k < 8) {
+                int seed = 1 + random.nextInt(4);
+                List<String> got = RegionFixtures.outcomes(seed);
+                String want = fixtures.get(2 * (seed - 1)) + "|" + fixtures.get(2 * seed - 1);
+                String have = got.get(2 * (seed - 1)) + "|" + got.get(2 * seed - 1);
+                if (!want.equals(have)) {
+                    throw new AssertionError("a made-up gun generated at a checkpoint came out otherwise: " + have);
+                }
+                nested++;
+            } else if (k == 8 && mayStop) {
+                stops++;
+                throw new Stopped();
+            }
+        }
+    }
+
+    /** The region, generated as the property asks: plainly, or through random checkpoints (again after a stop). */
+    private static RegionGenerator.Bins generate(GunInputs in, GunSpec spec, GunSpec.Cover cover, String release,
+                                                 String name) {
+        if (!randomCheckpoints()) {
+            return RegionGenerator.generate(in, spec, cover, release);
+        }
+        long seed = name.hashCode() * 31L + release.hashCode();
+        for (int attempt = 0; ; attempt++) {
+            Unsettling cp = new Unsettling(seed + attempt, attempt < 3);
+            try {
+                RegionGenerator.Bins b = RegionGenerator.generate(in, spec, cover, release, new RegionWork(cp));
+                STOPS.addAndGet(cp.stops);
+                NESTED.addAndGet(cp.nested);
+                return b;
+            } catch (RegionCheckpoint.Stopped e) {
+                STOPS.addAndGet(cp.stops);
+                NESTED.addAndGet(cp.nested);
+            }
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicInteger STOPS = new java.util.concurrent.atomic.AtomicInteger();
+    private static final java.util.concurrent.atomic.AtomicInteger NESTED = new java.util.concurrent.atomic.AtomicInteger();
+
+    @org.junit.jupiter.api.BeforeAll
+    static void besideThread() {
+        if (!randomCheckpoints()) {
+            return;
+        }
+        fixtures = RegionFixtures.outcomes(4);
+        beside = new Thread(() -> {
+            while (!besideStop) {
+                List<String> got = RegionFixtures.outcomes(4);
+                if (!got.equals(fixtures)) {
+                    besideWrong = got.toString();
+                }
+            }
+        }, "region-parity-beside");
+        beside.setDaemon(true);
+        beside.start();
+    }
+
     private static String only() {
         return System.getProperty("taczspray.parity.guns", "");
     }
 
     /** After the four releases: all or none unpacked, and on a whole run every directory hashed was checked. */
     @AfterAll
-    static void everyDirectory() throws IOException {
+    static void everyDirectory() throws IOException, InterruptedException {
+        System.out.println("java " + System.getProperty("java.version") + " " + System.getProperty("java.vm.info")
+                + ", fma: " + (Fma.HARDWARE ? "the processor's" : "software") + ", arguments: "
+                + java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
+                .filter(a -> a.startsWith("-X") && !a.startsWith("-Xm")).toList());
+        if (beside != null) {
+            besideStop = true;
+            beside.join();
+            System.out.println("random checkpoints: " + STOPS.get() + " regions stopped and generated again, "
+                    + NESTED.get() + " made-up guns generated at a checkpoint");
+            assertTrue(besideWrong == null, "a made-up gun generated beside came out otherwise: " + besideWrong);
+            assertTrue(STOPS.get() > 0 && NESTED.get() > 0, "the random checkpoints neither stopped nor nested");
+        }
         if (RUN.isEmpty()) {
             return;   // no default gun pack on this machine
         }
@@ -126,7 +233,7 @@ class RegionParityTest {
                 long start = System.nanoTime();
                 RegionGenerator.Bins got;
                 try {
-                    got = RegionGenerator.generate(in, spec, cover, release);
+                    got = generate(in, spec, cover, release, name);
                 } catch (RuntimeException e) {
                     wrong.add(name + ": " + e);
                     lines.add(name + "\t" + dir + "\t\t\t\t\t" + e);

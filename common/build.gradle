@@ -28,7 +28,7 @@ dependencies {
 tasks.named('test', Test).configure {
     useJUnitPlatform {
         // against the default gun packs, which are not in the repository: parityTest
-        excludeTags 'parity', 'corpus'
+        excludeTags 'parity', 'corpus', 'census'
     }
 }
 
@@ -71,6 +71,15 @@ tasks.register('regionParity', Test) {
     }
     systemProperty 'taczspray.parity.root', (project.findProperty('parityRoot') ?: rootProject.projectDir.path)
     systemProperty 'taczspray.parity.guns', (project.findProperty('guns') ?: '')
+    systemProperty 'taczspray.parity.checkpoints', (project.findProperty('checkpoints') ?: '')
+    if (project.findProperty('parityJvmArgs')) {
+        jvmArgs project.findProperty('parityJvmArgs').toString().split(' ')
+    }
+    if (project.findProperty('parityJava')) {
+        javaLauncher = javaToolchains.launcherFor {
+            languageVersion = JavaLanguageVersion.of(project.findProperty('parityJava').toString().toInteger())
+        }
+    }
     maxHeapSize = '4g'
     testLogging {
         showStandardStreams = true
@@ -91,6 +100,30 @@ tasks.register('corpusTest', Test) {
     systemProperty 'taczspray.corpus.root', (project.findProperty('corpusRoot') ?: '')
     systemProperty 'taczspray.corpus.animations', (project.findProperty('corpusAnimations') ?: '')
     maxHeapSize = '4g'
+    testLogging {
+        showStandardStreams = true
+    }
+    outputs.upToDateWhen { false }
+}
+
+// What generating each region takes (time, allocation, each kind of work, the longest stretch between checkpoints), for
+// RegionLimits and the report: the default gun packs, and -PcensusCorpus=<dir> of gun bundles
+tasks.register('regionCensus', Test) {
+    description = 'Measures what generating every region takes'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'census'
+    }
+    systemProperty 'taczspray.parity.root', (project.findProperty('parityRoot') ?: rootProject.projectDir.path)
+    systemProperty 'taczspray.census.corpus', (project.findProperty('censusCorpus') ?: '')
+    systemProperty 'taczspray.census.passes', (project.findProperty('censusPasses') ?: '2')
+    systemProperty 'taczspray.census.memory', (project.findProperty('censusMemory') ?: 'false')
+    if (project.findProperty('censusJvmArgs')) {
+        jvmArgs project.findProperty('censusJvmArgs').toString().split(' ')
+    }
+    maxHeapSize = (project.findProperty('censusHeap') ?: '4g')
     testLogging {
         showStandardStreams = true
     }

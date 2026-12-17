@@ -65,8 +65,14 @@ public final class Hull3 {
      * @throws BadModelException for points without a hull of some volume, or coordinates out of range
      */
     public static Result of(double[][] points) {
+        return of(points, RegionWork.unpaused());
+    }
+
+    /** {@link #of(double[][])}, counted as work. */
+    public static Result of(double[][] points, RegionWork work) {
+        work.add(RegionWork.Kind.HULL, points.length);
         Points p = Points.of(points);
-        Mesh mesh = new Mesh(p, points.length);
+        Mesh mesh = new Mesh(p, points.length, work);
         mesh.build();
         return mesh.planes();
     }
@@ -132,9 +138,11 @@ public final class Hull3 {
         private int count;
 
         private final int points;
+        private final RegionWork work;
 
-        Mesh(Points p, int points) {
+        Mesh(Points p, int points, RegionWork work) {
             this.points = points;
+            this.work = work;
             this.pt = p.at();
             this.first = p.first();
             this.tallied = new int[pt.length];
@@ -177,6 +185,7 @@ public final class Hull3 {
         /** Four corners of a tetrahedron with a volume, the same ones for the same points. */
         private int[] simplex() {
             int n = pt.length;
+            work.add(RegionWork.Kind.HULL, 3L * n);
             int lo = 0;
             int hi = 0;
             for (int i = 1; i < n; i++) {
@@ -286,6 +295,7 @@ public final class Hull3 {
 
         /** -1 when q is outside face f (strictly), 1 when inside, 0 on its plane. */
         private int side(int f, int q) {
+            work.add(RegionWork.Kind.HULL, 1);
             return Orient.orient3d(pt[a[f]], pt[b[f]], pt[c[f]], pt[q]);
         }
 
@@ -308,6 +318,7 @@ public final class Hull3 {
         private void add(int f) {
             int p = -1;
             double far = 0;
+            work.add(RegionWork.Kind.HULL, outsideCount[f]);
             for (int i = 0; i < outsideCount[f]; i++) {
                 int q = outside[f][i];
                 double d = -volume(pt[a[f]], pt[b[f]], pt[c[f]], pt[q]);
@@ -470,6 +481,7 @@ public final class Hull3 {
                     }
                 }
             }
+            work.add(RegionWork.Kind.HULL, corners.size());
             int[] ext = extreme(corners, f0);
             // in the order the points first came in, as itertools.combinations(sorted(...), 3)
             Integer[] order = new Integer[ext.length];
@@ -483,6 +495,7 @@ public final class Hull3 {
             boolean bestExact = false;
             for (int i = 0; i < order.length; i++) {
                 for (int j = i + 1; j < order.length; j++) {
+                    work.add(RegionWork.Kind.HULL, order.length - j - 1);
                     for (int k = j + 1; k < order.length; k++) {
                         double[] p0 = pt[order[i]];
                         double[] p1 = pt[order[j]];
@@ -509,6 +522,7 @@ public final class Hull3 {
                         }
                         if (exact) {
                             // nearly on one line: the length and direction from the exact cross product
+                            work.add(RegionWork.Kind.EXACT, 1);
                             u = exactNormal(p0, p1, p2);
                             if (u == null) {
                                 continue;   // exactly on one line

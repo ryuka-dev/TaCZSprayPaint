@@ -41,6 +41,21 @@ public record Face(int index, String bone, double[][] v, double[] ea, double[] e
         return p;
     }
 
+    /** {@link #point} into {@code out}. */
+    public void point(double a, double b, double[] out) {
+        for (int i = 0; i < 3; i++) {
+            out[i] = (v[1][i] + a * ea[i]) + b * eb[i];
+        }
+    }
+
+    /**
+     * {@link #params} by {@code solver}, which then holds them ({@link Gelsd32#a()}, {@link Gelsd32#b()}): nothing
+     * allocated.
+     */
+    public void params(double[] p, Gelsd32 solver) {
+        solver.solve(ea, eb, p[0] - v[1][0], p[1] - v[1][1], p[2] - v[1][2]);
+    }
+
     /**
      * Where {@code p} is on this face, as {a, b} with {@link #point}: least squares, for a point off the plane too.
      *

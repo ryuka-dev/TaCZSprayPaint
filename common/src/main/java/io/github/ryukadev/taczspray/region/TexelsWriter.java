@@ -1,11 +1,9 @@
 package io.github.ryukadev.taczspray.region;
 
-import java.io.ByteArrayOutputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -62,7 +60,13 @@ public final class TexelsWriter {
      * @throws BadModelException for what the format cannot hold
      */
     public static byte[] write(List<PaintRegion.Texel> texels, int width, int height, double texelSize, double scale) {
-        return write(texels, width, height, f32(texelSize), magnification(texelSize, width, height), scale);
+        return write(texels, width, height, texelSize, scale, RegionWork.unpaused());
+    }
+
+    /** {@link #write(List, int, int, double, double)}, counted as work. */
+    public static byte[] write(List<PaintRegion.Texel> texels, int width, int height, double texelSize, double scale,
+                               RegionWork work) {
+        return write(texels, width, height, f32(texelSize), magnification(texelSize, width, height), scale, work);
     }
 
     /**
@@ -71,16 +75,23 @@ public final class TexelsWriter {
      */
     public static byte[] write(List<PaintRegion.Texel> texels, int width, int height, float texelSize, int n,
                                double scale) {
-        List<PaintRegion.Texel> sorted = new ArrayList<>(texels);
-        sorted.sort(Comparator.comparingInt(PaintRegion.Texel::y).thenComparingInt(PaintRegion.Texel::x));
+        return write(texels, width, height, texelSize, n, scale, RegionWork.unpaused());
+    }
+
+    /** {@link #write(List, int, int, float, int, double)}, counted as work. */
+    public static byte[] write(List<PaintRegion.Texel> texels, int width, int height, float texelSize, int n,
+                               double scale, RegionWork work) {
+        work.expect(RegionWork.Kind.TEXEL, texels.size());
+        List<PaintRegion.Texel> sorted = byRow(texels, height, work);
         Map<Face, Integer> index = new IdentityHashMap<>();
         List<Face> faces = new ArrayList<>();
-        int[][] rows = new int[sorted.size()][];
+        // each texel's face and owner (-1 for none), two to a texel
+        int[] rows = new int[2 * sorted.size()];
         for (int i = 0; i < sorted.size(); i++) {
+            work.add(RegionWork.Kind.PASS, 1);
             PaintRegion.Texel t = sorted.get(i);
-            int face = id(t.face(), index, faces);
-            int owner = t.owner() != null ? id(t.owner(), index, faces) : -1;
-            rows[i] = new int[]{face, owner};
+            rows[2 * i] = id(t.face(), index, faces);
+            rows[2 * i + 1] = t.owner() != null ? id(t.owner(), index, faces) : -1;
         }
         if (faces.size() > 65535) {
             throw new BadModelException(faces.size() + " faces: the format holds 65535");
@@ -89,46 +100,46 @@ public final class TexelsWriter {
             throw new BadModelException("a " + width + " by " + height + " texture at " + n
                     + " times does not fit the format");
         }
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream(22 + faces.size() * 53 + sorted.size() * 10);
-        try (DataOutputStream out = new DataOutputStream(bytes)) {
-            out.write(MAGIC);
-            out.writeShort(FORMAT);
-            out.writeShort(width);
-            out.writeShort(height);
-            out.writeByte(n);
-            out.writeByte(0);
-            out.writeFloat(texelSize);
-            out.writeShort(faces.size());
-            out.writeInt(sorted.size());
-            for (Face f : faces) {
-                checkRect(f, scale, width, height);
-                for (double[] vec : new double[][]{f.v()[1], f.ea(), f.eb()}) {
-                    for (double c : vec) {
-                        out.writeFloat(f32(c));
-                    }
+        // big-endian, as DataOutputStream writes; written in place, so the file is in memory once
+        ByteBuffer out = ByteBuffer.wrap(new byte[Math.addExact(22 + faces.size() * 53,
+                Math.multiplyExact(sorted.size(), 10))]);
+        out.put(MAGIC);
+        out.putShort((short) FORMAT);
+        out.putShort((short) width);
+        out.putShort((short) height);
+        out.put((byte) n);
+        out.put((byte) 0);
+        out.putFloat(texelSize);
+        out.putShort((short) faces.size());
+        out.putInt(sorted.size());
+        work.add(RegionWork.Kind.PASS, faces.size());
+        for (Face f : faces) {
+            checkRect(f, scale, width, height);
+            for (double[] vec : new double[][]{f.v()[1], f.ea(), f.eb()}) {
+                for (double c : vec) {
+                    out.putFloat(f32(c));
                 }
-                out.writeFloat(f32(f.u1() * scale));
-                out.writeFloat(f32(f.v1() * scale));
-                out.writeFloat(f32(f.u2() * scale));
-                out.writeFloat(f32(f.v2() * scale));
-                out.writeByte(axis(f.n()));
             }
-            for (int i = 0; i < sorted.size(); i++) {
-                PaintRegion.Texel t = sorted.get(i);
-                if (t.x() < 0 || t.x() > 65535 || t.y() < 0 || t.y() > 65535) {
-                    throw new BadModelException("a texel at " + t.x() + ", " + t.y() + " does not fit the format");
-                }
-                out.writeShort(t.x());
-                out.writeShort(t.y());
-                out.writeShort(rows[i][0]);
-                out.writeShort(rows[i][1] < 0 ? NONE : rows[i][1]);
-                out.writeByte((t.shared() ? 1 : 0) | (t.hidden() ? 2 : 0));
-                out.writeByte(exposure(t.exposure()));
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            out.putFloat(f32(f.u1() * scale));
+            out.putFloat(f32(f.v1() * scale));
+            out.putFloat(f32(f.u2() * scale));
+            out.putFloat(f32(f.v2() * scale));
+            out.put((byte) axis(f.n()));
         }
-        return bytes.toByteArray();
+        for (int i = 0; i < sorted.size(); i++) {
+            work.add(RegionWork.Kind.PASS, 1);
+            PaintRegion.Texel t = sorted.get(i);
+            if (t.x() < 0 || t.x() > 65535 || t.y() < 0 || t.y() > 65535) {
+                throw new BadModelException("a texel at " + t.x() + ", " + t.y() + " does not fit the format");
+            }
+            out.putShort((short) t.x());
+            out.putShort((short) t.y());
+            out.putShort((short) rows[2 * i]);
+            out.putShort((short) (rows[2 * i + 1] < 0 ? NONE : rows[2 * i + 1]));
+            out.put((byte) ((t.shared() ? 1 : 0) | (t.hidden() ? 2 : 0)));
+            out.put((byte) exposure(t.exposure()));
+        }
+        return out.array();
     }
 
     private static int id(Face f, Map<Face, Integer> index, List<Face> faces) {
@@ -192,5 +203,38 @@ public final class TexelsWriter {
             }
         }
         return best;
+    }
+    /**
+     * The texels by row, then by column. No two are at one place (a region marks each texel once), so this is the
+     * order any sort by row and column gives: grouped into rows first, each row sorted on its own, a row's worth of
+     * work counted at a time.
+     */
+    private static List<PaintRegion.Texel> byRow(List<PaintRegion.Texel> texels, int height, RegionWork work) {
+        int[] start = new int[height + 1];
+        for (PaintRegion.Texel t : texels) {
+            work.add(RegionWork.Kind.PASS, 1);
+            if (t.y() < 0 || t.y() >= height) {
+                throw new IllegalArgumentException("a texel at row " + t.y() + " of a texture " + height + " high");
+            }
+            start[t.y() + 1]++;
+        }
+        for (int y = 0; y < height; y++) {
+            start[y + 1] += start[y];
+        }
+        PaintRegion.Texel[] out = new PaintRegion.Texel[texels.size()];
+        int[] next = Arrays.copyOf(start, height);
+        for (PaintRegion.Texel t : texels) {
+            work.add(RegionWork.Kind.PASS, 1);
+            out[next[t.y()]++] = t;
+        }
+        Comparator<PaintRegion.Texel> byColumn = Comparator.comparingInt(PaintRegion.Texel::x);
+        for (int y = 0; y < height; y++) {
+            int n = start[y + 1] - start[y];
+            if (n > 1) {
+                Arrays.sort(out, start[y], start[y + 1], byColumn);
+            }
+            work.add(RegionWork.Kind.TEXEL, n);
+        }
+        return Arrays.asList(out);
     }
 }
