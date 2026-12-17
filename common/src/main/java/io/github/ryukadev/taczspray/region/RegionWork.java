@@ -57,7 +57,12 @@ public final class RegionWork {
         /** A texel put in order and written. */
         TEXEL(100),
         /** A texel gone over once more: gathered, joined with another level's, numbered, written. */
-        PASS(30);
+        PASS(30),
+        /**
+         * A slot of a table with one for each texel of the texture, made (cleared) at once: counted before it is made,
+         * so a checkpoint can come before a large one.
+         */
+        CELL(1);
 
         /** The bytes a PNG chunk counts as besides its body. */
         static final int CHUNK = 64;

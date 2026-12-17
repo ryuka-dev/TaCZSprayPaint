@@ -39,7 +39,7 @@ public final class MagRegion {
         for (JsonObject b : ModelFaces.bones(geometry)) {
             names.add(ModelFaces.name(b));
         }
-        TexelGrid<PaintRegion.Texel> texels = new TexelGrid<>(base.width(), base.height());
+        TexelGrid<PaintRegion.Texel> texels = new TexelGrid<>(base.width(), base.height(), work);
         for (String level : BoneRules.MAG_LEVELS) {
             if (!names.contains(level)) {
                 continue;

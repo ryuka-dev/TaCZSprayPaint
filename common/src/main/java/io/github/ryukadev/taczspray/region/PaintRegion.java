@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -241,19 +242,28 @@ public final class PaintRegion {
         Map<String, String> parent = parents(geometry);
         Map<String, String> rigs = new HashMap<>();
 
-        // how many faces use each texel, painted or not, drawn or not: a transparent texel is a hole in each of them
-        int[] uvUsers = new int[w * h];
+        // whether one face uses each texel or more, painted or not, drawn or not: a transparent texel is a hole in
+        // each of them (bits, not a count a texel: a 2048 by 2048 texture's counts were one 16 MB table made at once)
+        work.add(RegionWork.Kind.CELL, (long) w * h);
+        BitSet usedOnce = new BitSet(w * h);
+        BitSet usedMore = new BitSet(w * h);
         for (Face g : faces) {
             Span s = span(g.uvRect(), scale, w, h);
             for (int y = s.y0; y < s.y1; y++) {
-                for (int x = s.x0; x < s.x1; x++) {
-                    uvUsers[y * w + x]++;
+                if (s.x1 > s.x0) {
+                    int from = y * w + s.x0;
+                    int to = y * w + s.x1;
+                    for (int i = usedOnce.nextSetBit(from); i >= 0 && i < to; i = usedOnce.nextSetBit(i + 1)) {
+                        usedMore.set(i);
+                    }
+                    usedOnce.set(from, to);
                 }
                 work.add(RegionWork.Kind.SPAN, Math.max(0, s.x1 - s.x0));   // a slice across 0 is empty
             }
         }
         // the texels the faces that are not painted take
-        boolean[] reserved = new boolean[w * h];
+        work.add(RegionWork.Kind.CELL, (long) w * h);
+        BitSet reserved = new BitSet(w * h);
         for (Face g : others) {
             if (opaque[g.index()] < 0.5 && chosen[g.index()]) {
                 continue;   // a decal of the region: its texels hold only its lettering
@@ -275,6 +285,7 @@ public final class PaintRegion {
         double[] mLa2 = new double[m];
         double[] mLb2 = new double[m];
         for (int i = 0; i < m; i++) {
+            work.add(RegionWork.Kind.PASS, 1);
             Face g = mine.get(i);
             mC[i] = mean4(g.v());
             mR[i] = radius(g.v(), mC[i]);
@@ -282,12 +293,13 @@ public final class PaintRegion {
             mLb2[i] = maximum(1e-12, Blas.dot3(g.eb(), g.eb()));
         }
 
-        TexelGrid<Mark> texels = new TexelGrid<>(w, h);
+        TexelGrid<Mark> texels = new TexelGrid<>(w, h, work);
         // what each texel takes, made once: the least squares' solver, the four corner points, the faces covering it,
         // each face's box (by its place in the list)
         Gelsd32 ls = new Gelsd32();
         FaceBounds[] boxes = new FaceBounds[n];
         for (int i = 0; i < n; i++) {
+            work.add(RegionWork.Kind.PASS, 2);
             boxes[i] = new FaceBounds(faces.get(i));
         }
         double[][] corners = new double[5][];
@@ -359,7 +371,7 @@ public final class PaintRegion {
                     if (!base.at(x, y)) {
                         continue;
                     }
-                    if (reserved[y * w + x]) {
+                    if (reserved.get(y * w + x)) {
                         sharedUv++;
                         continue;
                     }
@@ -416,7 +428,7 @@ public final class PaintRegion {
                             p = snapTo(owner, p, scale, ls, work);
                             isHidden = !fUnseen && !unseen.contains(owner.bone())
                                     && (moving == null || sameRig(f.bone(), owner.bone(), moving, parent, rigs))
-                                    && uvUsers[y * w + x] == 1
+                                    && usedOnce.get(y * w + x) && !usedMore.get(y * w + x)
                                     && Math.abs(Blas.dot3(owner.n(), f.v()[1]) - owner.d()) < PLANE_EPS
                                     && Blas.dot3(f.n(), owner.n()) > PARALLEL
                                     && allInside(owner, corners, ls, boxes, work)
@@ -574,10 +586,10 @@ public final class PaintRegion {
         return (int) Math.min(i, length);
     }
 
-    private static void reserve(boolean[] reserved, Span s, int w, RegionWork work) {
+    private static void reserve(BitSet reserved, Span s, int w, RegionWork work) {
         for (int y = s.y0; y < s.y1; y++) {
-            for (int x = s.x0; x < s.x1; x++) {
-                reserved[y * w + x] = true;
+            if (s.x1 > s.x0) {
+                reserved.set(y * w + s.x0, y * w + s.x1);
             }
             work.add(RegionWork.Kind.SPAN, Math.max(0, s.x1 - s.x0));
         }

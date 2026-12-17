@@ -129,6 +129,7 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
         }
         Transparent rule = Transparent.of(h, trns);
         work.expect(RegionWork.Kind.DECODE, (long) h.width * h.height);
+        work.add(RegionWork.Kind.CELL, (long) h.width * h.height);
         boolean[] opaque = new boolean[h.width * h.height];
         Inflater inflater = new Inflater();
         try (InputStream in = new InflaterInputStream(new ImageData(png, firstData, work), inflater)) {
