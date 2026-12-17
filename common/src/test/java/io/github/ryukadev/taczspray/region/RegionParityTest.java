@@ -153,6 +153,10 @@ class RegionParityTest {
     /** After the four releases: all or none unpacked, and on a whole run every directory hashed was checked. */
     @AfterAll
     static void everyDirectory() throws IOException, InterruptedException {
+        System.out.println("java " + System.getProperty("java.version") + " " + System.getProperty("java.vm.info")
+                + ", fma: " + (Fma.HARDWARE ? "the processor's" : "software") + ", arguments: "
+                + java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
+                .filter(a -> a.startsWith("-X") && !a.startsWith("-Xm")).toList());
         if (beside != null) {
             besideStop = true;
             beside.join();

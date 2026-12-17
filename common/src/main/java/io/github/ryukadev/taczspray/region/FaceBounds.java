@@ -16,8 +16,12 @@ package io.github.ryukadev.taczspray.region;
 final class FaceBounds {
     /** Coordinates within this: nothing the least squares takes comes near its own bounds. */
     private static final double RANGE = 0x1.0p800;
-    private static final double EDGE_MIN = 0x1.0p-900;
-    private static final double EDGE_MAX = 0x1.0p900;
+    /**
+     * The longest edge component within this: with {@link #SHAPE}, both edges' squares and their cross product are
+     * then far above the doubles' subnormal range, so the normal and the distance are as exact as the reasoning takes.
+     */
+    private static final double EDGE_MIN = 0x1.0p-200;
+    private static final double EDGE_MAX = 0x1.0p200;
     /** {@code |ea x eb|} at least this times the longer edge squared: the sine and the edges' ratio both not tiny. */
     private static final double SHAPE = 1e-6;
     private static final double MARGIN = 1e-6;

@@ -330,12 +330,10 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         work.expect(RegionWork.Kind.PARSE, 4L * bytes.length);
         String text;
         try {
-            text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
+            text = utf8(bytes, work);
         } catch (CharacterCodingException e) {
             throw new BadModelException(what + " is not UTF-8", e);
         }
-        work.add(RegionWork.Kind.PARSE, bytes.length);
         if (text.startsWith("\uFEFF")) {
             text = text.substring(1);
         }
@@ -344,11 +342,22 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
             throw new BadModelException(what + " nests " + depth + " deep, past " + MAX_JSON_DEPTH);
         }
         JsonElement parsed;
+        // what the meter or its checkpoint throws (too much, stopped, or anything else) comes out as it is: only what
+        // the parser finds in the text is the file's fault
+        RuntimeException[] counted = new RuntimeException[1];
         try {
-            parsed = StudioFiles.loose(text, read -> work.add(RegionWork.Kind.PARSE, read));
-        } catch (RegionWork.TooMuch | RegionCheckpoint.Stopped e) {
-            throw e;
-        } catch (RuntimeException | StackOverflowError e) {
+            parsed = StudioFiles.loose(text, read -> {
+                try {
+                    work.add(RegionWork.Kind.PARSE, read);
+                } catch (RuntimeException e) {
+                    counted[0] = e;
+                    throw e;
+                }
+            });
+        } catch (RuntimeException e) {
+            if (counted[0] != null) {
+                throw counted[0];
+            }
             throw new BadModelException(what + " is not JSON: " + shown(String.valueOf(e.getMessage())), e);
         }
         // counted again on what was read: the scan above passes over a lenient literal's quote as a string's start
@@ -356,6 +365,35 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
             throw new BadModelException(what + " nests past " + MAX_JSON_DEPTH);
         }
         return parsed;
+    }
+
+    /**
+     * UTF-8, strictly (what {@code CharsetDecoder.decode} does in one go), a piece at a time, each piece counted as it
+     * is decoded.
+     */
+    static String utf8(byte[] bytes, RegionWork work) throws CharacterCodingException {
+        java.nio.charset.CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT);
+        ByteBuffer in = ByteBuffer.wrap(bytes);
+        java.nio.CharBuffer out = java.nio.CharBuffer.allocate(bytes.length);   // UTF-8 has a byte or more a char
+        while (true) {
+            int from = in.position();
+            in.limit(Math.min(bytes.length, from + (1 << 16)));
+            boolean last = in.limit() == bytes.length;
+            java.nio.charset.CoderResult r = decoder.decode(in, out, last);
+            if (r.isError()) {
+                r.throwException();
+            }
+            work.add(RegionWork.Kind.PARSE, in.position() - from);
+            if (last) {
+                break;
+            }
+        }
+        java.nio.charset.CoderResult r = decoder.flush(out);
+        if (r.isError()) {
+            r.throwException();
+        }
+        return out.flip().toString();
     }
 
     /** How deep arrays and objects nest in a tree, walked without recursion; past the limit it stops. */
@@ -368,19 +406,24 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         while (!stack.isEmpty()) {
             JsonElement e = stack.pop();
             int d = depths.pop();
+            work.add(RegionWork.Kind.PARSE, 1);
             if (!e.isJsonArray() && !e.isJsonObject()) {
                 continue;
             }
-            work.add(RegionWork.Kind.PARSE, 1);
             deepest = Math.max(deepest, d);
             if (deepest > MAX_JSON_DEPTH) {
                 return deepest;
             }
-            Iterable<JsonElement> children = e.isJsonArray() ? e.getAsJsonArray()
-                    : e.getAsJsonObject().entrySet().stream().map(java.util.Map.Entry::getValue).toList();
-            for (JsonElement child : children) {
-                stack.push(child);
-                depths.push(d + 1);
+            if (e.isJsonArray()) {
+                for (JsonElement child : e.getAsJsonArray()) {
+                    stack.push(child);
+                    depths.push(d + 1);
+                }
+            } else {
+                for (java.util.Map.Entry<String, JsonElement> child : e.getAsJsonObject().entrySet()) {
+                    stack.push(child.getValue());
+                    depths.push(d + 1);
+                }
             }
         }
         return deepest;

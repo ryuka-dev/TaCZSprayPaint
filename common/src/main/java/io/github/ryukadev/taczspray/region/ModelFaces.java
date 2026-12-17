@@ -38,6 +38,8 @@ public final class ModelFaces {
     public static final int DEEPEST = 512;
     public static final int MAX_CUBES = 32768;
     public static final int MAX_FACES = 65536;
+    /** The longest bone name read; the default packs' and the third-party packs' measured have at most 43 characters. */
+    public static final int MAX_NAME = 256;
 
     private ModelFaces() {
     }
@@ -163,7 +165,19 @@ public final class ModelFaces {
         if (name == null || !name.isJsonPrimitive() || !name.getAsJsonPrimitive().isString()) {
             throw new BadModelException("a bone has no name");
         }
-        return name.getAsString();
+        return boneName(name.getAsString());
+    }
+
+    /**
+     * A bone's name as read, refused past {@link #MAX_NAME} characters: every rule is matched against every name, and
+     * names go into messages.
+     */
+    private static String boneName(String name) {
+        if (name.length() > MAX_NAME) {
+            throw new BadModelException("a bone's name is " + name.length() + " characters long, past " + MAX_NAME
+                    + ": " + GunInputs.shown(name));
+        }
+        return name;
     }
 
     /** The bone's parent, or null for a root (none, or an empty name, as the generator took it). */
@@ -176,7 +190,7 @@ public final class ModelFaces {
         if (!p.isJsonPrimitive() || !p.getAsJsonPrimitive().isString()) {
             throw new BadModelException(name(bone) + "'s parent is not a name");
         }
-        String parent = p.getAsString();
+        String parent = boneName(p.getAsString());
         return parent.isEmpty() ? null : parent;
     }
 

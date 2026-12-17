@@ -49,7 +49,12 @@ public final class MagRegion {
             PaintRegion.Result found = PaintRegion.mark(base, geometry, PaintRegion.Selection.magazine(bones, level,
                     moving), work);
             for (PaintRegion.Texel t : found.texels()) {
+                work.add(RegionWork.Kind.PASS, 1);
                 texels.putIfAbsent(((long) t.x() << 32) | (t.y() & 0xffffffffL), t);
+            }
+            // one marking is held to the limit; the levels together are too
+            if (texels.size() > RegionLimits.TEXELS) {
+                throw new RegionWork.TooMuch("more than " + RegionLimits.TEXELS + " texels on the longer magazines");
             }
         }
         return new ArrayList<>(texels.values());

@@ -30,8 +30,6 @@ public final class Hull3 {
      * thinnest chosen corners have a sine of 2e-9: their normals are computed in doubles as before.
      */
     static final double SLIVER = 0x1.0p-33;
-    /** An exact normal ({@code BigDecimal}) as work: some hundred orientation tests. */
-    private static final int EXACT_NORMAL = 100;
     /** Below this length of the cross product, the doubles have lost precision to the bottom of their range. */
     private static final double FAINT = 0x1.0p-500;
 
@@ -524,7 +522,7 @@ public final class Hull3 {
                         }
                         if (exact) {
                             // nearly on one line: the length and direction from the exact cross product
-                            work.add(RegionWork.Kind.HULL, EXACT_NORMAL);
+                            work.add(RegionWork.Kind.EXACT, 1);
                             u = exactNormal(p0, p1, p2);
                             if (u == null) {
                                 continue;   // exactly on one line

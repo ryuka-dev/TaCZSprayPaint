@@ -63,8 +63,9 @@ public final class PaintRegion {
         public Selection {
             bones = List.copyOf(bones);
             exclude = List.copyOf(exclude);
-            only = only == null ? null : Set.copyOf(only);
-            moving = moving == null ? null : Set.copyOf(moving);
+            // HashSet, not Set.copyOf: its probing goes quadratic on names of one hash, which a file can be full of
+            only = only == null ? null : Collections.unmodifiableSet(new HashSet<>(only));
+            moving = moving == null ? null : Collections.unmodifiableSet(new HashSet<>(moving));
         }
 
         public static Selection bones(List<String> bones, List<String> exclude, @Nullable Set<String> moving) {
@@ -239,6 +240,7 @@ public final class PaintRegion {
             throw new BadModelException("the region has no faces to paint");
         }
         Map<String, String> parent = parents(geometry);
+        Map<String, String> rigs = new HashMap<>();
 
         // how many faces use each texel, painted or not, drawn or not: a transparent texel is a hole in each of them
         int[] uvUsers = new int[w * h];
@@ -248,7 +250,7 @@ public final class PaintRegion {
                 for (int x = s.x0; x < s.x1; x++) {
                     uvUsers[y * w + x]++;
                 }
-                work.add(RegionWork.Kind.SPAN, s.x1 - s.x0);
+                work.add(RegionWork.Kind.SPAN, Math.max(0, s.x1 - s.x0));   // a slice across 0 is empty
             }
         }
         // the texels the faces that are not painted take
@@ -294,6 +296,9 @@ public final class PaintRegion {
             corners[k] = new double[3];
         }
         List<Face> covering = new ArrayList<>();
+        // which faces are in covering, by their place in the model: covering[...] holds them when stamped this texel's
+        int[] coveringStamp = new int[n];
+        int stamp = 0;
         // the texels the marking will look at, refused before it starts when they would take too much
         long pixels = 0;
         for (Face f : mine) {
@@ -302,8 +307,11 @@ public final class PaintRegion {
             }
         }
         work.expect(RegionWork.Kind.PIXEL, pixels);
-        double[] sizes = new double[64];
-        int sizeCount = 0;
+        // each face's texel size and how many texels it gave (puts over another's count too, as the generator's list
+        // had one entry for each): the median is taken of that many of each
+        double[] faceTexel = new double[m];
+        long[] faceGave = new long[m];
+        long sizeCount = 0;
         int sharedUv = 0;
         int zFight = 0;
         int shared = 0;
@@ -319,6 +327,7 @@ public final class PaintRegion {
             List<Face> coplanar = overlapping(f, others, PLANE_EPS);
             List<Face> twins = overlapping(f, mine, TWIN_EPS);
             double fTexel = texelSize(f, scale);
+            faceTexel[fi] = fTexel;
             double nearEps = NEAR_TEXELS * fTexel;
             double[] fC = mean4(f.v());
             double fR = radius(f.v(), fC);
@@ -370,10 +379,12 @@ public final class PaintRegion {
                         continue;
                     }
                     covering.clear();
+                    stamp++;
                     for (Face g : twins) {
                         for (double[] c : corners) {
                             if (inside(g, c, ls, boxes, work)) {
                                 covering.add(g);
+                                coveringStamp[g.index()] = stamp;
                                 break;
                             }
                         }
@@ -383,8 +394,9 @@ public final class PaintRegion {
                         double[] centre = p;
                         for (int i : cand) {
                             Face g = mine.get(i);
-                            if (near(centre, g, mLa2[i], mLb2[i], nearEps) && !containsSame(covering, g)) {
+                            if (near(centre, g, mLa2[i], mLb2[i], nearEps) && coveringStamp[g.index()] != stamp) {
                                 covering.add(g);
+                                coveringStamp[g.index()] = stamp;
                             }
                         }
                     }
@@ -402,7 +414,7 @@ public final class PaintRegion {
                         if (owner != f) {
                             p = snapTo(owner, p, scale, ls, work);
                             isHidden = !fUnseen && !unseen.contains(owner.bone())
-                                    && (moving == null || sameRig(f.bone(), owner.bone(), moving, parent))
+                                    && (moving == null || sameRig(f.bone(), owner.bone(), moving, parent, rigs))
                                     && uvUsers[y * w + x] == 1
                                     && Math.abs(Blas.dot3(owner.n(), f.v()[1]) - owner.d()) < PLANE_EPS
                                     && Blas.dot3(f.n(), owner.n()) > PARALLEL
@@ -428,24 +440,22 @@ public final class PaintRegion {
                         throw new RegionWork.TooMuch("more than " + RegionLimits.TEXELS + " texels to paint");
                     }
                     hiddenCount += rec.hidden ? 1 : 0;
-                    if (sizeCount == sizes.length) {
-                        sizes = Arrays.copyOf(sizes, sizeCount * 2);
-                    }
-                    sizes[sizeCount++] = fTexel;
+                    faceGave[fi]++;
+                    sizeCount++;
                 }
             }
         }
         double texelSize = NO_TEXEL_SIZE;
         if (sizeCount > 0) {
-            double[] sorted = Arrays.copyOf(sizes, sizeCount);
-            Arrays.sort(sorted);
-            texelSize = sorted[sorted.length / 2];
+            work.add(RegionWork.Kind.PASS, m);
+            texelSize = median(faceTexel, faceGave, sizeCount);
         }
         List<Texel> out = new ArrayList<>(texels.size());
         Hull3.Result hull = null;
         if (!texels.isEmpty()) {
             // the corners of every face seen (in the model's order, four each): the outline the exposure measures from
             List<double[]> seen = new ArrayList<>();
+            work.add(RegionWork.Kind.PASS, faces.size());
             for (Face f : faces) {
                 if (!unseen.contains(f.bone())) {
                     seen.addAll(Arrays.asList(f.v()));
@@ -454,12 +464,14 @@ public final class PaintRegion {
             double[][] points = new double[texels.size()][];
             int i = 0;
             for (Mark t : texels.values()) {
+                work.add(RegionWork.Kind.PASS, 1);
                 points[i++] = t.p;
             }
             hull = Hull3.of(seen.toArray(new double[0][]), work);
             double[] e = Exposure.of(points, hull.planes(), work);
             i = 0;
             for (Mark t : texels.values()) {
+                work.add(RegionWork.Kind.PASS, 1);
                 out.add(new Texel(t.x, t.y, t.face, t.owner, t.shared, t.hidden, t.p, e[i++]));
             }
         }
@@ -566,7 +578,7 @@ public final class PaintRegion {
             for (int x = s.x0; x < s.x1; x++) {
                 reserved[y * w + x] = true;
             }
-            work.add(RegionWork.Kind.SPAN, s.x1 - s.x0);
+            work.add(RegionWork.Kind.SPAN, Math.max(0, s.x1 - s.x0));
         }
     }
 
@@ -651,8 +663,9 @@ public final class PaintRegion {
             if (CHECK_BOUNDS) {
                 boolean in;
                 try {
-                    in = inside(g, p, ls, work);
-                } catch (BadModelException e) {
+                    // on a meter of its own: the check must not move the checkpoints or the limit
+                    in = inside(g, p, ls, RegionWork.unpaused());
+                } catch (Gelsd32.OutsideCopiedPath e) {
                     throw new AssertionError("passed over a least squares that refuses: " + e.getMessage(), e);
                 }
                 if (in) {
@@ -752,13 +765,24 @@ public final class PaintRegion {
         return lo < 1.0 ? lo : 1.0;
     }
 
-    private static boolean containsSame(List<Face> faces, Face g) {
-        for (Face f : faces) {
-            if (f == g) {
-                return true;
-            }
+    /**
+     * The element at {@code total / 2} of the list sorted ({@link Arrays#sort(double[])}'s order) that has
+     * {@code count[i]} of each {@code value[i]}.
+     */
+    static double median(double[] value, long[] count, long total) {
+        Integer[] order = new Integer[value.length];
+        for (int i = 0; i < order.length; i++) {
+            order[i] = i;
         }
-        return false;
+        Arrays.sort(order, (i, j) -> Double.compare(value[i], value[j]));
+        long want = total / 2;
+        for (int i : order) {
+            if (want < count[i]) {
+                return value[i];
+            }
+            want -= count[i];
+        }
+        throw new IllegalArgumentException("fewer than " + total);
     }
 
     /** {@code g} takes the lead over {@code than}: drawn by default where the other is not, else the lower number. */
@@ -780,13 +804,24 @@ public final class PaintRegion {
     }
 
     /** Both bones follow the same moving bone (themselves or their nearest moving ancestor), or neither moves. */
-    private static boolean sameRig(String a, String b, Set<String> moving, Map<String, String> parent) {
-        String ra = rig(a, moving, parent);
-        String rb = rig(b, moving, parent);
+    private static boolean sameRig(String a, String b, Set<String> moving, Map<String, String> parent,
+                                   Map<String, String> rigs) {
+        String ra = rig(a, moving, parent, rigs);
+        String rb = rig(b, moving, parent, rigs);
         return ra == null ? rb == null : ra.equals(rb);
     }
 
     @Nullable
+    /** {@link #rig(String, Set, Map)}, each bone's worked out once (moving and parent do not change in a marking). */
+    private static String rig(String name, Set<String> moving, Map<String, String> parent, Map<String, String> rigs) {
+        if (rigs.containsKey(name)) {
+            return rigs.get(name);
+        }
+        String r = rig(name, moving, parent);
+        rigs.put(name, r);
+        return r;
+    }
+
     private static String rig(String name, Set<String> moving, Map<String, String> parent) {
         int steps = 0;
         while (name != null && !moving.contains(name)) {

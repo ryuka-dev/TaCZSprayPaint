@@ -136,6 +136,12 @@ public final class StudioFiles {
             if (reader.thrown != null) {
                 throw reader.thrown;
             }
+            // Gson turns running out of memory or stack into a parse error: it is the machine's, not the text's
+            for (Throwable cause = e.getCause(); cause != null; cause = cause.getCause()) {
+                if (cause instanceof Error error) {
+                    throw error;
+                }
+            }
             throw new IllegalArgumentException("not JSON: " + e.getMessage());
         }
     }

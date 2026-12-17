@@ -88,6 +88,7 @@ public final class TexelsWriter {
         // each texel's face and owner (-1 for none), two to a texel
         int[] rows = new int[2 * sorted.size()];
         for (int i = 0; i < sorted.size(); i++) {
+            work.add(RegionWork.Kind.PASS, 1);
             PaintRegion.Texel t = sorted.get(i);
             rows[2 * i] = id(t.face(), index, faces);
             rows[2 * i + 1] = t.owner() != null ? id(t.owner(), index, faces) : -1;
@@ -111,6 +112,7 @@ public final class TexelsWriter {
         out.putFloat(texelSize);
         out.putShort((short) faces.size());
         out.putInt(sorted.size());
+        work.add(RegionWork.Kind.PASS, faces.size());
         for (Face f : faces) {
             checkRect(f, scale, width, height);
             for (double[] vec : new double[][]{f.v()[1], f.ea(), f.eb()}) {
@@ -125,6 +127,7 @@ public final class TexelsWriter {
             out.put((byte) axis(f.n()));
         }
         for (int i = 0; i < sorted.size(); i++) {
+            work.add(RegionWork.Kind.PASS, 1);
             PaintRegion.Texel t = sorted.get(i);
             if (t.x() < 0 || t.x() > 65535 || t.y() < 0 || t.y() > 65535) {
                 throw new BadModelException("a texel at " + t.x() + ", " + t.y() + " does not fit the format");
@@ -209,6 +212,7 @@ public final class TexelsWriter {
     private static List<PaintRegion.Texel> byRow(List<PaintRegion.Texel> texels, int height, RegionWork work) {
         int[] start = new int[height + 1];
         for (PaintRegion.Texel t : texels) {
+            work.add(RegionWork.Kind.PASS, 1);
             if (t.y() < 0 || t.y() >= height) {
                 throw new IllegalArgumentException("a texel at row " + t.y() + " of a texture " + height + " high");
             }
@@ -220,6 +224,7 @@ public final class TexelsWriter {
         PaintRegion.Texel[] out = new PaintRegion.Texel[texels.size()];
         int[] next = Arrays.copyOf(start, height);
         for (PaintRegion.Texel t : texels) {
+            work.add(RegionWork.Kind.PASS, 1);
             out[next[t.y()]++] = t;
         }
         Comparator<PaintRegion.Texel> byColumn = Comparator.comparingInt(PaintRegion.Texel::x);

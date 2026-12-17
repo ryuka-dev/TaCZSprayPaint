@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * version's fails.
  *
  * <p>When it fails on purpose: raise {@code VERSION} and add a line for it with the fingerprint the failure prints.
- * Never edit an earlier version's line.
+ * Never edit a released version's line. Until the generator first ships (1.4), version 1's line is recorded again.
  */
 class RegionVersionTest {
     private static final int SEEDS = 12;
@@ -68,6 +68,13 @@ class RegionVersionTest {
     static String fingerprint() throws IOException {
         List<String> parts = new ArrayList<>();
         parts.add("work " + RegionLimits.WORK + " texels " + RegionLimits.TEXELS);
+        // the other limits a gun is refused by
+        parts.add("files " + GunInputs.MAX_DISPLAY_BYTES + " " + GunInputs.MAX_MODEL_BYTES + " "
+                + GunInputs.MAX_ANIMATION_BYTES + " " + GunInputs.MAX_JSON_DEPTH + " texture " + TextureAlpha.MAX_SIDE
+                + " " + TextureAlpha.MAX_BYTES + " model " + ModelFaces.MAX_BONES + " " + ModelFaces.DEEPEST + " "
+                + ModelFaces.MAX_CUBES + " " + ModelFaces.MAX_FACES + " " + ModelFaces.MAX_NAME + " written "
+                + TexelsWriter.MAX_N + " " + TexelsWriter.MAX_SIZE + " step "
+                + RegionWork.STEP + " chunk " + RegionWork.Kind.CHUNK);
         for (RegionWork.Kind k : RegionWork.Kind.values()) {
             parts.add(k.name() + " " + k.weight);
         }

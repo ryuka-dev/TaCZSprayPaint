@@ -25,6 +25,11 @@ public final class RegionWork {
         CUBE(800),
         /** A texture pixel decoded. */
         DECODE(4),
+        /**
+         * A byte of the texture file gone over: checked (each chunk's sum), or inflated from its image data; a chunk
+         * counts as {@link #CHUNK} more.
+         */
+        PNG(2),
         /** A pixel of a face's rectangle counted or set aside (who uses it, how opaque a face is). */
         SPAN(13),
         /** A pixel of a painted face's rectangle looked at for marking. */
@@ -39,12 +44,19 @@ public final class RegionWork {
         NEAR(25),
         /** An orientation test or a point weighed while the hull is built; a corner triple of a facet. */
         HULL(35),
+        /** A facet's normal worked out exactly (in big decimals), its corners being too close to call in doubles. */
+        EXACT(20000),
         /** A texel against a plane of the hull. */
         EXPOSURE(22),
         /** A point of a far face against a near face. */
         LOD(25),
         /** A texel put in order and written. */
-        TEXEL(100);
+        TEXEL(100),
+        /** A texel gone over once more: gathered, joined with another level's, numbered, written. */
+        PASS(30);
+
+        /** The bytes a PNG chunk counts as besides its body. */
+        static final int CHUNK = 64;
 
         final int weight;
 
@@ -88,8 +100,11 @@ public final class RegionWork {
      * @throws TooMuch past {@link RegionLimits#WORK}
      */
     public void add(Kind kind, long n) {
+        if (n < 0) {
+            throw new IllegalArgumentException(n + " steps");   // the caller's fault, never the gun's
+        }
         // done + n * weight > limit, without overflowing
-        if (n < 0 || n > (limit - done) / kind.weight) {
+        if (n > (limit - done) / kind.weight) {
             throw new TooMuch("more work than a region may take (" + kind.name().toLowerCase(java.util.Locale.ROOT)
                     + ")");
         }
@@ -108,7 +123,10 @@ public final class RegionWork {
      * @throws TooMuch when they would go past {@link RegionLimits#WORK}
      */
     public void expect(Kind kind, long n) {
-        if (n < 0 || n > (limit - done) / kind.weight) {
+        if (n < 0) {
+            throw new IllegalArgumentException(n + " steps");
+        }
+        if (n > (limit - done) / kind.weight) {
             throw new TooMuch("more work than a region may take (" + kind.name().toLowerCase(java.util.Locale.ROOT)
                     + ", " + n + " before starting)");
         }

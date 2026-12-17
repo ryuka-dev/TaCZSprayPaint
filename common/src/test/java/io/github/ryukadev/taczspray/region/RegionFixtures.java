@@ -34,6 +34,23 @@ final class RegionFixtures {
         JsonObject near = model(r, tw, new String[][]{{"root", null}, {"body", "root"}, {"bolt", "body"},
                 {"mag_standard", "root"}, {"mag_extended_1", "root"}, {"mag_extended_2", "root"},
                 {"sight_folded", "body"}}, 3 + r.nextInt(6));
+        if (r.nextBoolean()) {
+            // a hand (never painted) whose texture rectangle starts left of the texture: an empty slice, as in Python
+            JsonObject hand = new JsonObject();
+            hand.addProperty("name", "lefthand");
+            hand.addProperty("parent", "root");
+            hand.add("pivot", vec(0, 0, 0));
+            JsonObject cube = cube(r, tw);
+            JsonObject north = cube.getAsJsonObject("uv").getAsJsonObject("north");
+            JsonArray at = new JsonArray();
+            at.add(-2);
+            at.add(0);
+            north.add("uv", at);
+            JsonArray cubes = new JsonArray();
+            cubes.add(cube);
+            hand.add("cubes", cubes);
+            near.getAsJsonArray("bones").add(hand);
+        }
         JsonObject far = model(r, 32, new String[][]{{"root", null}, {"lod", "root"}}, 2 + r.nextInt(4));
         String animation = "{\"animations\": {\"shoot\": {\"bones\": {\"bolt\": {}}}}}";
         return new GunInputs(GUN, "{}".getBytes(StandardCharsets.UTF_8), wrap(near), png(r, tw, tw), wrap(far),
@@ -159,7 +176,10 @@ final class RegionFixtures {
         }
     }
 
-    /** Each seed's regions (shell and whole gun): the files' SHA-256, or the refusal. */
+    /**
+     * Each seed's regions (shell and whole gun): the files' SHA-256 and the work counted, or the kind of refusal (its
+     * message is not kept: messages print numbers, which Java prints differently from one release to another).
+     */
     static List<String> outcomes(int seeds) {
         GunSpec spec = spec();
         List<String> out = new ArrayList<>();
@@ -167,13 +187,15 @@ final class RegionFixtures {
             GunInputs in = gun(seed);
             for (GunSpec.Cover cover : GunSpec.Cover.values()) {
                 String line;
+                RegionWork work = RegionWork.unpaused();
                 try {
-                    RegionGenerator.Bins b = RegionGenerator.generate(in, spec, cover, "1.2.0");
+                    RegionGenerator.Bins b = RegionGenerator.generate(in, spec, cover, "1.2.0", work);
                     line = RegionParityTest.sha256(b.main()) + " " + (b.lod() == null ? "-" : RegionParityTest.sha256(
                             b.lod())) + " " + (b.mags() == null ? "-" : RegionParityTest.sha256(b.mags()));
                 } catch (BadModelException e) {
-                    line = "refused: " + e.getMessage();
+                    line = "refused: " + e.getClass().getSimpleName();
                 }
+                line += " work " + work.done();
                 out.add(seed + " " + cover.key() + " " + line);
             }
         }
