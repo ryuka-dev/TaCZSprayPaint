@@ -9,11 +9,14 @@ import javax.annotation.Nullable;
 import java.nio.charset.CharacterCodingException;
 import java.nio.file.NoSuchFileException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.ToIntFunction;
 
 /**
@@ -22,6 +25,8 @@ import java.util.function.ToIntFunction;
  * Nothing here decides anything; a file is read the same whether or not any of this is said.
  */
 public final class FinishReport {
+    // A field a parser comes to read is registered here first (a key frame's and "seated"'s beside their parsers,
+    // where these tables take them from): the finishes the tests generate and read back must give every field here
     private static final Set<String> FINISH_FIELDS = fields("v", "name", "grade", "wear", "plain_cans", "cover",
             "projection", "pixel", "guns", "anim", "material", "glass", "gun", "layout", "inside", "lit",
             "tiles", "shapes");
@@ -30,9 +35,10 @@ public final class FinishReport {
     private static final Set<String> MATERIAL_FIELDS = Set.of("smoothness", "metal");
     private static final Set<String> TILE_FIELDS = Set.of("marks", "texture", "animation", "colours", "scale");
     private static final Set<String> SHAPE_FIELDS = Set.of("texture", "animation", "colours", "scale", "light");
-    // "animation" within "animation" is refused with its own words where the file is read
     private static final Set<String> ANIMATION_FIELDS = Set.of("frametime", "interpolate", "frames", "width",
-            "height", "animation");
+            "height");
+    // "animation" within "animation" is refused with its own words where the file is read: not said again here
+    private static final Set<String> ANIMATION_PASSED = with(ANIMATION_FIELDS, "animation");
     private static final Set<String> FRAME_FIELDS = Set.of("index", "time");
     private static final Map<String, Set<String>> EFFECT_FIELDS = Map.of(
             "flow", Set.of("type", "speed"),
@@ -40,9 +46,59 @@ public final class FinishReport {
             "hue", Set.of("type", "period", "degrees"),
             "sweep", Set.of("type", "period", "width", "strength"));
     private static final Set<String> SERIES_FIELDS = Set.of("v", "name", "looks", "grades");
+    /**
+     * Each table of a {@code finish.json}'s fields by its name, as {@link #fieldsUsed} says where a field was: the
+     * top level, an item of {@code "inside"} and its {@code "seated"}, {@code "material"}, an item of
+     * {@code "tiles"} or of {@code "shapes"}, the {@code "animation"} of either and a frame of its {@code "frames"},
+     * a key frame of a time line ({@link Moment}), and an effect of {@code "anim"} of each type.
+     */
+    private static final Map<String, Set<String>> TABLES = tables();
     private static final String NOT_READ = " is not a field this version of the mod reads";
 
     private FinishReport() {
+    }
+
+    private static Set<String> with(Set<String> some, String more) {
+        Set<String> all = new LinkedHashSet<>(some);
+        all.add(more);
+        return Set.copyOf(all);
+    }
+
+    private static Map<String, Set<String>> tables() {
+        Map<String, Set<String>> all = new LinkedHashMap<>();
+        all.put("finish", FINISH_FIELDS);
+        all.put("inside", INSIDE_FIELDS);
+        all.put("seated", Inside.Seated.FIELDS);
+        all.put("material", MATERIAL_FIELDS);
+        all.put("tile", TILE_FIELDS);
+        all.put("shape", SHAPE_FIELDS);
+        all.put("animation", ANIMATION_FIELDS);
+        all.put("frame", FRAME_FIELDS);
+        all.put("keyframe", Timeline.FRAME_FIELDS);
+        for (String type : new TreeSet<>(EFFECT_FIELDS.keySet())) {
+            all.put("anim." + type, EFFECT_FIELDS.get(type));
+        }
+        return Collections.unmodifiableMap(all);
+    }
+
+    /**
+     * Every field a {@code finish.json} may have, as {@code table:field} ({@link #TABLES}): what {@link #fieldsUsed}
+     * gives for a file that has them all. A series' file is not among them.
+     */
+    static Set<String> allFields() {
+        Set<String> all = new TreeSet<>();
+        TABLES.forEach((table, fields) -> fields.forEach(field -> all.add(table + ":" + field)));
+        return all;
+    }
+
+    /**
+     * The fields of a {@code finish.json} that are read, as {@code table:field}, found by the same walk through the
+     * file {@link #unknownFields} takes; what nothing reads is not among them.
+     */
+    static Set<String> fieldsUsed(JsonObject json) {
+        Set<String> seen = new TreeSet<>();
+        walk(json, seen);
+        return seen;
     }
 
     private static Set<String> fields(String... names) {
@@ -59,6 +115,14 @@ public final class FinishReport {
      * is passed over. A file that is not shaped as a finish at all gives none: that is said where it is read.
      */
     public static List<String> unknownFields(JsonObject json) {
+        return walk(json, null);
+    }
+
+    /**
+     * What {@link #unknownFields} says of a file; and, when {@code seen} is given, each field read that it passes
+     * on the way, which changes nothing it says.
+     */
+    private static List<String> walk(JsonObject json, @Nullable Set<String> seen) {
         List<String> out = new ArrayList<>();
         try {
             for (String key : json.keySet()) {
@@ -66,29 +130,31 @@ public final class FinishReport {
                     out.add(quoted(key) + (INSIDE_FIELDS.contains(key)
                             ? " is not read at the top level of the file: it is a field of an item in \"inside\""
                             : NOT_READ + meant(key, FINISH_FIELDS)));
+                } else if (seen != null && !note(key)) {
+                    seen.add("finish:" + key);
                 }
             }
             JsonElement inside = json.get("inside");
             if (inside != null && inside.isJsonObject()) {
-                within(inside.getAsJsonObject(), INSIDE_FIELDS, "\"inside\"", out);
+                insideFields(inside.getAsJsonObject(), "\"inside\"", out, seen);
             } else if (inside != null && inside.isJsonArray()) {
                 for (int i = 0; i < inside.getAsJsonArray().size(); i++) {
                     JsonElement item = inside.getAsJsonArray().get(i);
                     if (item.isJsonObject()) {
-                        within(item.getAsJsonObject(), INSIDE_FIELDS, "item " + (i + 1) + " of \"inside\"", out);
+                        insideFields(item.getAsJsonObject(), "item " + (i + 1) + " of \"inside\"", out, seen);
                     }
                 }
             }
             JsonElement material = json.get("material");
             if (material != null && material.isJsonObject()) {
-                within(material.getAsJsonObject(), MATERIAL_FIELDS, "\"material\"", out);
+                within(material.getAsJsonObject(), MATERIAL_FIELDS, "material", "\"material\"", out, seen);
             }
             JsonElement tiles = json.get("tiles");
             if (tiles != null && tiles.isJsonArray()) {
                 for (int i = 0; i < tiles.getAsJsonArray().size(); i++) {
                     JsonElement tile = tiles.getAsJsonArray().get(i);
                     if (tile.isJsonObject()) {
-                        tileFields(tile.getAsJsonObject(), "tile " + (i + 1) + " of \"tiles\"", out);
+                        tileFields(tile.getAsJsonObject(), "tile " + (i + 1) + " of \"tiles\"", out, seen);
                     }
                 }
             }
@@ -96,8 +162,8 @@ public final class FinishReport {
             if (shapes != null && shapes.isJsonObject()) {
                 for (Map.Entry<String, JsonElement> shape : shapes.getAsJsonObject().entrySet()) {
                     if (shape.getValue().isJsonObject() && !note(shape.getKey())) {
-                        laidFields(shape.getValue().getAsJsonObject(), SHAPE_FIELDS,
-                                shape.getKey() + " of \"shapes\"", out);
+                        laidFields(shape.getValue().getAsJsonObject(), SHAPE_FIELDS, "shape",
+                                shape.getKey() + " of \"shapes\"", out, seen);
                     }
                 }
             }
@@ -109,8 +175,20 @@ public final class FinishReport {
                             && effect.getAsJsonObject().get("type").isJsonPrimitive()
                             ? EFFECT_FIELDS.get(effect.getAsJsonObject().get("type").getAsString()) : null;
                     if (known != null) {
-                        within(effect.getAsJsonObject(), known, "effect " + (i + 1) + " of \"anim\" ("
-                                + effect.getAsJsonObject().get("type").getAsString() + ")", out);
+                        String type = effect.getAsJsonObject().get("type").getAsString();
+                        within(effect.getAsJsonObject(), known, "anim." + type, "effect " + (i + 1) + " of \"anim\" ("
+                                + type + ")", out, seen);
+                    }
+                }
+            }
+            // a key frame's fields are checked where it is read, each with words of its own: here only counted
+            for (Moment m : Moment.values()) {
+                JsonElement frames = json.get(m.key);
+                if (seen != null && frames != null && frames.isJsonArray()) {
+                    for (JsonElement f : frames.getAsJsonArray()) {
+                        if (f.isJsonObject()) {
+                            counted(f.getAsJsonObject(), Timeline.FRAME_FIELDS, "keyframe", seen);
+                        }
                     }
                 }
             }
@@ -120,14 +198,33 @@ public final class FinishReport {
         return out;
     }
 
+    /** What in an item of {@code "inside"} nothing reads; and what in its {@code "seated"} is read. */
+    private static void insideFields(JsonObject item, String where, List<String> out, @Nullable Set<String> seen) {
+        within(item, INSIDE_FIELDS, "inside", where, out, seen);
+        JsonElement seated = item.get("seated");
+        // checked where it is read, each field with words of its own: here only counted
+        if (seen != null && seated != null && seated.isJsonObject()) {
+            counted(seated.getAsJsonObject(), Inside.Seated.FIELDS, "seated", seen);
+        }
+    }
+
+    private static void counted(JsonObject o, Set<String> known, String table, Set<String> seen) {
+        for (String key : o.keySet()) {
+            if (known.contains(key)) {
+                seen.add(table + ":" + key);
+            }
+        }
+    }
+
     /** What in an item of {@code "tiles"} nothing reads, or does nothing where it is. */
-    private static void tileFields(JsonObject tile, String where, List<String> out) {
-        laidFields(tile, TILE_FIELDS, where, out);
+    private static void tileFields(JsonObject tile, String where, List<String> out, @Nullable Set<String> seen) {
+        laidFields(tile, TILE_FIELDS, "tile", where, out, seen);
     }
 
     /** The same for anything a texture is laid on: an item of {@code "tiles"}, or of {@code "shapes"}. */
-    private static void laidFields(JsonObject tile, Set<String> known, String where, List<String> out) {
-        within(tile, known, where, out);
+    private static void laidFields(JsonObject tile, Set<String> known, String table, String where, List<String> out,
+                                   @Nullable Set<String> seen) {
+        within(tile, known, table, where, out, seen);
         JsonElement animation = tile.get("animation");
         JsonElement texture = tile.get("texture");
         if (animation != null && texture != null && texture.isJsonPrimitive()
@@ -137,12 +234,14 @@ public final class FinishReport {
             return;
         }
         if (animation != null && animation.isJsonObject()) {
-            within(animation.getAsJsonObject(), ANIMATION_FIELDS, "\"animation\" of " + where, out);
+            within(animation.getAsJsonObject(), ANIMATION_PASSED, "animation", "\"animation\" of " + where, out,
+                    seen);
             JsonElement frames = animation.getAsJsonObject().get("frames");
             if (frames != null && frames.isJsonArray()) {
                 for (JsonElement f : frames.getAsJsonArray()) {
                     if (f.isJsonObject()) {
-                        within(f.getAsJsonObject(), FRAME_FIELDS, "a frame of \"frames\" of " + where, out);
+                        within(f.getAsJsonObject(), FRAME_FIELDS, "frame", "a frame of \"frames\" of " + where, out,
+                                seen);
                     }
                 }
             }
@@ -160,9 +259,21 @@ public final class FinishReport {
         return out;
     }
 
-    private static void within(JsonObject o, Set<String> known, String where, List<String> out) {
+    /**
+     * @param table the name of the table {@code known} is ({@link #TABLES}), to say in {@code seen} which fields were
+     *              read
+     * @param seen  where the fields read are counted; null when they are not
+     */
+    private static void within(JsonObject o, Set<String> known, String table, String where, List<String> out,
+                               @Nullable Set<String> seen) {
         for (String key : o.keySet()) {
-            if (note(key) || known.contains(key)) {
+            if (note(key)) {
+                continue;
+            }
+            if (known.contains(key)) {
+                if (seen != null) {
+                    seen.add(table + ":" + key);
+                }
                 continue;
             }
             out.add(FINISH_FIELDS.contains(key) && !where.startsWith("effect")
