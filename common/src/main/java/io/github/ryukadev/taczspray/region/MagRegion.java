@@ -5,9 +5,7 @@ import com.google.gson.JsonObject;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -41,7 +39,7 @@ public final class MagRegion {
         for (JsonObject b : ModelFaces.bones(geometry)) {
             names.add(ModelFaces.name(b));
         }
-        Map<Long, PaintRegion.Texel> texels = new LinkedHashMap<>();
+        TexelGrid<PaintRegion.Texel> texels = new TexelGrid<>(base.width(), base.height());
         for (String level : BoneRules.MAG_LEVELS) {
             if (!names.contains(level)) {
                 continue;
@@ -50,7 +48,7 @@ public final class MagRegion {
                     moving), work);
             for (PaintRegion.Texel t : found.texels()) {
                 work.add(RegionWork.Kind.PASS, 1);
-                texels.putIfAbsent(((long) t.x() << 32) | (t.y() & 0xffffffffL), t);
+                texels.putIfAbsent(t.y() * base.width() + t.x(), t);
             }
             // one marking is held to the limit; the levels together are too
             if (texels.size() > RegionLimits.TEXELS) {

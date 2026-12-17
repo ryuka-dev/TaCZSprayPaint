@@ -14,8 +14,12 @@ package io.github.ryukadev.taczspray.region;
  * <p>One region, one thread.
  */
 public final class RegionWork {
-    /** Units between two checkpoints: about 2 ms on a fast processor. */
-    static final long STEP = 2_000_000;
+    /**
+     * Units between two checkpoints: about 0.6 ms on a fast processor for the default gun packs. A unit is a fit to the
+     * typical gun; a model too large for the processor's caches takes up to about ten times as long a unit in places
+     * (measured: up to 120 ns a pair of faces compared), so the stretches are kept short enough for that too.
+     */
+    static final long STEP = 1_000_000;
 
     /** The kinds of steps, each with its weight in units. */
     public enum Kind {

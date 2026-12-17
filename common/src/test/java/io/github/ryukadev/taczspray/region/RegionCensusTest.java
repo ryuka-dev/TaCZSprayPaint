@@ -42,32 +42,73 @@ class RegionCensusTest {
     /** The time between checkpoints, from the start to the first and from the last to the end included. */
     private static final class Gaps implements RegionCheckpoint {
         private static final StackWalker WALKER = StackWalker.getInstance();
+        private static final List<java.lang.management.GarbageCollectorMXBean> GC =
+                ManagementFactory.getGarbageCollectorMXBeans();
         long last = System.nanoTime();
+        long gcLast = gcMillis();
         long longest;
+        /** Of the longest stretch, the collector's time (ms, as the collectors count it). */
+        long longestGc;
+        /** The longest stretch less the collector's time within it. */
+        long longestNet;
         int calls;
         String where = "start";
-        String longestBetween = "";
+        String longestBetween = "start";
+        /** Where the longest stretch less the collector's time was. */
+        String netBetween = "start";
+        private boolean netNew;
 
         @Override
         public void reached() {
             long now = System.nanoTime();
+            long gc = gcMillis();
+            stretch(now, gc);
             String here = WALKER.walk(f -> f.skip(2).limit(3).map(x -> x.getClassName()
                     .substring(x.getClassName().lastIndexOf('.') + 1) + "." + x.getMethodName() + ":"
                     + x.getLineNumber()).reduce((a, b) -> a + "<" + b).orElse("?"));
-            if (now - last > longest) {
-                longest = now - last;
+            if (longestBetween.isEmpty()) {
                 longestBetween = where + " -> " + here;
+            }
+            if (netNew) {
+                netBetween = where + " -> " + here;
+                netNew = false;
             }
             where = here;
             last = now;
+            gcLast = gc;
             calls++;
+        }
+
+        /** Notes a stretch ending now; the place is set by the caller when it is the longest. */
+        private void stretch(long now, long gc) {
+            if (now - last > longest) {
+                longest = now - last;
+                longestGc = gc - gcLast;
+                longestBetween = "";
+            }
+            long net = now - last - (gc - gcLast) * 1_000_000;
+            if (net > longestNet) {
+                longestNet = net;
+                netNew = true;
+            }
+        }
+
+        static long gcMillis() {
+            long t = 0;
+            for (java.lang.management.GarbageCollectorMXBean b : GC) {
+                t += Math.max(0, b.getCollectionTime());
+            }
+            return t;
         }
 
         void end() {
             long now = System.nanoTime();
-            if (now - last > longest) {
-                longest = now - last;
+            stretch(now, gcMillis());
+            if (longestBetween.isEmpty()) {
                 longestBetween = where + " -> end";
+            }
+            if (netNew) {
+                netBetween = where + " -> end";
             }
         }
     }
@@ -114,6 +155,12 @@ class RegionCensusTest {
         }
         Assumptions.assumeFalse(jobs.isEmpty(), "no gun pack here");
         int passes = Integer.getInteger("taczspray.census.passes", 2);
+        // -PcensusOnly=<regex>: only the regions whose name matches (to look again at a few)
+        String only = System.getProperty("taczspray.census.only", "");
+        if (!only.isEmpty()) {
+            java.util.regex.Pattern keep = java.util.regex.Pattern.compile(only);
+            jobs.removeIf(j -> !keep.matcher(j.name()).find());
+        }
         boolean memory = Boolean.getBoolean("taczspray.census.memory");
         List<MemoryPoolMXBean> heap = ManagementFactory.getMemoryPoolMXBeans().stream()
                 .filter(m -> m.getType() == MemoryType.HEAP).toList();
@@ -123,11 +170,11 @@ class RegionCensusTest {
                 + " regions, " + passes + " passes");
         for (int pass = 1; pass <= passes; pass++) {
             List<String> lines = new ArrayList<>();
-            StringBuilder head = new StringBuilder("set\tregion\tms\talloc_mb\tpeak_mb\tunits\tlongest_gap_ms\tcheckpoints");
+            StringBuilder head = new StringBuilder("set\tregion\tms\talloc_mb\tpeak_mb\tunits\tlongest_gap_ms\tcheckpoints\tgap_gc_ms\tlongest_net_ms");
             for (RegionWork.Kind k : RegionWork.Kind.values()) {
                 head.append('\t').append(k.name().toLowerCase());
             }
-            head.append("\tmain_bytes\terror\tlongest_between");
+            head.append("\tmain_bytes\terror\tlongest_between\tless_gc_between");
             lines.add(head.toString());
             long total = 0;
             for (Job j : jobs) {
@@ -142,6 +189,7 @@ class RegionCensusTest {
                 String error = "";
                 int mainBytes = -1;
                 gaps.last = t0;
+                gaps.gcLast = Gaps.gcMillis();
                 try {
                     RegionGenerator.Bins bins = RegionGenerator.generate(j.in, j.spec, j.cover, j.release, work);
                     mainBytes = bins.main().length;
@@ -164,11 +212,14 @@ class RegionCensusTest {
                         .append('\t').append(memory ? String.valueOf(peak >> 20) : "")
                         .append('\t').append(work.done())
                         .append('\t').append(String.format("%.2f", gaps.longest / 1e6))
-                        .append('\t').append(gaps.calls);
+                        .append('\t').append(gaps.calls)
+                        .append('\t').append(gaps.longestGc)
+                        .append('\t').append(String.format("%.2f", gaps.longestNet / 1e6));
                 for (RegionWork.Kind k : RegionWork.Kind.values()) {
                     line.append('\t').append(work.count(k));
                 }
-                line.append('\t').append(mainBytes).append('\t').append(error).append('\t').append(gaps.longestBetween);
+                line.append('\t').append(mainBytes).append('\t').append(error).append('\t').append(gaps.longestBetween)
+                        .append('\t').append(gaps.netBetween);
                 lines.add(line.toString());
             }
             Path file = out.resolve("pass" + pass + ".tsv");

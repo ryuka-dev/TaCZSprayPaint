@@ -9,7 +9,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -283,7 +282,7 @@ public final class PaintRegion {
             mLb2[i] = maximum(1e-12, Blas.dot3(g.eb(), g.eb()));
         }
 
-        LinkedHashMap<Integer, Mark> texels = new LinkedHashMap<>();
+        TexelGrid<Mark> texels = new TexelGrid<>(w, h);
         // what each texel takes, made once: the least squares' solver, the four corner points, the faces covering it,
         // each face's box (by its place in the list)
         Gelsd32 ls = new Gelsd32();
@@ -323,9 +322,11 @@ public final class PaintRegion {
             if (emit != null && !emit.contains(f.bone())) {
                 continue;   // a longer magazine's own texels only
             }
-            work.add(RegionWork.Kind.PAIR, others.size() + 2L * m);
-            List<Face> coplanar = overlapping(f, others, PLANE_EPS);
-            List<Face> twins = overlapping(f, mine, TWIN_EPS);
+            // others.size() + 2m pairs in all, counted as they are compared: one face's comparisons with a large model
+            // are long enough to want a checkpoint among them
+            work.add(RegionWork.Kind.PAIR, m);
+            List<Face> coplanar = overlapping(f, others, PLANE_EPS, work);
+            List<Face> twins = overlapping(f, mine, TWIN_EPS, work);
             double fTexel = texelSize(f, scale);
             faceTexel[fi] = fTexel;
             double nearEps = NEAR_TEXELS * fTexel;
@@ -423,7 +424,7 @@ public final class PaintRegion {
                         }
                     }
                     Mark rec = new Mark(x, y, f, owner, isShared, isHidden, p);
-                    Integer key = y * w + x;
+                    int key = y * w + x;
                     Mark old = texels.get(key);
                     if (old != null) {
                         // a texel several painted faces use: seen on each, so never transparent; its colour follows
@@ -613,13 +614,24 @@ public final class PaintRegion {
         return r;
     }
 
-    /** The other faces in the face's plane, either way round, closer than {@code eps}. */
-    static List<Face> overlapping(Face face, List<Face> others, double eps) {
+    /** Faces compared between two counts. */
+    private static final int PAIRS_COUNTED = 4096;
+
+    /**
+     * The other faces in the face's plane, either way round, closer than {@code eps}; each face compared counted as a
+     * {@link RegionWork.Kind#PAIR}, {@link #PAIRS_COUNTED} at a time.
+     */
+    static List<Face> overlapping(Face face, List<Face> others, double eps, RegionWork work) {
         List<Face> out = new ArrayList<>();
-        for (Face g : others) {
-            if (g != face && Math.abs(Blas.dot3(face.n(), g.n())) > PARALLEL
-                    && Math.abs(Blas.dot3(face.n(), g.v()[1]) - face.d()) < eps) {
-                out.add(g);
+        int n = others.size();
+        for (int from = 0; from < n; from += PAIRS_COUNTED) {
+            int to = Math.min(n, from + PAIRS_COUNTED);
+            work.add(RegionWork.Kind.PAIR, to - from);
+            for (Face g : others.subList(from, to)) {
+                if (g != face && Math.abs(Blas.dot3(face.n(), g.n())) > PARALLEL
+                        && Math.abs(Blas.dot3(face.n(), g.v()[1]) - face.d()) < eps) {
+                    out.add(g);
+                }
             }
         }
         return out;

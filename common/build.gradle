@@ -120,6 +120,7 @@ tasks.register('regionCensus', Test) {
     systemProperty 'taczspray.census.corpus', (project.findProperty('censusCorpus') ?: '')
     systemProperty 'taczspray.census.passes', (project.findProperty('censusPasses') ?: '2')
     systemProperty 'taczspray.census.memory', (project.findProperty('censusMemory') ?: 'false')
+    systemProperty 'taczspray.census.only', (project.findProperty('censusOnly') ?: '')
     if (project.findProperty('censusJvmArgs')) {
         jvmArgs project.findProperty('censusJvmArgs').toString().split(' ')
     }
