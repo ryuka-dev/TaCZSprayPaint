@@ -157,6 +157,26 @@ class FinishReportTest {
     }
 
     @Test
+    void theFieldsReadAreCountedWithoutChangingWhatIsSaid() {
+        JsonObject file = json("""
+                {"v": 1, "_note": "x", "grade": 2, "lit": 1, "wear": [0, 1],
+                 "inside": [{"item": "a:b", "at": [0, 0, 0], "seated": {"bone": "body", "twist": 9, "tw": 1}}],
+                 "anim": [{"type": "hue", "period": 2, "degrees": 3}],
+                 "tiles": [{"marks": "a.png", "texture": "f.png", "animation": {"frames": [{"index": 0}]}}],
+                 "on_inspect": [{"t": 0, "lit": 1, "glow": 0}, {"t": 1, "ease": "in", "glow": 1, "wobble": 2}]}""");
+        assertEquals(java.util.Set.of("finish:v", "finish:grade", "finish:lit", "finish:wear", "finish:inside",
+                "finish:anim", "finish:tiles", "finish:on_inspect", "inside:item", "inside:at", "inside:seated",
+                "seated:bone", "seated:twist", "anim.hue:type", "anim.hue:period", "anim.hue:degrees", "tile:marks",
+                "tile:texture", "tile:animation", "animation:frames", "frame:index", "keyframe:t", "keyframe:lit",
+                "keyframe:glow", "keyframe:ease"), FinishReport.fieldsUsed(file));
+        // a key frame's and "seated"'s fields are refused where they are read, in words of their own: not said here
+        assertEquals(List.of(), FinishReport.unknownFields(file));
+        assertTrue(FinishReport.allFields().containsAll(FinishReport.fieldsUsed(file)));
+        assertTrue(FinishReport.allFields().contains("keyframe:sweep"));
+        assertFalse(FinishReport.allFields().contains("animation:animation"), "refused where it is read");
+    }
+
+    @Test
     void nothingThatShipsHasAFieldNothingReads() throws IOException {
         for (String root : new String[]{"src/main/resources/assets/taczspray/painted",
                 "src/main/resources/taczspray-examples"}) {

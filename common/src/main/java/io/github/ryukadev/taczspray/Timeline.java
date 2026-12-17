@@ -5,9 +5,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * What a finish does at a {@link Moment}, as {@code finish.json} lists it under that moment's key
@@ -142,6 +145,13 @@ public final class Timeline {
     public static final int MAX_FRAMES = 32;
     public static final double LONGEST = 30;
     private static final Channel[] CHANNELS = Channel.values();
+    private static final String TIME = "t";
+    private static final String EASE = "ease";
+    /**
+     * The fields a key frame has in {@code finish.json}: its time, its ease and each channel's key.
+     * {@link FinishReport} knows them by this; a field the parser comes to read is added here.
+     */
+    static final Set<String> FRAME_FIELDS = frameFields();
     /** A finish that does nothing of its own at a moment. */
     public static final Timeline NONE = new Timeline(List.of());
 
@@ -245,7 +255,7 @@ public final class Timeline {
         }
         List<Frame> frames = new ArrayList<>();
         for (JsonElement e : list) {
-            if (!e.isJsonObject() || !e.getAsJsonObject().has("t")) {
+            if (!e.isJsonObject() || !e.getAsJsonObject().has(TIME)) {
                 throw new IllegalArgumentException("\"" + key + "\": a frame is {\"t\": seconds, ...}");
             }
             JsonObject o = e.getAsJsonObject();
@@ -254,10 +264,10 @@ public final class Timeline {
             Ease ease = Ease.LINEAR;
             for (Map.Entry<String, JsonElement> entry : o.entrySet()) {
                 String name = entry.getKey();
-                if (name.equals("t")) {
+                if (name.equals(TIME)) {
                     continue;
                 }
-                if (name.equals("ease")) {
+                if (name.equals(EASE)) {
                     ease = Ease.of(entry.getValue().getAsString(), key);
                     continue;
                 }
@@ -268,9 +278,17 @@ public final class Timeline {
                 }
                 values[c.ordinal()] = v;
             }
-            frames.add(new Frame(o.get("t").getAsDouble(), ease, values));
+            frames.add(new Frame(o.get(TIME).getAsDouble(), ease, values));
         }
         return new Timeline(frames, key, lit);
+    }
+
+    private static Set<String> frameFields() {
+        Set<String> all = new LinkedHashSet<>(List.of(TIME, EASE));
+        for (Channel c : Channel.values()) {
+            all.add(c.key());
+        }
+        return Collections.unmodifiableSet(all);
     }
 
     private static Channel channel(String name, String key) {
