@@ -91,6 +91,8 @@ public final class ResourceEpoch {
             if (swapping.get() == 0 && epoch.get() == e) {
                 return e;
             }
+            // a stray interrupt would make every park return at once: never carried on (nothing interrupts on purpose)
+            Thread.interrupted();
             LockSupport.parkNanos(20_000_000L);
         }
     }

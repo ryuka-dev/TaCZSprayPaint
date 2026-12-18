@@ -363,6 +363,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private final Map<String, String> regionOf = new HashMap<>();
     /** How much the region asked for now is wanted ({@link #want}); drawn, otherwise. */
     private RegionService.Priority asking = RegionService.Priority.DRAWN;
+    /** How many more finishes {@link #want} may read for guns not in a hand, until {@link #allowReads}. */
+    private int readsLeft = Integer.MAX_VALUE;
     private final Map<ResourceLocation, Optional<int[][]>> bases = new LinkedHashMap<>(16, 0.75f, true);
     /** The pictures composed with last, unpacked, by finish: only needed while a texture is made. */
     private final Map<String, Unpacked> unpacked = new LinkedHashMap<>(4, 0.75f, true);
@@ -620,14 +622,25 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 return NOTHING;
             }
         }
+        try {
+            return makePattern(key, wear, d, texels, base.get()[0], width, height);
+        } catch (RuntimeException e) {
+            // texels a resource pack or the region cache gave that do not fit: that one finish, not every gun
+            report(key.finish() + (key.lod() ? " (lod)" : ""), String.valueOf(e));
+            return NOTHING;
+        }
+    }
+
+    private Made makePattern(Key key, double wear, FinishData d, SkinTexels texels, int[] base, int width,
+                             int height) {
         // the gun's texture drawn up n times: the paint in samples of about a quarter of a model unit, the rest of
         // the gun as it was; TaCZ takes a texture's coordinates as fractions, so a larger one fits the same model
         int n = texels.scale;
-        SkinAlgo.Prepared prepared = SkinAlgo.prepare(base.get()[0], width, texels.expand(), texels.texelSize / n,
+        SkinAlgo.Prepared prepared = SkinAlgo.prepare(base, width, texels.expand(), texels.texelSize / n,
                 d.tileSize(), key.lod() ? d.lodPixel() : d.pixel(), SkinAlgo.strHash(key.finish()), wear,
                 key.pattern(), key.wearNo(), d.side());
         lap(Meter.Seg.PREPARE);
-        int[] argb = SkinAlgo.drawUp(base.get()[0], width, height, n);
+        int[] argb = SkinAlgo.drawUp(base, width, height, n);
         lap(Meter.Seg.DRAW_UP);
         SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, argb);
         // the low-detail model is solid, and so is everything when glass is paint (Layers.asPaint)
@@ -968,6 +981,13 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (data.containsKey(finish.id())) {
             return;
         }
+        // a full inventory of guns is not read in one tick: those not in a hand a few at a time
+        if (priority.ordinal() < RegionService.Priority.HELD.ordinal()) {
+            if (readsLeft <= 0) {
+                return;
+            }
+            readsLeft--;
+        }
         RegionService.Priority before = asking;
         asking = priority;
         try {
@@ -977,6 +997,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         } finally {
             asking = before;
         }
+    }
+
+    /** How many finishes of guns not in a hand {@link #want} may read from now (a round of asking ahead). */
+    public void allowReads(int finishes) {
+        readsLeft = finishes;
     }
 
     /** A finish's region is not ready: thrown through what reads the finish, and caught where it is made. */
@@ -1005,9 +1030,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 report(finish, "finish.json version " + json.get("v") + " is newer than this mod reads");
                 return Optional.empty();
             }
-            int[][] tile = readImage(rm, TaczSpray.id(dir + "pattern.png"))
-                    .orElseThrow(() -> new IOException("no pattern.png"));
-            // the texels: the finish's own, or a directory every finish on that gun and region shares
+            // the texels: the finish's own, or a directory every finish on that gun and region shares (first, so that a
+            // finish whose region is being worked out reads no more than its finish.json until it is ready)
             SkinTexels[] models;
             if (json.has("texels")) {
                 String from = texelsFor(json.get("texels"));
@@ -1019,6 +1043,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             } else {
                 models = shared.own(finish).array();
             }
+            int[][] tile = readImage(rm, TaczSpray.id(dir + "pattern.png"))
+                    .orElseThrow(() -> new IOException("no pattern.png"));
             return Optional.of(new FinishData(models[0], models[1], tile[0], tile[1][0], json.get("pixel").getAsDouble(),
                     json.get("lod_pixel").getAsDouble(), anim(json),
                     json.has("projection") && "side".equals(json.get("projection").getAsString()), material(json),
@@ -1299,6 +1325,43 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     @Override
     public void onResourceManagerReload(ResourceManager manager) {
         forget();
+    }
+
+    /**
+     * A region changed (its gun's files did, or it has texels where it had none): the finishes painting it are read
+     * and composed again, the others stay as they are. Render thread.
+     */
+    public void forgetRegion(String region) {
+        Set<String> finishes = new HashSet<>();
+        regionOf.forEach((finish, of) -> {
+            if (of.equals(region)) {
+                finishes.add(finish);
+            }
+        });
+        if (finishes.isEmpty()) {
+            return;
+        }
+        made.entrySet().removeIf(e -> {
+            if (!finishes.contains(e.getKey().finish())) {
+                return false;
+            }
+            release(e.getValue());
+            return true;
+        });
+        budget.removeIf(key -> finishes.contains(key.finish()));
+        layered.removeAll(finishes);
+        for (String finish : finishes) {
+            Ready ready = shapes.remove(finish);
+            if (ready != null) {
+                ready.shapes().ifPresent(GunShapes::release);
+            }
+        }
+        GunExtras.forget();
+        data.keySet().removeAll(finishes);
+        regionOf.keySet().removeAll(finishes);
+        unpacked.keySet().removeAll(finishes);
+        looseTiles.keySet().removeAll(finishes);
+        reported.removeIf(r -> finishes.stream().anyMatch(f -> r.equals(f) || r.startsWith(f + " (")));
     }
 
     /** The server's own finishes changed: everything is composed again, once, before the next gun is drawn. */

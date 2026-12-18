@@ -132,13 +132,37 @@ class RegionCacheTest {
     }
 
     @Test
+    void aDirectoryThatCannotBeMadeKeepsNothing() throws IOException {
+        Path file = dir.resolve("taken");
+        Files.write(file, new byte[1]);
+        RegionCache cache = new RegionCache(file.resolve("regions"), 1 << 20);
+        String key = "e".repeat(64);
+        cache.put(key, new RegionGenerator.Bins(new byte[]{1}, null, null));
+        assertNull(cache.get(key));
+        cache.fail(key, "no");
+        assertNull(cache.failed(key));
+        assertFalse(cache.usable());
+    }
+
+    @Test
+    void aRefusalUnderOtherLimitsGoes() throws IOException {
+        RegionCache cache = new RegionCache(dir, 1 << 20);
+        String key = "f".repeat(64);
+        Files.writeString(dir.resolve(key + ".failed"), "taczspray region refused 1\nother limits\nno faces");
+        assertNull(cache.failed(key));
+        assertFalse(Files.exists(dir.resolve(key + ".failed")));
+    }
+
+    @Test
     void oldTemporaryFilesAreCleared() throws IOException {
         Path old = dir.resolve("x.region.tmp-1");
         Path fresh = dir.resolve("y.region.tmp-2");
         Files.write(old, new byte[1]);
         Files.write(fresh, new byte[1]);
         Files.setLastModifiedTime(old, FileTime.fromMillis(System.currentTimeMillis() - 7_200_000L));
-        new RegionCache(dir, 1 << 20);
+        RegionCache cache = new RegionCache(dir, 1 << 20);
+        assertTrue(Files.exists(old), "nothing is touched until it is used");
+        cache.size();
         assertFalse(Files.exists(old));
         assertTrue(Files.exists(fresh));
     }

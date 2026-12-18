@@ -36,6 +36,27 @@ public final class RegionLimits {
     /** The values the JSON files of one gun may hold together: the most measured is about 206 thousand. */
     public static final int GUN_VALUES = 1 << 19;
 
+    /**
+     * Every limit a gun's files can be refused by, and what the work counted against {@link #WORK} weighs: a refusal
+     * kept on disk is kept under these, so that one made under other limits is not taken for one under these (they may
+     * be widened without the generator's version being raised). The version test fingerprints the same lines.
+     */
+    public static java.util.List<String> refusals() {
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        parts.add("work " + WORK + " texels " + TEXELS + " pixels " + MARK_PIXELS + " " + REGION_PIXELS + " values "
+                + FILE_VALUES + " " + GUN_VALUES);
+        parts.add("files " + GunInputs.MAX_DISPLAY_BYTES + " " + GunInputs.MAX_MODEL_BYTES + " "
+                + GunInputs.MAX_ANIMATION_BYTES + " " + GunInputs.MAX_JSON_DEPTH + " texture " + TextureAlpha.MAX_SIDE
+                + " " + TextureAlpha.MAX_BYTES + " model " + ModelFaces.MAX_BONES + " " + ModelFaces.DEEPEST + " "
+                + ModelFaces.MAX_CUBES + " " + ModelFaces.MAX_FACES + " " + ModelFaces.MAX_NAME + " written "
+                + TexelsWriter.MAX_N + " " + TexelsWriter.MAX_SIZE + " step "
+                + RegionWork.STEP + " chunk " + RegionWork.Kind.CHUNK);
+        for (RegionWork.Kind k : RegionWork.Kind.values()) {
+            parts.add(k.name() + " " + k.weight);
+        }
+        return parts;
+    }
+
     private RegionLimits() {
     }
 }

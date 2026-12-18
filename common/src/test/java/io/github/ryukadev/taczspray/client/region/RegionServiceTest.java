@@ -102,7 +102,7 @@ class RegionServiceTest {
                 GunSpec.shipped(), "1.2.0", names, generator, new HeapWatch(), Runnable::run,
                 new RegionService.Events() {
                     @Override
-                    public void changed() {
+                    public void changed(String region) {
                         changed.incrementAndGet();
                     }
 
@@ -219,6 +219,71 @@ class RegionServiceTest {
         textures.put("ak47", new byte[]{4});
         reload();
         await(a, AK, RegionSource.Ready.class);
+        assertEquals(1, changed.get(), "textures found to have no region are told it has one now");
+    }
+
+    @Test
+    void aRegionForFilesPutBackMeanwhileIsNotReplacedByTheOldJob() throws IOException {
+        textures.put("ak47", new byte[]{40});
+        AtomicBoolean release = new AtomicBoolean();
+        AtomicInteger count = new AtomicInteger();
+        RegionService a = service((in, cover, work) -> {
+            count.incrementAndGet();
+            // the other files' region takes long and passes no checkpoint while it does
+            while (in.texture()[0] == 41 && !release.get()) {
+                sleep(1);
+            }
+            return shipped(in.gun());
+        });
+        RegionSource.Ready first = (RegionSource.Ready) await(a, AK, RegionSource.Ready.class);
+        textures.put("ak47", new byte[]{41});
+        reload();
+        long until = System.currentTimeMillis() + 10_000;
+        while (count.get() < 2 && System.currentTimeMillis() < until) {
+            a.get(AK);
+            sleep(5);
+        }
+        assertEquals(2, count.get(), "the other files are being generated");
+        // a resource pack switched on and off again: the first files are back
+        textures.put("ak47", new byte[]{40});
+        reload();
+        long reads = a.stats().reads();
+        until = System.currentTimeMillis() + 10_000;
+        while (a.stats().reads() == reads && System.currentTimeMillis() < until) {
+            a.get(AK);
+            sleep(5);
+        }
+        sleep(100);
+        release.set(true);
+        sleep(300);
+        RegionSource.Ready now = (RegionSource.Ready) a.get(AK);
+        assertTrue(now.models() == first.models(), "the region of the files there now stands");
+        assertEquals(0, changed.get());
+    }
+
+    @Test
+    void aCachedRegionThatDoesNotReadIsDroppedAndGeneratedAgain() throws IOException {
+        textures.put("ak47", new byte[]{42});
+        AtomicInteger count = new AtomicInteger();
+        RegionService a = service(counting(count));
+        await(a, AK, RegionSource.Ready.class);
+        a.stop();
+        Path kept;
+        try (var files = Files.list(dir)) {
+            kept = files.filter(f -> f.toString().endsWith(".region")).findFirst().orElseThrow();
+        }
+        String key = kept.getFileName().toString().replace(".region", "");
+        // a well-formed file whose texels say a texture of 16384 x 16384 with 2^27 of them: not believed
+        byte[] lie = java.nio.ByteBuffer.allocate(22).put("DSK1".getBytes(StandardCharsets.US_ASCII))
+                .putShort((short) 3).putShort((short) 16384).putShort((short) 16384).put((byte) 1).put((byte) 0)
+                .putFloat(1f).putShort((short) 0).putInt(1 << 27).array();
+        Files.write(kept, RegionCache.encode(key, new RegionGenerator.Bins(lie, null, null)));
+        RegionService b = service(counting(count));
+        await(b, AK, RegionSource.Ready.class);
+        assertEquals(2, count.get(), "generated again");
+        synchronized (warnings) {
+            assertTrue(warnings.stream().anyMatch(w -> w.contains("does not read")), warnings.toString());
+        }
     }
 
     @Test

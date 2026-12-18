@@ -3,8 +3,8 @@ package io.github.ryukadev.taczspray.client.region;
 import io.github.ryukadev.taczspray.region.GunInputs;
 import io.github.ryukadev.taczspray.region.GunSpec;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
+import io.github.ryukadev.taczspray.client.SkinTexels;
 import io.github.ryukadev.taczspray.region.RegionLimits;
-import io.github.ryukadev.taczspray.region.TextureAlpha;
 
 import javax.annotation.Nullable;
 import java.io.ByteArrayOutputStream;
@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -28,6 +29,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
 import java.util.regex.Pattern;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
@@ -49,8 +51,9 @@ public final class RegionCache {
     private static final String REGION = ".region";
     private static final String FAILED = ".failed";
     private static final Pattern KEY = Pattern.compile("[0-9a-f]{64}");
-    /** As large a model's texels as a region may have ({@link RegionLimits#REGION_PIXELS}, ten bytes each), and more. */
-    static final int MAX_PART = 48 << 20;
+    /** As large a texel file as the generator can write: the most faces a file holds and {@link RegionLimits#TEXELS}. */
+    static final int MAX_PART = SkinTexels.HEAD + 65535 * SkinTexels.FACE_BYTES
+            + RegionLimits.TEXELS * SkinTexels.TEXEL_BYTES;
     /** A refusal's reason, as kept. */
     static final int MAX_REASON = 400;
     /** Temporary files older than this are left over from a game that stopped while writing, and are deleted. */
@@ -59,24 +62,47 @@ public final class RegionCache {
      * The limits a refusal was made under: a refusal kept under other limits is not taken for one under these (the
      * limits may be widened without the generator's version being raised).
      */
-    static final String LIMITS = "work " + RegionLimits.WORK + " texels " + RegionLimits.TEXELS + " pixels "
-            + RegionLimits.MARK_PIXELS + " " + RegionLimits.REGION_PIXELS + " values " + RegionLimits.FILE_VALUES + " "
-            + RegionLimits.GUN_VALUES + " files " + GunInputs.MAX_DISPLAY_BYTES + " " + GunInputs.MAX_MODEL_BYTES + " "
-            + GunInputs.MAX_ANIMATION_BYTES + " " + GunInputs.MAX_JSON_DEPTH + " texture " + TextureAlpha.MAX_SIDE + " "
-            + TextureAlpha.MAX_BYTES;
+    static final String LIMITS = String.join(" | ", RegionLimits.refusals());
 
     private final Path dir;
     private final long capacity;
     private final AtomicLong size = new AtomicLong();
+    /** Opened (the directory made and looked through) on first use, on the thread that uses it. */
+    private boolean opened;
+    /** The directory cannot be used: nothing is kept, everything is worked out again. */
+    private volatile boolean unusable;
 
     /**
+     * Touches nothing on disk: the directory is made and looked through on first use (so on the service's threads).
+     *
      * @param dir      the directory, made when missing; temporary files left in it long ago are deleted
      * @param capacity the bytes the regions may take together before the least lately used go
      */
-    public RegionCache(Path dir, long capacity) throws IOException {
+    public RegionCache(Path dir, long capacity) {
         this.dir = dir;
         this.capacity = capacity;
-        Files.createDirectories(dir);
+    }
+
+    /** False when the directory could not be made or read: the cache then keeps nothing. */
+    public boolean usable() {
+        open();
+        return !unusable;
+    }
+
+    private synchronized void open() {
+        if (opened) {
+            return;
+        }
+        opened = true;
+        try {
+            Files.createDirectories(dir);
+            scan();
+        } catch (IOException | RuntimeException e) {
+            unusable = true;
+        }
+    }
+
+    private void scan() throws IOException {
         long now = System.currentTimeMillis();
         long total = 0;
         try (DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {
@@ -87,7 +113,7 @@ public final class RegionCache {
                         if (now - Files.getLastModifiedTime(f).toMillis() > STALE_TEMP_MS) {
                             Files.deleteIfExists(f);
                         }
-                    } else if (name.endsWith(REGION)) {
+                    } else if (name.endsWith(REGION) || name.endsWith(FAILED)) {
                         total += Files.size(f);
                     }
                 } catch (IOException e) {
@@ -123,6 +149,9 @@ public final class RegionCache {
     @Nullable
     public RegionGenerator.Bins get(String key) {
         Path f = file(key, REGION);
+        if (!usable()) {
+            return null;
+        }
         byte[] raw;
         try {
             if (!Files.isRegularFile(f) || Files.size(f) > 3L * MAX_PART) {
@@ -147,8 +176,11 @@ public final class RegionCache {
 
     /** Keeps a region under {@code key}; a region that cannot be written is only not kept. */
     public void put(String key, RegionGenerator.Bins bins) {
-        byte[] data = encode(key, bins);
         Path f = file(key, REGION);
+        if (!usable()) {
+            return;
+        }
+        byte[] data = encode(key, bins);
         long before = sizeOf(f);
         if (write(f, data)) {
             size.addAndGet(data.length - before);
@@ -160,14 +192,23 @@ public final class RegionCache {
     @Nullable
     public String failed(String key) {
         Path f = file(key, FAILED);
+        if (!usable()) {
+            return null;
+        }
         try {
-            if (!Files.isRegularFile(f) || Files.size(f) > 4096) {
+            if (!Files.isRegularFile(f)) {
+                return null;
+            }
+            if (Files.size(f) > 8192) {
+                delete(f);
                 return null;
             }
             String[] lines = new String(Files.readAllBytes(f), StandardCharsets.UTF_8).split("\n", 3);
             if (lines.length == 3 && lines[0].equals("taczspray region refused " + FORMAT) && lines[1].equals(LIMITS)) {
-                return lines[2];
+                return lines[2].replace('\r', ' ');
             }
+            // made under other limits, or not ours: worked out again, and kept again if refused again
+            delete(f);
             return null;
         } catch (IOException e) {
             return null;
@@ -176,16 +217,36 @@ public final class RegionCache {
 
     /** Keeps the generator's refusal of the files under {@code key}: only a refusal of the files themselves. */
     public void fail(String key, String reason) {
-        String r = reason.replace('\n', ' ');
+        Path f = file(key, FAILED);
+        if (!usable()) {
+            return;
+        }
+        String r = reason.replace('\n', ' ').replace('\r', ' ');
         if (r.length() > MAX_REASON) {
             r = r.substring(0, MAX_REASON);
         }
-        write(file(key, FAILED), ("taczspray region refused " + FORMAT + "\n" + LIMITS + "\n" + r)
-                .getBytes(StandardCharsets.UTF_8));
+        byte[] data = ("taczspray region refused " + FORMAT + "\n" + LIMITS + "\n" + r).getBytes(StandardCharsets.UTF_8);
+        if (write(f, data)) {
+            // counted with the regions, and trimmed with them: a gun pack being worked on leaves one per change
+            size.addAndGet(data.length);
+            trim();
+        }
     }
 
-    /** The bytes the kept regions take. */
+    /** Drops the region kept under {@code key}: what it holds turned out not to be one. */
+    public void drop(String key) {
+        Path f = file(key, REGION);
+        if (usable()) {
+            long before = sizeOf(f);
+            if (delete(f)) {
+                size.addAndGet(-before);
+            }
+        }
+    }
+
+    /** The bytes the kept regions take, as counted when the directory was looked through and since. */
     public long size() {
+        open();
         return size.get();
     }
 
@@ -199,11 +260,16 @@ public final class RegionCache {
     private boolean write(Path f, byte[] data) {
         Path temp = dir.resolve(f.getFileName() + ".tmp-" + UUID.randomUUID());
         try {
+            // the directory may have been deleted while the game runs
+            Files.createDirectories(dir);
             Files.write(temp, data);
             try {
-                Files.move(temp, f, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temp, f, StandardCopyOption.REPLACE_EXISTING);
+                move(temp, f);
+            } catch (FileSystemException e) {
+                // on Windows a file another program holds open (a virus scanner, the indexer) cannot be replaced
+                // for a moment: once more, then not kept this time
+                LockSupport.parkNanos(50_000_000L);
+                move(temp, f);
             }
             return true;
         } catch (IOException e) {
@@ -212,12 +278,20 @@ public final class RegionCache {
         }
     }
 
+    private static void move(Path temp, Path f) throws IOException {
+        try {
+            Files.move(temp, f, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(temp, f, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
     private synchronized void trim() {
         if (size.get() <= capacity) {
             return;
         }
         List<Path> regions = new ArrayList<>();
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*" + REGION)) {
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*{" + REGION + "," + FAILED + "}")) {
             files.forEach(regions::add);
         } catch (IOException e) {
             return;

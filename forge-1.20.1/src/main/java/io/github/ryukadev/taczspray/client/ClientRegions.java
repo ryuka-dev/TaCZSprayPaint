@@ -68,9 +68,14 @@ public final class ClientRegions {
     private ClientRegions() {
     }
 
-    /** The resources' first load is over (from the hook, on any thread): the service may start. */
+    /**
+     * The resources' first load is over (from the hook, on any thread): the service starts, while the loading screen
+     * still shows (what it reads to start, it reads then).
+     */
     public static void firstLoadDone() {
-        LOADED.set(true);
+        if (!LOADED.getAndSet(true)) {
+            Minecraft.getInstance().execute(ClientRegions::service);
+        }
     }
 
     /**
@@ -92,6 +97,11 @@ public final class ClientRegions {
         return index;
     }
 
+    /** For checks: whether {@code -Dtaczspray.dev.regionCheck} still has regions to check. */
+    public static boolean checking() {
+        return check != null && !check.left.isEmpty();
+    }
+
     /** For checks: the resource epoch. */
     public static long resources() {
         return EPOCH.now();
@@ -104,11 +114,7 @@ public final class ClientRegions {
             return unsupported == null ? new io.github.ryukadev.taczspray.client.RegionSource.Pending()
                     : new io.github.ryukadev.taczspray.client.RegionSource.Failed(new IOException(unsupported));
         }
-        if (priority == RegionService.Priority.DRAWN) {
-            return s.get(region);
-        }
-        s.want(region, priority);
-        return s.get(region);
+        return s.get(region, priority);
     }
 
     /** Asks for a region ahead of drawing it; render thread. */
@@ -151,9 +157,12 @@ public final class ClientRegions {
                 names = RegionNames.read(JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
                         .getAsJsonObject(), TaczRelease::choose);
             }
-            Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve(CACHE_DIR);
-            RegionCache cache = new RegionCache(dir, CACHE_BYTES);
             String faults = System.getProperty(FAIL, "");
+            // made faults keep their refusals apart: none is left behind for a game started without them
+            Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve(faults.isEmpty() ? CACHE_DIR
+                    : CACHE_DIR + "-faults");
+            // looked through on first use, on the service's thread
+            RegionCache cache = new RegionCache(dir, CACHE_BYTES);
             GunInputs.Files files = faulty(new GunFilesReader(EPOCH), faults);
             RegionService.Generator generator = faulty((in, cover, work) ->
                     RegionGenerator.generate(in, spec, cover, release, work), faults);
@@ -162,8 +171,8 @@ public final class ClientRegions {
             }
             RegionService.Events events = new RegionService.Events() {
                 @Override
-                public void changed() {
-                    FinishTextures.instance().forgetSoon();
+                public void changed(String region) {
+                    FinishTextures.instance().forgetRegion(region);
                 }
 
                 @Override
@@ -189,8 +198,8 @@ public final class ClientRegions {
             service = new RegionService(new RegionService.Settings(files, EPOCH, cache, spec, release, names,
                     generator, new HeapWatch(), mc::tell, events, Util::getMillis, () -> false));
             service.start();
-            TaczSpray.LOG.info("Regions are worked out for TaCZ {} ({}), kept in {} ({} MB)", TaczRelease.version(),
-                    release, dir, cache.size() >> 20);
+            TaczSpray.LOG.info("Regions are worked out for TaCZ {} ({}), kept in {}", TaczRelease.version(),
+                    release, dir);
             if (check != null) {
                 check.start(names);
                 names.names().forEach(r -> service.want(r, RegionService.Priority.PREDICT));
@@ -213,6 +222,7 @@ public final class ClientRegions {
         // in the hands, then the hotbar, then the rest: the guns likely to be drawn soon
         Inventory inv = mc.player.getInventory();
         FinishTextures textures = FinishTextures.instance();
+        textures.allowReads(2);
         for (int i = 0; i < inv.items.size(); i++) {
             ItemStack stack = inv.items.get(i);
             if (stack.isEmpty() || i == inv.selected) {

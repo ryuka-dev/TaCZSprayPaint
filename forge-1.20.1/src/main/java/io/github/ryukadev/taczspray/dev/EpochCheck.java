@@ -26,6 +26,8 @@ import java.util.zip.ZipOutputStream;
  */
 public final class EpochCheck {
     private static final String PACK = "taczspray-epochcheck.zip";
+    /** The next swap of the game's packs throws, as a pack that would not open does (the check's last step). */
+    private static volatile boolean failSwap;
     private static final int PACK_FORMAT = 15;
     private int ticks;
     private int step;
@@ -42,6 +44,15 @@ public final class EpochCheck {
 
     public static boolean enabled() {
         return Boolean.getBoolean("taczspray.epochcheck");
+    }
+
+    /** For the resource manager's hook: whether to make this swap fail (once, and only while checking). */
+    public static boolean swapFault() {
+        if (!failSwap) {
+            return false;
+        }
+        failSwap = false;
+        return true;
     }
 
     public static void start() {
@@ -100,7 +111,36 @@ public final class EpochCheck {
                 mc.player.connection.sendCommand("reload");
                 wait = 100;
             }
+            case 5 -> {
+                // the server's thread reloads TaCZ's packs while the render thread reloads the resources
+                mark("/tacz reload and F3+T at once");
+                mc.player.connection.sendCommand("tacz reload");
+                pending = mc.reloadResourcePacks();
+                wait = 100;
+            }
+            case 6 -> {
+                mark("a swap that throws");
+                failSwap = true;
+                try {
+                    pending = mc.reloadResourcePacks();
+                    log("the swap did not throw");
+                    bad++;
+                } catch (RuntimeException e) {
+                    log("the swap threw as made to: {}", e.getMessage());
+                }
+                wait = 20;
+            }
+            case 7 -> {
+                // the game's packs were closed under it: F3+T puts new ones in place
+                mark("F3+T after it");
+                pending = mc.reloadResourcePacks();
+            }
             default -> {
+                if (ClientRegions.checking()) {
+                    step--;   // the regions asked for still being worked out: waited for
+                    wait = 100;
+                    return;
+                }
                 RegionService.Stats s = ClientRegions.stats();
                 log("done: {} not as expected; regions {}", bad, s);
                 mc.stop();
@@ -123,13 +163,16 @@ public final class EpochCheck {
         long g = (s == null ? 0 : s.generated()) - generated;
         boolean resourcesExpected = !what.equals("/reload");
         boolean indexExpected = what.startsWith("/");
-        boolean ok = (r > 0) == resourcesExpected && (!indexExpected || i > 0) && g == 0;
+        // with regions still being worked out (a cold cache, every region asked for), some are generated meanwhile
+        boolean ok = (r > 0) == resourcesExpected && (!indexExpected || i > 0) && (g == 0 || ClientRegions.checking())
+                && !ClientRegions.EPOCH.swapping() && !ClientRegions.EPOCH.reloading();
         if (!ok) {
             bad++;
         }
         log("{}: resource epoch +{} (expect {}), index epoch +{} (expect {}), regions worked out again {} (expect 0)"
-                + "{}", what, r, resourcesExpected ? "more than 0" : "0", i, indexExpected ? "more than 0" : "any", g,
-                ok ? "" : " NOT AS EXPECTED");
+                + ", swapping {}, reloading {} (expect false, false){}", what, r, resourcesExpected ? "more than 0" : "0", i,
+                indexExpected ? "more than 0" : "any", g, ClientRegions.EPOCH.swapping(),
+                ClientRegions.EPOCH.reloading(), ok ? "" : " NOT AS EXPECTED");
         what = null;
     }
 

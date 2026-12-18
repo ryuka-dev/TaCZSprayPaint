@@ -60,6 +60,9 @@ public abstract class ReloadableResourceManagerMixin {
     private MultiPackResourceManager taczspray$openNew(PackType type, List<PackResources> packs,
                                                        Operation<MultiPackResourceManager> original) {
         try {
+            if (io.github.ryukadev.taczspray.dev.EpochCheck.swapFault() && taczspray$ours()) {
+                throw new IllegalStateException("epochcheck: the new packs would not open");
+            }
             return original.call(type, packs);
         } catch (Throwable t) {
             if (taczspray$ours()) {

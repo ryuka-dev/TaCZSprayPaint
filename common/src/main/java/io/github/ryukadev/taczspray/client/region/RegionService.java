@@ -75,6 +75,13 @@ public final class RegionService implements RegionSource {
     private static final long POLL_MS = 20;
     /** The epoch of what holds for the rest of the game. */
     private static final long FOR_THIS_GAME = Long.MAX_VALUE;
+    /** For a name no gun's region has: made once, its trace left out (asked for each frame). */
+    private static final Failed NO_SUCH = new Failed(new IOException("no gun's region is called that", null) {
+        @Override
+        public synchronized Throwable fillInStackTrace() {
+            return this;
+        }
+    });
     /** How many threads generate (one at a time). */
     static final int GENERATORS = 2;
 
@@ -86,8 +93,11 @@ public final class RegionService implements RegionSource {
 
     /** What the service tells the game. Called on the service's threads unless said otherwise. */
     public interface Events {
-        /** Regions already handed out changed (their guns' files did): textures made with them are out of date. */
-        void changed();
+        /**
+         * A region already handed out changed (its gun's files did, or it now has texels where it had none): textures
+         * made with it, or found to have none for it, are out of date. Runs on {@link Settings#main}.
+         */
+        void changed(String region);
 
         /** Something the player's log should have. */
         void warn(String message);
@@ -130,6 +140,8 @@ public final class RegionService implements RegionSource {
     private final Set<Job> waiting = new HashSet<>();
     private final Set<Job> alive = new HashSet<>();
     private long reserved;
+    /** After a lack of memory, one region is generated at a time for the rest of the game. Guarded by {@link #lock}. */
+    private boolean oneAtATime;
     private volatile boolean stopped;
     private final List<Thread> threads = new ArrayList<>();
     private final AtomicLong reads = new AtomicLong();
@@ -182,6 +194,11 @@ public final class RegionService implements RegionSource {
         return ask(region, Priority.DRAWN);
     }
 
+    /** A region's texels, or why there are none yet; asks for it as {@code priority}. Never waits. */
+    public Result get(String region, Priority priority) {
+        return ask(region, priority);
+    }
+
     /** Asks for a region ahead of being drawn, or more than as drawn (held, revealed). */
     public void want(String region, Priority priority) {
         ask(region, priority);
@@ -190,7 +207,7 @@ public final class RegionService implements RegionSource {
     private Result ask(String region, Priority priority) {
         RegionNames.Target target = s.names().target(region);
         if (target == null) {
-            return new Failed(new IOException("no gun's region is called " + region));
+            return NO_SUCH;
         }
         Entry en = entries.computeIfAbsent(region, r -> new Entry(r, target));
         long now = s.clock().getAsLong();
@@ -242,19 +259,28 @@ public final class RegionService implements RegionSource {
 
     private void readLoop() {
         while (!stopped) {
-            Entry en = takeToRead();
-            if (en == null) {
-                continue;
-            }
             try {
-                resolve(en);
-            } catch (Throwable t) {
-                if (t instanceof Error && !(t instanceof OutOfMemoryError) && !(t instanceof StackOverflowError)) {
-                    throw t;
+                Entry en = takeToRead();
+                if (en == null) {
+                    continue;
                 }
-                bindFailure(en, s.epoch().now(), null, "could not be looked for: " + t);
-                s.events().warn("region " + en.region + ": " + t);
+                try {
+                    resolve(en);
+                } catch (Throwable t) {
+                    // whatever went wrong costs this region, for this epoch, and the thread goes on
+                    bindFailure(en, s.epoch().now(), null, "could not be looked for: " + t, null);
+                    s.events().warn("region " + en.region + ": " + t);
+                }
+            } catch (Throwable t) {
+                // even what handles a failure may fail (short of memory): the thread is never lost
+                pause();
             }
+        }
+    }
+
+    private void pause() {
+        synchronized (lock) {
+            waitOn(POLL_MS * 5);
         }
     }
 
@@ -279,6 +305,8 @@ public final class RegionService implements RegionSource {
                 }
                 if (best != null) {
                     toRead.remove(best);
+                    // looked for in this epoch from now: asking again while it is read queues it no second time
+                    best.lookedIn = s.epoch().now();
                     best.queued.set(false);
                     return best;
                 }
@@ -292,6 +320,9 @@ public final class RegionService implements RegionSource {
         long e = s.epoch().settled(() -> !stopped);
         if (e < 0) {
             return;
+        }
+        if (en.readIn == e) {
+            return;   // read in this epoch already (queued again while being read)
         }
         GunInputs in;
         try {
@@ -307,15 +338,20 @@ public final class RegionService implements RegionSource {
         }
         en.tries = 0;
         en.lookedIn = e;
+        en.readIn = e;
         String key = RegionCache.key(in, s.spec(), en.target.cover(), s.release());
         in = null;   // the bytes are not kept while the region waits its turn: they are read again to generate it
-        if (key.equals(en.key) && (en.models != null || en.failureKept)) {
-            en.epoch = e;   // the same files: what was found stands
-            return;
+        synchronized (lock) {
+            if (key.equals(en.key) && (en.models != null || en.failureKept)) {
+                // the same files: what was found stands, and whatever was being generated for other files is not
+                detach(en);
+                en.epoch = e;
+                return;
+            }
         }
         String refusal = s.cache().failed(key);
         if (refusal != null) {
-            bindFailure(en, e, key, refusal);
+            bindFailure(en, e, key, refusal, null);
             return;
         }
         RegionGenerator.Bins bins = s.cache().get(key);
@@ -323,15 +359,29 @@ public final class RegionService implements RegionSource {
             try {
                 Models models = models(bins, en.target.cover());
                 cached.incrementAndGet();
-                publish(en, e, key, models);
+                publish(en, e, key, models, null);
                 s.events().found(en.region, key, bins, true);
                 return;
-            } catch (IOException bad) {
+            } catch (IOException | RuntimeException bad) {
+                // not what it says it is: dropped, and generated again
+                s.cache().drop(key);
                 s.events().warn("region " + en.region + ": the cached one does not read (" + bad.getMessage()
                         + "); generating it again");
             }
         }
         generateFor(en, key, e);
+    }
+
+    /** No longer waits for a region being generated for it (guarded by {@link #lock}). */
+    private void detach(Entry en) {
+        String before = en.pendingKey;
+        if (before != null) {
+            Job old = jobs.get(before);
+            if (old != null) {
+                old.wanters.remove(en);
+            }
+            en.pendingKey = null;
+        }
     }
 
     private void readFailed(Entry en, long e, RuntimeException ex) {
@@ -341,6 +391,10 @@ public final class RegionService implements RegionSource {
         }
         if (ex instanceof ResourceUnavailable) {
             unread.incrementAndGet();
+            if (en.triesIn != e) {
+                en.triesIn = e;
+                en.tries = 0;
+            }
             if (en.tries < RETRY_MS.length) {
                 en.retryAt = s.clock().getAsLong() + RETRY_MS[en.tries++];
                 synchronized (lock) {
@@ -353,9 +407,14 @@ public final class RegionService implements RegionSource {
             }
             s.events().warn("region " + en.region + ": the game's resources would not give " + en.target.gun()
                     + "'s files: " + ex.getMessage());
+            if (en.models != null) {
+                // what was found before stays in use until the resources change and it is looked for again
+                en.lookedIn = e;
+                return;
+            }
         }
         // read as far as it went, in this epoch: not kept, looked for again once the resources change
-        bindFailure(en, e, null, ex.getMessage());
+        bindFailure(en, e, null, ex.getMessage(), null);
     }
 
     private void readAgain(Entry en) {
@@ -367,12 +426,8 @@ public final class RegionService implements RegionSource {
 
     private void generateFor(Entry en, String key, long e) {
         synchronized (lock) {
-            String before = en.pendingKey;
-            if (before != null && !before.equals(key)) {
-                Job old = jobs.get(before);
-                if (old != null) {
-                    old.wanters.remove(en);
-                }
+            if (!key.equals(en.pendingKey)) {
+                detach(en);
             }
             en.pendingKey = key;
             Job job = jobs.computeIfAbsent(key, k -> new Job(k, en.target));
@@ -386,9 +441,14 @@ public final class RegionService implements RegionSource {
 
     private void generateLoop() {
         while (!stopped) {
-            Job job = takeToGenerate();
-            if (job != null) {
-                generate(job);
+            try {
+                Job job = takeToGenerate();
+                if (job != null) {
+                    generate(job);
+                }
+            } catch (Throwable t) {
+                // what handles a failure failed too (short of memory): the thread is never lost
+                pause();
             }
         }
     }
@@ -403,6 +463,11 @@ public final class RegionService implements RegionSource {
                 for (Job j : toGenerate) {
                     int rank = j.rank(now);
                     if (rank == Priority.PREWARM.ordinal() && !s.prewarmAllowed().getAsBoolean()) {
+                        continue;
+                    }
+                    // given up for want of memory: not taken up again (its files read again) while another region
+                    // still keeps it; and after a lack of memory, one region at a time
+                    if (!alive.isEmpty() && (j.forMemory || oneAtATime)) {
                         continue;
                     }
                     if (rank > bestRank) {
@@ -420,6 +485,7 @@ public final class RegionService implements RegionSource {
                     toGenerate.remove(best);
                     alive.add(best);
                     best.stop = false;
+                    best.forMemory = false;
                     return best;
                 }
                 waitOn(POLL_MS * 10);
@@ -429,12 +495,28 @@ public final class RegionService implements RegionSource {
     }
 
     private void generate(Job job) {
-        boolean again = false;
+        boolean stoppedHere = false;
         try {
             // the epoch the files are read in now: what is found is bound to it (the same key as looked for)
             long e = s.epoch().settled(() -> !stopped);
             if (e < 0) {
                 return;
+            }
+            // kept meanwhile by a job before this one for the same files (found just as it finished)
+            RegionGenerator.Bins kept = s.cache().get(job.key);
+            if (kept != null) {
+                try {
+                    Models models = models(kept, job.target.cover());
+                    cached.incrementAndGet();
+                    for (Entry en : job.wantersNow()) {
+                        if (publish(en, e, job.key, models, job.key)) {
+                            s.events().found(en.region, job.key, kept, true);
+                        }
+                    }
+                    return;
+                } catch (IOException | RuntimeException bad) {
+                    s.cache().drop(job.key);
+                }
             }
             GunInputs in;
             try {
@@ -459,9 +541,7 @@ public final class RegionService implements RegionSource {
                 refused.incrementAndGet();
                 s.cache().fail(job.key, ex.getMessage());
                 for (Entry en : job.wantersNow()) {
-                    if (job.key.equals(en.pendingKey)) {
-                        bindFailure(en, e, job.key, ex.getMessage());
-                    }
+                    bindFailure(en, e, job.key, ex.getMessage(), job.key);
                 }
                 return;
             }
@@ -478,19 +558,21 @@ public final class RegionService implements RegionSource {
                 return;
             }
             for (Entry en : job.wantersNow()) {
-                if (job.key.equals(en.pendingKey)) {
-                    publish(en, e, job.key, models);
+                if (publish(en, e, job.key, models, job.key)) {
                     s.events().found(en.region, job.key, bins, false);
                 }
             }
         } catch (RegionCheckpoint.Stopped stopped) {
             givenUp.incrementAndGet();
-            again = !this.stopped && !s.epoch().closed() && !job.unwanted();
+            stoppedHere = true;
         } catch (OutOfMemoryError oom) {
+            synchronized (lock) {
+                oneAtATime = true;
+            }
             failAll(job, "not enough memory to work it out on this machine");
             s.events().warn("region " + job.target.gun() + " " + job.target.cover().key()
                     + ": not enough memory to work it out; given up for this game");
-        } catch (StackOverflowError | RuntimeException ex) {
+        } catch (Throwable ex) {
             // the generator's fault, not the files': not kept, not tried again this game
             failAll(job, "could not be worked out: " + ex);
             s.events().warn("region " + job.target.gun() + " " + job.target.cover().key() + ": " + ex);
@@ -502,10 +584,20 @@ public final class RegionService implements RegionSource {
                 alive.remove(job);
                 reserved -= job.reserved;
                 job.reserved = 0;
-                if (again) {
+                // decided here, under the lock, so that a region that joined the job as it ended is not left waiting
+                if (stoppedHere && !stopped && !s.epoch().closed() && !job.unwanted()) {
                     toGenerate.add(job);
                 } else {
                     jobs.remove(job.key, job);
+                    for (Entry en : job.wanters) {
+                        if (job.key.equals(en.pendingKey)) {
+                            // joined after the others were served: looked for again (found in the cache, if kept)
+                            en.pendingKey = null;
+                            en.lookedIn = -1;
+                            en.readIn = -1;
+                            lookFor(en);
+                        }
+                    }
                 }
                 lock.notifyAll();
             }
@@ -513,22 +605,23 @@ public final class RegionService implements RegionSource {
     }
 
     private void lookForAgain(Job job) {
-        for (Entry en : job.wantersNow()) {
-            if (job.key.equals(en.pendingKey)) {
-                en.pendingKey = null;
-                en.epoch = -1;
-                en.lookedIn = -1;
-                lookFor(en);
+        synchronized (lock) {
+            for (Entry en : job.wantersNow()) {
+                if (job.key.equals(en.pendingKey)) {
+                    en.pendingKey = null;
+                    en.epoch = -1;
+                    en.lookedIn = -1;
+                    en.readIn = -1;
+                    lookFor(en);
+                }
             }
         }
     }
 
     private void failAll(Job job, String why) {
         for (Entry en : job.wantersNow()) {
-            if (job.key.equals(en.pendingKey)) {
-                // for this game only: bound to no key, so a later epoch looks again
-                bindFailure(en, FOR_THIS_GAME, null, why);
-            }
+            // for this game only: bound to no key, and never looked for again
+            bindFailure(en, FOR_THIS_GAME, null, why, job.key);
         }
     }
 
@@ -606,22 +699,22 @@ public final class RegionService implements RegionSource {
                     Job least = leastAliveBut(null);
                     if (least != null && least != job && alive.size() > 1) {
                         least.stop = true;
+                        least.forMemory = true;
                     } else if (least == job && alive.size() > 1) {
                         job.stop = true;
+                        job.forMemory = true;
                         check(job);
                     }
                 }
                 long now = s.clock().getAsLong();
-                boolean prewarmHeld = job.rank(now) == Priority.PREWARM.ordinal()
-                        && !s.prewarmAllowed().getAsBoolean();
-                if (outranked(job, now) || prewarmHeld) {
+                if (job.rank(now) == Priority.PREWARM.ordinal() && !s.prewarmAllowed().getAsBoolean()) {
+                    // wanted only ahead, and that is not allowed now: given up (taken up again when it is), so as
+                    // not to hold a thread a region being drawn needs
+                    throw new RegionCheckpoint.Stopped();
+                }
+                if (outranked(job, now)) {
                     holder = null;
                     lock.notifyAll();
-                    while (!s.prewarmAllowed().getAsBoolean()
-                            && job.rank(s.clock().getAsLong()) == Priority.PREWARM.ordinal()) {
-                        waitOn(POLL_MS * 5);
-                        check(job);
-                    }
                     acquire(job);
                 }
             }
@@ -643,6 +736,12 @@ public final class RegionService implements RegionSource {
                     long now = s.clock().getAsLong();
                     if (least != null && least.rank(now) <= job.rank(now)) {
                         least.stop = true;
+                        least.forMemory = true;
+                    } else if (outranked(job, now)) {
+                        // the one keeping memory is wanted more and waits for this one's turn: this one gives way
+                        job.stop = true;
+                        job.forMemory = true;
+                        check(job);
                     }
                     waitOn(POLL_MS);
                 }
@@ -675,60 +774,79 @@ public final class RegionService implements RegionSource {
         try {
             lock.wait(ms);
         } catch (InterruptedException e) {
-            // never interrupted on purpose; carry the flag on, and clear it before any read (see Files)
-            Thread.currentThread().interrupt();
+            // never interrupted on purpose, and the flag is not carried on: with it set, every wait would throw at
+            // once without letting go of the lock, and the render thread waits for the lock to ask
         }
     }
 
     // ---- results
 
-    private void publish(Entry en, long e, String key, Models models) {
+    /**
+     * Binds what was found to a region.
+     *
+     * @param onlyFor when given, only if the region still waits for that key (a job's result: the region may have
+     *                been found to be other files meanwhile); otherwise whatever it waited for is let go
+     * @return whether it was bound
+     */
+    private boolean publish(Entry en, long e, String key, Models models, @Nullable String onlyFor) {
         boolean replaced;
-        synchronized (en) {
-            replaced = en.models != null && !key.equals(en.key);
+        synchronized (lock) {
+            if (onlyFor != null && !onlyFor.equals(en.pendingKey)) {
+                return false;
+            }
+            detach(en);
+            // textures made with the old texels, or found to have none, are out of date
+            replaced = (en.models != null && !key.equals(en.key)) || en.failure != null;
             en.models = models;
             en.key = key;
             en.failure = null;
             en.failureKept = false;
             en.epoch = e;
-            if (key.equals(en.pendingKey)) {
-                en.pendingKey = null;
-            }
         }
         if (replaced) {
-            s.main().execute(s.events()::changed);
+            s.main().execute(() -> s.events().changed(en.region));
         }
+        return true;
     }
 
-    private void bindFailure(Entry en, long e, @Nullable String key, String why) {
-        synchronized (en) {
+    /** As {@link #publish}, for a reason the region has none. */
+    private void bindFailure(Entry en, long e, @Nullable String key, String why, @Nullable String onlyFor) {
+        boolean hadModels;
+        synchronized (lock) {
+            if (onlyFor != null && !onlyFor.equals(en.pendingKey)) {
+                return;
+            }
+            detach(en);
             en.failure = new IOException(en.target.gun() + " " + en.target.cover().key() + ": " + why);
             en.failureKept = key != null;
             en.key = key;
-            boolean hadModels = en.models != null;
+            hadModels = en.models != null;
             en.models = null;
             en.epoch = e;
-            en.pendingKey = null;
-            if (hadModels) {
-                s.main().execute(s.events()::changed);
-            }
+        }
+        if (hadModels) {
+            s.main().execute(() -> s.events().changed(en.region));
         }
         s.events().failed(en.region, why);
     }
 
     /** A region's texels as the textures index them, from what the generator wrote. */
     static Models models(RegionGenerator.Bins bins, GunSpec.Cover cover) throws IOException {
-        SkinTexels main = SkinTexels.read(new ByteArrayInputStream(bins.main()));
-        SkinTexels lod = bins.lod() == null ? null : SkinTexels.read(new ByteArrayInputStream(bins.lod()));
+        SkinTexels main = read(bins.main());
+        SkinTexels lod = bins.lod() == null ? null : read(bins.lod());
         SkinTexels painted = main;
         if (bins.mags() != null) {
             try {
-                painted = main.with(SkinTexels.read(new ByteArrayInputStream(bins.mags())));
+                painted = main.with(read(bins.mags()));
             } catch (IllegalArgumentException e) {
                 throw new IOException("the longer magazines' texels do not fit: " + e.getMessage());
             }
         }
         return new Models(main, lod, painted);
+    }
+
+    private static SkinTexels read(byte[] bytes) throws IOException {
+        return SkinTexels.read(new ByteArrayInputStream(bytes), bytes.length);
     }
 
     // ---- state
@@ -746,8 +864,12 @@ public final class RegionService implements RegionSource {
         volatile String key;
         /** The epoch what was found is bound to; -1 for none, {@link #FOR_THIS_GAME} for this game. */
         volatile long epoch = -1;
-        /** The epoch it was last looked for in (its files read and keyed); -1 for none. */
+        /** The epoch it was last looked for in (taken to be read, or its files read and keyed); -1 for none. */
         volatile long lookedIn = -1;
+        /** The epoch its files were last read and keyed in; -1 for none. */
+        volatile long readIn = -1;
+        /** The epoch {@link #tries} counts in: the reads put off are counted again in each. */
+        volatile long triesIn = -1;
         /** The key being generated for it. */
         volatile String pendingKey;
         volatile long retryAt;
@@ -788,6 +910,8 @@ public final class RegionService implements RegionSource {
         final RegionNames.Target target;
         final Set<Entry> wanters = ConcurrentHashMap.newKeySet();
         volatile boolean stop;
+        /** Given up to leave memory to another: not taken up while another region is generated. Under the lock. */
+        boolean forMemory;
         long reserved;
 
         Job(String key, RegionNames.Target target) {
