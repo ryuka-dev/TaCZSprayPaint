@@ -67,7 +67,8 @@ class RegionVersionTest {
 
     static String fingerprint() throws IOException {
         List<String> parts = new ArrayList<>();
-        parts.add("work " + RegionLimits.WORK + " texels " + RegionLimits.TEXELS);
+        parts.add("work " + RegionLimits.WORK + " texels " + RegionLimits.TEXELS + " pixels " + RegionLimits.MARK_PIXELS
+                + " " + RegionLimits.REGION_PIXELS + " values " + RegionLimits.FILE_VALUES + " " + RegionLimits.GUN_VALUES);
         // the other limits a gun is refused by
         parts.add("files " + GunInputs.MAX_DISPLAY_BYTES + " " + GunInputs.MAX_MODEL_BYTES + " "
                 + GunInputs.MAX_ANIMATION_BYTES + " " + GunInputs.MAX_JSON_DEPTH + " texture " + TextureAlpha.MAX_SIDE

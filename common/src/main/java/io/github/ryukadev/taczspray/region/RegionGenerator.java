@@ -47,6 +47,7 @@ public final class RegionGenerator {
      * @throws RegionCheckpoint.Stopped    when the checkpoint gives the region up
      */
     public static Bins generate(GunInputs in, GunSpec spec, GunSpec.Cover cover, String release, RegionWork work) {
+        in.checkValues();
         JsonObject geometry = in.geometry(work);
         TextureAlpha alpha = TextureAlpha.read(in.texture(), work);
         GunSpec.Region region = spec.region(in.gun(), cover, release, geometry);
@@ -55,6 +56,9 @@ public final class RegionGenerator {
         PaintRegion.Result near = PaintRegion.mark(alpha, geometry,
                 PaintRegion.Selection.bones(region.include(), region.exclude(), moving), work);
         byte[] main = TexelsWriter.write(near.texels(), alpha.width(), alpha.height(), near.texelSize(), scale, work);
+        // only the near model's texel size is wanted from here on: its texels go now, not at the end of the region
+        double nearTexelSize = near.texelSize();
+        near = null;
 
         byte[] lod = null;
         JsonObject far = in.farGeometry(work);
@@ -70,8 +74,8 @@ public final class RegionGenerator {
         if (cover == GunSpec.Cover.FULL) {
             List<PaintRegion.Texel> texels = MagRegion.mark(alpha, geometry, GunSpec.roots(geometry), moving, work);
             if (!texels.isEmpty()) {
-                mags = TexelsWriter.write(texels, alpha.width(), alpha.height(), TexelsWriter.f32(near.texelSize()),
-                        TexelsWriter.magnification(near.texelSize(), alpha.width(), alpha.height()), scale, work);
+                mags = TexelsWriter.write(texels, alpha.width(), alpha.height(), TexelsWriter.f32(nearTexelSize),
+                        TexelsWriter.magnification(nearTexelSize, alpha.width(), alpha.height()), scale, work);
             }
         }
         return new Bins(main, lod, mags);

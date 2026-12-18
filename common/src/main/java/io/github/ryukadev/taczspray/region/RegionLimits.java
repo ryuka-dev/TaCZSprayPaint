@@ -17,6 +17,24 @@ public final class RegionLimits {
      * 1.1 million.
      */
     public static final int TEXELS = 1 << 21;
+    /**
+     * The pixels one marking may look at, counted before it starts (so before it takes the memory): each painted face's
+     * rectangle on the texture, a pixel under many faces counted once for each. The most measured is about 0.87
+     * million; past this the faces are stacked over one another many times, which only a made-up gun does.
+     */
+    public static final int MARK_PIXELS = 1 << 21;
+    /**
+     * The pixels the markings of one region may look at together (near model, far model, each of the longer
+     * magazines' levels): the most measured is about 1.1 million.
+     */
+    public static final int REGION_PIXELS = 3 << 20;
+    /**
+     * The values one JSON file may hold, counted before it is read into a tree (see {@link GunInputs}): the most
+     * measured is about 97 thousand.
+     */
+    public static final int FILE_VALUES = 1 << 18;
+    /** The values the JSON files of one gun may hold together: the most measured is about 206 thousand. */
+    public static final int GUN_VALUES = 1 << 19;
 
     private RegionLimits() {
     }
