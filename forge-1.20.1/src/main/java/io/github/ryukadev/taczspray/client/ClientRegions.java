@@ -250,6 +250,9 @@ public final class ClientRegions {
 
     /** The game shuts down (or its resource manager closes): nothing more is read, generated or written. */
     public static void close() {
+        if (!EPOCH.closed()) {
+            TaczSpray.LOG.info("Regions stopped: nothing more is read, worked out or kept");
+        }
         EPOCH.close();
         RegionService s = service;
         if (s != null) {
