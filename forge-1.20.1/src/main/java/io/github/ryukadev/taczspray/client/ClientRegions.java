@@ -50,6 +50,8 @@ public final class ClientRegions {
     static final long CACHE_BYTES = 512L << 20;
     /** Development: checks every region worked out against the one the jar ships, in the log only. */
     static final String CHECK = "taczspray.dev.regionCheck";
+    /** The frozen hashes the check compares with: the repository's {@code common/src/test/resources/regions-sha.json}. */
+    static final String HASHES = "taczspray.dev.regionCheck.hashes";
     /** Development: makes the service fail as given ({@link #faults}). */
     static final String FAIL = "taczspray.dev.regionFail";
     private static final int PREDICT_EVERY = 10;
@@ -323,6 +325,9 @@ public final class ClientRegions {
         private final AtomicInteger failedCount = new AtomicInteger();
         private long reportedAt;
         private boolean done;
+        /** {directory: {file: SHA-256}}; null when none was given, and then every region differs. */
+        @Nullable
+        private final com.google.gson.JsonObject hashes = hashes();
 
         void start(RegionNames names) {
             left.addAll(names.names());
@@ -336,11 +341,17 @@ public final class ClientRegions {
             String[] files = {"main.bin", "lod.bin", "mags.bin"};
             byte[][] got = {bins.main(), bins.lod(), bins.mags()};
             StringBuilder diff = new StringBuilder();
-            for (int i = 0; i < files.length; i++) {
-                byte[] shipped = shipped(region, files[i]);
-                if (!Arrays.equals(shipped, got[i])) {
-                    diff.append(' ').append(files[i]).append(shipped == null ? " (not shipped)" : got[i] == null
-                            ? " (not made)" : " (" + got[i].length + " bytes, shipped " + shipped.length + ")");
+            com.google.gson.JsonObject want = hashes == null ? null : hashes.getAsJsonObject(region);
+            if (want == null) {
+                diff.append(hashes == null ? " (no frozen hashes given)" : " (no frozen hashes for it)");
+            } else {
+                for (int i = 0; i < files.length; i++) {
+                    String frozen = want.has(files[i]) ? want.get(files[i]).getAsString() : null;
+                    String made = got[i] == null ? null : sha256(got[i]);
+                    if (!java.util.Objects.equals(frozen, made)) {
+                        diff.append(' ').append(files[i]).append(frozen == null ? " (none frozen)" : made == null
+                                ? " (not made)" : " (" + got[i].length + " bytes, not as frozen)");
+                    }
                 }
             }
             if (cached) {
@@ -379,12 +390,26 @@ public final class ClientRegions {
         }
 
         @Nullable
-        private static byte[] shipped(String region, String file) {
-            try (InputStream in = ClientRegions.class.getResourceAsStream(
-                    "/assets/" + TaczSpray.MOD_ID + "/finishes/" + region + "/" + file)) {
-                return in == null ? null : in.readAllBytes();
-            } catch (IOException e) {
+        private static com.google.gson.JsonObject hashes() {
+            String path = System.getProperty(HASHES);
+            if (path == null) {
+                TaczSpray.LOG.error("regionCheck: no -D{}=<regions-sha.json>: nothing to compare with", HASHES);
                 return null;
+            }
+            try {
+                return JsonParser.parseString(java.nio.file.Files.readString(Path.of(path), StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+            } catch (IOException | RuntimeException e) {
+                TaczSpray.LOG.error("regionCheck: {} does not read: {}", path, e.toString());
+                return null;
+            }
+        }
+
+        private static String sha256(byte[] b) {
+            try {
+                return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(b));
+            } catch (java.security.NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
             }
         }
     }

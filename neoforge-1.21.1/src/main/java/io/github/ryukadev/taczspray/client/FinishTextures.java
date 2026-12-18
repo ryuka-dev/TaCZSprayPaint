@@ -51,10 +51,10 @@ import java.util.Set;
  * Draws each painted gun with its own texture: the gun's texture from the player's game, with the finish's pattern,
  * wear and scratches composited on top, by the numbers the server rolled for that gun ({@link Finish}).
  *
- * <p>The finish's data comes from this mod's resources, {@code taczspray:finishes/<finish>/}: {@code pattern.png},
- * {@code finish.json}, and the painted texels {@code main.bin}, {@code lod.bin} there or, when {@code finish.json}
- * names a directory under {@code texels}, in the shared {@code finishes/<texels>/} that every finish on that gun and
- * region uses (one per TaCZ release where the releases' models differ). TaCZ's own textures are never shipped; they are read from the player's game.
+ * <p>The finish's data comes from this mod's resources, {@code taczspray:finishes/<finish>/}: {@code pattern.png} and
+ * {@code finish.json}, whose {@code texels} names the region every finish on that gun and cover paints (one per TaCZ
+ * release where the releases' models differ). The region's texels are worked out from the gun's model in the
+ * player's game ({@link ClientRegions}). TaCZ's own textures are never shipped; they are read from the player's game.
  *
  * <p>A server owner's own finish ({@code custom_<folder>}) comes from the server instead ({@link ClientCatalog}), and
  * is painted where ours of the same cover are on that gun: {@code finishes/regions.json} names the directory.
@@ -356,7 +356,6 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private long ceiling = BUDGET_MB << 20;
     private final Map<String, Optional<FinishData>> data = new HashMap<>();
     /** The texels a finish keeps in its own directory (none of the mod's do; a resource pack's may). */
-    private final ShippedRegions shared = new ShippedRegions(FinishTextures::open, DATA);
     /** The mod's layouts, read once: they come with the mod and do not change while the game runs. */
     private Layouts layouts;
     /**
@@ -1033,19 +1032,18 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 report(finish, "finish.json version " + json.get("v") + " is newer than this mod reads");
                 return Optional.empty();
             }
-            // the texels: the finish's own, or a directory every finish on that gun and region shares (first, so that a
-            // finish whose region is being worked out reads no more than its finish.json until it is ready)
-            SkinTexels[] models;
-            if (json.has("texels")) {
-                String from = texelsFor(json.get("texels"));
-                if (!from.matches("[a-z0-9_]+")) {
-                    throw new IOException("bad texels directory " + from);
-                }
-                regionOf.put(finish, from);
-                models = shared(from);
-            } else {
-                models = shared.own(finish).array();
+            // the region every finish on that gun and cover paints (first, so that a finish whose region is being worked
+            // out reads no more than its finish.json until it is ready)
+            if (!json.has("texels")) {
+                report(finish, "finish.json names no region (\"texels\"); a finish's own texel files are no longer read");
+                return Optional.empty();
             }
+            String from = texelsFor(json.get("texels"));
+            if (!from.matches("[a-z0-9_]+")) {
+                throw new IOException("bad texels directory " + from);
+            }
+            regionOf.put(finish, from);
+            SkinTexels[] models = shared(from);
             int[][] tile = readImage(rm, TaczSpray.id(dir + "pattern.png"))
                     .orElseThrow(() -> new IOException("no pattern.png"));
             return Optional.of(new FinishData(models[0], models[1], tile[0], tile[1][0], json.get("pixel").getAsDouble(),
@@ -1276,13 +1274,6 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return o.has(name) ? o.get(name).getAsDouble() : 0;
     }
 
-    /** One of the mod's files, from the game's resources (so a resource pack may stand in), or null. */
-    @Nullable
-    private static InputStream open(String path) throws IOException {
-        Optional<Resource> r = Minecraft.getInstance().getResourceManager().getResource(TaczSpray.id(path));
-        return r.isEmpty() ? null : r.get().open();
-    }
-
     /**
      * A gun's own texture, from the player's game. TaCZ binds the file's own location ("tacz:textures/gun/uv/x.png":
      * its display loader turns "tacz:gun/uv/x" into that), so it is read as it is.
@@ -1325,13 +1316,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * in the gun packs the game has lays its texture out as the default gun packs' guns of that layout do. Says once
      * why not.
      *
-     * @param key the gun's {@link io.github.ryukadev.taczspray.region.LayoutKey} as its region was worked out, or
-     *            null when that is not known (a region the mod carries, laid out as frozen)
+     * @param key the gun's {@link io.github.ryukadev.taczspray.region.LayoutKey} as its region was worked out
      */
-    private boolean laidOut(String finish, String gun, String layout, @Nullable String key) {
-        if (key == null) {
-            return true;
-        }
+    private boolean laidOut(String finish, String gun, String layout, String key) {
         try {
             if (layouts == null) {
                 layouts = Layouts.load(TaczRelease.version());
@@ -1455,7 +1442,6 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         regionOf.clear();
         unpacked.clear();
         // the regions are the region service's: kept across reloads, and looked for again by it
-        shared.forget();
         bases.clear();
         reported.clear();
         looseTiles.clear();

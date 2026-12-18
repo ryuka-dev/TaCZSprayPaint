@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,20 +50,9 @@ class RegionServiceTest {
         services.forEach(RegionService::stop);
     }
 
-    private static byte[] bin(String region, String file) {
-        try (InputStream in = RegionServiceTest.class.getResourceAsStream(
-                "/assets/taczspray/finishes/" + region + "/" + file)) {
-            return in == null ? null : in.readAllBytes();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    /** The shipped region of a gun, as if generated. */
+    /** A gun's region, as if generated: a small one of its own; the AK has longer magazines. */
     private static RegionGenerator.Bins shipped(String gun) {
-        String region = gun + "_full_12";
-        return new RegionGenerator.Bins(bin(region, "main.bin"), bin(region, "lod.bin"), bin(region, "mags.bin"),
-                "e".repeat(64));
+        return io.github.ryukadev.taczspray.region.SmallRegions.of(gun, gun.equals("ak47"));
     }
 
     private GunInputs.Files files() {

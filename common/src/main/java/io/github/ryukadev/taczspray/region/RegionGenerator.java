@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * One region of one gun, as the files the mod has shipped: {@code main.bin} (the near model), {@code lod.bin} (the far
+ * One region of one gun, as the files the mod once shipped and now works out in the game: {@code main.bin} (the near model), {@code lod.bin} (the far
  * model, where the gun has one) and, for the whole gun, {@code mags.bin} (the longer magazines' own texels, where it has
  * any). The generator these were made with is {@code pack._main_and_lod} and {@code pack._mags}; this gives the same
  * bytes from the same files.

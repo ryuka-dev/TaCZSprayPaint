@@ -65,8 +65,8 @@ class LayoutsTest {
     }
 
     /**
-     * The sizes are those of the regions the mod shipped: what the server read from their files before the table
-     * (runs while the files are there).
+     * The sizes are those of the regions the mod once shipped, which the server read from their files before the
+     * table: as the region export has them ({@code ./gradlew :common:regionExport}; skipped without one).
      */
     @Test
     void sizesAsTheShippedRegions() throws IOException {
@@ -87,13 +87,19 @@ class LayoutsTest {
                 assertArrayEquals(lod, layouts.farSize(dir), dir);
             }
         }
-        org.junit.jupiter.api.Assumptions.assumeTrue(compared > 0, "the jar ships no regions to compare with");
+        org.junit.jupiter.api.Assumptions.assumeTrue(compared > 0, "no region export to compare with");
         assertEquals(table.size(), compared, "every directory compared");
     }
 
     private static int[] header(String dir, String file) throws IOException {
-        try (InputStream in = LayoutsTest.class.getResourceAsStream("/assets/taczspray/finishes/" + dir + "/" + file)) {
-            return in == null ? null : SkinTexels.size(in);
+        // the tests run in common/; the export is the repository's
+        java.nio.file.Path p = java.nio.file.Path.of(System.getProperty("taczspray.parity.root", ".."))
+                .resolve("build/regions-java").resolve(dir).resolve(file);
+        if (!java.nio.file.Files.isRegularFile(p)) {
+            return null;
+        }
+        try (InputStream in = java.nio.file.Files.newInputStream(p)) {
+            return SkinTexels.size(in);
         }
     }
 

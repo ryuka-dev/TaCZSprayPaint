@@ -114,9 +114,12 @@ class SkinTexelsUntrustedTest {
         }
     }
 
+    /** Every region file the default gun packs make reads, as the region export has them (skipped without one). */
     @Test
-    void everyFileTheModShipsReads() throws IOException {
-        Path root = Path.of("src/main/resources/assets/taczspray/finishes");
+    void everyRegionOfTheDefaultPacksReads() throws IOException {
+        Path root = Path.of(System.getProperty("taczspray.parity.root", "..")).resolve("build/regions-java");
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isRegularFile(root.resolve("export.json")),
+                "no region export");
         List<Path> bins;
         try (Stream<Path> files = Files.walk(root)) {
             bins = files.filter(f -> f.toString().endsWith(".bin")).toList();

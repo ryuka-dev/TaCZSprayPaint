@@ -308,18 +308,19 @@ class RegionParityTest {
         }
     }
 
-    /** The shipped file, while the jar still has it (to say where a difference is); null once it is gone. */
+    /**
+     * The frozen file, from the region export ({@code ./gradlew :common:regionExport}, which writes only files that
+     * are as frozen) when there is one, to say where a difference is; null without.
+     */
     private static byte[] shipped(String dir, String file) throws IOException {
-        try (InputStream in = RegionParityTest.class.getResourceAsStream("/assets/taczspray/finishes/" + dir + "/"
-                + file)) {
-            return in == null ? null : in.readAllBytes();
-        }
+        Path p = PaintRegionParityTest.root().resolve("build/regions-java").resolve(dir).resolve(file);
+        return Files.isRegularFile(p) ? Files.readAllBytes(p) : null;
     }
 
     /** Where two region files first differ, by the format's layout of the generated one. */
     static String firstDifference(byte[] got, byte[] want) {
         if (want == null) {
-            return "(the shipped file is gone; only its hash is left)";
+            return "(no region export to compare with: ./gradlew :common:regionExport)";
         }
         int n = Math.min(got.length, want.length);
         int at = 0;
