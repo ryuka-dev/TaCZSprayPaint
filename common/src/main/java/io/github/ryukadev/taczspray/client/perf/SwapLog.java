@@ -221,6 +221,17 @@ public final class SwapLog {
         kind[i] = (byte) k.ordinal();
     }
 
+    /**
+     * Forgets the hand as it was, and drops a change still open without recording it: the next frame is read as the
+     * first. For when the player is another object (another world, a rejoin, a respawn).
+     */
+    public void forget() {
+        started = false;
+        open = false;
+        lastRef = null;
+        lastGun = null;
+    }
+
     /** Forgets every change recorded (not the hand as it is). */
     public void reset() {
         written = 0;

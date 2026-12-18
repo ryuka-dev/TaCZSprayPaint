@@ -61,6 +61,22 @@ class SwapLogTest {
     }
 
     @Test
+    void anotherPlayerIsAFirstSightAndDropsWhatWasOpen() {
+        Clocked c = new Clocked(8);
+        c.frame(0, 0, new Stack("tacz:ak47", F1));
+        c.frame(16, 1, new Stack("tacz:m4a1", F2));
+        assertTrue(c.log.waiting());
+        // the world is left with the change open; in the next one another painted gun is in another slot
+        c.log.forget();
+        assertFalse(c.log.waiting());
+        c.frame(5000, 2, new Stack("tacz:awp", F1));
+        assertFalse(c.log.waiting());
+        assertEquals(0, c.log.size());
+        c.frame(5016, 3, new Stack("tacz:ak47", F2));
+        assertTrue(c.log.waiting());
+    }
+
+    @Test
     void aSteadyHandReadsNeitherTheStackNorTheClock() {
         Clocked c = new Clocked(8);
         Stack held = new Stack("tacz:ak47", F1);

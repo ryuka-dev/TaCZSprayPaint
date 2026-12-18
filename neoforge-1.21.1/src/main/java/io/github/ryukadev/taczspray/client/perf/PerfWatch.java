@@ -74,6 +74,9 @@ public final class PerfWatch {
         }
     }
 
+    /** The player the hand was last read from, by identity. */
+    private static LocalPlayer lastPlayer;
+
     private PerfWatch() {
     }
 
@@ -82,11 +85,16 @@ public final class PerfWatch {
     public static void frame(RenderFrameEvent.Pre event) {
         Meter.RENDER.frame();
         LocalPlayer player = Minecraft.getInstance().player;
+        if (player != lastPlayer) {
+            // another world, a rejoin, a respawn: what was in the hand before is not a change
+            lastPlayer = player;
+            SwapLog.RENDER.forget();
+        }
         if (player == null) {
             return;
         }
-        int slot = player.getInventory().selected;
-        SwapLog.RENDER.observe(slot, player.getInventory().getItem(slot), HAND);
+        // getSelected, not getItem(slot): that one walks the compartments with an iterator, a new one each frame
+        SwapLog.RENDER.observe(player.getInventory().selected, player.getInventory().getSelected(), HAND);
     }
 
     /**

@@ -6,17 +6,20 @@ import io.github.ryukadev.taczspray.Checks;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.perf.SwapLog;
 import io.github.ryukadev.taczspray.item.ModItems;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 
@@ -37,12 +40,18 @@ public final class SwapCheck {
     private static final int SETTLE = 60;
     private static final int STEP = 40;
     /**
-     * How far the time from a change to its showing may be from TaCZ's put-away time: TaCZ notices the new slot on a
-     * client tick, so up to a tick early or late; after the put-away the game's own hand still lowers and rises to the
-     * new item, 0.4 of the way a tick, so up to three ticks more, and a frame.
+     * How far the time from a change to its showing may be from TaCZ's put-away time. TaCZ keeps the old gun 50 ms
+     * past the put-away and notices the new slot on a client tick, so the window is never shorter than the put-away
+     * (but for a frame's rounding). Past that: TaCZ before 1.1.8 sets the hand's height itself, so a tick and the 50 ms
+     * (measured 33 to 65 ms more on 1.1.6); from 1.1.8 the game's own hand still lowers and rises to the new item, 0.4
+     * of the way a tick, so up to three ticks more (measured 77 to 139 ms on 1.1.8, 1.2.0 and NeoForge).
      */
-    private static final long EARLY_MS = 60;
-    private static final long LATE_MS = 210;
+    private static final long EARLY_MS = 20;
+
+    private static long lateMs() {
+        String tacz = TaczRelease.version();
+        return tacz.startsWith("1.1.6") || tacz.startsWith("1.1.7") ? 120 : 210;
+    }
     private static final String[] GUNS = {"tacz:ak47", "tacz:m4a1", "tacz:deagle", "tacz:hk_mp5a5", "tacz:glock_17",
             "tacz:aug", "tacz:m700", "tacz:scar_l", "tacz:rpg7", "tacz:m870"};
 
@@ -67,6 +76,7 @@ public final class SwapCheck {
     public static void start() {
         SwapCheck check = new SwapCheck();
         MinecraftForge.EVENT_BUS.addListener(check::tick);
+        MinecraftForge.EVENT_BUS.addListener(check::chat);
     }
 
     private void tick(TickEvent.ClientTickEvent event) {
@@ -140,6 +150,8 @@ public final class SwapCheck {
             case 13 -> {
                 // that perf ran on the client is read from the log by the script: its lines start [perf]
                 checks.check("give reached the server", count(mc) > cansBefore, cansBefore + " cans, now " + count(mc));
+                // with no ten-pull in either hand the server says so: that line coming back is choose having reached it
+                checks.check("choose reached the server", choseAnswered, "no answer to /taczspray choose");
                 checks.summary();
                 TaczSpray.LOG.info("[swaps] done");
                 mc.stop();
@@ -215,14 +227,26 @@ public final class SwapCheck {
                     + ", expected " + (e.kind() == null ? "any" : e.kind()) + " " + e.outcome());
             if (e.putAwayMs() >= 0) {
                 long window = (log.shownAt(k) - log.knownAt(k)) / 1_000_000;
+                // what the window takes beyond TaCZ's put-away, logged every time: the bounds are to come from these
+                TaczSpray.LOG.info("[swaps] window {} ms, put-away {} ms, beyond it {} ms", window, e.putAwayMs(),
+                        window - e.putAwayMs());
                 checks.check(e.step() + ": window is the put-away",
-                        window >= e.putAwayMs() - EARLY_MS && window <= e.putAwayMs() + LATE_MS,
+                        window >= e.putAwayMs() - EARLY_MS && window <= e.putAwayMs() + lateMs(),
                         window + " ms, TaCZ puts the gun away in " + e.putAwayMs() + " ms");
             }
         }
     }
 
     private int cansBefore;
+    private boolean choseAnswered;
+
+    /** The server's answer to {@code /taczspray choose} with nothing to choose from. */
+    private void chat(ClientChatReceivedEvent.System event) {
+        if (event.getMessage().getContents() instanceof TranslatableContents t
+                && t.getKey().equals("taczspray.command.no_pending")) {
+            choseAnswered = true;
+        }
+    }
 
     /** The client's own {@code /taczspray perf}, and two of the server's under the same name. */
     private void commands(Minecraft mc) {

@@ -167,6 +167,7 @@ class RegionCensusTest {
         boolean memory = Boolean.getBoolean("taczspray.census.memory");
         int copies = Integer.getInteger("taczspray.census.copies", 0);
         List<String> mismatches = new ArrayList<>();
+        List<String> unusable = new ArrayList<>();
         List<MemoryPoolMXBean> heap = ManagementFactory.getMemoryPoolMXBeans().stream()
                 .filter(m -> m.getType() == MemoryType.HEAP).toList();
         Path out = Path.of("build/reports/region-census");
@@ -231,7 +232,9 @@ class RegionCensusTest {
                 if (pass == 1 && error.isEmpty()) {
                     for (int c = 0; c < copies; c++) {
                         String wrong = copy(j, c, hashes, work);
-                        if (wrong != null) {
+                        if (wrong != null && wrong.startsWith(UNUSABLE)) {
+                            unusable.add(j.name + " copy " + c + ": " + wrong);
+                        } else if (wrong != null) {
                             mismatches.add(j.name + " copy " + c + ": " + wrong);
                         }
                     }
@@ -243,7 +246,9 @@ class RegionCensusTest {
         }
         if (copies > 0) {
             mismatches.forEach(m -> System.out.println("[census] COPY DIFFERS " + m));
-            System.out.println("[census] " + copies + " copies of each region: " + mismatches.size() + " differ");
+            unusable.forEach(m -> System.out.println("[census] COPY NOT USABLE " + m));
+            System.out.println("[census] " + copies + " copies of each region: " + mismatches.size() + " differ, "
+                    + unusable.size() + " not usable");
             org.junit.jupiter.api.Assertions.assertTrue(mismatches.isEmpty(), mismatches.size() + " copies differ");
         }
     }
@@ -253,11 +258,19 @@ class RegionCensusTest {
      * {@code c}-th opaque pixel, its lowest blue bit): null when it makes the same files with the same work counted
      * but for the file's bytes, else what differs.
      */
+    /** How a copy that cannot test the generator is reported: counted apart, not failing the run. */
+    private static final String UNUSABLE = "copy not usable";
+
     private static String copy(Job j, int c, String hashes, RegionWork original) {
         GunInputs in = j.in;
         byte[] texture = recoloured(in.texture(), c);
         if (texture == null) {
             return "no opaque pixel " + c;
+        }
+        // the copy is only a test of the generator when the mask it reads is the same (a 16-bit or grey PNG written
+        // again as 8-bit colour could change it)
+        if (!java.util.Arrays.equals(TextureAlpha.read(in.texture()).opaque(), TextureAlpha.read(texture).opaque())) {
+            return UNUSABLE + ": its opacity differs from the gun's";
         }
         GunInputs changed = new GunInputs(in.gun(), in.display(), in.model(), texture, in.farModel(), in.farTexture(),
                 in.animations());
@@ -285,7 +298,10 @@ class RegionCensusTest {
             java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png));
             java.awt.image.BufferedImage argb = new java.awt.image.BufferedImage(image.getWidth(), image.getHeight(),
                     java.awt.image.BufferedImage.TYPE_INT_ARGB);
-            argb.getGraphics().drawImage(image, 0, 0, null);
+            // pixel by pixel, not drawImage: drawing blends over the empty image and clears the colour of clear pixels
+            argb.setRGB(0, 0, image.getWidth(), image.getHeight(),
+                    image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth()), 0,
+                    image.getWidth());
             int seen = 0;
             for (int y = 0; y < argb.getHeight(); y++) {
                 for (int x = 0; x < argb.getWidth(); x++) {

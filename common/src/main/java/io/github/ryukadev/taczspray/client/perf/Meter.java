@@ -51,7 +51,10 @@ public final class Meter {
         BUDGET,
         /** The finish cannot be drawn on this gun (no data, a texture of another size, a picture that fails). */
         FAILED,
-        /** Not asked on the render thread, or the gun turned out to have no finish. */
+        /**
+         * The gun turned out to have no finish. (Asks from another thread are not counted: the meter is the render
+         * thread's.)
+         */
         NONE
     }
 

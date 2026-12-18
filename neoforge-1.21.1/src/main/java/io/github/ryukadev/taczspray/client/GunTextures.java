@@ -163,17 +163,19 @@ public final class GunTextures {
         if (original == null || frame.gun.isEmpty() || !paints(frame.gun)) {
             return original;
         }
+        Drawn drawn;
         try {
-            Drawn drawn = source.drawn(frame.gun, original, lod);
+            drawn = source.drawn(frame.gun, original, lod);
             frame.last = drawn;
-            if (frame.firstPerson && !lod) {
-                PerfWatch.drawn(frame.gun, drawn);
-            }
-            return drawn == null ? original : drawn.texture();
         } catch (RuntimeException e) {
             disable(e);
             return original;
         }
+        // outside the try: whatever the meter does must never turn painting off
+        if (frame.firstPerson && !lod) {
+            PerfWatch.drawn(frame.gun, drawn);
+        }
+        return drawn == null ? original : drawn.texture();
     }
 
     /** The gun being drawn now; empty when none is. */
