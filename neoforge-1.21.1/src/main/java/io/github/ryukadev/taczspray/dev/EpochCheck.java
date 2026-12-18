@@ -4,6 +4,9 @@ import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.ClientRegions;
 import io.github.ryukadev.taczspray.client.region.RegionService;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -45,6 +48,8 @@ public final class EpochCheck {
     /** Regions were still being worked out for the first time when the step began. */
     private boolean firstTime;
     private int bad;
+    /** The world to join again once left (the leave-and-join step), until it is asked for. */
+    private String rejoin;
 
     private EpochCheck() {
     }
@@ -73,6 +78,13 @@ public final class EpochCheck {
 
     private void tick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
+        if (rejoin != null && mc.level == null) {
+            String world = rejoin;
+            rejoin = null;
+            log("joining {} again", world);
+            mc.createWorldOpenFlows().openWorld(world, () -> mc.setScreen(new TitleScreen()));
+            return;
+        }
         if (mc.player == null || ++ticks < 200) {
             return;
         }
@@ -174,6 +186,15 @@ public final class EpochCheck {
                 mark("F3+T after it");
                 pending = mc.reloadResourcePacks();
             }
+            case 8 -> {
+                // what changing servers does on the client: the connection closed, a new one made, the gun packs'
+                // index sent again (the same packet a dedicated server sends). The world is left and joined again
+                mark("left the world and joined again");
+                rejoin = System.getProperty("taczspray.epochcheck.world", "flat");
+                wait = 100;   // set first: leaving runs ticks while the server stops
+                mc.level.disconnect();
+                mc.disconnect(new GenericMessageScreen(Component.translatable("menu.savingLevel")));
+            }
             default -> {
                 if (ClientRegions.checking()) {
                     step--;   // the regions asked for still being worked out: waited for
@@ -206,8 +227,9 @@ public final class EpochCheck {
         long i = ClientRegions.index() - index;
         RegionService.Stats s = ClientRegions.stats();
         long g = (s == null ? 0 : s.generated()) - generated;
-        boolean resourcesExpected = !what.equals("/reload");
-        boolean indexExpected = what.startsWith("/");
+        boolean joined = what.startsWith("left the world");
+        boolean resourcesExpected = !what.equals("/reload") && !joined;
+        boolean indexExpected = what.startsWith("/") || joined;
         // with regions still being worked out (a cold cache, every region asked for), some are generated meanwhile
         // for the first time; that none is worked out twice the last line shows (generated against known)
         boolean ok = (r > 0) == resourcesExpected && (!indexExpected || i > 0) && (g == 0 || firstTime)
