@@ -136,8 +136,10 @@ public final class RegionCache {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
-        for (String part : new String[]{"taczspray region", Integer.toString(RegionGenerator.VERSION), inputs, rules,
-                cover.key(), release}) {
+        // the layout key a region is kept with is of its own version: a region kept with another is worked out again
+        for (String part : new String[]{"taczspray region", Integer.toString(RegionGenerator.VERSION),
+                "layout " + io.github.ryukadev.taczspray.region.LayoutKey.VERSION, inputs, rules, cover.key(),
+                release}) {
             byte[] b = part.getBytes(StandardCharsets.UTF_8);
             d.update(ByteBuffer.allocate(4).putInt(b.length).array());
             d.update(b);

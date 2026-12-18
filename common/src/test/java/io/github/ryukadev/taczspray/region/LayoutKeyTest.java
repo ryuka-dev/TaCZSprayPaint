@@ -50,6 +50,25 @@ class LayoutKeyTest {
         assertEquals(with, LayoutKey.ofFiles(near, 64, 32, far, 32, 16));
     }
 
+    /** What the generator never reads is no reason to refuse a gun: a texture height TaCZ takes as text is kept. */
+    @Test
+    void aHeightWrittenAsTextIsNoFailure() {
+        String asNumber = model("body", "[0, 0, 0]", "[0, 0]", "");
+        String asText = asNumber.replace("\"texture_height\": 32", "\"texture_height\": \"32\"");
+        assertNotEquals(asNumber, asText);
+        assertNotEquals(key(asNumber, 64, 32), key(asText, 64, 32));
+        assertEquals(key(asText, 64, 32), key(asText, 64, 32));
+        key(asNumber.replace("\"texture_height\": 32", "\"texture_height\": null"), 64, 32);
+    }
+
+    /** A far model in the older format the regions pass over is no far model here either. */
+    @Test
+    void aFarModelPassedOverIsNone() {
+        byte[] near = model("body", "[0, 0, 0]", "[0, 0]", "").getBytes(StandardCharsets.UTF_8);
+        byte[] older = "{\"minecraft:geometry\": {\"bones\": []}}".getBytes(StandardCharsets.UTF_8);
+        assertEquals(LayoutKey.ofFiles(near, 64, 32, null, 0, 0), LayoutKey.ofFiles(near, 64, 32, older, 32, 16));
+    }
+
     @Test
     void boxUvIsNoLayout() {
         String box = """

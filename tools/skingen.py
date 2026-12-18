@@ -12,8 +12,8 @@ FaceUVsItem), and pattern and wear noise are taken by 3D position, so:
 - patterns run on across neighbouring faces, and a cell is the same size everywhere on the gun;
 - two faces lying in one plane (the same colour on the original, fighting once painted) can be found and handled.
 
-Which TaCZ release's default pack is read: the directory in the TACZ_PACK environment variable (pack.py sets it;
-extract.py fills build/tacz-pack/<version>/ from the TaCZ jars in libs/).
+Which TaCZ release's default pack is read: the directory in the TACZ_PACK environment variable (the preview and paint tools set
+it; extract.py fills build/tacz-pack/<version>/ from the TaCZ jars in libs/).
 """
 import json
 import math

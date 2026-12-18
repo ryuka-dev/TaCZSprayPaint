@@ -10,7 +10,7 @@ import io.github.ryukadev.taczspray.region.TextureAlpha;
 
 /**
  * The painted texels of one model of one gun region, as {@code tools/skins/skingen.py} writes them ({@code
- * texels_bytes}), version 3: big-endian {@code "DSK1"}, the version, the texture's width and height, how many times it
+ * texels_bytes}, as it was; now {@link io.github.ryukadev.taczspray.region.TexelsWriter}), version 3: big-endian {@code "DSK1"}, the version, the texture's width and height, how many times it
  * is drawn up (n), the size of a texel on the model, the face count and the texel count; then each face (a
  * corner, two edges, where it lies on the texture in its texels, its projection axis) and each painted texel (where it
  * is, its face, the face it borrows from when it lies on another, whether it does and whether it is drawn see-through,

@@ -70,6 +70,12 @@ class LayoutsTest {
      */
     @Test
     void sizesAsTheShippedRegions() throws IOException {
+        java.nio.file.Path export = java.nio.file.Path.of(System.getProperty("taczspray.parity.root", ".."))
+                .resolve("build/regions-java/export.json");
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.isRegularFile(export), "no region export");
+        org.junit.jupiter.api.Assumptions.assumeFalse(com.google.gson.JsonParser.parseString(
+                java.nio.file.Files.readString(export)).getAsJsonObject().get("partial").getAsBoolean(),
+                "a partial export");
         Layouts layouts = Layouts.load("1.2.0");
         JsonObject table = resource("layouts.json").getAsJsonObject("layouts");
         int compared = 0;
@@ -127,5 +133,8 @@ class LayoutsTest {
         assertThrows(IOException.class, () -> Layouts.of(regions, table, "1.2.0"));
         JsonObject broken = new JsonObject();
         assertThrows(IOException.class, () -> Layouts.of(regions, broken, "1.2.0"));
+        JsonObject empty = resource("layouts.json");
+        empty.remove("layouts");
+        assertThrows(IOException.class, () -> Layouts.of(regions, empty, "1.2.0"));
     }
 }

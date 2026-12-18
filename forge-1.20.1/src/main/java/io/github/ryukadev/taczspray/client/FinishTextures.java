@@ -355,7 +355,6 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** Below how many bytes the textures being drawn are kept, for the texture asked for now. */
     private long ceiling = BUDGET_MB << 20;
     private final Map<String, Optional<FinishData>> data = new HashMap<>();
-    /** The texels a finish keeps in its own directory (none of the mod's do; a resource pack's may). */
     /** The mod's layouts, read once: they come with the mod and do not change while the game runs. */
     private Layouts layouts;
     /**
@@ -1327,8 +1326,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 return true;
             }
             report(finish, "the gun packs here lay out the texture of " + gun + " otherwise than TaCZ's own gun "
-                    + "pack, which it was painted on (the model's texture coordinates differ), so the painting would "
-                    + "land in the wrong places");
+                    + "pack, which it was painted on (the model's texture coordinates differ: a resource pack or gun "
+                    + "pack changes this gun's model, or the default gun pack in tacz/ was unpacked by another version "
+                    + "of TaCZ), so the painting would land in the wrong places");
         } catch (IOException e) {
             report(finish, "the mod's list of layouts does not read: " + e.getMessage());
         }

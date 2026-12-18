@@ -30,7 +30,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -48,7 +47,7 @@ public final class ClientRegions {
     static final String CACHE_DIR = "taczspray-cache/regions";
     /** What the kept regions may take on disk: far above the default gun packs' (about 60 MB unpacked). */
     static final long CACHE_BYTES = 512L << 20;
-    /** Development: checks every region worked out against the one the jar ships, in the log only. */
+    /** Development: checks every region worked out against its frozen hashes, in the log only. */
     static final String CHECK = "taczspray.dev.regionCheck";
     /** The frozen hashes the check compares with: the repository's {@code common/src/test/resources/regions-sha.json}. */
     static final String HASHES = "taczspray.dev.regionCheck.hashes";
@@ -314,7 +313,8 @@ public final class ClientRegions {
 
     /**
      * {@code -Dtaczspray.dev.regionCheck}: asks for every region of this release and compares each, as worked out or
-     * read from the cache, with the files the jar ships (until those go). Writes to the log only.
+     * read from the cache, with the frozen hashes of the files the mod once shipped ({@link #HASHES}). Writes to
+     * the log only.
      */
     private static final class RegionCheck {
         private final java.util.Set<String> left = java.util.concurrent.ConcurrentHashMap.newKeySet();

@@ -61,7 +61,11 @@ public final class Layouts {
                 throw new IOException("layouts.json is of another version (" + table.get("v") + ", key "
                         + table.get("key") + ")");
             }
-            return new Layouts(regions, table.getAsJsonObject("layouts"), tacz);
+            JsonObject layouts = table.getAsJsonObject("layouts");
+            if (layouts == null) {
+                throw new IOException("layouts.json has no layouts");
+            }
+            return new Layouts(regions, layouts, tacz);
         } catch (RuntimeException e) {
             throw new IOException("layouts.json does not read: " + e);
         }

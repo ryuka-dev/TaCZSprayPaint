@@ -103,6 +103,41 @@ class StudioWorkTest {
                 refusal(() -> StudioWork.checkLaidOut(shipped, GUN, layout, broken, null)));
     }
 
+    /** A painting opened again and refused by the check leaves its folder as it was: nothing is written first. */
+    @Test
+    void aPaintingRefusedOnOpeningIsLeftAlone(@TempDir Path dir) throws Exception {
+        start(dir, "dragon");
+        Path folder = dir.resolve("studio/dragon");
+        Files.delete(folder.resolve(StudioFiles.WEAR));
+        Files.delete(folder.resolve(StudioFiles.GLASS));
+        java.util.concurrent.atomic.AtomicReference<String> asked = new java.util.concurrent.atomic.AtomicReference<>();
+        assertEquals("taczspray.studio.failed", refusal(() -> StudioWork.open(dir.resolve("studio"),
+                dir.resolve("finishes"), layouts(), "dragon", gun -> null, (gun, layout) -> {
+                    asked.set(gun + " " + layout);
+                    throw new StudioWork.Refused(StudioWork.Note.of("taczspray.studio.failed", "laid out otherwise"));
+                })));
+        assertEquals(GUN + " " + layouts().of(GUN), asked.get());
+        assertFalse(Files.exists(folder.resolve(StudioFiles.WEAR)), "nothing written before the check");
+        assertFalse(Files.exists(folder.resolve(StudioFiles.GLASS)));
+        // let through, the marks are written afresh as before
+        assertNotNull(StudioWork.open(dir.resolve("studio"), dir.resolve("finishes"), layouts(), "dragon", gun -> null,
+                (gun, layout) -> {
+                }));
+        assertTrue(Files.exists(folder.resolve(StudioFiles.WEAR)));
+    }
+
+    /** A texture of another size is told as such, not as a layout of another kind. */
+    @Test
+    void anotherTextureSizeIsToldAsSuch() throws Exception {
+        Layouts shipped = layouts();
+        String layout = shipped.of(GUN);
+        int[] size = shipped.size(layout);
+        StudioWork.Model small = new StudioWork.Model(GEO, new int[size[0] / 2 * (size[1] / 2)], size[0] / 2,
+                size[1] / 2);
+        assertEquals("taczspray.studio.other_texture",
+                refusal(() -> StudioWork.checkLaidOut(shipped, GUN, layout, small, null)));
+    }
+
     @Test
     void startingWritesAFolderTheEditorOpens(@TempDir Path dir) throws Exception {
         StudioWork work = start(dir, "dragon");

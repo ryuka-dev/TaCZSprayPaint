@@ -15,9 +15,12 @@ Writes (and owns) these in common/src/main/resources:
 The regions themselves (which texels of a gun a finish paints) are worked out by the mod, in the game, from the
 gun's model (RegionGenerator in common/); nothing here computes them or reads a gun pack. Their directory names
 are frozen in assets/taczspray/finishes/regions.json ({gun: {"shell": texels, "full": texels}}), which this reads
-and never writes: a painted finish names its gun's "full" directory as its layout. A gun new to finishes.tsv needs its names
-there first, with layouts.json (./gradlew :common:freezeLayouts) and the regions' hashes in regions-sha.json
-(./gradlew :common:regionExport works them out), checked by ./gradlew :common:regionParity.
+and never writes: a painted finish names its gun's "full" directory as its layout. A gun new to finishes.tsv, or a
+change to a gun's shell, needs its directory names there first, with layouts.json (./gradlew :common:freezeLayouts)
+and the regions' hashes in common/src/test/resources/regions-sha.json, which ./gradlew :common:regionParity and
+:common:regionExport hold the generator to. No tool writes those two yet: the names (one directory for a region alike
+on every release, one a family where they differ) and the hashes are frozen as they were when regions stopped
+shipping, and freezing a new gun's needs one.
 
 Only our own data: the default gun pack's textures are never copied (CC BY-NC-ND).
 """
@@ -99,21 +102,27 @@ def write(mapping):
         raise SystemExit(f"skins.json: no English name for {unnamed}: add them to ENGLISH in tools/pack.py")
     tiles = {pid: skingen.pattern_tile(p["pattern"], algo.str_hash(pid)) for pid, p in patterns.items()}
     directories = {d for t in mapping.values() for d in ([t] if isinstance(t, str) else t.values())}
+    every = rows()
+    # every row is checked before anything is cleared, so that a mistake leaves the finishes as they were
+    texels = {}
+    for r in every:
+        if r["pattern"] not in patterns:
+            raise SystemExit(f"finishes.tsv: {r['id']}: no pattern {r['pattern']} in skins.json")
+        if r["id"] in directories:
+            raise SystemExit(f"finish {r['id']} has the name of a region directory")
+        texels[r["id"]] = texels_of(mapping, f"{r['short']}_{patterns[r['pattern']]['cover']}")
     clear_finishes()
     table = []
-    for r in rows():
+    for r in every:
         pat = patterns[r["pattern"]]
-        texels = texels_of(mapping, f"{r['short']}_{pat['cover']}")
         pixel = pat.get("cell", CELL)
-        meta = {"v": 1, "pattern": r["pattern"], "pixel": pixel, "lod_pixel": pixel, "texels": texels}
+        meta = {"v": 1, "pattern": r["pattern"], "pixel": pixel, "lod_pixel": pixel, "texels": texels[r["id"]]}
         if pat.get("anim"):
             meta["anim"] = pat["anim"]
         if pat.get("projection", "box") != "box":
             meta["projection"] = pat["projection"]
         if pat.get("material"):
             meta["material"] = pat["material"]
-        if r["id"] in directories:
-            raise SystemExit(f"finish {r['id']} has the name of a region directory")
         out = ASSETS / "finishes" / r["id"]
         out.mkdir(parents=True, exist_ok=True)
         (out / "finish.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

@@ -129,11 +129,14 @@ public final class Studio {
     public static Component open(String name) throws Problem {
         try {
             Layouts layouts = layouts();
-            StudioWork opened = StudioWork.open(studioFolder(), finishesFolder(), layouts, name, Studio::farOf);
+            StudioWork opened = StudioWork.open(studioFolder(), finishesFolder(), layouts, name, Studio::farOf,
+                    (gun, layout) -> {
+                        StudioWork.Model own = modelOf(gun);
+                        if (own != null) {
+                            StudioWork.checkLaidOut(layouts, gun, layout, own, farOf(gun));
+                        }
+                    });
             StudioWork.Model model = modelOf(opened.gun());
-            if (model != null) {
-                StudioWork.checkLaidOut(layouts, opened.gun(), opened.layout(), model, farOf(opened.gun()));
-            }
             // the work folder has only the model written for the editor: which parts the gun has is asked afresh
             open(opened.modelled(model == null ? null : model.geoJson()));
         } catch (StudioWork.Refused e) {

@@ -11,7 +11,7 @@ import java.util.Map;
 
 /**
  * A region's painted texels in the form the client reads ({@code SkinTexels}), byte for byte as the generator wrote
- * them ({@code skingen.pack} and {@code texels_bytes}), version 3, big-endian:
+ * them (the Python generator's {@code skingen.pack} and {@code texels_bytes}, as it was), version 3, big-endian:
  * <pre>
  * "DSK1", u16 3, u16 texture width, u16 texture height, u8 magnification n, u8 0, f32 texel size on the model,
  * u16 face count, u32 texel count;

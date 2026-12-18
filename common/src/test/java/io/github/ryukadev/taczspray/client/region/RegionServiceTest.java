@@ -46,8 +46,12 @@ class RegionServiceTest {
     private final List<String> warnings = new ArrayList<>();
 
     @AfterEach
-    void stop() {
+    void stop() throws InterruptedException {
         services.forEach(RegionService::stop);
+        // a region still being written into the temporary folder would keep it from being deleted
+        for (RegionService s : services) {
+            assertTrue(s.awaitStopped(10_000), "the service's threads end once it is stopped");
+        }
     }
 
     /** A gun's region, as if generated: a small one of its own; the AK has longer magazines. */

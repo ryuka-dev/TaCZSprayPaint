@@ -48,29 +48,63 @@ public final class LayoutKey {
     public static String ofFiles(byte[] model, int width, int height, @Nullable byte[] farModel, int farWidth,
                                  int farHeight) {
         RegionWork work = RegionWork.unpaused();
-        JsonObject far = farModel == null ? null : GunInputs.geometry(farModel, "the far model", work);
+        JsonObject far = farModel == null || GunInputs.passedOverFar(farModel, work) ? null
+                : GunInputs.geometry(farModel, "the far model", work);
         return of(GunInputs.geometry(model, "the model", work), width, height, far, farWidth, farHeight);
     }
 
     /** The key of parsed geometries: {@code far} null when the gun has no far model. */
     static String of(JsonObject geometry, int width, int height, @Nullable JsonObject far, int farWidth,
                      int farHeight) {
-        StringBuilder s = new StringBuilder("taczspray layout ").append(VERSION).append('\n');
+        Text s = new Text();
+        s.append("taczspray layout ").append(VERSION).append('\n');
         model(s, "near", geometry, width, height);
         if (far == null) {
             s.append("far none\n");
         } else {
             model(s, "far", far, farWidth, farHeight);
         }
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(s.toString().getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
+        return s.digest();
+    }
+
+    /** The canonical text, fed to the digest as it goes rather than held whole: a model has up to some 10^5 faces. */
+    private static final class Text {
+        private final StringBuilder pending = new StringBuilder();
+        private final MessageDigest digest;
+
+        Text() {
+            try {
+                digest = MessageDigest.getInstance("SHA-256");
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        Text append(Object o) {
+            pending.append(o);
+            return this;
+        }
+
+        Text append(char c) {
+            pending.append(c);
+            if (c == '\n' && pending.length() >= 8192) {
+                flush();
+            }
+            return this;
+        }
+
+        private void flush() {
+            digest.update(pending.toString().getBytes(StandardCharsets.UTF_8));
+            pending.setLength(0);
+        }
+
+        String digest() {
+            flush();
+            return HexFormat.of().formatHex(digest.digest());
         }
     }
 
-    private static void model(StringBuilder s, String which, JsonObject geometry, int width, int height) {
+    private static void model(Text s, String which, JsonObject geometry, int width, int height) {
         JsonElement d = geometry.get("description");
         if (d == null || !d.isJsonObject()) {
             throw new BadModelException("the model has no description");
@@ -116,8 +150,18 @@ public final class LayoutKey {
         }
     }
 
-    /** A number of the description as a double prints it, or {@code none} when it has none. */
+    /**
+     * A number of the description as a double prints it, {@code none} when it has none, or else the value as JSON: the
+     * generator reads none but the texture width, so whatever TaCZ takes for these is no reason to refuse a gun here.
+     */
     private static String number(JsonObject description, String key) {
-        return description.has(key) ? Double.toString(ModelFaces.number(description.get(key), key)) : "none";
+        JsonElement e = description.get(key);
+        if (e == null) {
+            return "none";
+        }
+        if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber()) {
+            return Double.toString(e.getAsDouble());
+        }
+        return "json " + e;
     }
 }
