@@ -45,10 +45,11 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
     public static final Set<String> OWN_ANIMATIONS = Set.of("rifle", "pistol");
     /**
      * As long a file as is read. The default gun packs' largest display is under 10 KB, model under 750 KB, animation
-     * under 650 KB; a texture is bounded by {@link TextureAlpha#MAX_BYTES}. A file's JSON tree takes some 40 times the
-     * file in memory, hence the models' and animations' 4 MiB.
+     * under 650 KB (third-party packs measured: display 20 KB, model 940 KB, far model 960 KB); a texture is bounded by
+     * {@link TextureAlpha#MAX_BYTES}. What a file's tree takes in memory is bounded by the values it may hold
+     * ({@link RegionLimits#FILE_VALUES}), not by these.
      */
-    public static final int MAX_DISPLAY_BYTES = 1 << 20;
+    public static final int MAX_DISPLAY_BYTES = 256 << 10;
     public static final int MAX_MODEL_BYTES = 4 << 20;
     public static final int MAX_ANIMATION_BYTES = 4 << 20;
     /**
@@ -134,7 +135,40 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
                     : files.pack(path, MAX_ANIMATION_BYTES);
             animations.put(path, need(bytes, path, MAX_ANIMATION_BYTES));
         }
-        return new GunInputs(gun, display, model, texture, far[0], far[1], animations);
+        GunInputs in = new GunInputs(gun, display, model, texture, far[0], far[1], animations);
+        in.checkValues();
+        return in;
+    }
+
+    /**
+     * An upper bound on the values (arrays, objects, numbers, strings and the like) a JSON file holds, counted over its
+     * bytes before it is read into a tree: one more than its {@code [}, {@code {}, {@code ,} and {@code ;} wherever they
+     * are. A value is the file itself or follows one of those; strings are counted through too, since the lenient
+     * reading lets an unquoted word hold a quote and so a string cannot be told from the rest before it is read.
+     */
+    public static long values(byte[] json) {
+        long n = 1;
+        for (byte b : json) {
+            if (b == '[' || b == '{' || b == ',' || b == ';') {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * @throws BadModelException when the JSON files together may hold more than {@link RegionLimits#GUN_VALUES}
+     *                           values ({@link #values})
+     */
+    public void checkValues() {
+        long n = values(display) + values(model) + (farModel == null ? 0 : values(farModel));
+        for (byte[] a : animations.values()) {
+            n += values(a);
+        }
+        if (n > RegionLimits.GUN_VALUES) {
+            throw new BadModelException(gun + "'s files hold more than " + RegionLimits.GUN_VALUES + " values (" + n
+                    + ")");
+        }
     }
 
     /**
@@ -328,6 +362,11 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
      */
     static JsonElement json(byte[] bytes, String what, RegionWork work) {
         work.expect(RegionWork.Kind.PARSE, 4L * bytes.length);
+        long values = values(bytes);
+        if (values > RegionLimits.FILE_VALUES) {
+            throw new BadModelException(what + " holds more than " + RegionLimits.FILE_VALUES + " values (" + values
+                    + ")");
+        }
         String text;
         try {
             text = utf8(bytes, work);

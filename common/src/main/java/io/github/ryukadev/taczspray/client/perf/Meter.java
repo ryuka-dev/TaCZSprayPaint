@@ -55,7 +55,9 @@ public final class Meter {
          * The gun turned out to have no finish. (Asks from another thread are not counted: the meter is the render
          * thread's.)
          */
-        NONE
+        NONE,
+        /** The gun's region is being worked out (or its files read); the gun is drawn as it is meanwhile. */
+        PENDING
     }
 
     private static final int SEGS = Seg.values().length;

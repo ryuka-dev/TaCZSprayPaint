@@ -9,10 +9,12 @@
     "BedrockGunModelMixin",
     "BedrockModelAccess",
     "BedrockModelMixin",
+    "ClientIndexManagerMixin",
     "DisplayGunMeshGroupMixin",
     "ExternalGunItemVboRendererMixin",
     "GunDisplayInstanceMixin",
     "GunItemRendererWrapperMixin",
+    "ReloadableResourceManagerMixin",
     "RenderSystemAccess"
   ],
   "injectors": {

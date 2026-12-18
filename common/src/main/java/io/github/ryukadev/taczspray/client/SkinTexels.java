@@ -5,6 +5,9 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
+import io.github.ryukadev.taczspray.region.RegionLimits;
+import io.github.ryukadev.taczspray.region.TextureAlpha;
+
 /**
  * The painted texels of one model of one gun region, as {@code tools/skins/skingen.py} writes them ({@code
  * texels_bytes}), version 3: big-endian {@code "DSK1"}, the version, the texture's width and height, how many times it
@@ -80,7 +83,22 @@ public final class SkinTexels {
         return new int[]{data.readUnsignedShort(), data.readUnsignedShort()};
     }
 
+    /** The bytes before the faces: magic, version, width, height, n, a spare byte, texel size, faces, texels. */
+    public static final int HEAD = 22;
+    /** A face's bytes: thirteen floats and its axis. */
+    public static final int FACE_BYTES = FACE * 4 + 1;
+    /** A texel's bytes. */
+    public static final int TEXEL_BYTES = 10;
+
+    /** A texel file from anywhere (a resource pack, the region cache): every number in it is checked before use. */
     public static SkinTexels read(InputStream in) throws IOException {
+        return read(in, Long.MAX_VALUE);
+    }
+
+    /**
+     * @param available how many bytes the file has at most: nothing is made larger than they can fill
+     */
+    public static SkinTexels read(InputStream in, long available) throws IOException {
         DataInputStream data = opened(in);
         int width = data.readUnsignedShort();
         int height = data.readUnsignedShort();
@@ -89,17 +107,32 @@ public final class SkinTexels {
         double texelSize = data.readFloat();
         int faceCount = data.readUnsignedShort();
         int count = data.readInt();
-        if (scale < 1 || scale > 8 || count < 0 || count > width * height) {
+        // sizes no gun's texture and no region has: a file that says so is not believed, before anything is made
+        if (width < 1 || height < 1 || width > TextureAlpha.MAX_SIDE || height > TextureAlpha.MAX_SIDE
+                || scale < 1 || scale > 8 || count < 0 || count > RegionLimits.TEXELS
+                || (long) count > (long) width * height || !Double.isFinite(texelSize) || !(texelSize > 0)
+                || HEAD + (long) faceCount * FACE_BYTES + (long) count * TEXEL_BYTES > available) {
             throw new IOException("bad texel file header");
         }
         SkinTexels t = new SkinTexels(width, height, scale, texelSize, faceCount, count, count);
         for (int f = 0; f < faceCount; f++) {
             for (int k = 0; k < FACE; k++) {
-                t.faces[f * FACE + k] = data.readFloat();
+                float v = data.readFloat();
+                if (!Float.isFinite(v)) {
+                    throw new IOException("face " + f + " has a number that is none");
+                }
+                t.faces[f * FACE + k] = v;
             }
             t.faceAxis[f] = data.readUnsignedByte();
             if (t.faceAxis[f] > 2) {
                 throw new IOException("face " + f + " has no axis");
+            }
+            // where it lies on the texture: on it (a face whose texels are borrowed is looked up there)
+            for (int k = 9; k <= 12; k++) {
+                double v = t.f(f, k);
+                if (v < 0 || v > (k % 2 == 1 ? width : height)) {
+                    throw new IOException("face " + f + " lies outside the texture");
+                }
             }
             // ea × eb along the axis: every face's corners are listed the same way round, so its sign tells the sides
             int a = t.faceAxis[f];
@@ -210,6 +243,9 @@ public final class SkinTexels {
         double v = v1 + b * (v2 - v1);
         int i = (int) Math.min(Math.max(Math.floor(u * n), Math.floor(Math.min(u1, u2) * n)), Math.ceil(Math.max(u1, u2) * n) - 1);
         int j = (int) Math.min(Math.max(Math.floor(v * n), Math.floor(Math.min(v1, v2) * n)), Math.ceil(Math.max(v1, v2) * n) - 1);
+        // a face of no width on the texture's edge would give -1: kept on the texture (a face read is on it)
+        i = Math.max(0, Math.min(width * n - 1, i));
+        j = Math.max(0, Math.min(height * n - 1, j));
         point(o, ((i + 0.5) / n - u1) / (u2 - u1), ((j + 0.5) / n - v1) / (v2 - v1), p);
         return j * width * n + i;
     }

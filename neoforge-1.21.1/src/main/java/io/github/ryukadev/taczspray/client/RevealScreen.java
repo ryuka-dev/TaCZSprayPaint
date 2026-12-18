@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.net.RevealMessage;
+import io.github.ryukadev.taczspray.client.region.RegionService;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -101,6 +102,17 @@ public final class RevealScreen extends Screen {
     @Override
     protected void init() {
         GunModel.prepare(reveal.gun());
+        wantWinner();
+    }
+
+    /** The gun as it was painted is worked out before any other (its region, if not ready). */
+    private void wantWinner() {
+        var player = Minecraft.getInstance().player;
+        FinishTextures.instance().want(reveal.gun(), player, RegionService.Priority.REVEAL);
+        int at = reveal.winAt();
+        if (at >= 0 && at < shown.size() && !shown.get(at).isEmpty()) {
+            FinishTextures.instance().want(shown.get(at), player, RegionService.Priority.REVEAL);
+        }
     }
 
     public static void open(RevealMessage reveal) {
@@ -169,6 +181,7 @@ public final class RevealScreen extends Screen {
             return;
         }
         lastHurt = player.hurtTime;
+        wantWinner();
     }
 
     private void close(boolean unseen) {

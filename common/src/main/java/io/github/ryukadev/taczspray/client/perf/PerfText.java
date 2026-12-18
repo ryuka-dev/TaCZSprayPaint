@@ -51,6 +51,17 @@ public final class PerfText {
      * @param textures   the textures kept now
      * @param drawSeconds how long a gun takes to be drawn out (TaCZ's draw time), by gun id; NaN when unknown
      */
+    /** The region service's line: what it read, found and generated, and what waits. */
+    public static String regions(@javax.annotation.Nullable io.github.ryukadev.taczspray.client.region.RegionService.Stats s) {
+        if (s == null) {
+            return "regions: not started";
+        }
+        return "regions: " + s.known() + " asked for, " + s.waiting() + " waiting; read " + s.reads() + " ("
+                + s.readsAgain() + " again after a reload, " + s.unread() + " not given by the resources), "
+                + s.cached() + " from the cache, " + s.generated() + " worked out, " + s.refused() + " refused, "
+                + s.givenUp() + " given way";
+    }
+
     public static List<String> lines(Meter m, SwapLog swaps, String header, String machine, String graphics,
                                      String textures, ToDoubleFunction<String> drawSeconds, long now) {
         List<String> out = new ArrayList<>();
@@ -60,7 +71,8 @@ public final class PerfText {
         out.add("graphics: " + graphics);
         out.add("textures: " + textures + "; painted guns drawn plain: " + m.waits(Meter.Wait.GAP)
                 + " times waiting their turn, " + m.waits(Meter.Wait.BUDGET) + " waiting for memory, "
-                + m.waits(Meter.Wait.FAILED) + " with a finish that cannot be drawn");
+                + m.waits(Meter.Wait.FAILED) + " with a finish that cannot be drawn, " + m.waits(Meter.Wait.PENDING)
+                + " waiting for their region");
         out.add("composed: " + m.count(Meter.Seg.COMPOSE) + ", mean " + mean(m, Meter.Seg.COMPOSE) + " ms, max "
                 + ms(m.mostNanos(Meter.Seg.COMPOSE)) + " ms; mean ms: read " + mean(m, Meter.Seg.READ) + ", prepare "
                 + mean(m, Meter.Seg.PREPARE) + ", draw up " + mean(m, Meter.Seg.DRAW_UP) + ", paint "

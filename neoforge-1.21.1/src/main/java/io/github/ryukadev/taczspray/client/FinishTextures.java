@@ -20,6 +20,7 @@ import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.compat.Shaders;
 import io.github.ryukadev.taczspray.client.perf.Meter;
+import io.github.ryukadev.taczspray.client.region.RegionService;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -27,6 +28,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
@@ -344,14 +346,25 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private static final FinishTextures INSTANCE = new FinishTextures();
     private static final ResourceLocation NONE = TaczSpray.id("finish/none");
     private static final Made NOTHING = new Made(NONE, null, null, 0);
+    /** Not made yet: the finish's region is being worked out. Never kept. */
+    private static final Made PENDING = new Made(NONE, null, null, 0);
 
     private final Map<Key, Made> made = new HashMap<>();
     private final TextureBudget<Key> budget = new TextureBudget<>(BUDGET_MB << 20, KEPT, BUSY_MS);
     /** Below how many bytes the textures being drawn are kept, for the texture asked for now. */
     private long ceiling = BUDGET_MB << 20;
     private final Map<String, Optional<FinishData>> data = new HashMap<>();
-    /** The texels that many finishes share (one gun's region, every pattern on it), by directory. */
+    /** The texels a finish keeps in its own directory (none of the mod's do; a resource pack's may). */
     private final ShippedRegions shared = new ShippedRegions(FinishTextures::open, DATA);
+    /**
+     * The region each finish read so far paints, by finish: so that a finish whose region is not ready yet is not read
+     * again each frame, and a gun ahead of being drawn is asked for by its region.
+     */
+    private final Map<String, String> regionOf = new HashMap<>();
+    /** How much the region asked for now is wanted ({@link #want}); drawn, otherwise. */
+    private RegionService.Priority asking = RegionService.Priority.DRAWN;
+    /** How many more finishes {@link #want} may read for guns not in a hand, until {@link #allowReads}. */
+    private int readsLeft = Integer.MAX_VALUE;
     private final Map<ResourceLocation, Optional<int[][]>> bases = new LinkedHashMap<>(16, 0.75f, true);
     /** The pictures composed with last, unpacked, by finish: only needed while a texture is made. */
     private final Map<String, Unpacked> unpacked = new LinkedHashMap<>(4, 0.75f, true);
@@ -479,6 +492,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             long started = Meter.RENDER.begin();
             lapAt = started;
             found = make(key, finish.wear());
+            if (found == PENDING) {
+                // drawn as it is until its region is ready; nothing composed, so no turn taken
+                Meter.RENDER.waited(Meter.Wait.PENDING);
+                return null;
+            }
             Meter.RENDER.composed(started);
             // counted from the end: one that took longer than the gap does not let the next one into the same frame
             composedAt = Util.getMillis();
@@ -564,9 +582,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     }
 
     private Made make(Key key, double wear) {
-        Optional<FinishData> finish = data.computeIfAbsent(key.finish(), f -> CustomLook.isCustom(key.look())
-                ? loadCustom(f, key.look()) : Paintings.shipped().has(key.look()) ? loadShipped(f, key.look())
-                : load(f));
+        Optional<FinishData> finish;
+        try {
+            finish = data(key.finish(), key.look());
+        } catch (RegionPending e) {
+            return PENDING;
+        }
         if (finish.isEmpty()) {
             return NOTHING;
         }
@@ -601,14 +622,25 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 return NOTHING;
             }
         }
+        try {
+            return makePattern(key, wear, d, texels, base.get()[0], width, height);
+        } catch (RuntimeException e) {
+            // texels a resource pack or the region cache gave that do not fit: that one finish, not every gun
+            report(key.finish() + (key.lod() ? " (lod)" : ""), String.valueOf(e));
+            return NOTHING;
+        }
+    }
+
+    private Made makePattern(Key key, double wear, FinishData d, SkinTexels texels, int[] base, int width,
+                             int height) {
         // the gun's texture drawn up n times: the paint in samples of about a quarter of a model unit, the rest of
         // the gun as it was; TaCZ takes a texture's coordinates as fractions, so a larger one fits the same model
         int n = texels.scale;
-        SkinAlgo.Prepared prepared = SkinAlgo.prepare(base.get()[0], width, texels.expand(), texels.texelSize / n,
+        SkinAlgo.Prepared prepared = SkinAlgo.prepare(base, width, texels.expand(), texels.texelSize / n,
                 d.tileSize(), key.lod() ? d.lodPixel() : d.pixel(), SkinAlgo.strHash(key.finish()), wear,
                 key.pattern(), key.wearNo(), d.side());
         lap(Meter.Seg.PREPARE);
-        int[] argb = SkinAlgo.drawUp(base.get()[0], width, height, n);
+        int[] argb = SkinAlgo.drawUp(base, width, height, n);
         lap(Meter.Seg.DRAW_UP);
         SkinAlgo.paint(prepared, d.tile(), d.tileSize(), null, argb);
         // the low-detail model is solid, and so is everything when glass is paint (Layers.asPaint)
@@ -911,6 +943,76 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
     }
 
+    /**
+     * A finish's data, read the first time it is asked for and kept.
+     *
+     * @throws RegionPending while the region it paints is being worked out (nothing is kept, and a finish whose
+     *                       region is known is not read again until the region is ready)
+     */
+    private Optional<FinishData> data(String finish, String look) {
+        Optional<FinishData> known = data.get(finish);
+        if (known != null) {
+            return known;
+        }
+        String region = regionOf.get(finish);
+        if (region != null && ClientRegions.get(region, asking) instanceof RegionSource.Pending) {
+            throw RegionPending.NOW;
+        }
+        Optional<FinishData> read = CustomLook.isCustom(look) ? loadCustom(finish, look)
+                : Paintings.shipped().has(look) ? loadShipped(finish, look) : load(finish);
+        data.put(finish, read);
+        return read;
+    }
+
+    /**
+     * Asks for the region a gun's finish paints, ahead of drawing it or more than as drawn (in the hand, revealed):
+     * the first time, the finish is read (not its region).
+     */
+    public void want(ItemStack gun, @Nullable Entity holder, RegionService.Priority priority) {
+        Finish finish = LookResolver.of(gun, holder);
+        if (finish == null) {
+            return;
+        }
+        String region = regionOf.get(finish.id());
+        if (region != null) {
+            ClientRegions.want(region, priority);
+            return;
+        }
+        if (data.containsKey(finish.id())) {
+            return;
+        }
+        // a full inventory of guns is not read in one tick: those not in a hand a few at a time
+        if (priority.ordinal() < RegionService.Priority.HELD.ordinal()) {
+            if (readsLeft <= 0) {
+                return;
+            }
+            readsLeft--;
+        }
+        RegionService.Priority before = asking;
+        asking = priority;
+        try {
+            data(finish.id(), finish.look());
+        } catch (RegionPending e) {
+            // asked for; read when drawn
+        } finally {
+            asking = before;
+        }
+    }
+
+    /** How many finishes of guns not in a hand {@link #want} may read from now (a round of asking ahead). */
+    public void allowReads(int finishes) {
+        readsLeft = finishes;
+    }
+
+    /** A finish's region is not ready: thrown through what reads the finish, and caught where it is made. */
+    private static final class RegionPending extends RuntimeException {
+        static final RegionPending NOW = new RegionPending();
+
+        private RegionPending() {
+            super("the region is being worked out", null, false, false);
+        }
+    }
+
     private Optional<FinishData> load(String finish) {
         ResourceManager rm = Minecraft.getInstance().getResourceManager();
         String dir = DATA + finish + "/";
@@ -928,23 +1030,27 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 report(finish, "finish.json version " + json.get("v") + " is newer than this mod reads");
                 return Optional.empty();
             }
-            int[][] tile = readImage(rm, TaczSpray.id(dir + "pattern.png"))
-                    .orElseThrow(() -> new IOException("no pattern.png"));
-            // the texels: the finish's own, or a directory every finish on that gun and region shares
+            // the texels: the finish's own, or a directory every finish on that gun and region shares (first, so that a
+            // finish whose region is being worked out reads no more than its finish.json until it is ready)
             SkinTexels[] models;
             if (json.has("texels")) {
                 String from = texelsFor(json.get("texels"));
                 if (!from.matches("[a-z0-9_]+")) {
                     throw new IOException("bad texels directory " + from);
                 }
+                regionOf.put(finish, from);
                 models = shared(from);
             } else {
                 models = shared.own(finish).array();
             }
+            int[][] tile = readImage(rm, TaczSpray.id(dir + "pattern.png"))
+                    .orElseThrow(() -> new IOException("no pattern.png"));
             return Optional.of(new FinishData(models[0], models[1], tile[0], tile[1][0], json.get("pixel").getAsDouble(),
                     json.get("lod_pixel").getAsDouble(), anim(json),
                     json.has("projection") && "side".equals(json.get("projection").getAsString()), material(json),
                     null, CustomFinish.glass(json), List.of(), Reactions.NONE, List.of(), null, List.of()));
+        } catch (RegionPending e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             report(finish, e.toString());
             return Optional.empty();
@@ -957,15 +1063,14 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * is what a finish painted by hand paints.
      */
     private SkinTexels[] shared(String from) throws IOException {
-        RegionSource.Result result = shared.get(from);
+        RegionSource.Result result = ClientRegions.get(from, asking);
         if (result instanceof RegionSource.Ready ready) {
             return ready.models().array();
         }
         if (result instanceof RegionSource.Failed failed) {
             throw failed.cause();
         }
-        // the shipped regions are always there; a source that works them out comes later
-        throw new IOException("the region " + from + " is not ready");
+        throw RegionPending.NOW;
     }
 
     /**
@@ -1031,6 +1136,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                         + "); TaCZ " + TaczRelease.version() + " lays its texture out differently (" + from + ")");
                 return Optional.empty();
             }
+            regionOf.put(finish, from);
             SkinTexels[] models = shared(from);
             int[] tile = new int[c.size() * c.size()];
             for (int y = 0; y < c.size(); y++) {
@@ -1048,6 +1154,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                     c.side(), material, picture == null ? null : new Painted(picture, c.far(), models[2]), c.glass(),
                     picture == null ? List.of() : c.inside(), c.reactions(), tilings, ownFrames(finish, tilings),
                     added));
+        } catch (RegionPending e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             report(finish, e.toString());
             return Optional.empty();
@@ -1219,6 +1327,43 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         forget();
     }
 
+    /**
+     * A region changed (its gun's files did, or it has texels where it had none): the finishes painting it are read
+     * and composed again, the others stay as they are. Render thread.
+     */
+    public void forgetRegion(String region) {
+        Set<String> finishes = new HashSet<>();
+        regionOf.forEach((finish, of) -> {
+            if (of.equals(region)) {
+                finishes.add(finish);
+            }
+        });
+        if (finishes.isEmpty()) {
+            return;
+        }
+        made.entrySet().removeIf(e -> {
+            if (!finishes.contains(e.getKey().finish())) {
+                return false;
+            }
+            release(e.getValue());
+            return true;
+        });
+        budget.removeIf(key -> finishes.contains(key.finish()));
+        layered.removeAll(finishes);
+        for (String finish : finishes) {
+            Ready ready = shapes.remove(finish);
+            if (ready != null) {
+                ready.shapes().ifPresent(GunShapes::release);
+            }
+        }
+        GunExtras.forget();
+        data.keySet().removeAll(finishes);
+        regionOf.keySet().removeAll(finishes);
+        unpacked.keySet().removeAll(finishes);
+        looseTiles.keySet().removeAll(finishes);
+        reported.removeIf(r -> finishes.stream().anyMatch(f -> r.equals(f) || r.startsWith(f + " (")));
+    }
+
     /** The server's own finishes changed: everything is composed again, once, before the next gun is drawn. */
     public void forgetSoon() {
         stale = true;
@@ -1248,6 +1393,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         });
         GunExtras.forget();
         data.keySet().removeIf(finish -> finish.endsWith(suffix));
+        regionOf.keySet().removeIf(finish -> finish.endsWith(suffix));
         unpacked.keySet().removeIf(finish -> finish.endsWith(suffix));
         looseTiles.keySet().removeIf(finish -> finish.endsWith(suffix));
         // what was said of it, of its low-detail model ("<finish> (lod)") and of its parts ("<finish> (flow.png)")
@@ -1266,7 +1412,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         shapes.clear();
         GunExtras.forget();
         data.clear();
+        regionOf.clear();
         unpacked.clear();
+        // the regions are the region service's: kept across reloads, and looked for again by it
         shared.forget();
         bases.clear();
         reported.clear();

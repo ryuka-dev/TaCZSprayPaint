@@ -86,6 +86,7 @@ public final class RegionWork {
     private final long[] counts = new long[Kind.values().length];
     private long done;
     private long next = STEP;
+    private long pixels;
 
     /** With the limit every region is held to. */
     public RegionWork(RegionCheckpoint checkpoint) {
@@ -139,6 +140,33 @@ public final class RegionWork {
             throw new TooMuch("more work than a region may take (" + kind.name().toLowerCase(java.util.Locale.ROOT)
                     + ", " + n + " before starting)");
         }
+    }
+
+    /**
+     * A marking is about to look at {@code n} pixels: refused past {@link RegionLimits#MARK_PIXELS} for the marking or
+     * {@link RegionLimits#REGION_PIXELS} for the region's markings together, then told to the checkpoint
+     * ({@link RegionCheckpoint#marking}), which may wait for the memory they take. Counts no work.
+     *
+     * @throws TooMuch past either limit
+     */
+    public void marking(long n) {
+        if (n < 0) {
+            throw new IllegalArgumentException(n + " pixels");
+        }
+        if (n > RegionLimits.MARK_PIXELS) {
+            throw new TooMuch("more than " + RegionLimits.MARK_PIXELS + " pixels to mark at once (" + n + ")");
+        }
+        if (n > RegionLimits.REGION_PIXELS - pixels) {
+            throw new TooMuch("more than " + RegionLimits.REGION_PIXELS + " pixels to mark in one region ("
+                    + (pixels + n) + ")");
+        }
+        pixels += n;
+        checkpoint.marking(n);
+    }
+
+    /** The pixels the region's markings have looked at so far ({@link #marking}). */
+    public long pixels() {
+        return pixels;
     }
 
     /** The units done so far. */

@@ -21,6 +21,16 @@ public interface RegionCheckpoint {
     void reached();
 
     /**
+     * A marking of {@code pixels} pixels is about to start, which takes memory for each: the checkpoint may wait until
+     * there is room, or throw {@link Stopped}. Like {@link #reached}, it is called at the same places on every machine
+     * and must not touch the region's inputs. Pixels told stay taken until the region is over.
+     *
+     * @throws Stopped to give up the region being generated
+     */
+    default void marking(long pixels) {
+    }
+
+    /**
      * A region given up at a checkpoint: not a fault of the gun's files (unlike {@link BadModelException}), and the
      * same inputs may be generated again.
      */

@@ -318,6 +318,7 @@ public final class PaintRegion {
             }
         }
         work.expect(RegionWork.Kind.PIXEL, pixels);
+        work.marking(pixels);
         // each face's texel size and how many texels it gave (puts over another's count too, as the generator's list
         // had one entry for each): the median is taken of that many of each
         double[] faceTexel = new double[m];

@@ -1,0 +1,404 @@
+package io.github.ryukadev.taczspray.client.region;
+
+import io.github.ryukadev.taczspray.region.GunInputs;
+import io.github.ryukadev.taczspray.region.GunSpec;
+import io.github.ryukadev.taczspray.region.RegionGenerator;
+import io.github.ryukadev.taczspray.client.SkinTexels;
+import io.github.ryukadev.taczspray.region.RegionLimits;
+
+import javax.annotation.Nullable;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileSystemException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
+import java.util.regex.Pattern;
+import java.util.zip.DeflaterOutputStream;
+import java.util.zip.InflaterInputStream;
+
+/**
+ * The regions this machine has generated, kept on disk by a key over everything they were made from (the gun's files'
+ * bytes, its rules, the cover, the TaCZ release, the generator's version): one file a region, deflated. Also the guns
+ * whose files the generator refused ({@link #failed}), under the same key, so that they are not generated again; only
+ * such refusals are kept, never a failure to read or a lack of memory, which say nothing about the files.
+ *
+ * <p>Everything read back is treated as coming from outside: a file that is short, too long, of another format or key
+ * is not used and is deleted. Files are written whole under another name and then renamed, so that a reader never
+ * sees half of one; past {@link #capacity} bytes the least lately used regions are deleted.
+ */
+public final class RegionCache {
+    /** Raised when the file format changes. */
+    static final int FORMAT = 1;
+    private static final byte[] MAGIC = {'T', 'S', 'R', 'G'};
+    private static final String REGION = ".region";
+    private static final String FAILED = ".failed";
+    private static final Pattern KEY = Pattern.compile("[0-9a-f]{64}");
+    /** As large a texel file as the generator can write: the most faces a file holds and {@link RegionLimits#TEXELS}. */
+    static final int MAX_PART = SkinTexels.HEAD + 65535 * SkinTexels.FACE_BYTES
+            + RegionLimits.TEXELS * SkinTexels.TEXEL_BYTES;
+    /** A refusal's reason, as kept. */
+    static final int MAX_REASON = 400;
+    /** Temporary files older than this are left over from a game that stopped while writing, and are deleted. */
+    private static final long STALE_TEMP_MS = 3_600_000L;
+    /**
+     * The limits a refusal was made under: a refusal kept under other limits is not taken for one under these (the
+     * limits may be widened without the generator's version being raised).
+     */
+    static final String LIMITS = String.join(" | ", RegionLimits.refusals());
+
+    private final Path dir;
+    private final long capacity;
+    private final AtomicLong size = new AtomicLong();
+    /** Opened (the directory made and looked through) on first use, on the thread that uses it. */
+    private boolean opened;
+    /** The directory cannot be used: nothing is kept, everything is worked out again. */
+    private volatile boolean unusable;
+
+    /**
+     * Touches nothing on disk: the directory is made and looked through on first use (so on the service's threads).
+     *
+     * @param dir      the directory, made when missing; temporary files left in it long ago are deleted
+     * @param capacity the bytes the regions may take together before the least lately used go
+     */
+    public RegionCache(Path dir, long capacity) {
+        this.dir = dir;
+        this.capacity = capacity;
+    }
+
+    /** False when the directory could not be made or read: the cache then keeps nothing. */
+    public boolean usable() {
+        open();
+        return !unusable;
+    }
+
+    private synchronized void open() {
+        if (opened) {
+            return;
+        }
+        opened = true;
+        try {
+            Files.createDirectories(dir);
+            scan();
+        } catch (IOException | RuntimeException e) {
+            unusable = true;
+        }
+    }
+
+    private void scan() throws IOException {
+        long now = System.currentTimeMillis();
+        long total = 0;
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {
+            for (Path f : files) {
+                String name = f.getFileName().toString();
+                try {
+                    if (name.contains(".tmp-")) {
+                        if (now - Files.getLastModifiedTime(f).toMillis() > STALE_TEMP_MS) {
+                            Files.deleteIfExists(f);
+                        }
+                    } else if (name.endsWith(REGION) || name.endsWith(FAILED)) {
+                        total += Files.size(f);
+                    }
+                } catch (IOException e) {
+                    // one file that cannot be looked at is passed over
+                }
+            }
+        }
+        size.set(total);
+    }
+
+    /** The key of a region made from {@code inputs} under {@code spec}'s rules for the gun, cover and release. */
+    public static String key(GunInputs inputs, GunSpec spec, GunSpec.Cover cover, String release) {
+        return key(inputs.key(), spec.rules(inputs.gun()), cover, release);
+    }
+
+    static String key(String inputs, String rules, GunSpec.Cover cover, String release) {
+        MessageDigest d;
+        try {
+            d = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        for (String part : new String[]{"taczspray region", Integer.toString(RegionGenerator.VERSION), inputs, rules,
+                cover.key(), release}) {
+            byte[] b = part.getBytes(StandardCharsets.UTF_8);
+            d.update(ByteBuffer.allocate(4).putInt(b.length).array());
+            d.update(b);
+        }
+        return HexFormat.of().formatHex(d.digest());
+    }
+
+    /** The region kept under {@code key}, or null when there is none that reads. */
+    @Nullable
+    public RegionGenerator.Bins get(String key) {
+        Path f = file(key, REGION);
+        if (!usable()) {
+            return null;
+        }
+        byte[] raw;
+        try {
+            if (!Files.isRegularFile(f) || Files.size(f) > 3L * MAX_PART) {
+                return null;
+            }
+            raw = Files.readAllBytes(f);
+        } catch (IOException e) {
+            return null;
+        }
+        RegionGenerator.Bins bins = decode(raw, key);
+        if (bins == null) {
+            delete(f);
+            return null;
+        }
+        try {
+            Files.setLastModifiedTime(f, FileTime.fromMillis(System.currentTimeMillis()));
+        } catch (IOException e) {
+            // used without being marked as used: it may go sooner
+        }
+        return bins;
+    }
+
+    /** Keeps a region under {@code key}; a region that cannot be written is only not kept. */
+    public void put(String key, RegionGenerator.Bins bins) {
+        Path f = file(key, REGION);
+        if (!usable()) {
+            return;
+        }
+        byte[] data = encode(key, bins);
+        long before = sizeOf(f);
+        if (write(f, data)) {
+            size.addAndGet(data.length - before);
+            trim();
+        }
+    }
+
+    /** The reason the generator refused the files under {@code key}, kept under these limits; or null. */
+    @Nullable
+    public String failed(String key) {
+        Path f = file(key, FAILED);
+        if (!usable()) {
+            return null;
+        }
+        try {
+            if (!Files.isRegularFile(f)) {
+                return null;
+            }
+            if (Files.size(f) > 8192) {
+                delete(f);
+                return null;
+            }
+            String[] lines = new String(Files.readAllBytes(f), StandardCharsets.UTF_8).split("\n", 3);
+            if (lines.length == 3 && lines[0].equals("taczspray region refused " + FORMAT) && lines[1].equals(LIMITS)) {
+                return lines[2].replace('\r', ' ');
+            }
+            // made under other limits, or not ours: worked out again, and kept again if refused again
+            delete(f);
+            return null;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** Keeps the generator's refusal of the files under {@code key}: only a refusal of the files themselves. */
+    public void fail(String key, String reason) {
+        Path f = file(key, FAILED);
+        if (!usable()) {
+            return;
+        }
+        String r = reason.replace('\n', ' ').replace('\r', ' ');
+        if (r.length() > MAX_REASON) {
+            r = r.substring(0, MAX_REASON);
+        }
+        byte[] data = ("taczspray region refused " + FORMAT + "\n" + LIMITS + "\n" + r).getBytes(StandardCharsets.UTF_8);
+        if (write(f, data)) {
+            // counted with the regions, and trimmed with them: a gun pack being worked on leaves one per change
+            size.addAndGet(data.length);
+            trim();
+        }
+    }
+
+    /** Drops the region kept under {@code key}: what it holds turned out not to be one. */
+    public void drop(String key) {
+        Path f = file(key, REGION);
+        if (usable()) {
+            long before = sizeOf(f);
+            if (delete(f)) {
+                size.addAndGet(-before);
+            }
+        }
+    }
+
+    /** The bytes the kept regions take, as counted when the directory was looked through and since. */
+    public long size() {
+        open();
+        return size.get();
+    }
+
+    private Path file(String key, String suffix) {
+        if (!KEY.matcher(key).matches()) {
+            throw new IllegalArgumentException("not a key: " + key);
+        }
+        return dir.resolve(key + suffix);
+    }
+
+    private boolean write(Path f, byte[] data) {
+        Path temp = dir.resolve(f.getFileName() + ".tmp-" + UUID.randomUUID());
+        try {
+            // the directory may have been deleted while the game runs
+            Files.createDirectories(dir);
+            Files.write(temp, data);
+            try {
+                move(temp, f);
+            } catch (FileSystemException e) {
+                // on Windows a file another program holds open (a virus scanner, the indexer) cannot be replaced
+                // for a moment: once more, then not kept this time
+                LockSupport.parkNanos(50_000_000L);
+                move(temp, f);
+            }
+            return true;
+        } catch (IOException e) {
+            delete(temp);
+            return false;
+        }
+    }
+
+    private static void move(Path temp, Path f) throws IOException {
+        try {
+            Files.move(temp, f, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(temp, f, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private synchronized void trim() {
+        if (size.get() <= capacity) {
+            return;
+        }
+        List<Path> regions = new ArrayList<>();
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*{" + REGION + "," + FAILED + "}")) {
+            files.forEach(regions::add);
+        } catch (IOException e) {
+            return;
+        }
+        regions.sort(Comparator.comparingLong(RegionCache::modified));
+        long total = 0;
+        for (Path f : regions) {
+            total += sizeOf(f);
+        }
+        long goal = capacity - capacity / 10;
+        for (Path f : regions) {
+            if (total <= goal) {
+                break;
+            }
+            long s = sizeOf(f);
+            if (delete(f)) {
+                total -= s;
+            }
+        }
+        size.set(total);
+    }
+
+    private static long modified(Path f) {
+        try {
+            return Files.getLastModifiedTime(f).toMillis();
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    private static long sizeOf(Path f) {
+        try {
+            return Files.size(f);
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    private static boolean delete(Path f) {
+        try {
+            Files.delete(f);
+            return true;
+        } catch (NoSuchFileException e) {
+            return false;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    static byte[] encode(String key, RegionGenerator.Bins bins) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try {
+            out.write(MAGIC);
+            DataOutputStream head = new DataOutputStream(out);
+            head.writeInt(FORMAT);
+            head.write(key.getBytes(StandardCharsets.US_ASCII));
+            try (DataOutputStream body = new DataOutputStream(new DeflaterOutputStream(out))) {
+                for (byte[] part : new byte[][]{bins.main(), bins.lod(), bins.mags()}) {
+                    body.writeInt(part == null ? -1 : part.length);
+                    if (part != null) {
+                        body.write(part);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException(e);   // in memory
+        }
+        return out.toByteArray();
+    }
+
+    /** The region in {@code raw}, or null for anything that is not one under {@code key}. */
+    @Nullable
+    static RegionGenerator.Bins decode(byte[] raw, String key) {
+        int headLength = MAGIC.length + 4 + 64;
+        if (raw.length < headLength) {
+            return null;
+        }
+        for (int i = 0; i < MAGIC.length; i++) {
+            if (raw[i] != MAGIC[i]) {
+                return null;
+            }
+        }
+        if (ByteBuffer.wrap(raw, MAGIC.length, 4).getInt() != FORMAT
+                || !new String(raw, MAGIC.length + 4, 64, StandardCharsets.US_ASCII).equals(key)) {
+            return null;
+        }
+        try (DataInputStream body = new DataInputStream(new InflaterInputStream(
+                new java.io.ByteArrayInputStream(raw, headLength, raw.length - headLength)))) {
+            byte[][] parts = new byte[3][];
+            for (int i = 0; i < 3; i++) {
+                int n = body.readInt();
+                if (n < -1 || n > MAX_PART || (n == -1 && i == 0)) {
+                    return null;
+                }
+                if (n >= 0) {
+                    parts[i] = body.readNBytes(n);
+                    if (parts[i].length != n) {
+                        return null;
+                    }
+                }
+            }
+            if (body.read() != -1) {
+                return null;
+            }
+            return new RegionGenerator.Bins(parts[0], parts[1], parts[2]);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+}
