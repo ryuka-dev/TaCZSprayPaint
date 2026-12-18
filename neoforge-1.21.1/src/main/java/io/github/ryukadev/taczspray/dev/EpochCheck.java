@@ -15,6 +15,8 @@ import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -33,10 +35,15 @@ public final class EpochCheck {
     private int step;
     private int wait;
     private CompletableFuture<?> pending;
+    private int pendingTicks;
+    /** Ticks a reload's future may stay open with no reload under way before the check stops waiting on it. */
+    private static final int ORPHANED = 600;
     private String what;
     private long resources;
     private long index;
     private long generated;
+    /** Regions were still being worked out for the first time when the step began. */
+    private boolean firstTime;
     private int bad;
 
     private EpochCheck() {
@@ -70,8 +77,17 @@ public final class EpochCheck {
             return;
         }
         if (pending != null && !pending.isDone()) {
-            return;
+            // a reload asked for on two threads at once (step 5): the game puts the second one's
+            // loading screen in place of the first's, and the first's future is never completed. Both reloads run
+            // to the end, so once no reload is under way and no loading screen is up, the check goes on
+            if (++pendingTicks < ORPHANED || ClientRegions.EPOCH.reloading() || mc.getOverlay() != null) {
+                return;
+            }
+            log("{}: the reload's future was not completed {} ticks on, no reload under way (the game replaced its "
+                    + "loading screen)", what, pendingTicks);
         }
+        pending = null;
+        pendingTicks = 0;
         if (wait > 0 && --wait > 0) {
             return;
         }
@@ -112,9 +128,32 @@ public final class EpochCheck {
                 wait = 100;
             }
             case 5 -> {
-                // the server's thread reloads TaCZ's packs while the render thread reloads the resources
-                mark("/tacz reload and F3+T at once");
-                mc.player.connection.sendCommand("tacz reload");
+                // the resources reloaded on the server's thread and the render thread at once, as /tacz reload and
+                // F3+T together do. Not with /tacz reload itself: TaCZ's command waits on the future of the reload it
+                // asks for (1.1.x), and when the game puts the other thread's loading screen in place of that
+                // reload's, the future is never completed and the server's thread waits for good (the game's and
+                // TaCZ's; it hangs without this mod too). Here neither thread waits on its future
+                mark("a reload on the server's thread and F3+T at once");
+                var server = mc.getSingleplayerServer();
+                if (server == null) {
+                    log("no integrated server: step left out");
+                    bad++;
+                    what = null;
+                    return;
+                }
+                CountDownLatch both = new CountDownLatch(1);
+                server.execute(() -> {
+                    both.countDown();
+                    mc.reloadResourcePacks();
+                });
+                try {
+                    if (!both.await(5, TimeUnit.SECONDS)) {
+                        log("the server's thread did not take the task in 5 s");
+                        bad++;
+                    }
+                } catch (InterruptedException e) {
+                    // not put back: an interrupt on the render thread would close a zipped pack it reads
+                }
                 pending = mc.reloadResourcePacks();
                 wait = 100;
             }
@@ -142,6 +181,11 @@ public final class EpochCheck {
                     return;
                 }
                 RegionService.Stats s = ClientRegions.stats();
+                if (s != null && s.generated() > s.known()) {
+                    log("{} regions worked out for {} known: some worked out more than once NOT AS EXPECTED",
+                            s.generated(), s.known());
+                    bad++;
+                }
                 log("done: {} not as expected; regions {}", bad, s);
                 mc.stop();
             }
@@ -154,6 +198,7 @@ public final class EpochCheck {
         index = ClientRegions.index();
         RegionService.Stats s = ClientRegions.stats();
         generated = s == null ? 0 : s.generated();
+        firstTime = ClientRegions.checking();
     }
 
     private void report(Minecraft mc) {
@@ -164,7 +209,8 @@ public final class EpochCheck {
         boolean resourcesExpected = !what.equals("/reload");
         boolean indexExpected = what.startsWith("/");
         // with regions still being worked out (a cold cache, every region asked for), some are generated meanwhile
-        boolean ok = (r > 0) == resourcesExpected && (!indexExpected || i > 0) && (g == 0 || ClientRegions.checking())
+        // for the first time; that none is worked out twice the last line shows (generated against known)
+        boolean ok = (r > 0) == resourcesExpected && (!indexExpected || i > 0) && (g == 0 || firstTime)
                 && !ClientRegions.EPOCH.swapping() && !ClientRegions.EPOCH.reloading();
         if (!ok) {
             bad++;
