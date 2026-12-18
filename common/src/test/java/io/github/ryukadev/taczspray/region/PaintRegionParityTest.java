@@ -43,7 +43,12 @@ class PaintRegionParityTest {
     }
 
     static GunInputs.Files files(String release) {
-        Path pack = root().resolve("build/tacz-pack").resolve(release);
+        return files(root(), release);
+    }
+
+    /** A release's default gun pack as unpacked under {@code root}'s {@code build/tacz-pack/<release>/}. */
+    static GunInputs.Files files(Path root, String release) {
+        Path pack = root.resolve("build/tacz-pack").resolve(release);
         return new GunInputs.Files() {
             @Override
             public byte[] pack(String path, int maxBytes) {

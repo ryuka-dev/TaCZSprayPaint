@@ -134,6 +134,22 @@ tasks.register('regionCensus', Test) {
     outputs.upToDateWhen { false }
 }
 
+// Every region of the default gun packs in build/tacz-pack/, worked out by the generator and held to the frozen hashes,
+// written to build/regions-java/<directory>/{main,lod,mags}.bin for the offline painting and preview tools (the jar does
+// not carry them); -Pguns=a,b for only those guns, -PexportOut=<folder> to write elsewhere
+tasks.register('regionExport', JavaExec) {
+    description = 'Writes every region of the default gun packs to build/regions-java for the offline tools'
+    group = 'build'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.ryukadev.taczspray.region.RegionExport'
+    maxHeapSize = '4g'
+    doFirst {
+        args = [rootProject.projectDir.absolutePath,
+                file(project.findProperty('exportOut') ?: "${rootProject.projectDir}/build/regions-java").absolutePath,
+                (project.findProperty('guns') ?: '').toString()]
+    }
+}
+
 // Server owners' finishes made to order (FinishCorpus): every field and file a finish may have, every pair of features'
 // values, as folders to copy into a test game's config/taczspray/finishes/, one batch at a time; -PfinishOut=<empty
 // folder>, -PfinishSeed=<n> (1), -PfinishTacz=<TaCZ version the painted ones are for> (1.2.0)
