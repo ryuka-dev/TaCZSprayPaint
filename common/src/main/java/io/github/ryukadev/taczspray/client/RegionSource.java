@@ -19,8 +19,11 @@ public interface RegionSource {
      * @param lod     the low-detail model's; null when it has none
      * @param painted the full-detail model's with the longer magazines' joined on, which a finish painted by hand
      *                paints; {@code main} itself when the gun has no longer magazines
+     * @param layout  how the texture of the gun the region was worked out from is laid out
+     *                ({@link io.github.ryukadev.taczspray.region.LayoutKey}); null when that is not known
      */
-    record Models(@Nullable SkinTexels main, @Nullable SkinTexels lod, @Nullable SkinTexels painted) {
+    record Models(@Nullable SkinTexels main, @Nullable SkinTexels lod, @Nullable SkinTexels painted,
+                  @Nullable String layout) {
         /** In the order the textures index them: full detail, low detail, painted by hand. */
         public SkinTexels[] array() {
             return new SkinTexels[]{main, lod, painted};

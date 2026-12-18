@@ -335,7 +335,7 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         return e.getAsJsonObject();
     }
 
-    private static JsonObject geometry(byte[] bytes, String what, RegionWork work) {
+    static JsonObject geometry(byte[] bytes, String what, RegionWork work) {
         JsonElement file = json(bytes, what, work);
         if (file.isJsonObject()) {
             JsonElement all = file.getAsJsonObject().get("minecraft:geometry");

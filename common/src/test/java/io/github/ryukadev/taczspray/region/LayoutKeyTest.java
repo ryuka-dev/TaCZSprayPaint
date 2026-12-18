@@ -1,0 +1,61 @@
+package io.github.ryukadev.taczspray.region;
+
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/** {@link LayoutKey}: what a picture's place on the texture depends on, and nothing else. */
+class LayoutKeyTest {
+    private static String model(String bone, String origin, String northUv, String extra) {
+        return """
+                {"format_version": "1.12.0", "minecraft:geometry": [{
+                  "description": {"identifier": "geometry.x", "texture_width": 64, "texture_height": 32},
+                  "bones": [{"name": "%s", "pivot": [0, 0, 0], "cubes": [
+                    {"origin": %s, "size": [2, 3, 4], "uv": {
+                      "north": {"uv": %s, "uv_size": [2, 3]},
+                      "east": {"uv": [10, 0], "uv_size": [4, 3]},
+                      "up": {"uv": [20, 0], "uv_size": [0, 4]}%s}}]}]}]}
+                """.formatted(bone, origin, northUv, extra);
+    }
+
+    private static String key(String model, int w, int h) {
+        return LayoutKey.ofFiles(model.getBytes(StandardCharsets.UTF_8), w, h, null, 0, 0);
+    }
+
+    @Test
+    void onlyWhereFacesAreOnTheTexture() {
+        String base = key(model("body", "[0, 0, 0]", "[0, 0]", ""), 64, 32);
+        assertEquals(base, key(model("renamed", "[0, 0, 0]", "[0, 0]", ""), 64, 32), "bone names");
+        assertEquals(base, key(model("body", "[5, -2, 1.5]", "[0, 0]", ""), 64, 32), "where the cube is");
+        assertEquals(base, key(model("body", "[0, 0, 0]", "[0.0, 0]", ""), 64, 32), "how a number is written");
+        assertEquals(base, key(model("body", "[0, 0, 0]", "[0, 0]", ", \"down\": null"), 64, 32), "a face of nothing");
+        assertNotEquals(base, key(model("body", "[0, 0, 0]", "[1, 0]", ""), 64, 32), "a face moved on the texture");
+        assertNotEquals(base, key(model("body", "[0, 0, 0]", "[0, 0]",
+                ", \"south\": {\"uv\": [30, 0], \"uv_size\": [2, 3]}"), 64, 32), "a face more");
+        assertNotEquals(base, key(model("body", "[0, 0, 0]", "[0, 0]", ""), 128, 64), "a larger texture");
+    }
+
+    @Test
+    void theFarModelCounts() {
+        byte[] near = model("body", "[0, 0, 0]", "[0, 0]", "").getBytes(StandardCharsets.UTF_8);
+        byte[] far = model("lod", "[0, 0, 0]", "[4, 4]", "").getBytes(StandardCharsets.UTF_8);
+        String none = LayoutKey.ofFiles(near, 64, 32, null, 0, 0);
+        String with = LayoutKey.ofFiles(near, 64, 32, far, 32, 16);
+        assertNotEquals(none, with);
+        assertNotEquals(with, LayoutKey.ofFiles(near, 64, 32, far, 64, 32));
+        assertEquals(with, LayoutKey.ofFiles(near, 64, 32, far, 32, 16));
+    }
+
+    @Test
+    void boxUvIsNoLayout() {
+        String box = """
+                {"minecraft:geometry": [{"description": {"texture_width": 16, "texture_height": 16},
+                  "bones": [{"name": "b", "cubes": [{"origin": [0, 0, 0], "size": [1, 1, 1], "uv": [0, 0]}]}]}]}
+                """;
+        assertThrows(BadModelException.class, () -> key(box, 16, 16));
+    }
+}

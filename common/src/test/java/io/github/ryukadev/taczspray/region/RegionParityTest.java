@@ -188,6 +188,7 @@ class RegionParityTest {
         GunSpec spec = GunSpec.shipped();
         JsonObject sha = json("/regions-sha.json");
         JsonObject dirs = json("/assets/taczspray/finishes/regions.json");
+        JsonObject layouts = json("/assets/taczspray/finishes/layouts.json").getAsJsonObject("layouts");
         String family = FAMILY.get(release);
 
         List<String> wrong = new ArrayList<>();
@@ -268,6 +269,14 @@ class RegionParityTest {
                         }
                     }
                     line.append('\t').append(verdict);
+                }
+                // and the gun is laid out as the frozen table has it, which is what a picture is checked by
+                JsonObject layout = layouts.getAsJsonObject(dir);
+                if (layout == null || !layout.getAsJsonObject("keys").has(got.layout())) {
+                    all = false;
+                    if (first.isEmpty()) {
+                        first = "layout " + got.layout() + " is not in layouts.json";
+                    }
                 }
                 line.append('\t').append(took / 1_000_000).append('\t').append(first);
                 lines.add(line.toString());

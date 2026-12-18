@@ -63,11 +63,11 @@ public final class ShippedRegions implements RegionSource {
         String dir = root + name + "/";
         SkinTexels main = texels(dir + "main.bin");
         if (!withMags) {
-            return new Models(main, texels(dir + "lod.bin"), main);
+            return new Models(main, texels(dir + "lod.bin"), main, null);
         }
         SkinTexels mags = main == null ? null : texels(dir + "mags.bin");
         try {
-            return new Models(main, texels(dir + "lod.bin"), mags == null ? main : main.with(mags));
+            return new Models(main, texels(dir + "lod.bin"), mags == null ? main : main.with(mags), null);
         } catch (IllegalArgumentException e) {
             throw new IOException(dir + "mags.bin: " + e.getMessage());
         }

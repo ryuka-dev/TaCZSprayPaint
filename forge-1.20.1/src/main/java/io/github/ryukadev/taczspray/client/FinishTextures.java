@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
+import io.github.ryukadev.taczspray.Layouts;
 import io.github.ryukadev.taczspray.CustomFinish;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
@@ -356,6 +357,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private final Map<String, Optional<FinishData>> data = new HashMap<>();
     /** The texels a finish keeps in its own directory (none of the mod's do; a resource pack's may). */
     private final ShippedRegions shared = new ShippedRegions(FinishTextures::open, DATA);
+    /** The mod's layouts, read once: they come with the mod and do not change while the game runs. */
+    private Layouts layouts;
     /**
      * The region each finish read so far paints, by finish: so that a finish whose region is not ready yet is not read
      * again each frame, and a gun ahead of being drawn is asked for by its region.
@@ -1063,9 +1066,14 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * is what a finish painted by hand paints.
      */
     private SkinTexels[] shared(String from) throws IOException {
+        return region(from).array();
+    }
+
+    /** A region's models, when it is ready; {@link RegionPending} through the caller while it is worked out. */
+    private RegionSource.Models region(String from) throws IOException {
         RegionSource.Result result = ClientRegions.get(from, asking);
         if (result instanceof RegionSource.Ready ready) {
-            return ready.models().array();
+            return ready.models();
         }
         if (result instanceof RegionSource.Failed failed) {
             throw failed.cause();
@@ -1137,7 +1145,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 return Optional.empty();
             }
             regionOf.put(finish, from);
-            SkinTexels[] models = shared(from);
+            RegionSource.Models region = region(from);
+            if (picture != null && !laidOut(finish, gun, from, region.layout())) {
+                return Optional.empty();
+            }
+            SkinTexels[] models = region.array();
             int[] tile = new int[c.size() * c.size()];
             for (int y = 0; y < c.size(); y++) {
                 for (int x = 0; x < c.size(); x++) {
@@ -1306,6 +1318,34 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             }
             return Optional.of(new int[][]{argb, {w, h}});
         }
+    }
+
+    /**
+     * Whether a picture painted for {@code layout} lands where it was painted on the gun here: whether the gun's model
+     * in the gun packs the game has lays its texture out as the default gun packs' guns of that layout do. Says once
+     * why not.
+     *
+     * @param key the gun's {@link io.github.ryukadev.taczspray.region.LayoutKey} as its region was worked out, or
+     *            null when that is not known (a region the mod carries, laid out as frozen)
+     */
+    private boolean laidOut(String finish, String gun, String layout, @Nullable String key) {
+        if (key == null) {
+            return true;
+        }
+        try {
+            if (layouts == null) {
+                layouts = Layouts.load(TaczRelease.version());
+            }
+            if (layouts.fits(layout, key)) {
+                return true;
+            }
+            report(finish, "the gun packs here lay out the texture of " + gun + " otherwise than TaCZ's own gun "
+                    + "pack, which it was painted on (the model's texture coordinates differ), so the painting would "
+                    + "land in the wrong places");
+        } catch (IOException e) {
+            report(finish, "the mod's list of layouts does not read: " + e.getMessage());
+        }
+        return false;
     }
 
     /** Says once why one of a finish's shapes is not drawn, or not as it should be. */

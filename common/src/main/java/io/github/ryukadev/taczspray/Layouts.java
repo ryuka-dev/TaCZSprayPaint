@@ -3,7 +3,7 @@ package io.github.ryukadev.taczspray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import io.github.ryukadev.taczspray.client.SkinTexels;
+import io.github.ryukadev.taczspray.region.LayoutKey;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
@@ -16,42 +16,66 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * How each gun's texture is laid out on the installed TaCZ, by name: the gun's whole-gun texel directory under
+ * How each gun's texture is laid out on the installed TaCZ, by name: the gun's whole-gun region directory under
  * {@code assets/taczspray/finishes/} ({@code regions.json} lists them per TaCZ release family). A {@link Picture} is
  * painted for one layout and fits no other, so the server checks a picture's against the gun's before offering it.
+ *
+ * <p>The names are frozen in {@code layouts.json}, with the size of each layout's texture and far texture and the
+ * {@link LayoutKey}s of the default gun packs' guns laid out that way (written by {@code ./gradlew
+ * :common:freezeLayouts}). A server reads sizes from it and never a gun pack; a client checks that a gun's model in
+ * the gun packs it has is laid out as one of those before it paints a picture on it.
  *
  * <p>Read from the mod's own jar by class path, not through the game's resources: a dedicated server has no client
  * resources, but the files are in its jar all the same.
  */
 public final class Layouts {
     private static final String DATA = "/assets/taczspray/finishes/";
+    /** The version of {@code layouts.json} read here. */
+    static final int TABLE = 1;
     private final JsonObject regions;
+    private final JsonObject table;
     private final String tacz;
 
-    private Layouts(JsonObject regions, String tacz) {
+    private Layouts(JsonObject regions, JsonObject table, String tacz) {
         this.regions = regions;
+        this.table = table;
         this.tacz = tacz;
     }
 
     /**
      * @param tacz the installed TaCZ's version numbers ("1.1.8")
-     * @throws IOException when the mod's jar has no {@code regions.json}
+     * @throws IOException when the mod's jar has no {@code regions.json} or {@code layouts.json}, or one does not read
      */
     public static Layouts load(String tacz) throws IOException {
-        try (InputStream in = Layouts.class.getResourceAsStream(DATA + "regions.json")) {
-            if (in == null) {
-                throw new IOException("the mod's jar has no " + DATA + "regions.json");
+        return of(read("regions.json"), read("layouts.json"), tacz);
+    }
+
+    /**
+     * The layouts as these files give them.
+     *
+     * @throws IOException when {@code table} is not a {@code layouts.json} this reads
+     */
+    static Layouts of(JsonObject regions, JsonObject table, String tacz) throws IOException {
+        try {
+            if (table.get("v").getAsInt() != TABLE || table.get("key").getAsInt() != LayoutKey.VERSION) {
+                throw new IOException("layouts.json is of another version (" + table.get("v") + ", key "
+                        + table.get("key") + ")");
             }
-            return new Layouts(JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
-                    .getAsJsonObject(), tacz);
+            return new Layouts(regions, table.getAsJsonObject("layouts"), tacz);
         } catch (RuntimeException e) {
-            throw new IOException("regions.json does not read: " + e.getMessage());
+            throw new IOException("layouts.json does not read: " + e);
         }
     }
 
-    /** For tests: the layouts as this {@code regions.json} gives them. */
-    static Layouts of(JsonObject regions, String tacz) {
-        return new Layouts(regions, tacz);
+    private static JsonObject read(String name) throws IOException {
+        try (InputStream in = Layouts.class.getResourceAsStream(DATA + name)) {
+            if (in == null) {
+                throw new IOException("the mod's jar has no " + DATA + name);
+            }
+            return JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (RuntimeException e) {
+            throw new IOException(name + " does not read: " + e.getMessage());
+        }
     }
 
     public String tacz() {
@@ -106,15 +130,11 @@ public final class Layouts {
 
     /** The width and height of the texture a layout is of. */
     public int[] size(String layout) throws IOException {
-        if (!Picture.LAYOUT.matcher(layout).matches()) {
-            throw new IOException("bad layout name " + layout);
+        int[] size = pair(entry(layout), "size");
+        if (size == null) {
+            throw new IOException("layouts.json gives no size for " + layout);
         }
-        try (InputStream in = Layouts.class.getResourceAsStream(DATA + layout + "/main.bin")) {
-            if (in == null) {
-                throw new IOException("the mod has no layout " + layout);
-            }
-            return SkinTexels.size(in);
-        }
+        return size;
     }
 
     /**
@@ -123,11 +143,57 @@ public final class Layouts {
      */
     @Nullable
     public int[] farSize(String layout) throws IOException {
+        return pair(entry(layout), "far");
+    }
+
+    /**
+     * Whether a gun laid out as {@code key} says ({@link LayoutKey}) is laid out as {@code layout} is: as one of the
+     * default gun packs' guns of that layout. A picture painted for the layout lands where it was painted only then.
+     */
+    public boolean fits(String layout, String key) throws IOException {
+        JsonObject keys = entry(layout).getAsJsonObject("keys");
+        return keys != null && keys.has(key);
+    }
+
+    /**
+     * The TaCZ releases whose default gun pack has a gun laid out as {@code layout} the way {@code key} says, for
+     * telling an owner; empty when none has.
+     */
+    public Set<String> releasesOf(String layout, String key) throws IOException {
+        JsonObject keys = entry(layout).getAsJsonObject("keys");
+        Set<String> out = new TreeSet<>();
+        if (keys != null && keys.has(key)) {
+            keys.getAsJsonArray(key).forEach(e -> out.add(e.getAsString()));
+        }
+        return out;
+    }
+
+    private JsonObject entry(String layout) throws IOException {
         if (!Picture.LAYOUT.matcher(layout).matches()) {
             throw new IOException("bad layout name " + layout);
         }
-        try (InputStream in = Layouts.class.getResourceAsStream(DATA + layout + "/lod.bin")) {
-            return in == null ? null : SkinTexels.size(in);
+        JsonElement e = table.get(layout);
+        if (e == null || !e.isJsonObject()) {
+            throw new IOException("the mod has no layout " + layout);
+        }
+        return e.getAsJsonObject();
+    }
+
+    @Nullable
+    private static int[] pair(JsonObject entry, String key) throws IOException {
+        JsonElement e = entry.get(key);
+        if (e == null || e.isJsonNull()) {
+            return null;
+        }
+        try {
+            int w = e.getAsJsonArray().get(0).getAsInt();
+            int h = e.getAsJsonArray().get(1).getAsInt();
+            if (w < 1 || h < 1 || e.getAsJsonArray().size() != 2) {
+                throw new IllegalArgumentException("not a size");
+            }
+            return new int[]{w, h};
+        } catch (RuntimeException x) {
+            throw new IOException("layouts.json's " + key + " is not a width and height");
         }
     }
 

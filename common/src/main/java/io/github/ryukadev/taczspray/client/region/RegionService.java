@@ -842,7 +842,7 @@ public final class RegionService implements RegionSource {
                 throw new IOException("the longer magazines' texels do not fit: " + e.getMessage());
             }
         }
-        return new Models(main, lod, painted);
+        return new Models(main, lod, painted, bins.layout());
     }
 
     private static SkinTexels read(byte[] bytes) throws IOException {

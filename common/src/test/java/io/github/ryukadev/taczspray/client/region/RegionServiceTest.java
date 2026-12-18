@@ -63,7 +63,8 @@ class RegionServiceTest {
     /** The shipped region of a gun, as if generated. */
     private static RegionGenerator.Bins shipped(String gun) {
         String region = gun + "_full_12";
-        return new RegionGenerator.Bins(bin(region, "main.bin"), bin(region, "lod.bin"), bin(region, "mags.bin"));
+        return new RegionGenerator.Bins(bin(region, "main.bin"), bin(region, "lod.bin"), bin(region, "mags.bin"),
+                "e".repeat(64));
     }
 
     private GunInputs.Files files() {
@@ -277,7 +278,7 @@ class RegionServiceTest {
         byte[] lie = java.nio.ByteBuffer.allocate(22).put("DSK1".getBytes(StandardCharsets.US_ASCII))
                 .putShort((short) 3).putShort((short) 16384).putShort((short) 16384).put((byte) 1).put((byte) 0)
                 .putFloat(1f).putShort((short) 0).putInt(1 << 27).array();
-        Files.write(kept, RegionCache.encode(key, new RegionGenerator.Bins(lie, null, null)));
+        Files.write(kept, RegionCache.encode(key, new RegionGenerator.Bins(lie, null, null, "e".repeat(64))));
         RegionService b = service(counting(count));
         await(b, AK, RegionSource.Ready.class);
         assertEquals(2, count.get(), "generated again");

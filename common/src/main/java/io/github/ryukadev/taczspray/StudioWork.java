@@ -460,6 +460,40 @@ public final class StudioWork {
     }
 
     /**
+     * Refuses to paint a gun whose model, in the gun packs the game has, lays its texture out otherwise than the
+     * default gun packs' guns of its layout ({@link Layouts#fits}): a painting made on it would not be drawn, since
+     * there its picture would land in the wrong places.
+     *
+     * @param model the gun's model and texture as the game has them
+     * @param far   the model drawn at a distance and its texture, or null when the gun has none
+     */
+    public static void checkLaidOut(Layouts layouts, String gun, String layout, Model model, @Nullable Model far)
+            throws Refused {
+        String key;
+        try {
+            key = io.github.ryukadev.taczspray.region.LayoutKey.ofFiles(
+                    model.geoJson().getBytes(StandardCharsets.UTF_8), model.width(), model.height(),
+                    far == null ? null : far.geoJson().getBytes(StandardCharsets.UTF_8),
+                    far == null ? 0 : far.width(), far == null ? 0 : far.height());
+        } catch (RuntimeException e) {
+            throw new Refused(Note.of("taczspray.studio.failed", "the model of " + gun + " does not read: "
+                    + e.getMessage()));
+        }
+        boolean fits;
+        try {
+            fits = layouts.fits(layout, key);
+        } catch (IOException e) {
+            throw new Refused(Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
+        }
+        if (!fits) {
+            throw new Refused(Note.of("taczspray.studio.failed", "the gun packs here lay out the texture of " + gun
+                    + " otherwise than TaCZ's own gun pack, which finishes are painted for (the model's texture "
+                    + "coordinates differ: a resource pack or gun pack changes this gun's model). A painting made "
+                    + "on it would not be drawn; turn that pack off to paint this gun"));
+        }
+    }
+
+    /**
      * Opens a painting started before, to go on with it.
      *
      * @throws Refused when there is none of that name, the installed TaCZ lays that gun's texture out differently, or
@@ -579,6 +613,11 @@ public final class StudioWork {
     /** TaCZ's id of the gun this painting is for. */
     public String gun() {
         return gun;
+    }
+
+    /** The layout of the gun's texture the painting is made for ({@link Layouts#of}). */
+    public String layout() {
+        return layout;
     }
 
     /** The model file to open in the editor. */

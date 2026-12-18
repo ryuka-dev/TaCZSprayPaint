@@ -1,0 +1,123 @@
+package io.github.ryukadev.taczspray.region;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import javax.annotation.Nullable;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+
+/**
+ * How a gun's texture is laid out on its models, as a digest: the size of its texture (in pixels, and as the model
+ * file gives it) and the rectangle on the texture of every face of every cube, in the order of the file; the same for
+ * the far model, when the gun has one. A picture painted on a gun's texture lands where it was painted on any gun
+ * whose key is the same, whatever the colours of its texture or where its cubes are; on one whose key differs it may
+ * land in the wrong places.
+ *
+ * <p>Faces are read as {@link ModelFaces} reads them for TaCZ: a face with nothing in its place, or with no width or
+ * no height on the texture, is not one. Bone names are not part of the key.
+ */
+public final class LayoutKey {
+    /** Changes whenever what the key covers changes: keys of another version are never equal to these. */
+    public static final int VERSION = 1;
+
+    private LayoutKey() {
+    }
+
+    /**
+     * The key of a gun's files: its model and texture, and its far model and texture when it has both.
+     *
+     * @throws BadModelException when a model or texture does not read
+     */
+    public static String of(GunInputs in) {
+        int[] size = TextureAlpha.size(in.texture());
+        JsonObject far = in.farGeometry();
+        int[] farSize = far == null ? null : TextureAlpha.size(in.farTexture());
+        return of(in.geometry(), size[0], size[1], far, farSize == null ? 0 : farSize[0],
+                farSize == null ? 0 : farSize[1]);
+    }
+
+    /**
+     * The key of a model file and the size of its texture, as the files are; the far model's with it, when there is
+     * one (null for none).
+     *
+     * @throws BadModelException when a model does not read
+     */
+    public static String ofFiles(byte[] model, int width, int height, @Nullable byte[] farModel, int farWidth,
+                                 int farHeight) {
+        RegionWork work = RegionWork.unpaused();
+        JsonObject far = farModel == null ? null : GunInputs.geometry(farModel, "the far model", work);
+        return of(GunInputs.geometry(model, "the model", work), width, height, far, farWidth, farHeight);
+    }
+
+    /** The key of parsed geometries: {@code far} null when the gun has no far model. */
+    static String of(JsonObject geometry, int width, int height, @Nullable JsonObject far, int farWidth,
+                     int farHeight) {
+        StringBuilder s = new StringBuilder("taczspray layout ").append(VERSION).append('\n');
+        model(s, "near", geometry, width, height);
+        if (far == null) {
+            s.append("far none\n");
+        } else {
+            model(s, "far", far, farWidth, farHeight);
+        }
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(s.toString().getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void model(StringBuilder s, String which, JsonObject geometry, int width, int height) {
+        JsonElement d = geometry.get("description");
+        if (d == null || !d.isJsonObject()) {
+            throw new BadModelException("the model has no description");
+        }
+        JsonObject description = d.getAsJsonObject();
+        s.append(which).append(' ').append(width).append(' ').append(height).append(' ')
+                .append(number(description, "texture_width")).append(' ')
+                .append(number(description, "texture_height")).append('\n');
+        for (JsonObject bone : ModelFaces.bones(geometry)) {
+            String name = ModelFaces.name(bone);
+            com.google.gson.JsonArray cubes = ModelFaces.array(bone, "cubes");
+            if (cubes == null) {
+                continue;
+            }
+            for (JsonElement c : cubes) {
+                if (!c.isJsonObject()) {
+                    throw new BadModelException(name + "'s cube is not an object");
+                }
+                JsonElement uvs = c.getAsJsonObject().get("uv");
+                if (uvs == null || !uvs.isJsonObject()) {
+                    throw new BadModelException(name + " has box UV, which is not supported");
+                }
+                JsonObject uv = uvs.getAsJsonObject();
+                s.append("cube\n");
+                for (int p = 0; p < ModelFaces.POLYGON_UV.length; p++) {
+                    JsonElement f = uv.get(ModelFaces.POLYGON_UV[p]);
+                    if (ModelFaces.falsy(f)) {
+                        continue;
+                    }
+                    if (!f.isJsonObject()) {
+                        throw new BadModelException(name + "'s face " + ModelFaces.POLYGON_UV[p] + " is not an object");
+                    }
+                    JsonObject fuv = f.getAsJsonObject();
+                    if (ModelFaces.noWidth(fuv, name)) {
+                        continue;
+                    }
+                    double[] size = ModelFaces.pair(fuv, "uv_size");
+                    double[] at = ModelFaces.pair(fuv, "uv");
+                    s.append(p).append(' ').append(at[0]).append(' ').append(at[1]).append(' ').append(size[0])
+                            .append(' ').append(size[1]).append('\n');
+                }
+            }
+        }
+    }
+
+    /** A number of the description as a double prints it, or {@code none} when it has none. */
+    private static String number(JsonObject description, String key) {
+        return description.has(key) ? Double.toString(ModelFaces.number(description.get(key), key)) : "none";
+    }
+}
