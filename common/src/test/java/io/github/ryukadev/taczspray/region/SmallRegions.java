@@ -31,6 +31,6 @@ public final class SmallRegions {
         byte[] magazines = !mags ? null : TexelsWriter.write(
                 List.of(new PaintRegion.Texel(12, 6, a, null, false, false, ZERO, 1.0)), 16, 8,
                 TexelsWriter.f32(1.0), TexelsWriter.magnification(1.0, 16, 8), 2.0);
-        return new RegionGenerator.Bins(main, lod, magazines, "e".repeat(64));
+        return new RegionGenerator.Bins(main, lod, magazines, new LayoutKey.Keys("e".repeat(64), "f".repeat(64)));
     }
 }

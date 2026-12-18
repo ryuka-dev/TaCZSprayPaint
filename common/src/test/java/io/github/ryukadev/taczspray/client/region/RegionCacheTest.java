@@ -2,6 +2,7 @@ package io.github.ryukadev.taczspray.client.region;
 
 import io.github.ryukadev.taczspray.region.GunInputs;
 import io.github.ryukadev.taczspray.region.GunSpec;
+import io.github.ryukadev.taczspray.region.LayoutKey;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -25,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RegionCacheTest {
-    private static final String LAYOUT = "d".repeat(64);
+    private static final LayoutKey.Keys LAYOUT = new LayoutKey.Keys("d".repeat(64), "9".repeat(64));
     @TempDir
     Path dir;
 
@@ -81,6 +82,46 @@ class RegionCacheTest {
         assertEquals(cache.size(), new RegionCache(dir, 1 << 20).size(), "counted again when opened");
     }
 
+    /** A region without a far model is kept without a far key. */
+    @Test
+    void noFarKeyIsKeptAsNone() throws IOException {
+        RegionCache cache = new RegionCache(dir, 1 << 20);
+        String key = "7".repeat(64);
+        LayoutKey.Keys nearOnly = new LayoutKey.Keys("d".repeat(64), null);
+        cache.put(key, new RegionGenerator.Bins(new byte[]{1}, null, null, nearOnly));
+        assertEquals(nearOnly, cache.get(key).layout());
+    }
+
+    /**
+     * The layout keys are not part of a region's key, and keys of another version are read as none: the region stands
+     * and only its keys are worked out again ({@code RegionService}).
+     */
+    @Test
+    void keysOfAnotherVersionAreReadAsNone() throws IOException {
+        RegionCache cache = new RegionCache(dir, 1 << 20);
+        String key = "8".repeat(64);
+        Files.write(dir.resolve(key + ".region"), RegionCache.encode(key,
+                new RegionGenerator.Bins(new byte[]{5, 6}, null, null, LAYOUT), LayoutKey.VERSION - 1));
+        RegionGenerator.Bins back = cache.get(key);
+        assertArrayEquals(new byte[]{5, 6}, back.main());
+        assertNull(back.layout());
+        assertTrue(Files.exists(dir.resolve(key + ".region")), "kept: the region is good");
+        // kept again with its keys, read back with them
+        cache.put(key, back.with(LAYOUT));
+        assertEquals(LAYOUT, cache.get(key).layout());
+    }
+
+    /** The format a region is kept in is this one's: one of the format before is not read. */
+    @Test
+    void theFormatIsThree() {
+        assertEquals(3, RegionCache.FORMAT);
+        byte[] raw = RegionCache.encode("6".repeat(64), new RegionGenerator.Bins(new byte[]{1}, null, null, LAYOUT));
+        assertEquals(3, java.nio.ByteBuffer.wrap(raw, 4, 4).getInt());
+        byte[] older = raw.clone();
+        java.nio.ByteBuffer.wrap(older, 4, 4).putInt(2);
+        assertNull(RegionCache.decode(older, "6".repeat(64)));
+    }
+
     @Test
     void whatDoesNotReadIsNotUsedAndGoes() throws IOException {
         RegionCache cache = new RegionCache(dir, 1 << 20);
@@ -88,7 +129,10 @@ class RegionCacheTest {
         byte[] good = RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null, LAYOUT));
         byte[][] bad = {Arrays.copyOf(good, good.length - 3), Arrays.copyOf(good, 10), new byte[0],
                 RegionCache.encode("c".repeat(64), new RegionGenerator.Bins(new byte[1], null, null, LAYOUT)),
-                RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null, "not a layout")),
+                RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null,
+                        new LayoutKey.Keys("not a layout", null))),
+                RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null,
+                        new LayoutKey.Keys("d".repeat(64), "not a layout"))),
                 withByte(good, 4, (byte) 9)};
         for (byte[] b : bad) {
             Files.write(dir.resolve(key + ".region"), b);

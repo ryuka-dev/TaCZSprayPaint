@@ -2,6 +2,7 @@ package io.github.ryukadev.taczspray.client.region;
 
 import io.github.ryukadev.taczspray.region.GunInputs;
 import io.github.ryukadev.taczspray.region.GunSpec;
+import io.github.ryukadev.taczspray.region.LayoutKey;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
 import io.github.ryukadev.taczspray.client.SkinTexels;
 import io.github.ryukadev.taczspray.region.RegionLimits;
@@ -27,6 +28,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
@@ -40,13 +42,17 @@ import java.util.zip.InflaterInputStream;
  * whose files the generator refused ({@link #failed}), under the same key, so that they are not generated again; only
  * such refusals are kept, never a failure to read or a lack of memory, which say nothing about the files.
  *
+ * <p>Each region is kept with the {@link LayoutKey}s of the files it was made from, and the version of those keys; the
+ * keys are not part of the key it is kept under, so that a change to how they are worked out has them worked out
+ * again from the gun's files, and never the region.
+ *
  * <p>Everything read back is treated as coming from outside: a file that is short, too long, of another format or key
  * is not used and is deleted. Files are written whole under another name and then renamed, so that a reader never
  * sees half of one; past {@link #capacity} bytes the least lately used regions are deleted.
  */
 public final class RegionCache {
     /** Raised when the file format changes. */
-    static final int FORMAT = 2;
+    static final int FORMAT = 3;
     private static final byte[] MAGIC = {'T', 'S', 'R', 'G'};
     private static final String REGION = ".region";
     private static final String FAILED = ".failed";
@@ -63,6 +69,11 @@ public final class RegionCache {
      * limits may be widened without the generator's version being raised).
      */
     static final String LIMITS = String.join(" | ", RegionLimits.refusals());
+    /**
+     * A refusal's first line. The layout keys are worked out with the region, and may be what refused the files: a
+     * refusal kept under keys of another version is not taken for one under these.
+     */
+    private static final String REFUSED = "taczspray region refused " + FORMAT + " layout " + LayoutKey.VERSION;
 
     private final Path dir;
     private final long capacity;
@@ -136,10 +147,10 @@ public final class RegionCache {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
-        // the layout key a region is kept with is of its own version: a region kept with another is worked out again
-        for (String part : new String[]{"taczspray region", Integer.toString(RegionGenerator.VERSION),
-                "layout " + io.github.ryukadev.taczspray.region.LayoutKey.VERSION, inputs, rules, cover.key(),
-                release}) {
+        // the layout keys are not part of it: a region kept with keys of another version is the same region, and only
+        // its keys are worked out again (RegionService)
+        for (String part : new String[]{"taczspray region", Integer.toString(RegionGenerator.VERSION), inputs, rules,
+                cover.key(), release}) {
             byte[] b = part.getBytes(StandardCharsets.UTF_8);
             d.update(ByteBuffer.allocate(4).putInt(b.length).array());
             d.update(b);
@@ -206,7 +217,7 @@ public final class RegionCache {
                 return null;
             }
             String[] lines = new String(Files.readAllBytes(f), StandardCharsets.UTF_8).split("\n", 3);
-            if (lines.length == 3 && lines[0].equals("taczspray region refused " + FORMAT) && lines[1].equals(LIMITS)) {
+            if (lines.length == 3 && lines[0].equals(REFUSED) && lines[1].equals(LIMITS)) {
                 return lines[2].replace('\r', ' ');
             }
             // made under other limits, or not ours: worked out again, and kept again if refused again
@@ -227,7 +238,7 @@ public final class RegionCache {
         if (r.length() > MAX_REASON) {
             r = r.substring(0, MAX_REASON);
         }
-        byte[] data = ("taczspray region refused " + FORMAT + "\n" + LIMITS + "\n" + r).getBytes(StandardCharsets.UTF_8);
+        byte[] data = (REFUSED + "\n" + LIMITS + "\n" + r).getBytes(StandardCharsets.UTF_8);
         if (write(f, data)) {
             // counted with the regions, and trimmed with them: a gun pack being worked on leaves one per change
             size.addAndGet(data.length);
@@ -344,6 +355,11 @@ public final class RegionCache {
     }
 
     static byte[] encode(String key, RegionGenerator.Bins bins) {
+        return encode(key, bins, LayoutKey.VERSION);
+    }
+
+    /** As {@link #encode(String, RegionGenerator.Bins)}, saying the layout keys are of {@code keyVersion}. */
+    static byte[] encode(String key, RegionGenerator.Bins bins, int keyVersion) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try {
             out.write(MAGIC);
@@ -357,7 +373,10 @@ public final class RegionCache {
                         body.write(part);
                     }
                 }
-                body.writeUTF(bins.layout());
+                LayoutKey.Keys layout = Objects.requireNonNull(bins.layout(), "a region is kept with its layout");
+                body.writeInt(keyVersion);
+                body.writeUTF(layout.near());
+                body.writeUTF(layout.far() == null ? "" : layout.far());
             }
         } catch (IOException e) {
             throw new IllegalStateException(e);   // in memory
@@ -396,11 +415,18 @@ public final class RegionCache {
                     }
                 }
             }
-            String layout = body.readUTF();
-            if (!KEY.matcher(layout).matches() || body.read() != -1) {   // a LayoutKey is hex SHA-256 too
+            if (body.readInt() != LayoutKey.VERSION) {
+                // keys of another version: the region stands, its keys are worked out again before it is used
+                return new RegionGenerator.Bins(parts[0], parts[1], parts[2], null);
+            }
+            String near = body.readUTF();
+            String far = body.readUTF();
+            // a LayoutKey's digests are hex SHA-256 too
+            if (!KEY.matcher(near).matches() || (!far.isEmpty() && !KEY.matcher(far).matches()) || body.read() != -1) {
                 return null;
             }
-            return new RegionGenerator.Bins(parts[0], parts[1], parts[2], layout);
+            return new RegionGenerator.Bins(parts[0], parts[1], parts[2],
+                    new LayoutKey.Keys(near, far.isEmpty() ? null : far));
         } catch (IOException | RuntimeException e) {
             return null;
         }

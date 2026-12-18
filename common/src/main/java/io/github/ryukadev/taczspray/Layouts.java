@@ -21,9 +21,11 @@ import java.util.TreeSet;
  * painted for one layout and fits no other, so the server checks a picture's against the gun's before offering it.
  *
  * <p>The names are frozen in {@code layouts.json}, with the size of each layout's texture and far texture and the
- * {@link LayoutKey}s of the default gun packs' guns laid out that way (written by {@code ./gradlew
- * :common:freezeLayouts}). A server reads sizes from it and never a gun pack; a client checks that a gun's model in
- * the gun packs it has is laid out as one of those before it paints a picture on it.
+ * {@link LayoutKey}s of the default gun packs' guns laid out that way, near and far apart (written by {@code ./gradlew
+ * :common:freezeLayouts}). A server reads sizes from it and never a gun pack; a client checks that a gun's models in
+ * the gun packs it has are laid out as one of those (or as the paper a picture says it was painted on) before it
+ * paints a picture on them. A name says where to find the papers a picture painted for it fits; whether it fits a gun
+ * is the keys' to say, so two names with a paper in common take each other's pictures.
  *
  * <p>Read from the mod's own jar by class path, not through the game's resources: a dedicated server has no client
  * resources, but the files are in its jar all the same.
@@ -31,7 +33,7 @@ import java.util.TreeSet;
 public final class Layouts {
     private static final String DATA = "/assets/taczspray/finishes/";
     /** The version of {@code layouts.json} read here. */
-    static final int TABLE = 1;
+    static final int TABLE = 2;
     private final JsonObject regions;
     private final JsonObject table;
     private final String tacz;
@@ -151,25 +153,60 @@ public final class Layouts {
     }
 
     /**
-     * Whether a gun laid out as {@code key} says ({@link LayoutKey}) is laid out as {@code layout} is: as one of the
-     * default gun packs' guns of that layout. A picture painted for the layout lands where it was painted only then.
+     * Whether a gun whose near model is laid out as {@code key} says ({@link LayoutKey.Keys#near}) is laid out as
+     * {@code layout} is: as one of the default gun packs' guns of that layout. A picture painted for the layout lands
+     * where it was painted only then (or on the paper it says it was painted on).
      */
-    public boolean fits(String layout, String key) throws IOException {
-        JsonObject keys = entry(layout).getAsJsonObject("keys");
-        return keys != null && keys.has(key);
+    public boolean fitsNear(String layout, String key) throws IOException {
+        return keys(layout, "near_keys").has(key);
+    }
+
+    /** The same for the far model ({@link LayoutKey.Keys#far}) and a picture painted for it. */
+    public boolean fitsFar(String layout, String key) throws IOException {
+        return keys(layout, "far_keys").has(key);
     }
 
     /**
-     * The TaCZ releases whose default gun pack has a gun laid out as {@code layout} the way {@code key} says, for
-     * telling an owner; empty when none has.
+     * Whether a picture painted for one layout fits a gun of the other: whether some default gun pack's gun of the one
+     * and some of the other have their near models laid out alike. Layouts are named after their regions, which may
+     * differ where their textures are laid out the same.
+     */
+    public boolean sameNear(String a, String b) throws IOException {
+        if (a.equals(b)) {
+            entry(a);
+            return true;
+        }
+        JsonObject theirs = keys(b, "near_keys");
+        for (String key : keys(a, "near_keys").keySet()) {
+            if (theirs.has(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The TaCZ releases whose default gun pack has a gun whose near model is laid out as {@code layout} the way
+     * {@code key} says, for telling an owner; empty when none has.
      */
     public Set<String> releasesOf(String layout, String key) throws IOException {
-        JsonObject keys = entry(layout).getAsJsonObject("keys");
+        JsonObject keys = keys(layout, "near_keys");
         Set<String> out = new TreeSet<>();
-        if (keys != null && keys.has(key)) {
+        if (keys.has(key)) {
             keys.getAsJsonArray(key).forEach(e -> out.add(e.getAsString()));
         }
         return out;
+    }
+
+    private JsonObject keys(String layout, String which) throws IOException {
+        JsonElement keys = entry(layout).get(which);
+        if (keys == null) {
+            return new JsonObject();
+        }
+        if (!keys.isJsonObject()) {
+            throw new IOException("layouts.json's " + which + " of " + layout + " is not a table");
+        }
+        return keys.getAsJsonObject();
     }
 
     private JsonObject entry(String layout) throws IOException {

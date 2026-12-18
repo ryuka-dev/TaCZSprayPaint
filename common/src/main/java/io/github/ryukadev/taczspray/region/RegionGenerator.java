@@ -26,11 +26,14 @@ public final class RegionGenerator {
      * @param main the near model's texels
      * @param lod  the far model's, or null when the gun has no far model
      * @param mags   the longer magazines' own, or null for the shell or a gun without
-     * @param layout how the gun's texture is laid out on its models ({@link LayoutKey})
+     * @param layout how the gun's texture is laid out on its models ({@link LayoutKey}). The generator always gives
+     *               it; it is null only for a region read back from a cache that kept it with keys of another
+     *               {@link LayoutKey#VERSION}, which are worked out afresh from the gun's files before it is used
      */
-    public record Bins(byte[] main, @Nullable byte[] lod, @Nullable byte[] mags, String layout) {
-        public Bins {
-            java.util.Objects.requireNonNull(layout, "layout");
+    public record Bins(byte[] main, @Nullable byte[] lod, @Nullable byte[] mags, @Nullable LayoutKey.Keys layout) {
+        /** The same region with its layout's keys. */
+        public Bins with(LayoutKey.Keys keys) {
+            return new Bins(main, lod, mags, java.util.Objects.requireNonNull(keys, "keys"));
         }
     }
 

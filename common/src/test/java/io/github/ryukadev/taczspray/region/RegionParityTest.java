@@ -270,12 +270,14 @@ class RegionParityTest {
                     }
                     line.append('\t').append(verdict);
                 }
-                // and the gun is laid out as the frozen table has it, which is what a picture is checked by
+                // and the gun is laid out as the frozen table has it, near and far, which is what a picture is
+                // checked by
                 JsonObject layout = layouts.getAsJsonObject(dir);
-                if (layout == null || !layout.getAsJsonObject("keys").has(got.layout())) {
+                String unlisted = unlisted(layout, got.layout());
+                if (unlisted != null) {
                     all = false;
                     if (first.isEmpty()) {
-                        first = "layout " + got.layout() + " is not in layouts.json";
+                        first = unlisted;
                     }
                 }
                 line.append('\t').append(took / 1_000_000).append('\t').append(first);
@@ -355,5 +357,19 @@ class RegionParityTest {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** Why a gun's layout keys are not in its directory's entry of layouts.json; null when both are. */
+    static String unlisted(JsonObject layout, LayoutKey.Keys keys) {
+        if (layout == null) {
+            return "layout: the directory is not in layouts.json";
+        }
+        if (!layout.getAsJsonObject("near_keys").has(keys.near())) {
+            return "near layout " + keys.near() + " is not in layouts.json";
+        }
+        if (keys.far() != null && !layout.getAsJsonObject("far_keys").has(keys.far())) {
+            return "far layout " + keys.far() + " is not in layouts.json";
+        }
+        return null;
     }
 }

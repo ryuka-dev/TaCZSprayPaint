@@ -52,14 +52,20 @@ class LayoutsTest {
         List<String> wrong = new ArrayList<>();
         for (Map.Entry<String, JsonElement> e : layouts.entrySet()) {
             JsonObject o = e.getValue().getAsJsonObject();
-            if (!o.has("size") || o.getAsJsonObject("keys").isEmpty()) {
+            if (!o.has("size") || o.getAsJsonObject("near_keys").isEmpty() || o.has("keys")) {
                 wrong.add(e.getKey());
             }
-            o.getAsJsonObject("keys").keySet().forEach(k -> {
-                if (!k.matches("[0-9a-f]{64}")) {
-                    wrong.add(e.getKey() + " " + k);
-                }
-            });
+            // a far key only where there is a far texture for it
+            if (!o.has("far") && !o.getAsJsonObject("far_keys").isEmpty()) {
+                wrong.add(e.getKey() + " has far keys and no far texture");
+            }
+            for (String which : new String[]{"near_keys", "far_keys"}) {
+                o.getAsJsonObject(which).keySet().forEach(k -> {
+                    if (!k.matches("[0-9a-f]{64}")) {
+                        wrong.add(e.getKey() + " " + k);
+                    }
+                });
+            }
         }
         assertTrue(wrong.isEmpty(), wrong.toString());
     }
@@ -114,15 +120,68 @@ class LayoutsTest {
         Layouts layouts = Layouts.load("1.2.0");
         JsonObject table = resource("layouts.json").getAsJsonObject("layouts");
         String ak = layouts.of("tacz:ak47");
-        String key = table.getAsJsonObject(ak).getAsJsonObject("keys").keySet().iterator().next();
-        assertTrue(layouts.fits(ak, key));
-        assertFalse(layouts.fits(ak, "0".repeat(64)));
-        assertFalse(layouts.releasesOf(ak, key).isEmpty());
+        String near = first(table, ak, "near_keys");
+        String far = first(table, ak, "far_keys");
+        assertTrue(layouts.fitsNear(ak, near));
+        assertTrue(layouts.fitsFar(ak, far));
+        assertFalse(layouts.fitsNear(ak, far), "a far key is no near key");
+        assertFalse(layouts.fitsFar(ak, near), "nor the other way round");
+        assertFalse(layouts.fitsNear(ak, "0".repeat(64)));
+        assertFalse(layouts.releasesOf(ak, near).isEmpty());
+        assertTrue(layouts.releasesOf(ak, far).isEmpty(), "releases are said of near keys");
         String other = layouts.of("tacz:m4a1");
-        String m4 = table.getAsJsonObject(other).getAsJsonObject("keys").keySet().iterator().next();
-        assertFalse(layouts.fits(ak, m4), "another gun's key");
+        assertFalse(layouts.fitsNear(ak, first(table, other, "near_keys")), "another gun's key");
         assertThrows(IOException.class, () -> layouts.size("no_such_layout"));
-        assertThrows(IOException.class, () -> layouts.fits("../x", key));
+        assertThrows(IOException.class, () -> layouts.fitsNear("../x", near));
+        assertThrows(IOException.class, () -> layouts.fitsFar("no_such_layout", far));
+    }
+
+    private static String first(JsonObject table, String layout, String which) {
+        return table.getAsJsonObject(layout).getAsJsonObject(which).keySet().iterator().next();
+    }
+
+    /**
+     * Two layouts are one paper when a gun of each is laid out alike: the names were split for their regions, not for
+     * their textures (mk14 across TaCZ releases), and a gun's layouts across releases that lay it out otherwise are
+     * not.
+     */
+    @Test
+    void layoutsWithAKeyInCommonAreOnePaper() throws IOException {
+        Layouts layouts = Layouts.load("1.2.0");
+        JsonObject table = resource("layouts.json").getAsJsonObject("layouts");
+        assertTrue(layouts.sameNear("ak47_full_12", "ak47_full_12"));
+        assertTrue(layouts.sameNear("mk14_full_116", "mk14_full_117"));
+        assertTrue(layouts.sameNear("mk14_full_117", "mk14_full_116"));
+        assertFalse(layouts.sameNear("ak47_full_117", "ak47_full_12"));
+        assertFalse(layouts.sameNear("ak47_full_12", "m4a1_full_12"));
+        assertThrows(IOException.class, () -> layouts.sameNear("ak47_full_12", "no_such_layout"));
+        assertThrows(IOException.class, () -> layouts.sameNear("no_such_layout", "no_such_layout"));
+        // and it is the keys that say so, for every pair of layouts of one gun
+        int pairs = 0;
+        for (String a : table.keySet()) {
+            for (String b : table.keySet()) {
+                java.util.Set<String> common = new java.util.HashSet<>(table.getAsJsonObject(a)
+                        .getAsJsonObject("near_keys").keySet());
+                common.retainAll(table.getAsJsonObject(b).getAsJsonObject("near_keys").keySet());
+                assertEquals(!common.isEmpty(), layouts.sameNear(a, b), a + " " + b);
+                pairs += a.equals(b) || common.isEmpty() ? 0 : 1;
+            }
+        }
+        assertTrue(pairs > 0, "layouts of the frozen table that are laid out alike");
+        assertTrue(layouts.sameNear("rpk_full_118", "rpk_full_12"), "the far models differ, the near ones do not");
+        assertTrue(layouts.sameNear("timeless50_full_116", "timeless50_full_117"), "one without a far model");
+    }
+
+    /** The table this reads is the second: near and far keys apart. One of the first is refused. */
+    @Test
+    void theTableIsOfTheSecondVersion() throws IOException {
+        JsonObject regions = resource("regions.json");
+        JsonObject table = resource("layouts.json");
+        assertEquals(2, table.get("v").getAsInt());
+        assertEquals(2, table.get("key").getAsInt());
+        JsonObject first = resource("layouts.json");
+        first.addProperty("v", 1);
+        assertThrows(IOException.class, () -> Layouts.of(regions, first, "1.2.0"));
     }
 
     @Test

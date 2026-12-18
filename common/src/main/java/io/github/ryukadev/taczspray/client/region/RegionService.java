@@ -5,6 +5,7 @@ import io.github.ryukadev.taczspray.client.SkinTexels;
 import io.github.ryukadev.taczspray.region.BadModelException;
 import io.github.ryukadev.taczspray.region.GunInputs;
 import io.github.ryukadev.taczspray.region.GunSpec;
+import io.github.ryukadev.taczspray.region.LayoutKey;
 import io.github.ryukadev.taczspray.region.RegionCheckpoint;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
 import io.github.ryukadev.taczspray.region.RegionWork;
@@ -124,7 +125,7 @@ public final class RegionService implements RegionSource {
 
     /** Counts, for {@code /taczspray perf}. */
     public record Stats(long reads, long readsAgain, long cached, long generated, long refused, long unread,
-                        long givenUp, int waiting, int known) {
+                        long givenUp, int waiting, int known, long rekeyed) {
     }
 
     private final Settings s;
@@ -151,6 +152,8 @@ public final class RegionService implements RegionSource {
     private final AtomicLong refused = new AtomicLong();
     private final AtomicLong unread = new AtomicLong();
     private final AtomicLong givenUp = new AtomicLong();
+    /** Regions read from the cache with layout keys of another version, whose keys were worked out again. */
+    private final AtomicLong rekeyed = new AtomicLong();
 
     public RegionService(Settings settings) {
         this.s = settings;
@@ -263,7 +266,7 @@ public final class RegionService implements RegionSource {
     public Stats stats() {
         synchronized (lock) {
             return new Stats(reads.get(), readsAgain.get(), cached.get(), generated.get(), refused.get(), unread.get(),
-                    givenUp.get(), toRead.size() + toGenerate.size(), entries.size());
+                    givenUp.get(), toRead.size() + toGenerate.size(), entries.size(), rekeyed.get());
         }
     }
 
@@ -361,7 +364,6 @@ public final class RegionService implements RegionSource {
         en.lookedIn = e;
         en.readIn = e;
         String key = RegionCache.key(in, s.spec(), en.target.cover(), s.release());
-        in = null;   // the bytes are not kept while the region waits its turn: they are read again to generate it
         synchronized (lock) {
             if (key.equals(en.key) && (en.models != null || en.failureKept)) {
                 // the same files: what was found stands, and whatever was being generated for other files is not
@@ -375,7 +377,8 @@ public final class RegionService implements RegionSource {
             bindFailure(en, e, key, refusal, null);
             return;
         }
-        RegionGenerator.Bins bins = s.cache().get(key);
+        RegionGenerator.Bins bins = rekeyed(s.cache().get(key), key, in);
+        in = null;   // the bytes are not kept while the region waits its turn: they are read again to generate it
         if (bins != null) {
             try {
                 Models models = models(bins, en.target.cover());
@@ -523,9 +526,11 @@ public final class RegionService implements RegionSource {
             if (e < 0) {
                 return;
             }
-            // kept meanwhile by a job before this one for the same files (found just as it finished)
+            // kept meanwhile by a job before this one for the same files (found just as it finished); one kept with
+            // layout keys of another version waits for the files, read below, to have its keys worked out again
             RegionGenerator.Bins kept = s.cache().get(job.key);
-            if (kept != null) {
+            RegionGenerator.Bins stale = kept != null && kept.layout() == null ? kept : null;
+            if (kept != null && stale == null) {
                 try {
                     Models models = models(kept, job.target.cover());
                     cached.incrementAndGet();
@@ -551,6 +556,26 @@ public final class RegionService implements RegionSource {
                     s.release()))) {
                 lookForAgain(job);
                 return;
+            }
+            // only the keys are worked out from the files then, and the region kept is used as it is
+            RegionGenerator.Bins rekeyedNow = rekeyed(stale, job.key, in);
+            if (rekeyedNow != null) {
+                Models models = null;
+                try {
+                    models = models(rekeyedNow, job.target.cover());
+                } catch (IOException | RuntimeException bad) {
+                    // not what it says it is: dropped, and generated below from the files read
+                    s.cache().drop(job.key);
+                }
+                if (models != null) {
+                    cached.incrementAndGet();
+                    for (Entry en : job.wantersNow()) {
+                        if (publish(en, e, job.key, models, job.key)) {
+                            s.events().found(en.region, job.key, rekeyedNow, true);
+                        }
+                    }
+                    return;
+                }
             }
             Checkpoint checkpoint = new Checkpoint(job);
             acquire(job);
@@ -798,6 +823,28 @@ public final class RegionService implements RegionSource {
             // never interrupted on purpose, and the flag is not carried on: with it set, every wait would throw at
             // once without letting go of the lock, and the render thread waits for the lock to ask
         }
+    }
+
+    /**
+     * A region read from the cache, with its layout keys worked out again from the files it was made from when it was
+     * kept with keys of another version, and kept again so; null when there is none, or its keys cannot be worked out
+     * (it is dropped, and the region generated again, which says why).
+     */
+    @Nullable
+    private RegionGenerator.Bins rekeyed(@Nullable RegionGenerator.Bins bins, String key, GunInputs in) {
+        if (bins == null || bins.layout() != null) {
+            return bins;
+        }
+        RegionGenerator.Bins keyed;
+        try {
+            keyed = bins.with(LayoutKey.of(in));
+        } catch (BadModelException | IllegalArgumentException e) {
+            s.cache().drop(key);
+            return null;
+        }
+        s.cache().put(key, keyed);
+        rekeyed.incrementAndGet();
+        return keyed;
     }
 
     // ---- results

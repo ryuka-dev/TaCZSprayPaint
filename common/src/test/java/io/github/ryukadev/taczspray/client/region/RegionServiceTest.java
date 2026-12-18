@@ -5,6 +5,7 @@ import io.github.ryukadev.taczspray.client.RegionSource;
 import io.github.ryukadev.taczspray.region.BadModelException;
 import io.github.ryukadev.taczspray.region.GunInputs;
 import io.github.ryukadev.taczspray.region.GunSpec;
+import io.github.ryukadev.taczspray.region.LayoutKey;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
 import io.github.ryukadev.taczspray.region.RegionWork;
 import org.junit.jupiter.api.AfterEach;
@@ -41,6 +42,8 @@ class RegionServiceTest {
     private final ResourceEpoch epoch = new ResourceEpoch();
     /** Each gun's files: the texture's bytes stand for the gun (a change to them is a change to the files). */
     private final Map<String, byte[]> textures = new ConcurrentHashMap<>();
+    /** Every gun's model file. */
+    private volatile String geo = "{}";
     private volatile Function<String, RuntimeException> readFault = path -> null;
     private final AtomicInteger changed = new AtomicInteger();
     private final List<String> warnings = new ArrayList<>();
@@ -73,7 +76,7 @@ class RegionServiceTest {
                             .getBytes(StandardCharsets.UTF_8);
                 }
                 if (path.startsWith("geo_models/")) {
-                    return "{}".getBytes(StandardCharsets.UTF_8);
+                    return geo.getBytes(StandardCharsets.UTF_8);
                 }
                 if (path.startsWith("textures/gun/uv/")) {
                     return textures.get(path.substring("textures/gun/uv/".length(), path.length() - 4));
@@ -270,13 +273,56 @@ class RegionServiceTest {
         byte[] lie = java.nio.ByteBuffer.allocate(22).put("DSK1".getBytes(StandardCharsets.US_ASCII))
                 .putShort((short) 3).putShort((short) 16384).putShort((short) 16384).put((byte) 1).put((byte) 0)
                 .putFloat(1f).putShort((short) 0).putInt(1 << 27).array();
-        Files.write(kept, RegionCache.encode(key, new RegionGenerator.Bins(lie, null, null, "e".repeat(64))));
+        Files.write(kept, RegionCache.encode(key, new RegionGenerator.Bins(lie, null, null,
+                new LayoutKey.Keys("e".repeat(64), null))));
         RegionService b = service(counting(count));
         await(b, AK, RegionSource.Ready.class);
         assertEquals(2, count.get(), "generated again");
         synchronized (warnings) {
             assertTrue(warnings.stream().anyMatch(w -> w.contains("does not read")), warnings.toString());
         }
+    }
+
+    /**
+     * A region kept with layout keys of another version is the same region: only its keys are worked out again, from
+     * the gun's files, and it is kept with them; it is not generated again.
+     */
+    @Test
+    void aRegionKeptWithOlderKeysHasOnlyItsKeysWorkedOutAgain() throws IOException {
+        geo = """
+                {"format_version": "1.12.0", "minecraft:geometry": [{
+                  "description": {"identifier": "geometry.x", "texture_width": 16, "texture_height": 16},
+                  "bones": [{"name": "body", "pivot": [0, 0, 0], "cubes": [
+                    {"origin": [0, 0, 0], "size": [2, 3, 4], "uv": {"north": {"uv": [0, 0], "uv_size": [2, 3]}}}]}]}]}
+                """;
+        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16, 16,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", png);
+        textures.put("ak47", png.toByteArray());
+        AtomicInteger count = new AtomicInteger();
+        RegionService a = service(counting(count));
+        await(a, AK, RegionSource.Ready.class);
+        a.stop();
+        Path kept;
+        try (var files = Files.list(dir)) {
+            kept = files.filter(f -> f.toString().endsWith(".region")).findFirst().orElseThrow();
+        }
+        String key = kept.getFileName().toString().replace(".region", "");
+        RegionGenerator.Bins region = shipped("ak47");
+        Files.write(kept, RegionCache.encode(key, region, LayoutKey.VERSION - 1));
+
+        RegionService b = service(counting(count));
+        RegionSource.Ready ready = (RegionSource.Ready) await(b, AK, RegionSource.Ready.class);
+        assertEquals(1, count.get(), "not generated again");
+        assertEquals(0, b.stats().generated());
+        assertEquals(1, b.stats().rekeyed());
+        LayoutKey.Keys keys = LayoutKey.of(GunInputs.read("ak47", files()));
+        assertEquals(keys, ready.models().layout(), "the keys of the files, worked out afresh");
+        assertEquals(keys, new RegionCache(dir, 1 << 30).get(key).layout(), "and kept with them");
+        RegionService c = service(counting(count));
+        await(c, AK, RegionSource.Ready.class);
+        assertEquals(0, c.stats().rekeyed(), "once kept so, read as it is");
+        assertEquals(1, count.get());
     }
 
     @Test
