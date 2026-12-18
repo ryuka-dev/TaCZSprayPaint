@@ -60,6 +60,11 @@ public final class SwapCheck {
     /** The guns in hotbar slots 1 to 6 and the one given into a slot later, by slot (index 0 is slot 1). */
     private final String[] guns = new String[8];
     private int ticks = -1;
+    /**
+     * {@code -Dtaczspray.swapcheck.fresh=true}: one more step, a gun never carried before given into the hand, so that
+     * nothing asked for its region ahead (with the cache cold, it is worked out then). Its outcome is logged, not judged.
+     */
+    private final boolean fresh = Boolean.getBoolean("taczspray.swapcheck.fresh");
     private int recordedBefore;
 
     /** What a step should have recorded: its kind (null: any) and its outcome; the put-away to check, in ms, or -1. */
@@ -99,7 +104,17 @@ public final class SwapCheck {
             }
             return;
         }
-        switch (at / STEP) {
+        int n = at / STEP;
+        if (fresh && n == 11) {
+            // slot 6 is in the hand (index 5): a gun none of the slots held, given into it
+            onServer(mc, player -> player.getInventory().setItem(5, painted(guns[7])));
+            expected.add(new Expected("a gun never carried, given into the hand", SwapLog.Kind.W3, null, -1));
+            return;
+        }
+        if (fresh && n > 11) {
+            n--;
+        }
+        switch (n) {
             // the empty slot 9, so that the first change below is from an empty hand
             case 1 -> press(mc, 9);
             case 2 -> {
@@ -174,6 +189,12 @@ public final class SwapCheck {
         }
         // the one given into slot 5 later is another gun than the one there
         guns[6] = there.stream().filter(g -> !g.equals(guns[4])).findFirst().orElseThrow();
+        // the fresh step's gun: none of the others (the guns here are fewer than the list, so there is one)
+        guns[7] = there.stream().filter(g -> java.util.Arrays.stream(guns, 0, 7).noneMatch(g::equals)).findFirst()
+                .orElse(null);
+        if (fresh && guns[7] == null) {
+            throw new IllegalStateException("swapcheck.fresh: every gun is in a slot already");
+        }
         // neighbours differ, so that each change is to another gun
         var inv = player.getInventory();
         for (int k = 0; k < 9; k++) {
@@ -223,8 +244,9 @@ public final class SwapCheck {
             Expected e = expected.get(i);
             int k = from + i;
             boolean kind = e.kind() == null || e.kind() == log.kind(k);
-            checks.check(e.step(), kind && e.outcome() == log.outcome(k), log.kind(k) + " " + log.outcome(k)
-                    + ", expected " + (e.kind() == null ? "any" : e.kind()) + " " + e.outcome());
+            boolean outcome = e.outcome() == null || e.outcome() == log.outcome(k);
+            checks.check(e.step(), kind && outcome, log.kind(k) + " " + log.outcome(k) + ", expected "
+                    + (e.kind() == null ? "any" : e.kind()) + " " + (e.outcome() == null ? "any" : e.outcome()));
             if (e.putAwayMs() >= 0) {
                 long window = (log.shownAt(k) - log.knownAt(k)) / 1_000_000;
                 // what the window takes beyond TaCZ's put-away, logged every time: the bounds are to come from these
