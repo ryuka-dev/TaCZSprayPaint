@@ -46,7 +46,7 @@ import java.util.zip.InflaterInputStream;
  */
 public final class RegionCache {
     /** Raised when the file format changes. */
-    static final int FORMAT = 1;
+    static final int FORMAT = 2;
     private static final byte[] MAGIC = {'T', 'S', 'R', 'G'};
     private static final String REGION = ".region";
     private static final String FAILED = ".failed";
@@ -136,8 +136,10 @@ public final class RegionCache {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
-        for (String part : new String[]{"taczspray region", Integer.toString(RegionGenerator.VERSION), inputs, rules,
-                cover.key(), release}) {
+        // the layout key a region is kept with is of its own version: a region kept with another is worked out again
+        for (String part : new String[]{"taczspray region", Integer.toString(RegionGenerator.VERSION),
+                "layout " + io.github.ryukadev.taczspray.region.LayoutKey.VERSION, inputs, rules, cover.key(),
+                release}) {
             byte[] b = part.getBytes(StandardCharsets.UTF_8);
             d.update(ByteBuffer.allocate(4).putInt(b.length).array());
             d.update(b);
@@ -355,6 +357,7 @@ public final class RegionCache {
                         body.write(part);
                     }
                 }
+                body.writeUTF(bins.layout());
             }
         } catch (IOException e) {
             throw new IllegalStateException(e);   // in memory
@@ -393,10 +396,11 @@ public final class RegionCache {
                     }
                 }
             }
-            if (body.read() != -1) {
+            String layout = body.readUTF();
+            if (!KEY.matcher(layout).matches() || body.read() != -1) {   // a LayoutKey is hex SHA-256 too
                 return null;
             }
-            return new RegionGenerator.Bins(parts[0], parts[1], parts[2]);
+            return new RegionGenerator.Bins(parts[0], parts[1], parts[2], layout);
         } catch (IOException | RuntimeException e) {
             return null;
         }

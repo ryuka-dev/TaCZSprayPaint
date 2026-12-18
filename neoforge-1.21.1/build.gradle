@@ -106,6 +106,13 @@ tasks.named('jar', Jar).configure {
                 'Implementation-Vendor' : mod_authors,
         ])
     }
+    // the regions are worked out in the game from the gun pack the player has: the jar carries none of them
+    doLast {
+        def regions = zipTree(archiveFile.get().asFile).matching { include 'assets/taczspray/finishes/**/*.bin' }.files
+        if (!regions.isEmpty()) {
+            throw new GradleException("the jar carries ${regions.size()} region files under assets/taczspray/finishes/")
+        }
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {

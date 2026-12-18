@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Finish generator library: finds the texture regions to paint on each gun of TaCZ's default gun pack (by bone),
-the painted texels' geometry, and the pattern tiles. pack.py drives it; `python tools/skingen.py --check` only checks
-bones and paths.
+the painted texels' geometry, and the pattern tiles. pack.py takes the pattern tiles from it. The regions the mod
+paints are worked out by the mod itself (RegionGenerator in common/, proven byte for byte against this one); what is
+left here of that is the reference that offline paint and preview tools compute with. Nothing here writes them.
 
-Only our own data is written (painted texel lists, pattern tiles). The default gun pack's textures are CC BY-NC-ND and
+Only our own data is written (pattern tiles). The default gun pack's textures are CC BY-NC-ND and
 are never redistributed: the client composites a finish onto the texture already installed with TaCZ.
 
 Models are rebuilt in 3D exactly as TaCZ reads them (BedrockModel, BedrockPart, BedrockCubePerFace, BedrockPolygon,
@@ -11,15 +12,13 @@ FaceUVsItem), and pattern and wear noise are taken by 3D position, so:
 - patterns run on across neighbouring faces, and a cell is the same size everywhere on the gun;
 - two faces lying in one plane (the same colour on the original, fighting once painted) can be found and handled.
 
-Which TaCZ release's default pack is read: the directory in the TACZ_PACK environment variable (pack.py sets it;
-extract.py fills build/tacz-pack/<version>/ from the TaCZ jars in libs/).
+Which TaCZ release's default pack is read: the directory in the TACZ_PACK environment variable (the preview and paint tools set
+it; extract.py fills build/tacz-pack/<version>/ from the TaCZ jars in libs/).
 """
-import argparse
 import json
 import math
 import os
 import re
-import shutil
 import struct
 import sys
 from pathlib import Path
@@ -34,10 +33,6 @@ ROOT = Path(__file__).resolve().parents[1]
 TACZ_PACK = Path(os.environ.get("TACZ_PACK", ROOT / "build/tacz-pack/1.2.0"))
 BASE_PACK = TACZ_PACK / "pack"                   # the default gun pack's assets/tacz
 INTERNAL_ANIMATIONS = TACZ_PACK / "animations"   # TaCZ's own assets/tacz/animations, inside the mod jar
-# build() lays out an experiment pack under these names; with --check nothing is written
-NS = "skinlab"
-OUT_PACK = ROOT / "build/skinlab/assets" / NS
-SPEC = Path(__file__).with_name("skins.json")
 
 PLANE_EPS = 0.01     # 两个面算同一平面：法线平行、相距不到这么多（模型单位，1/16 格）
 # 两个上漆面叠着（法线平行、相距不到这么多）就按同一个"主面"画：离得近的两面在远处分不清前后会闪，
@@ -574,27 +569,6 @@ def pack(texels, size, texel_size, scale):
     return {"faces": faces, "texels": out, "n": n, "texel_size": f32(texel_size), "size": (w, h)}
 
 
-MAGIC = b"DSK1"
-
-
-def texels_bytes(packed):
-    """二进制格式（大端，client.SkinTexels 照这个读），第 3 版：
-    "DSK1"、u16 版本 3、u16 原贴图宽、u16 原贴图高、u8 放大倍数 n、u8 0、f32 一个贴图像素在模型上多大、u16 面数、u32 像素数；
-    之后每个面 53 字节：f32×3 角 v1、f32×3 边 ea、f32×3 边 eb、f32 u1 v1 u2 v2（原贴图的像素）、u8 投影轴；
-    之后每个像素 10 字节：u16 x、u16 y、u16 面、u16 主面（65535 没有）、u8 标记（1 叠着、2 透明）、u8 外露程度。
-    样本的位置由客户端按面算，不再每个像素各存一个位置。"""
-    w, h = packed["size"]
-    out = bytearray(MAGIC)
-    out += struct.pack(">HHHBBfHI", 3, w, h, packed["n"], 0, packed["texel_size"], len(packed["faces"]),
-                       len(packed["texels"]))
-    for f in packed["faces"]:
-        out += struct.pack(">13fB", *f["v1"], *f["ea"], *f["eb"], f["u1"], f["v1t"], f["u2"], f["v2t"], f["axis"])
-    for t in packed["texels"]:
-        out += struct.pack(">HHHHBB", t["x"], t["y"], t["face"], 65535 if t["owner"] < 0 else t["owner"],
-                           (1 if t["shared"] else 0) | (2 if t["hidden"] else 0), t["e"])
-    return bytes(out)
-
-
 def bake(base, model, tile, skin_hash, item):
     """按一把枪的四个数合成整张贴图（只用于本机样张；正式的由客户端合成）。model 是 (pack() 的结果, 图案一格多大)；
     返回放大 n 倍的贴图：原贴图按最近邻放大，上漆的样本换成合成的颜色。"""
@@ -615,96 +589,8 @@ def bake(base, model, tile, skin_hash, item):
 
 # ---------- 外观 json ----------
 
-def display_for(base_display, texture, lod_texture):
-    """照抄原枪的外观，只换贴图：模型、动画、声音、枪口火焰、抛壳一律不动（换了就听不出、认不出是哪把枪）。"""
-    d = json.loads(json.dumps(base_display))
-    d["texture"] = texture
-    if lod_texture and "lod" in d:
-        d["lod"]["texture"] = lod_texture
-    return d
-
-
 def resource_path(pack, rl, folder, ext):
     ns, path = rl.split(":")
     if ns != "tacz":
         raise SystemExit(f"只支持默认枪包的枪：{rl}")
     return pack / folder / f"{path}{ext}"
-
-
-def build(skin, check):
-    gun = skin["gun"]
-    base_display = loose_json(BASE_PACK / "display/guns" / f"{gun}_display.json")
-    skin_hash = algo.str_hash(skin["id"])
-    tile = pattern_tile(skin["pattern"], skin_hash)
-    files = {}
-
-    def one(label, model_rl, texture_rl, bones, pixel):
-        geo = loose_json(resource_path(BASE_PACK, model_rl, "geo_models", ".json"))
-        geo = geo["minecraft:geometry"][0]
-        base = Image.open(resource_path(BASE_PACK, texture_rl, "textures", ".png")).convert("RGBA")
-        texels, texel_size, r = paint_region(base, geo, bones)
-        print(f"{skin['id']} {label}：上漆 {r['faces']} 个面 {r['painted']} 像素（其中 {r['shared']} 个与别的上漆面叠着，画成一样，"
-              f"{r['hidden']} 个被主面盖住而透明），贴花 {r['decals']} 个面不上漆；"
-              f"UV 与不上漆的面共用而跳过 {r['shared_uv']}；同一平面被叠着而跳过 {r['z_fight']}"
-              + (f"（{', '.join(sorted(r['z_fight_faces']))}）" if r["z_fight_faces"] else ""))
-        scale = base.size[0] / geo["description"]["texture_width"]
-        return base, (pack(texels, base.size, texel_size, scale), pixel)
-
-    main_base, main = one("主模型", base_display["model"], base_display["texture"], skin["bones"], skin["pixel"])
-    lod = None
-    if "lod" in base_display and skin.get("lod_bones"):
-        lod_base, lod = one("远处模型", base_display["lod"]["model"], base_display["lod"]["texture"],
-                            skin["lod_bones"], skin.get("lod_pixel", skin["pixel"]))
-
-    # 客户端合成要的数据（只有我们自己的东西）：每个模型上漆的像素、图案、一格多大
-    data = OUT_PACK / "skins" / skin["id"]
-    files[data / "main.bin"] = texels_bytes(main[0])
-    if lod:
-        files[data / "lod.bin"] = texels_bytes(lod[0])
-    files[data / "pattern.png"] = tile
-    files[data / "skin.json"] = {"v": 1, "pixel": skin["pixel"], "lod_pixel": skin.get("lod_pixel", skin["pixel"])}
-    # 抽出来的枪用的显示：贴图仍是原枪的，客户端按枪上的数换
-    files[OUT_PACK / "display/guns" / f"{skin['id']}.json"] = display_for(base_display, base_display["texture"],
-                                                                         base_display.get("lod", {}).get("texture"))
-
-    # 样张：按指定的四个数在这里合成整张贴图，与客户端的结果应当逐像素相同（只在本机，含原贴图，不分发）
-    for tag, item in skin.get("bake", {}).items():
-        item = item if isinstance(item, dict) else {"f": item}
-        name = f"{skin['id']}_{tag}"
-        tex_rl = f"{NS}:gun/skin/{gun}/{name}"
-        lod_rl = f"{NS}:gun/skin/{gun}/{name}_lod" if lod else None
-        files[OUT_PACK / "textures/gun/skin" / gun / f"{name}.png"] = bake(main_base, main, tile, skin_hash, item)
-        files[OUT_PACK / "display/guns" / f"{name}.json"] = display_for(base_display, tex_rl, lod_rl)
-        if lod:
-            files[OUT_PACK / "textures/gun/skin" / gun / f"{name}_lod.png"] = bake(lod_base, lod, tile, skin_hash, item)
-
-    written = []
-    for path, content in files.items():
-        written.append(path)
-        if check:
-            continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if isinstance(content, Image.Image):
-            content.save(path, optimize=True)
-        elif isinstance(content, bytes):
-            path.write_bytes(content)
-        else:
-            path.write_text(json.dumps(content, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return written
-
-
-def main():
-    sys.stdout.reconfigure(encoding="utf-8")
-    ap = argparse.ArgumentParser(description="Check the finish spec's bones and paths against a TaCZ default pack")
-    ap.add_argument("--check", action="store_true", help="check bones and paths, report overlapping faces")
-    args = ap.parse_args()
-    if not args.check:
-        ap.error("the finishes are generated by pack.py; this script only checks (--check)")
-    spec = json.loads(SPEC.read_text(encoding="utf-8"))
-    for skin in spec["skins"]:
-        build(skin, True)
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

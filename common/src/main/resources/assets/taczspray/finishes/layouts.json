@@ -1,0 +1,3652 @@
+{
+  "v": 1,
+  "key": 1,
+  "layouts": {
+    "aa12_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "9e4296cce3c071beafdeb4c761264845a074078de0596d520ba8036a848856fe": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "aa12_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "9e4296cce3c071beafdeb4c761264845a074078de0596d520ba8036a848856fe": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "ai_awp_full_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "5fd90d29739e4040f02ef6b096cd37cfd1e01d2ba0a75d86fc4444c6470ce881": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "ai_awp_full_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "d1a5d852be608c3c5c514590537053eb2f7e843e8b7021a5e189d9c587f95afa": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "ai_awp_shell_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "5fd90d29739e4040f02ef6b096cd37cfd1e01d2ba0a75d86fc4444c6470ce881": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "ai_awp_shell_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "d1a5d852be608c3c5c514590537053eb2f7e843e8b7021a5e189d9c587f95afa": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "ak12_full": {
+      "size": [
+        512,
+        512
+      ],
+      "keys": {
+        "4f66e6ea6e328c0a4e227d68ae161557630b548df7fb205a9557c3749931d616": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "ak12_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "keys": {
+        "4f66e6ea6e328c0a4e227d68ae161557630b548df7fb205a9557c3749931d616": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "ak47_full_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "3be66dcc74296e7a058401025991ad7001ada2a83085bca9d56d9b8142eaf9d6": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "ak47_full_117": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "d90c6ef0fd120cbeafdb4c31c33bd4f3c69aca316819890d3d45264966afdd7f": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "ak47_full_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "3cf25e63b14a439b7d93aa2a3b7bf29cf779606d7802f96fe2102f4e9798a3b7": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "ak47_shell_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "3be66dcc74296e7a058401025991ad7001ada2a83085bca9d56d9b8142eaf9d6": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "ak47_shell_117": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "d90c6ef0fd120cbeafdb4c31c33bd4f3c69aca316819890d3d45264966afdd7f": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "ak47_shell_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "3cf25e63b14a439b7d93aa2a3b7bf29cf779606d7802f96fe2102f4e9798a3b7": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "ak74m_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "b80a791fcea47476e4923d56e2b845b02e8bc4d65b99bda5cf21441e1c58a75d": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "ak74m_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "b80a791fcea47476e4923d56e2b845b02e8bc4d65b99bda5cf21441e1c58a75d": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "aug_full_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "1a555e28bda8d5d01cdf3704551b83ab698838365a1778f94b6150479727f5e0": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "aug_full_117": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "6afd9448587b834d5219b493740b884a295292b3daaa7407fb0c835234e4049c": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ]
+      }
+    },
+    "aug_full_118": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "dded6afbe443b5d4ab2debde209c097451a655930692ab133405baee6097dd98": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "aug_full_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "b04a78651e0d5b7f941185b9a86d95713328cbe6ecd565a113c0ef500723558b": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "aug_shell_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "1a555e28bda8d5d01cdf3704551b83ab698838365a1778f94b6150479727f5e0": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "aug_shell_117": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "6afd9448587b834d5219b493740b884a295292b3daaa7407fb0c835234e4049c": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ],
+        "b04a78651e0d5b7f941185b9a86d95713328cbe6ecd565a113c0ef500723558b": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ],
+        "dded6afbe443b5d4ab2debde209c097451a655930692ab133405baee6097dd98": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "b93r_full_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "59f26478407c5b8f0ceeb037f69be6769c2dc45b87acc47a63b99e2f8cb5be6f": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "b93r_full_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "9d8b537ec350e54588d5edef2d680deb0fa375951963de20ee9faa223b49fb42": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "b93r_shell_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "59f26478407c5b8f0ceeb037f69be6769c2dc45b87acc47a63b99e2f8cb5be6f": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "b93r_shell_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "9d8b537ec350e54588d5edef2d680deb0fa375951963de20ee9faa223b49fb42": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "cz75_full_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "1b92ffbf929b8b872e6ac9ef25b20b927aa45691e2f454a00d3db0a3bba0d237": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "cz75_full_117": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "1000eadf1436c17e5536f77f74d242a7b08496c3c61e594da0dcb3c2dc4659d1": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "cz75_shell_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "1b92ffbf929b8b872e6ac9ef25b20b927aa45691e2f454a00d3db0a3bba0d237": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "cz75_shell_117": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "1000eadf1436c17e5536f77f74d242a7b08496c3c61e594da0dcb3c2dc4659d1": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "db_long_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "0e3c44520eb710970a4114a95acaaba340be8a74a0ebac63b03a07953ebb2723": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "db_long_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "0e3c44520eb710970a4114a95acaaba340be8a74a0ebac63b03a07953ebb2723": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "db_short_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "7b91c63c595cee51fa0dd91d64abc2ea765b52cf8491a1d3ee6d3087be998142": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "db_short_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "7b91c63c595cee51fa0dd91d64abc2ea765b52cf8491a1d3ee6d3087be998142": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "deagle_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "44bc7f7eb122fd82b8d160cff3d81619857d1ebff12b8ac2fa2b469f5db6fc84": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "deagle_golden_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "d37c0664a470359f305eb1494583530ce0c68c7c33853761a2b14c997285ae89": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "deagle_golden_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "d37c0664a470359f305eb1494583530ce0c68c7c33853761a2b14c997285ae89": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "deagle_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "44bc7f7eb122fd82b8d160cff3d81619857d1ebff12b8ac2fa2b469f5db6fc84": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "fn_evolys_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "09302c3e47f03c78f198ce29f8d1e437656ab38b86aa5b93228eccd5d89a81a1": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "fn_evolys_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "09302c3e47f03c78f198ce29f8d1e437656ab38b86aa5b93228eccd5d89a81a1": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "fn_fal_full_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "692da637ab69d2235e8309470b89f4ee8a86f5b25b5d7a9262ca2d6bd44a624f": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "fn_fal_full_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "9ae724bbdb9e5b08fb941ab32b48e58735668fc252c6f96cf6b214befefc192d": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "fn_fal_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "692da637ab69d2235e8309470b89f4ee8a86f5b25b5d7a9262ca2d6bd44a624f": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ],
+        "9ae724bbdb9e5b08fb941ab32b48e58735668fc252c6f96cf6b214befefc192d": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "g36k_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "870cdb170194a89afeadd98c4d5f3f927613617759ed8311751938a8554c8fd2": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "g36k_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "870cdb170194a89afeadd98c4d5f3f927613617759ed8311751938a8554c8fd2": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "glock_17_full": {
+      "size": [
+        1024,
+        1024
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "43a38c18edddff947ae825de9f78bcb1371cdfd6f88e40ebade9761685732f7b": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ],
+        "93ee4462203239323ab21a246772ea92dd34cdfc80dca509d538d266589fb45b": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "glock_17_shell": {
+      "size": [
+        1024,
+        1024
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "43a38c18edddff947ae825de9f78bcb1371cdfd6f88e40ebade9761685732f7b": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ],
+        "93ee4462203239323ab21a246772ea92dd34cdfc80dca509d538d266589fb45b": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "hcar_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "9643aee3227df883deba019c1de3aaa9d0130ff456f2ca795b04941381fc6316": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "hcar_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "9643aee3227df883deba019c1de3aaa9d0130ff456f2ca795b04941381fc6316": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "hk416d_full_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "700252f3093afd5038dcddab426abb907bc315f9bb59c4ae049bc80b2a3b859e": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "hk416d_full_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "6c4f26e0c0fe566966ca22dc3466112551a3c4ac25d87f23cac0df3b91796cd7": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "hk416d_full_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "b6980d5ec65b27afdfb705cf0defebab5bf3bca04290939fae570bd6f9ae3c4c": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "hk416d_shell_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "700252f3093afd5038dcddab426abb907bc315f9bb59c4ae049bc80b2a3b859e": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "hk416d_shell_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "6c4f26e0c0fe566966ca22dc3466112551a3c4ac25d87f23cac0df3b91796cd7": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ],
+        "b6980d5ec65b27afdfb705cf0defebab5bf3bca04290939fae570bd6f9ae3c4c": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "hk_g3_full_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "addbdde204d762e4a98d71b9f34bb3d617435247bd85f664e72b3c599477f018": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "hk_g3_full_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "8f05db66305082c5fa5558fc79b78d03e3ed3c293c196af6ffd96b6f0d598aeb": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "hk_g3_full_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "851a27593c8dbdd3dceb83975d262f09b288689fb136b9b3270ed03f302133af": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "hk_g3_shell_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "addbdde204d762e4a98d71b9f34bb3d617435247bd85f664e72b3c599477f018": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "hk_g3_shell_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "8f05db66305082c5fa5558fc79b78d03e3ed3c293c196af6ffd96b6f0d598aeb": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "hk_g3_shell_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "851a27593c8dbdd3dceb83975d262f09b288689fb136b9b3270ed03f302133af": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "hk_mk23_full": {
+      "size": [
+        1024,
+        1024
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "e4f19ebaa2fc81dbeb46aadd59e4017f04bb88eba37253f030be32b222b7cc91": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "hk_mk23_shell": {
+      "size": [
+        1024,
+        1024
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "e4f19ebaa2fc81dbeb46aadd59e4017f04bb88eba37253f030be32b222b7cc91": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "hk_mp5a5_full_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "1aaf7f82ea5f71290371dc7d75971e19cc476d14d86ddac5cdf7d650b5c64f1b": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ]
+      }
+    },
+    "hk_mp5a5_full_118": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "301649ee2328937c420612d5cf79b7a07b8b9392c1fdaf98fe8a97ef27b92d69": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ],
+        "ab496bdf1651803ab9d1cee8c9130520ecc3b9797adb16e49d9d7fe4ce96f4a0": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "hk_mp5a5_shell_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "1aaf7f82ea5f71290371dc7d75971e19cc476d14d86ddac5cdf7d650b5c64f1b": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ]
+      }
+    },
+    "hk_mp5a5_shell_118": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "301649ee2328937c420612d5cf79b7a07b8b9392c1fdaf98fe8a97ef27b92d69": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ],
+        "ab496bdf1651803ab9d1cee8c9130520ecc3b9797adb16e49d9d7fe4ce96f4a0": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "hk_mp7a1_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "02d51092c08fa4619a49b150fc56c80c33cc41f6fce149e33a1fa2c67b875156": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "hk_mp7a1_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "02d51092c08fa4619a49b150fc56c80c33cc41f6fce149e33a1fa2c67b875156": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "hm50b_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        512,
+        512
+      ],
+      "keys": {
+        "3acd570c476d0ebe82066959f6c7ec0f8f0a151b172e1a3584bb22eeea8627fa": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "hm50b_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        512,
+        512
+      ],
+      "keys": {
+        "3acd570c476d0ebe82066959f6c7ec0f8f0a151b172e1a3584bb22eeea8627fa": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "kar98_full_118": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "beb0c6f21f78e36c81b023b1af9536353537b7adad62b05c24c31c508bdbd3a3": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "kar98_full_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "5fc2d21a0a032dfdace748fb89d4b899577fd20512472a5d9d02e7edfe2da1a3": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "kar98_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "5fc2d21a0a032dfdace748fb89d4b899577fd20512472a5d9d02e7edfe2da1a3": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ],
+        "beb0c6f21f78e36c81b023b1af9536353537b7adad62b05c24c31c508bdbd3a3": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "lonetrail_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "7c886a0b5ad5730c91e7892bb33fd77e09683b7f42170dd67b8299cd06b317d2": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "lonetrail_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "7c886a0b5ad5730c91e7892bb33fd77e09683b7f42170dd67b8299cd06b317d2": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m1014_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "79d2e613c3d370603213c5e07fc4c54dcb26ff16650032307d1b1bff349f465d": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m1014_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "79d2e613c3d370603213c5e07fc4c54dcb26ff16650032307d1b1bff349f465d": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m107_full_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "0d9ee4fc9b2243a9aabb9a1b5f902535b6f3751c059c6b55f2976cbc72f216c4": [
+          "1.1.6-hotfix"
+        ],
+        "4c4a9c892540b51f3e6815f953e0f32a15d775b348af93361fbc1ef684e7b3c1": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "m107_full_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "bf958dafacfc9aacd6f42ec8986c43739a44610aaacc67fe0c2ed704841b5601": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m107_shell_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "0d9ee4fc9b2243a9aabb9a1b5f902535b6f3751c059c6b55f2976cbc72f216c4": [
+          "1.1.6-hotfix"
+        ],
+        "4c4a9c892540b51f3e6815f953e0f32a15d775b348af93361fbc1ef684e7b3c1": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "m107_shell_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "bf958dafacfc9aacd6f42ec8986c43739a44610aaacc67fe0c2ed704841b5601": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m16a1_full_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "43519b453f4b04adeac445b1f5a80748ddf5726dad8adc1694185c8cc4b8e544": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "m16a1_full_117": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "4e2c80e8337ce1867b4d2d5575f217b3a3617f686b0aeb553826dab78acd47b4": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "m16a1_full_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "d4790a0f05a6f349e86e64c00beaca9524231d2b759de593d5a18f0b941df18c": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m16a1_shell_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "43519b453f4b04adeac445b1f5a80748ddf5726dad8adc1694185c8cc4b8e544": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "m16a1_shell_117": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "4e2c80e8337ce1867b4d2d5575f217b3a3617f686b0aeb553826dab78acd47b4": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "m16a1_shell_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "d4790a0f05a6f349e86e64c00beaca9524231d2b759de593d5a18f0b941df18c": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m16a4_full_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "e7ec0af2baac7cabb966b4cfbe25631f8008e85caf6bdd2bbe00344bf11322bc": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "m16a4_full_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "126d52c2f9419ff1391cfbf7952c1b6c31a91e40a2e588e288891bc854c1f4b1": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ],
+        "c8965c910b38866c012b6aef9cd94f90e23d8def7e8618adfea6787f2245e4dc": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ]
+      }
+    },
+    "m16a4_shell_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "e7ec0af2baac7cabb966b4cfbe25631f8008e85caf6bdd2bbe00344bf11322bc": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "m16a4_shell_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "c8965c910b38866c012b6aef9cd94f90e23d8def7e8618adfea6787f2245e4dc": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ]
+      }
+    },
+    "m16a4_shell_118": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "126d52c2f9419ff1391cfbf7952c1b6c31a91e40a2e588e288891bc854c1f4b1": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m1866_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "7ad5401882418f8d671ef23a47017a195666f66e0fd97983a712ecfd04d1f4df": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m1866_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "7ad5401882418f8d671ef23a47017a195666f66e0fd97983a712ecfd04d1f4df": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m1897_full": {
+      "size": [
+        256,
+        256
+      ],
+      "keys": {
+        "f8f37a34148afbfb7b2893f1a80754f7024df0f00c7b693c3a1fe518bb246dae": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m1897_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "keys": {
+        "f8f37a34148afbfb7b2893f1a80754f7024df0f00c7b693c3a1fe518bb246dae": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m1911_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "7c8dd65b4a445f35715aeacb736ebe1cf1346c4499751728294b5f81b7f5f691": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m1911_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "7c8dd65b4a445f35715aeacb736ebe1cf1346c4499751728294b5f81b7f5f691": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m249_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "a2962bae036317b230b89fda46944e4065249ea1bfd12691edda81b245d6b950": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m249_shell_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "a2962bae036317b230b89fda46944e4065249ea1bfd12691edda81b245d6b950": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "m249_shell_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "a2962bae036317b230b89fda46944e4065249ea1bfd12691edda81b245d6b950": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m320_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "7b8eb42ff90d7b7bfb45d05c485860a1e28e7f06a35d6682300a5277b88d3cd5": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m320_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "7b8eb42ff90d7b7bfb45d05c485860a1e28e7f06a35d6682300a5277b88d3cd5": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m4a1_full_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "1cf7b683cbc911d9bfc2b1b5f2d1829be20e0e4fc730cc56e3492275828ae937": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "m4a1_full_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "72d43bff9a83c813f6feebe4a97254f9c665e1ca2ca5175121535a29a6276917": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ]
+      }
+    },
+    "m4a1_full_118": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "2958706da64d820e47f770f30a4dac9d1aa83488393b7146bc292b03daa44e64": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "m4a1_full_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "3130a1cecd1740633465242d6f159fd9afda98c70eb0e52bc56a6496b5296a02": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m4a1_shell_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "1cf7b683cbc911d9bfc2b1b5f2d1829be20e0e4fc730cc56e3492275828ae937": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "m4a1_shell_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "2958706da64d820e47f770f30a4dac9d1aa83488393b7146bc292b03daa44e64": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ],
+        "72d43bff9a83c813f6feebe4a97254f9c665e1ca2ca5175121535a29a6276917": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ]
+      }
+    },
+    "m4a1_shell_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "3130a1cecd1740633465242d6f159fd9afda98c70eb0e52bc56a6496b5296a02": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m700_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "95db7f14cc69e74d03e89da6767b043fc62e7ce2693e8f2e89823b2d934367a5": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m700_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "95db7f14cc69e74d03e89da6767b043fc62e7ce2693e8f2e89823b2d934367a5": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m870_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "800a06dde83fa2c41b59d79445310df75252150c2e19e472b2511b87fffa8686": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m870_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "800a06dde83fa2c41b59d79445310df75252150c2e19e472b2511b87fffa8686": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m95_full_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "bb4a240b75e248b045008ac1d48e2eef3c48e275b3752cf63a50b261ed153053": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "m95_full_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "d865538eef65bb43b88787074107676a8efad5c66d3bef832de8ad55e0fa6827": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m95_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "bb4a240b75e248b045008ac1d48e2eef3c48e275b3752cf63a50b261ed153053": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ],
+        "d865538eef65bb43b88787074107676a8efad5c66d3bef832de8ad55e0fa6827": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m9a4_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "69c94e2fd06b7f1d204544ca8caa0455e1b4969c7026fcca7e71ed145f6bb1ef": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "m9a4_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "69c94e2fd06b7f1d204544ca8caa0455e1b4969c7026fcca7e71ed145f6bb1ef": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "mcx_spear_lt_full": {
+      "size": [
+        256,
+        256
+      ],
+      "keys": {
+        "d26720ddc451b13e70e57525544952b59d6bcf2b29dd082de3bab23a71540231": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "mcx_spear_lt_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "keys": {
+        "d26720ddc451b13e70e57525544952b59d6bcf2b29dd082de3bab23a71540231": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "minigun_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "ab87451cddd5df2a7308b23752b03a8376a53bc3e86478472c841e13b05a826f": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "minigun_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "ab87451cddd5df2a7308b23752b03a8376a53bc3e86478472c841e13b05a826f": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "mk14_full_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "c70c1c66528b16efc5fea6bb476aca7e1208203cb3e7186daeb851531697f6f4": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "mk14_full_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "c70c1c66528b16efc5fea6bb476aca7e1208203cb3e7186daeb851531697f6f4": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "mk14_full_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "c70c1c66528b16efc5fea6bb476aca7e1208203cb3e7186daeb851531697f6f4": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "mk14_shell_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "c70c1c66528b16efc5fea6bb476aca7e1208203cb3e7186daeb851531697f6f4": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "mk14_shell_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "c70c1c66528b16efc5fea6bb476aca7e1208203cb3e7186daeb851531697f6f4": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "mk18_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "01786feed6f17b145acebff2d9565b2b3aba880eaebdd4d5e0a76e767de327e4": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "mk18_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "01786feed6f17b145acebff2d9565b2b3aba880eaebdd4d5e0a76e767de327e4": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "mrad_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "8ca45b4a3f0db904443fa3717aa2ae9ad58c8afb602d443004ae1315c0a49e9b": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "mrad_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "8ca45b4a3f0db904443fa3717aa2ae9ad58c8afb602d443004ae1315c0a49e9b": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "p320_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "8f7e7e242d73786ec056f4f774ccf913767f595256d2b36c01f6728951db5c22": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ],
+        "b9ba11e6897b935304e3ddd93e731348dfe0b7851ee2317e5bc77fbeb60b4956": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "p320_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "8f7e7e242d73786ec056f4f774ccf913767f595256d2b36c01f6728951db5c22": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ],
+        "b9ba11e6897b935304e3ddd93e731348dfe0b7851ee2317e5bc77fbeb60b4956": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "p90_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "0cedba85a2964df8b33076bcad5c6ff18f5e20c4eae5e238e947e58c32233112": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "p90_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "0cedba85a2964df8b33076bcad5c6ff18f5e20c4eae5e238e947e58c32233112": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "pkm_full": {
+      "size": [
+        512,
+        512
+      ],
+      "keys": {
+        "6192a728e78fbf02f5af063393b27f0a2d73d0fb4f142796067aa82961f365b0": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "pkm_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "keys": {
+        "6192a728e78fbf02f5af063393b27f0a2d73d0fb4f142796067aa82961f365b0": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "qbz_191_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "69a9afd16d4ffcb7d23112fba2de819e05a8a834aec234e9f7897374ad6eaf4a": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "qbz_191_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "69a9afd16d4ffcb7d23112fba2de819e05a8a834aec234e9f7897374ad6eaf4a": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "qbz_95_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "124af1824f7480cf5e47f0ec6884539358befa520a49c8027dcb8efd3b81079b": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ],
+        "2ad94d268928cb18a722eda1b0779bcfb41d6b2b80180c3f470945f6e7a36948": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "qbz_95_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "124af1824f7480cf5e47f0ec6884539358befa520a49c8027dcb8efd3b81079b": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ],
+        "2ad94d268928cb18a722eda1b0779bcfb41d6b2b80180c3f470945f6e7a36948": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "qr_24_full": {
+      "size": [
+        512,
+        512
+      ],
+      "keys": {
+        "c38f3ccd10a239674199db1cf956164f0e3eae7910534e8d8786a759924b6005": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "qr_24_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "keys": {
+        "c38f3ccd10a239674199db1cf956164f0e3eae7910534e8d8786a759924b6005": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "rhino357_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "9e5b47d6e2f5434262240440dd7e07526d8ac5e49a8c7188a71ccbd7dd1a326e": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "rhino357_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "9e5b47d6e2f5434262240440dd7e07526d8ac5e49a8c7188a71ccbd7dd1a326e": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "rpg7_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "5d59426f94b6eb4fb39e0c251859b698a4c7511d190434cf78d61523ed7fcb72": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "rpg7_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "5d59426f94b6eb4fb39e0c251859b698a4c7511d190434cf78d61523ed7fcb72": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "rpk_full_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "ecf5c2aa6bf36c846d63a55e1ff6f4aedfbf038541e195af4bcfc2976ea159b1": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ]
+      }
+    },
+    "rpk_full_118": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "f4e3fa81ba2778bd7176dbde171433c35738a78a559030f8f503ca35c57651d9": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "rpk_full_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "dd52970dd961ec9039fab09a0c85faa757bfa9eb0f92bead5f6c0516f152f49c": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "rpk_shell_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "ecf5c2aa6bf36c846d63a55e1ff6f4aedfbf038541e195af4bcfc2976ea159b1": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ]
+      }
+    },
+    "rpk_shell_118": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "f4e3fa81ba2778bd7176dbde171433c35738a78a559030f8f503ca35c57651d9": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "rpk_shell_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "dd52970dd961ec9039fab09a0c85faa757bfa9eb0f92bead5f6c0516f152f49c": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "scar_h_full_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "36f310b6ad4616671b53ca0ba7ad78e28d848193a52251842783765c8e153e58": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ]
+      }
+    },
+    "scar_h_full_118": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "1b83e1aa02e9d9a932d3b1aefccaf29234ceff02fba6a626049eb461ee57a914": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "scar_h_full_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "b2f5d2fa19bc83d2737bfbfca3a651382da4e6412f9b6eb507fe1103fe78a458": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "scar_h_shell_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "36f310b6ad4616671b53ca0ba7ad78e28d848193a52251842783765c8e153e58": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2"
+        ]
+      }
+    },
+    "scar_h_shell_118": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "1b83e1aa02e9d9a932d3b1aefccaf29234ceff02fba6a626049eb461ee57a914": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "scar_h_shell_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "b2f5d2fa19bc83d2737bfbfca3a651382da4e6412f9b6eb507fe1103fe78a458": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "scar_l_full_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "60348a574bcefe539821a5e44d95edad582f9dbd349670e1acc90c260dc7948f": [
+          "1.1.6-hotfix"
+        ],
+        "7a571bfd6bac2b57c575c58b4ee76b8da155c1fd77868a4b1ba868df1417a82a": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "scar_l_full_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "2174d19a1b79e3c606b2b00b84f0dec3d0cfcd497c07082c7175d0537519d4a1": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "scar_l_shell_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "60348a574bcefe539821a5e44d95edad582f9dbd349670e1acc90c260dc7948f": [
+          "1.1.6-hotfix"
+        ],
+        "7a571bfd6bac2b57c575c58b4ee76b8da155c1fd77868a4b1ba868df1417a82a": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "scar_l_shell_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "2174d19a1b79e3c606b2b00b84f0dec3d0cfcd497c07082c7175d0537519d4a1": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "scar_mk20_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "30ba0151fe5b3f38722880f1c1552af23fe60e5cbda954069fba9f60ef92e295": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "scar_mk20_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "30ba0151fe5b3f38722880f1c1552af23fe60e5cbda954069fba9f60ef92e295": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "sks_tactical_full_116": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "48580204c6a1fe425178c908c09858bc7f4a0d0621ec2278f84c11ea17b2be36": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "sks_tactical_full_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "48580204c6a1fe425178c908c09858bc7f4a0d0621ec2278f84c11ea17b2be36": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "sks_tactical_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "48580204c6a1fe425178c908c09858bc7f4a0d0621ec2278f84c11ea17b2be36": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "spas_12_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "bf873e9bdc530ef2f9db930bdda2dc6aee69540ce67b449085de54e62a776c0b": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "spas_12_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "bf873e9bdc530ef2f9db930bdda2dc6aee69540ce67b449085de54e62a776c0b": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "spr15hb_full": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "345d4cc0fde020f551d82b5e1751bb050df8a4e8e08e83a1e36f6b98e96087de": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ],
+        "ece119914f07bda758cef911a34dc2af5d1cb2b87c1c69b3f5e4687cda7f1586": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "spr15hb_shell": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "345d4cc0fde020f551d82b5e1751bb050df8a4e8e08e83a1e36f6b98e96087de": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ],
+        "ece119914f07bda758cef911a34dc2af5d1cb2b87c1c69b3f5e4687cda7f1586": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "springfield1873_full_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "0f47a3669fb86cfbc584e8258b120ab33ae1a6d6d056c719277d17621ddc42af": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "springfield1873_full_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "0f47a3669fb86cfbc584e8258b120ab33ae1a6d6d056c719277d17621ddc42af": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "springfield1873_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "0f47a3669fb86cfbc584e8258b120ab33ae1a6d6d056c719277d17621ddc42af": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "svd_full": {
+      "size": [
+        256,
+        256
+      ],
+      "keys": {
+        "54f57a4f0322958f0d0e3d86f245844950e5308ff8df9a4d24944108c778a2e9": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "svd_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "keys": {
+        "54f57a4f0322958f0d0e3d86f245844950e5308ff8df9a4d24944108c778a2e9": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "taurus500_full_118": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "3e017c4a5e42cd990b567764aaa33189cea0ea6b6af34f1b7ab8eb361c89b6c6": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "taurus500_full_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "3e017c4a5e42cd990b567764aaa33189cea0ea6b6af34f1b7ab8eb361c89b6c6": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "taurus500_shell_118": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "3e017c4a5e42cd990b567764aaa33189cea0ea6b6af34f1b7ab8eb361c89b6c6": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "taurus500_shell_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "3e017c4a5e42cd990b567764aaa33189cea0ea6b6af34f1b7ab8eb361c89b6c6": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "taurus943_full_118": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "41248a0389e32046a2bede58128f0d7106d56fe00fb316f931e8957d364c369e": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "taurus943_full_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "b14321f8565a97b7d7e9c82e937990c2abaf1f649b63e72e82489227a4c7d1a9": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "taurus943_shell_118": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "41248a0389e32046a2bede58128f0d7106d56fe00fb316f931e8957d364c369e": [
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "taurus943_shell_12": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "b14321f8565a97b7d7e9c82e937990c2abaf1f649b63e72e82489227a4c7d1a9": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "tec_9_full": {
+      "size": [
+        128,
+        128
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "06770130c3eef2ac2bb9acd1360d7eee8b91749707f1fe3577ca0d9527ca6d93": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "tec_9_shell": {
+      "size": [
+        128,
+        128
+      ],
+      "far": [
+        256,
+        256
+      ],
+      "keys": {
+        "06770130c3eef2ac2bb9acd1360d7eee8b91749707f1fe3577ca0d9527ca6d93": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "timeless50_full_116": {
+      "size": [
+        512,
+        512
+      ],
+      "keys": {
+        "ea3b78751877847f5b665dcc5f2a81d8a263e88e6a319e0c873cf5d14f2a21d4": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "timeless50_full_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "bc9a816b121dafb298bdf35ac6fc07e6077e2ac730c812644e90892fff5c2dda": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "timeless50_shell_116": {
+      "size": [
+        512,
+        512
+      ],
+      "keys": {
+        "ea3b78751877847f5b665dcc5f2a81d8a263e88e6a319e0c873cf5d14f2a21d4": [
+          "1.1.6-hotfix"
+        ]
+      }
+    },
+    "timeless50_shell_117": {
+      "size": [
+        512,
+        512
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "bc9a816b121dafb298bdf35ac6fc07e6077e2ac730c812644e90892fff5c2dda": [
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "type_81_full_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "ca77c6d7f158fed9b59ffc1b5306518782774f04c422de3c1c65e04c613ea201": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "type_81_full_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "ca77c6d7f158fed9b59ffc1b5306518782774f04c422de3c1c65e04c613ea201": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "type_81_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "ca77c6d7f158fed9b59ffc1b5306518782774f04c422de3c1c65e04c613ea201": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "ump45_full": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "d07e47dd28b9be05a88a7092abe80f4d6ca198b011bc8818772f2c79e12b69a3": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "ump45_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "d07e47dd28b9be05a88a7092abe80f4d6ca198b011bc8818772f2c79e12b69a3": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2",
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "urgi_full": {
+      "size": [
+        256,
+        256
+      ],
+      "keys": {
+        "057df437b774e3f37bc0d6ef913d70783f8cd6e0f4af769669f3d5691a9f77c5": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "urgi_shell": {
+      "size": [
+        256,
+        256
+      ],
+      "keys": {
+        "057df437b774e3f37bc0d6ef913d70783f8cd6e0f4af769669f3d5691a9f77c5": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "uzi_full_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "a56bf21d21f352bdfcb4a5e2a49aeb004724c22e664cfb26feebb1c503445768": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "uzi_full_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "4330aaecb1f07e292e5c2517cf7e4794ceb70ff55eede9dcd918964d6024ffef": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "uzi_shell_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "a56bf21d21f352bdfcb4a5e2a49aeb004724c22e664cfb26feebb1c503445768": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "uzi_shell_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "4330aaecb1f07e292e5c2517cf7e4794ceb70ff55eede9dcd918964d6024ffef": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "vector45_full_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "dbb381fb5f2e5c755417be95b2150e88ce29e2599c7d7d72b4cca05cd618375a": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "vector45_full_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "cfb4f01bed249e574b5e03af7ae520293e9470fcbd67825c9c9faa050358b104": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    },
+    "vector45_shell_116": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "dbb381fb5f2e5c755417be95b2150e88ce29e2599c7d7d72b4cca05cd618375a": [
+          "1.1.6-hotfix",
+          "1.1.7-hotfix",
+          "1.1.7-hotfix2",
+          "1.1.8-hotfix",
+          "1.1.8-hotfix2"
+        ]
+      }
+    },
+    "vector45_shell_12": {
+      "size": [
+        256,
+        256
+      ],
+      "far": [
+        128,
+        128
+      ],
+      "keys": {
+        "cfb4f01bed249e574b5e03af7ae520293e9470fcbd67825c9c9faa050358b104": [
+          "1.2.0-hotfix forge",
+          "1.2.0-hotfix neoforge"
+        ]
+      }
+    }
+  }
+}

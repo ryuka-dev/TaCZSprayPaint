@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,23 +46,17 @@ class RegionServiceTest {
     private final List<String> warnings = new ArrayList<>();
 
     @AfterEach
-    void stop() {
+    void stop() throws InterruptedException {
         services.forEach(RegionService::stop);
-    }
-
-    private static byte[] bin(String region, String file) {
-        try (InputStream in = RegionServiceTest.class.getResourceAsStream(
-                "/assets/taczspray/finishes/" + region + "/" + file)) {
-            return in == null ? null : in.readAllBytes();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
+        // a region still being written into the temporary folder would keep it from being deleted
+        for (RegionService s : services) {
+            assertTrue(s.awaitStopped(10_000), "the service's threads end once it is stopped");
         }
     }
 
-    /** The shipped region of a gun, as if generated. */
+    /** A gun's region, as if generated: a small one of its own; the AK has longer magazines. */
     private static RegionGenerator.Bins shipped(String gun) {
-        String region = gun + "_full_12";
-        return new RegionGenerator.Bins(bin(region, "main.bin"), bin(region, "lod.bin"), bin(region, "mags.bin"));
+        return io.github.ryukadev.taczspray.region.SmallRegions.of(gun, gun.equals("ak47"));
     }
 
     private GunInputs.Files files() {
@@ -277,7 +270,7 @@ class RegionServiceTest {
         byte[] lie = java.nio.ByteBuffer.allocate(22).put("DSK1".getBytes(StandardCharsets.US_ASCII))
                 .putShort((short) 3).putShort((short) 16384).putShort((short) 16384).put((byte) 1).put((byte) 0)
                 .putFloat(1f).putShort((short) 0).putInt(1 << 27).array();
-        Files.write(kept, RegionCache.encode(key, new RegionGenerator.Bins(lie, null, null)));
+        Files.write(kept, RegionCache.encode(key, new RegionGenerator.Bins(lie, null, null, "e".repeat(64))));
         RegionService b = service(counting(count));
         await(b, AK, RegionSource.Ready.class);
         assertEquals(2, count.get(), "generated again");

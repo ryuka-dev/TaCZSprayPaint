@@ -115,7 +115,9 @@ public final class Studio {
             throw new Problem(Component.translatable("taczspray.studio.no_files"));
         }
         try {
-            open(StudioWork.start(studioFolder(), finishesFolder(), layouts, name, gun, model, farOf(gun)));
+            StudioWork.Model far = farOf(gun);
+            StudioWork.checkLaidOut(layouts, gun, layouts.of(gun), model, far);
+            open(StudioWork.start(studioFolder(), finishesFolder(), layouts, name, gun, model, far));
         } catch (StudioWork.Refused e) {
             throw new Problem(told(e.note()));
         }
@@ -126,9 +128,17 @@ public final class Studio {
     /** Opens a painting started before, to go on with it. */
     public static Component open(String name) throws Problem {
         try {
-            StudioWork opened = StudioWork.open(studioFolder(), finishesFolder(), layouts(), name, Studio::farOf);
+            Layouts layouts = layouts();
+            StudioWork opened = StudioWork.open(studioFolder(), finishesFolder(), layouts, name, Studio::farOf,
+                    (gun, layout) -> {
+                        StudioWork.Model own = modelOf(gun);
+                        if (own != null) {
+                            StudioWork.checkLaidOut(layouts, gun, layout, own, farOf(gun));
+                        }
+                    });
+            StudioWork.Model model = modelOf(opened.gun());
             // the work folder has only the model written for the editor: which parts the gun has is asked afresh
-            open(opened.modelled(geoOf(opened.gun())));
+            open(opened.modelled(model == null ? null : model.geoJson()));
         } catch (StudioWork.Refused e) {
             throw new Problem(told(e.note()));
         }
@@ -218,13 +228,12 @@ public final class Studio {
         }
     }
 
-    /** A gun's own model file as its gun pack has it; null when it is not to be found. */
+    /** A gun's own model and texture as its gun pack has them; null when they are not to be found. */
     @Nullable
-    private static String geoOf(String gun) {
+    private static StudioWork.Model modelOf(String gun) {
         ResourceManager resources = Minecraft.getInstance().getResourceManager();
         try {
-            String[] named = StudioFiles.display(text(resources, located(gun, "display/guns/", "_display.json")));
-            return text(resources, located(named[0], "geo_models/", ".json"));
+            return model(resources, StudioFiles.display(text(resources, located(gun, "display/guns/", "_display.json"))));
         } catch (IOException | IllegalArgumentException e) {
             return null;
         }

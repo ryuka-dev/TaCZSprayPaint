@@ -1,5 +1,5 @@
 {
-  "_说明": "skins 是给 skingen.py --check 与实验用的单把样例（bake 是几档磨损的样张）；正式外观由 pack.py 按 finishes.tsv 生成：每个 patterns 里的图案铺到 finishes.tsv 里列了它的那些枪。",
+  "_说明": "skins 是早先实验用的单把样例（bake 是几档磨损的样张），现在没有工具读它；正式外观由 pack.py 按 finishes.tsv 生成：每个 patterns 里的图案铺到 finishes.tsv 里列了它的那些枪。",
   "skins": [
     {
       "id": "glock_17_sakura",

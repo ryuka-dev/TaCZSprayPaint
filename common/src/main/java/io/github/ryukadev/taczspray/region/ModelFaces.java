@@ -27,7 +27,7 @@ public final class ModelFaces {
     /** Its six faces: the corners (1-based, in BedrockPolygon's order) and the key of the face's UV in the file. */
     private static final int[][] POLYGONS = {{6, 5, 1, 2}, {3, 4, 8, 7}, {1, 5, 8, 4}, {2, 1, 4, 3}, {6, 2, 3, 7},
             {5, 6, 7, 8}};
-    private static final String[] POLYGON_UV = {"up", "down", "east", "north", "west", "south"};
+    static final String[] POLYGON_UV = {"up", "down", "east", "north", "west", "south"};
     /** A face shorter than this along either edge has no area to paint and is left out. */
     private static final double DEGENERATE = 1e-6;
     /**
@@ -292,7 +292,7 @@ public final class ModelFaces {
      * Whether the face's texture rectangle has no width or no height, checked as the generator checked it: the first
      * size, and the second only when the first is not nought, each only as far as it is there.
      */
-    private static boolean noWidth(JsonObject fuv, String bone) {
+    static boolean noWidth(JsonObject fuv, String bone) {
         JsonElement e = fuv.get("uv_size");
         if (e == null || !e.isJsonArray()) {
             throw new BadModelException(bone + "'s uv_size is not two numbers");
@@ -311,7 +311,7 @@ public final class ModelFaces {
     }
 
     /** Exactly two numbers, as the generator unpacked them. */
-    private static double[] pair(JsonObject o, String key) {
+    static double[] pair(JsonObject o, String key) {
         JsonElement e = o.get(key);
         if (e == null || !e.isJsonArray() || e.getAsJsonArray().size() != 2) {
             throw new BadModelException(key + " is not two numbers");
@@ -332,7 +332,7 @@ public final class ModelFaces {
     }
 
     @Nullable
-    private static JsonArray array(JsonObject o, String key) {
+    static JsonArray array(JsonObject o, String key) {
         JsonElement e = o.get(key);
         if (e == null || e.isJsonNull()) {
             return null;
@@ -344,7 +344,7 @@ public final class ModelFaces {
     }
 
     /** What the generator's {@code if not x} skipped: nothing, null, false, 0, an empty string, list or object. */
-    private static boolean falsy(@Nullable JsonElement e) {
+    static boolean falsy(@Nullable JsonElement e) {
         if (e == null || e.isJsonNull()) {
             return true;
         }

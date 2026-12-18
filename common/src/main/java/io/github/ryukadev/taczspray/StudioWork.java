@@ -460,6 +460,50 @@ public final class StudioWork {
     }
 
     /**
+     * Refuses to paint a gun whose model, in the gun packs the game has, lays its texture out otherwise than the
+     * default gun packs' guns of its layout ({@link Layouts#fits}): a painting made on it would not be drawn, since
+     * there its picture would land in the wrong places.
+     *
+     * @param model the gun's model and texture as the game has them
+     * @param far   the model drawn at a distance and its texture, or null when the gun has none
+     */
+    public static void checkLaidOut(Layouts layouts, String gun, String layout, Model model, @Nullable Model far)
+            throws Refused {
+        try {
+            int[] size = layouts.size(layout);
+            if (size[0] != model.width() || size[1] != model.height()) {
+                throw new Refused(Note.of("taczspray.studio.other_texture", model.width(), model.height(), size[0],
+                        size[1]));
+            }
+        } catch (IOException e) {
+            throw new Refused(Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
+        }
+        String key;
+        try {
+            key = io.github.ryukadev.taczspray.region.LayoutKey.ofFiles(
+                    model.geoJson().getBytes(StandardCharsets.UTF_8), model.width(), model.height(),
+                    far == null ? null : far.geoJson().getBytes(StandardCharsets.UTF_8),
+                    far == null ? 0 : far.width(), far == null ? 0 : far.height());
+        } catch (RuntimeException e) {
+            throw new Refused(Note.of("taczspray.studio.failed", "the model of " + gun + " does not read: "
+                    + e.getMessage()));
+        }
+        boolean fits;
+        try {
+            fits = layouts.fits(layout, key);
+        } catch (IOException e) {
+            throw new Refused(Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
+        }
+        if (!fits) {
+            throw new Refused(Note.of("taczspray.studio.failed", "the gun packs here lay out the texture of " + gun
+                    + " otherwise than TaCZ's own gun pack, which finishes are painted for (the model's texture "
+                    + "coordinates differ: a resource pack or gun pack changes this gun's model, or the default gun "
+                    + "pack in tacz/ was unpacked by another version of TaCZ). A painting made on it would not be "
+                    + "drawn; turn that pack off, or let TaCZ unpack its gun pack again, to paint this gun"));
+        }
+    }
+
+    /**
      * Opens a painting started before, to go on with it.
      *
      * @throws Refused when there is none of that name, the installed TaCZ lays that gun's texture out differently, or
@@ -477,6 +521,23 @@ public final class StudioWork {
      */
     public static StudioWork open(Path studio, Path finishes, Layouts layouts, String name,
                                   @Nullable Function<String, Model> farOf) throws Refused {
+        return open(studio, finishes, layouts, name, farOf, (gun, layout) -> {
+        });
+    }
+
+    /** Asked of a painting opened again before anything is written into its folder. */
+    @FunctionalInterface
+    public interface Check {
+        /** @throws Refused when the painting is not to be opened here */
+        void check(String gun, String layout) throws Refused;
+    }
+
+    /**
+     * {@link #open(Path, Path, Layouts, String, Function)}, with {@code check} asked once the painting's gun and layout
+     * are known and before anything is written: a painting refused leaves its folder as it was.
+     */
+    public static StudioWork open(Path studio, Path finishes, Layouts layouts, String name,
+                                  @Nullable Function<String, Model> farOf, Check check) throws Refused {
         if (!CustomLook.FOLDER.matcher(name).matches()
                 || !Files.isRegularFile(studio.resolve(name).resolve(StudioFiles.ABOUT))) {
             throw new Refused(Note.of("taczspray.studio.no_such", name));
@@ -492,6 +553,7 @@ public final class StudioWork {
             if (!ours(finishDir.resolve(FINISH), about[0], about[1])) {
                 throw new Refused(Note.of("taczspray.studio.other_finish", name));
             }
+            check.check(about[0], about[1]);
             int[] size = layouts.size(about[1]);
             BufferedImage original = readImage(work.resolve(ORIGINAL), (w, h) -> {
                 if (w != size[0] || h != size[1]) {
@@ -579,6 +641,11 @@ public final class StudioWork {
     /** TaCZ's id of the gun this painting is for. */
     public String gun() {
         return gun;
+    }
+
+    /** The layout of the gun's texture the painting is made for ({@link Layouts#of}). */
+    public String layout() {
+        return layout;
     }
 
     /** The model file to open in the editor. */

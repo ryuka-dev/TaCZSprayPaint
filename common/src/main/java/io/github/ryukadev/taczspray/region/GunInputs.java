@@ -335,7 +335,20 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         return e.getAsJsonObject();
     }
 
-    private static JsonObject geometry(byte[] bytes, String what, RegionWork work) {
+    /**
+     * Whether a far model file is one {@link #far} passes over as no far model at all: its geometry missing or an
+     * object (an older format). Such a file is read only to tell.
+     */
+    static boolean passedOverFar(byte[] model, RegionWork work) {
+        JsonElement file = json(model, "the far model", work);
+        if (!file.isJsonObject()) {
+            return false;
+        }
+        JsonElement geometry = file.getAsJsonObject().get("minecraft:geometry");
+        return geometry == null || geometry.isJsonObject();
+    }
+
+    static JsonObject geometry(byte[] bytes, String what, RegionWork work) {
         JsonElement file = json(bytes, what, work);
         if (file.isJsonObject()) {
             JsonElement all = file.getAsJsonObject().get("minecraft:geometry");

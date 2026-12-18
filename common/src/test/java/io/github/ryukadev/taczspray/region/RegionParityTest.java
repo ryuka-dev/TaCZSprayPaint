@@ -188,6 +188,7 @@ class RegionParityTest {
         GunSpec spec = GunSpec.shipped();
         JsonObject sha = json("/regions-sha.json");
         JsonObject dirs = json("/assets/taczspray/finishes/regions.json");
+        JsonObject layouts = json("/assets/taczspray/finishes/layouts.json").getAsJsonObject("layouts");
         String family = FAMILY.get(release);
 
         List<String> wrong = new ArrayList<>();
@@ -269,6 +270,14 @@ class RegionParityTest {
                     }
                     line.append('\t').append(verdict);
                 }
+                // and the gun is laid out as the frozen table has it, which is what a picture is checked by
+                JsonObject layout = layouts.getAsJsonObject(dir);
+                if (layout == null || !layout.getAsJsonObject("keys").has(got.layout())) {
+                    all = false;
+                    if (first.isEmpty()) {
+                        first = "layout " + got.layout() + " is not in layouts.json";
+                    }
+                }
                 line.append('\t').append(took / 1_000_000).append('\t').append(first);
                 lines.add(line.toString());
                 if (all) {
@@ -299,18 +308,19 @@ class RegionParityTest {
         }
     }
 
-    /** The shipped file, while the jar still has it (to say where a difference is); null once it is gone. */
+    /**
+     * The frozen file, from the region export ({@code ./gradlew :common:regionExport}, which writes only files that
+     * are as frozen) when there is one, to say where a difference is; null without.
+     */
     private static byte[] shipped(String dir, String file) throws IOException {
-        try (InputStream in = RegionParityTest.class.getResourceAsStream("/assets/taczspray/finishes/" + dir + "/"
-                + file)) {
-            return in == null ? null : in.readAllBytes();
-        }
+        Path p = PaintRegionParityTest.root().resolve("build/regions-java").resolve(dir).resolve(file);
+        return Files.isRegularFile(p) ? Files.readAllBytes(p) : null;
     }
 
     /** Where two region files first differ, by the format's layout of the generated one. */
     static String firstDifference(byte[] got, byte[] want) {
         if (want == null) {
-            return "(the shipped file is gone; only its hash is left)";
+            return "(no region export to compare with: ./gradlew :common:regionExport)";
         }
         int n = Math.min(got.length, want.length);
         int at = 0;

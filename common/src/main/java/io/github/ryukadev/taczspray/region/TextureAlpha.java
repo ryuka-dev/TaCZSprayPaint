@@ -61,6 +61,28 @@ public record TextureAlpha(int width, int height, boolean[] opaque) {
     }
 
     /**
+     * The width and height a PNG's header gives, without decoding it: what the game sizes the texture by.
+     *
+     * @throws BadModelException when the bytes do not start as a PNG does, with its header
+     */
+    public static int[] size(byte[] png) {
+        if (png.length < SIGNATURE.length + 25) {
+            throw new BadModelException("the texture is no PNG");
+        }
+        for (int i = 0; i < SIGNATURE.length; i++) {
+            if (png[i] != SIGNATURE[i]) {
+                throw new BadModelException("the texture is no PNG");
+            }
+        }
+        int at = SIGNATURE.length;
+        if (!new String(png, at + 4, 4, StandardCharsets.ISO_8859_1).equals("IHDR")) {
+            throw new BadModelException("the texture does not start with its header");
+        }
+        Header h = Header.of(png, at + 8, (int) Math.min(u32(png, at), Integer.MAX_VALUE));
+        return new int[]{h.width(), h.height()};
+    }
+
+    /**
      * {@link #read(byte[])}, its pixels counted as work.
      *
      * @throws RegionWork.TooMuch when decoding it would take more than a region may

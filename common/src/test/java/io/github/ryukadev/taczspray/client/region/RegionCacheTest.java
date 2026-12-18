@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RegionCacheTest {
+    private static final String LAYOUT = "d".repeat(64);
     @TempDir
     Path dir;
 
@@ -69,12 +70,13 @@ class RegionCacheTest {
         RegionCache cache = new RegionCache(dir, 1 << 20);
         String key = "a".repeat(64);
         assertNull(cache.get(key));
-        RegionGenerator.Bins bins = new RegionGenerator.Bins(new byte[]{1, 2, 3}, null, new byte[]{4});
+        RegionGenerator.Bins bins = new RegionGenerator.Bins(new byte[]{1, 2, 3}, null, new byte[]{4}, LAYOUT);
         cache.put(key, bins);
         RegionGenerator.Bins back = cache.get(key);
         assertArrayEquals(bins.main(), back.main());
         assertNull(back.lod());
         assertArrayEquals(bins.mags(), back.mags());
+        assertEquals(LAYOUT, back.layout());
         assertTrue(cache.size() > 0);
         assertEquals(cache.size(), new RegionCache(dir, 1 << 20).size(), "counted again when opened");
     }
@@ -83,9 +85,10 @@ class RegionCacheTest {
     void whatDoesNotReadIsNotUsedAndGoes() throws IOException {
         RegionCache cache = new RegionCache(dir, 1 << 20);
         String key = "b".repeat(64);
-        byte[] good = RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null));
+        byte[] good = RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null, LAYOUT));
         byte[][] bad = {Arrays.copyOf(good, good.length - 3), Arrays.copyOf(good, 10), new byte[0],
-                RegionCache.encode("c".repeat(64), new RegionGenerator.Bins(new byte[1], null, null)),
+                RegionCache.encode("c".repeat(64), new RegionGenerator.Bins(new byte[1], null, null, LAYOUT)),
+                RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null, "not a layout")),
                 withByte(good, 4, (byte) 9)};
         for (byte[] b : bad) {
             Files.write(dir.resolve(key + ".region"), b);
@@ -123,7 +126,7 @@ class RegionCacheTest {
         for (String k : keys) {
             byte[] noise = new byte[1200];
             new java.util.Random(k.hashCode()).nextBytes(noise);   // deflates to about itself
-            cache.put(k, new RegionGenerator.Bins(noise, null, null));
+            cache.put(k, new RegionGenerator.Bins(noise, null, null, LAYOUT));
             Files.setLastModifiedTime(dir.resolve(k + ".region"), FileTime.fromMillis(t += 1000));
         }
         assertNull(cache.get(keys[0]), "the oldest went");
@@ -137,7 +140,7 @@ class RegionCacheTest {
         Files.write(file, new byte[1]);
         RegionCache cache = new RegionCache(file.resolve("regions"), 1 << 20);
         String key = "e".repeat(64);
-        cache.put(key, new RegionGenerator.Bins(new byte[]{1}, null, null));
+        cache.put(key, new RegionGenerator.Bins(new byte[]{1}, null, null, LAYOUT));
         assertNull(cache.get(key));
         cache.fail(key, "no");
         assertNull(cache.failed(key));

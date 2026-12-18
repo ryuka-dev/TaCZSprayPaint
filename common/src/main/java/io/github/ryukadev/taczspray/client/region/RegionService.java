@@ -186,6 +186,27 @@ public final class RegionService implements RegionSource {
         }
     }
 
+    /**
+     * Waits up to {@code millis} for the threads to end once {@link #stop stopped}, a write under way included: for a
+     * test that deletes the cache's folder after. Never asked in the game, where the threads are daemons.
+     *
+     * @return whether every thread has ended
+     */
+    boolean awaitStopped(long millis) throws InterruptedException {
+        long until = System.currentTimeMillis() + millis;
+        List<Thread> all;
+        synchronized (this) {
+            all = new ArrayList<>(threads);
+        }
+        for (Thread t : all) {
+            t.join(Math.max(1, until - System.currentTimeMillis()));
+            if (t.isAlive()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // ---- the render thread's side
 
     /** A region's texels, or why there are none yet; asks for it as being drawn. Never waits. */
@@ -842,7 +863,7 @@ public final class RegionService implements RegionSource {
                 throw new IOException("the longer magazines' texels do not fit: " + e.getMessage());
             }
         }
-        return new Models(main, lod, painted);
+        return new Models(main, lod, painted, bins.layout());
     }
 
     private static SkinTexels read(byte[] bytes) throws IOException {

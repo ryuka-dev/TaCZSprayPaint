@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * One region of one gun, as the files the mod has shipped: {@code main.bin} (the near model), {@code lod.bin} (the far
- * model, where the gun has one) and, for the whole gun, {@code mags.bin} (the longer magazines' own texels, where it has
- * any). The generator these were made with is {@code pack._main_and_lod} and {@code pack._mags}; this gives the same
- * bytes from the same files.
+ * One region of one gun, worked out in the game as the files the mod once shipped: {@code main.bin} (the near model),
+ * {@code lod.bin} (the far model, where the gun has one) and, for the whole gun, {@code mags.bin} (the longer magazines'
+ * own texels, where it has any). It gives the bytes the Python generator gave from the same files, which are held to
+ * their frozen hashes ({@code regions-sha.json}, {@code ./gradlew :common:regionParity}).
  */
 public final class RegionGenerator {
     /**
@@ -25,9 +25,13 @@ public final class RegionGenerator {
     /**
      * @param main the near model's texels
      * @param lod  the far model's, or null when the gun has no far model
-     * @param mags the longer magazines' own, or null for the shell or a gun without
+     * @param mags   the longer magazines' own, or null for the shell or a gun without
+     * @param layout how the gun's texture is laid out on its models ({@link LayoutKey})
      */
-    public record Bins(byte[] main, @Nullable byte[] lod, @Nullable byte[] mags) {
+    public record Bins(byte[] main, @Nullable byte[] lod, @Nullable byte[] mags, String layout) {
+        public Bins {
+            java.util.Objects.requireNonNull(layout, "layout");
+        }
     }
 
     /**
@@ -62,8 +66,10 @@ public final class RegionGenerator {
 
         byte[] lod = null;
         JsonObject far = in.farGeometry(work);
+        int[] farSize = {0, 0};
         if (far != null) {
             TextureAlpha farAlpha = TextureAlpha.read(in.farTexture(), work);
+            farSize = new int[]{farAlpha.width(), farAlpha.height()};
             Set<Integer> faces = LodMap.map(geometry, far, region, spec.lodFit(in.gun(), cover, release), work);
             PaintRegion.Result r = PaintRegion.mark(farAlpha, far, PaintRegion.Selection.faces(faces, moving), work);
             lod = TexelsWriter.write(r.texels(), farAlpha.width(), farAlpha.height(), r.texelSize(),
@@ -78,6 +84,7 @@ public final class RegionGenerator {
                         TexelsWriter.magnification(nearTexelSize, alpha.width(), alpha.height()), scale, work);
             }
         }
-        return new Bins(main, lod, mags);
+        return new Bins(main, lod, mags,
+                LayoutKey.of(geometry, alpha.width(), alpha.height(), far, farSize[0], farSize[1]));
     }
 }

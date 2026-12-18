@@ -227,7 +227,13 @@ public final class StudioFiles {
             return null;
         }
         JsonObject o = lod.getAsJsonObject();
-        return new String[]{o.get("model").getAsString(), o.get("texture").getAsString()};
+        String model = o.get("model").getAsString();
+        String texture = o.get("texture").getAsString();
+        // the regions take a far model only from TaCZ's namespace, so a painting does too
+        if (!model.startsWith("tacz:") || !texture.startsWith("tacz:")) {
+            return null;
+        }
+        return new String[]{model, texture};
     }
 
     /**

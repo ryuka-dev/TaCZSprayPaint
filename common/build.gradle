@@ -137,6 +137,16 @@ tasks.register('regionCensus', Test) {
 // Every region of the default gun packs in build/tacz-pack/, worked out by the generator and held to the frozen hashes,
 // written to build/regions-java/<directory>/{main,lod,mags}.bin for the offline painting and preview tools (the jar does
 // not carry them); -Pguns=a,b for only those guns, -PexportOut=<folder> to write elsewhere
+tasks.register('freezeLayouts', JavaExec) {
+    description = 'Writes finishes/layouts.json: each layout\'s texture sizes and the layout keys of the default gun packs'
+    group = 'build'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.ryukadev.taczspray.region.FreezeLayouts'
+    maxHeapSize = '2g'
+    args = [rootProject.projectDir.absolutePath,
+            file('src/main/resources/assets/taczspray/finishes/layouts.json').absolutePath]
+}
+
 tasks.register('regionExport', JavaExec) {
     description = 'Writes every region of the default gun packs to build/regions-java for the offline tools'
     group = 'build'

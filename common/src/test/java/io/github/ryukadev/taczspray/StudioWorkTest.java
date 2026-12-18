@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -65,6 +66,76 @@ class StudioWorkTest {
 
     private static String refusal(org.junit.jupiter.api.function.Executable run) {
         return assertThrows(StudioWork.Refused.class, run).note().key();
+    }
+
+    /** A gun pack's model whose texture is laid out otherwise than the default pack's is not painted. */
+    @Test
+    void aGunLaidOutOtherwiseIsRefused() throws Exception {
+        Layouts shipped = layouts();
+        String layout = shipped.of(GUN);
+        int[] size = shipped.size(layout);
+        StudioWork.Model model = new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]);
+        // GEO is no gun of the default packs: laid out as none of them
+        String why = assertThrows(StudioWork.Refused.class,
+                () -> StudioWork.checkLaidOut(shipped, GUN, layout, model, null)).note().args().get(0).toString();
+        assertTrue(why.contains("otherwise than TaCZ's own gun pack"), why);
+
+        // a table that has this model's key for the layout lets it be painted
+        String key = io.github.ryukadev.taczspray.region.LayoutKey.ofFiles(
+                GEO.getBytes(java.nio.charset.StandardCharsets.UTF_8), size[0], size[1], null, 0, 0);
+        JsonObject table;
+        JsonObject regions;
+        try (var in = StudioWorkTest.class.getResourceAsStream("/assets/taczspray/finishes/layouts.json");
+             var rin = StudioWorkTest.class.getResourceAsStream("/assets/taczspray/finishes/regions.json")) {
+            table = JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            regions = JsonParser.parseReader(new java.io.InputStreamReader(rin,
+                    java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        }
+        com.google.gson.JsonArray from = new com.google.gson.JsonArray();
+        from.add("test");
+        table.getAsJsonObject("layouts").getAsJsonObject(layout).getAsJsonObject("keys").add(key, from);
+        StudioWork.checkLaidOut(Layouts.of(regions, table, "1.2.0"), GUN, layout, model, null);
+
+        // a model that does not read is told, not thrown
+        StudioWork.Model broken = new StudioWork.Model("{", ownTexture(size), size[0], size[1]);
+        assertEquals("taczspray.studio.failed",
+                refusal(() -> StudioWork.checkLaidOut(shipped, GUN, layout, broken, null)));
+    }
+
+    /** A painting opened again and refused by the check leaves its folder as it was: nothing is written first. */
+    @Test
+    void aPaintingRefusedOnOpeningIsLeftAlone(@TempDir Path dir) throws Exception {
+        start(dir, "dragon");
+        Path folder = dir.resolve("studio/dragon");
+        Files.delete(folder.resolve(StudioFiles.WEAR));
+        Files.delete(folder.resolve(StudioFiles.GLASS));
+        java.util.concurrent.atomic.AtomicReference<String> asked = new java.util.concurrent.atomic.AtomicReference<>();
+        assertEquals("taczspray.studio.failed", refusal(() -> StudioWork.open(dir.resolve("studio"),
+                dir.resolve("finishes"), layouts(), "dragon", gun -> null, (gun, layout) -> {
+                    asked.set(gun + " " + layout);
+                    throw new StudioWork.Refused(StudioWork.Note.of("taczspray.studio.failed", "laid out otherwise"));
+                })));
+        assertEquals(GUN + " " + layouts().of(GUN), asked.get());
+        assertFalse(Files.exists(folder.resolve(StudioFiles.WEAR)), "nothing written before the check");
+        assertFalse(Files.exists(folder.resolve(StudioFiles.GLASS)));
+        // let through, the marks are written afresh as before
+        assertNotNull(StudioWork.open(dir.resolve("studio"), dir.resolve("finishes"), layouts(), "dragon", gun -> null,
+                (gun, layout) -> {
+                }));
+        assertTrue(Files.exists(folder.resolve(StudioFiles.WEAR)));
+    }
+
+    /** A texture of another size is told as such, not as a layout of another kind. */
+    @Test
+    void anotherTextureSizeIsToldAsSuch() throws Exception {
+        Layouts shipped = layouts();
+        String layout = shipped.of(GUN);
+        int[] size = shipped.size(layout);
+        StudioWork.Model small = new StudioWork.Model(GEO, new int[size[0] / 2 * (size[1] / 2)], size[0] / 2,
+                size[1] / 2);
+        assertEquals("taczspray.studio.other_texture",
+                refusal(() -> StudioWork.checkLaidOut(shipped, GUN, layout, small, null)));
     }
 
     @Test
