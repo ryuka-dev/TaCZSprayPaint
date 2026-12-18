@@ -1,0 +1,137 @@
+package io.github.ryukadev.taczspray.client.perf;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.function.ToDoubleFunction;
+
+/**
+ * The lines {@code /taczspray perf} shows, in English only: they are pasted into reports and read by scripts, and the
+ * documentation explains each. At most nine.
+ */
+public final class PerfText {
+    /**
+     * JVM options shown by name, never by their whole text: values that are paths (heap dumps, logs, recordings) and
+     * {@code -D} properties are left out.
+     */
+    private static final Set<String> FLAG_NAMES = Set.of("UseG1GC", "UseZGC", "ZGenerational", "UseShenandoahGC",
+            "UseParallelGC", "UseSerialGC", "UseFMA", "UseLargePages", "AlwaysPreTouch", "UseStringDeduplication",
+            "UnlockExperimentalVMOptions", "ActiveProcessorCount", "MaxGCPauseMillis", "ParallelGCThreads",
+            "ConcGCThreads", "G1NewSizePercent", "G1ReservePercent", "G1HeapRegionSize", "G1MixedGCCountTarget",
+            "MaxRAMPercentage", "InitialRAMPercentage", "MaxTenuringThreshold", "SoftRefLRUPolicyMSPerMB");
+
+    private PerfText() {
+    }
+
+    /**
+     * Of the JVM's options, those that say how it was set up, without anything that could be a path or a name:
+     * {@code -Xmx}, {@code -Xms}, {@code -Xss} and {@code -Xmn} with their sizes, and {@code -XX:} options of a known
+     * name whose value is a sign or a number.
+     */
+    public static String flags(List<String> arguments) {
+        List<String> kept = new ArrayList<>();
+        for (String a : arguments) {
+            if (a.matches("-X(mx|ms|ss|mn)\\d+[kKmMgGtT]?")) {
+                kept.add(a);
+            } else if (a.matches("-XX:[+-]\\w+") && FLAG_NAMES.contains(a.substring(5))) {
+                kept.add(a);
+            } else if (a.matches("-XX:\\w+=\\d+[kKmMgG]?") && FLAG_NAMES.contains(a.substring(4, a.indexOf('=')))) {
+                kept.add(a);
+            }
+        }
+        return kept.isEmpty() ? "none" : String.join(" ", kept);
+    }
+
+    /**
+     * @param header     the mod's version and where it runs
+     * @param machine    the computer: processor, threads, heap, Java, garbage collector, options
+     * @param graphics   the graphics card, shader pack, frame limit
+     * @param textures   the textures kept now
+     * @param drawSeconds how long a gun takes to be drawn out (TaCZ's draw time), by gun id; NaN when unknown
+     */
+    public static List<String> lines(Meter m, SwapLog swaps, String header, String machine, String graphics,
+                                     String textures, ToDoubleFunction<String> drawSeconds, long now) {
+        List<String> out = new ArrayList<>();
+        double seconds = (now - m.since()) / 1e9;
+        out.add(header + "; counting for " + f1(seconds) + " s, " + m.frames() + " frames");
+        out.add("machine: " + machine);
+        out.add("graphics: " + graphics);
+        out.add("textures: " + textures + "; painted guns drawn plain: " + m.waits(Meter.Wait.GAP)
+                + " times waiting their turn, " + m.waits(Meter.Wait.BUDGET) + " waiting for memory, "
+                + m.waits(Meter.Wait.FAILED) + " with a finish that cannot be drawn");
+        out.add("composed: " + m.count(Meter.Seg.COMPOSE) + ", mean " + mean(m, Meter.Seg.COMPOSE) + " ms, max "
+                + ms(m.mostNanos(Meter.Seg.COMPOSE)) + " ms; mean ms: read " + mean(m, Meter.Seg.READ) + ", prepare "
+                + mean(m, Meter.Seg.PREPARE) + ", draw up " + mean(m, Meter.Seg.DRAW_UP) + ", paint "
+                + mean(m, Meter.Seg.PAINT) + ", image " + mean(m, Meter.Seg.IMAGE) + ", upload "
+                + mean(m, Meter.Seg.UPLOAD) + ", extras " + mean(m, Meter.Seg.EXTRAS));
+        out.add("moving: " + m.count(Meter.Seg.REPAINT) + " repaints (" + perSecond(m.count(Meter.Seg.REPAINT), seconds)
+                + "/s), mean " + mean(m, Meter.Seg.REPAINT) + " ms; " + m.count(Meter.Seg.REPAINT_UPLOAD)
+                + " uploads, mean " + mean(m, Meter.Seg.REPAINT_UPLOAD) + " ms; shader maps: "
+                + m.count(Meter.Seg.PBR) + ", max " + ms(m.mostNanos(Meter.Seg.PBR)) + " ms");
+        long busy = m.busyFrames();
+        out.add("render thread: timed work in " + busy + " of " + m.frames() + " frames, mean "
+                + (busy == 0 ? "0" : ms(m.busyNanos() / busy)) + " ms, worst " + ms(m.worstFrameNanos())
+                + " ms; frames over 2/5/16 ms: " + m.framesOver(2) + "/" + m.framesOver(5) + "/" + m.framesOver(16));
+        out.add(swapLine(swaps, drawSeconds));
+        return out;
+    }
+
+    /** The changes of gun in the hand, by kind: how many, and of those painted how soon. */
+    static String swapLine(SwapLog swaps, ToDoubleFunction<String> drawSeconds) {
+        int n = swaps.size();
+        int[][] grades = new int[SwapLog.Kind.values().length][3];
+        int unsupported = 0;
+        int other = 0;
+        int[] plains = new int[n];
+        int counted = 0;
+        for (int k = 0; k < n; k++) {
+            SwapLog.Outcome o = swaps.outcome(k);
+            int w = swaps.kind(k).ordinal();
+            switch (o) {
+                case PAINTED_AT_ONCE -> grades[w][0]++;
+                case PAINTED_LATER, NEVER_PAINTED -> {
+                    double draw = drawSeconds.applyAsDouble(swaps.gun(k));
+                    boolean inDraw = o == SwapLog.Outcome.PAINTED_LATER && !Double.isNaN(draw)
+                            && swaps.doneAt(k) - swaps.shownAt(k) <= draw * 1e9;
+                    grades[w][inDraw ? 1 : 2]++;
+                }
+                case UNSUPPORTED -> unsupported++;
+                default -> other++;
+            }
+            if (o == SwapLog.Outcome.PAINTED_AT_ONCE || o == SwapLog.Outcome.PAINTED_LATER
+                    || o == SwapLog.Outcome.NEVER_PAINTED) {
+                plains[counted++] = swaps.plainFrames(k);
+            }
+        }
+        StringBuilder s = new StringBuilder("swaps (last " + n + "): ");
+        for (SwapLog.Kind w : new SwapLog.Kind[]{SwapLog.Kind.W1, SwapLog.Kind.W2, SwapLog.Kind.W3}) {
+            int[] g = grades[w.ordinal()];
+            s.append(w).append(' ').append(g[0]).append('/').append(g[1]).append('/').append(g[2]).append(" (A/B/C), ");
+        }
+        int[] sorted = Arrays.copyOf(plains, counted);
+        Arrays.sort(sorted);
+        s.append("plain frames median ").append(counted == 0 ? 0 : sorted[counted / 2]).append(" max ")
+                .append(counted == 0 ? 0 : sorted[counted - 1]).append("; unsupported ").append(unsupported)
+                .append(", not judged ").append(other);
+        return s.toString();
+    }
+
+    private static String mean(Meter m, Meter.Seg seg) {
+        long c = m.count(seg);
+        return c == 0 ? "0" : ms(m.totalNanos(seg) / c);
+    }
+
+    private static String ms(long nanos) {
+        return String.format(Locale.ROOT, "%.2f", nanos / 1e6);
+    }
+
+    private static String f1(double v) {
+        return String.format(Locale.ROOT, "%.1f", v);
+    }
+
+    private static String perSecond(long n, double seconds) {
+        return seconds <= 0 ? "0" : f1(n / seconds);
+    }
+}

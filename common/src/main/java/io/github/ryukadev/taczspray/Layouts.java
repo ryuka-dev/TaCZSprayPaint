@@ -10,7 +10,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
@@ -74,6 +76,18 @@ public final class Layouts {
         JsonObject byFamily = full.getAsJsonObject();
         String family = ReleaseFamily.choose(byFamily.keySet(), tacz);
         return family == null ? null : byFamily.get(family).getAsString();
+    }
+
+    /** Every gun the mod has a layout for on the installed TaCZ, by its id ({@code tacz:ak47}), with that layout. */
+    Map<String, String> guns() {
+        Map<String, String> out = new TreeMap<>();
+        for (String path : regions.keySet()) {
+            String layout = of("tacz:" + path);
+            if (layout != null) {
+                out.put("tacz:" + path, layout);
+            }
+        }
+        return out;
     }
 
     /** The TaCZ release families a layout of this gun serves ("1.1.7", "1.1.8"), for telling an owner; may be empty. */

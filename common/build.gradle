@@ -88,7 +88,8 @@ tasks.register('regionParity', Test) {
 }
 
 // Every gun of other people's gun packs read as the region generator would (zips in -PcorpusRoot, TaCZ's own animations
-// in -PcorpusAnimations): what is refused and why, and anything thrown otherwise
+// in -PcorpusAnimations): what is refused and why, and anything thrown otherwise; with -PcorpusOut=<empty dir> also
+// each gun that reads as a bundle there, for -PcensusCorpus
 tasks.register('corpusTest', Test) {
     description = 'Reads every gun of the gun packs in -PcorpusRoot as the region generator would'
     group = 'verification'
@@ -99,6 +100,7 @@ tasks.register('corpusTest', Test) {
     }
     systemProperty 'taczspray.corpus.root', (project.findProperty('corpusRoot') ?: '')
     systemProperty 'taczspray.corpus.animations', (project.findProperty('corpusAnimations') ?: '')
+    systemProperty 'taczspray.corpus.out', (project.findProperty('corpusOut') ?: '')
     maxHeapSize = '4g'
     testLogging {
         showStandardStreams = true
@@ -121,6 +123,7 @@ tasks.register('regionCensus', Test) {
     systemProperty 'taczspray.census.passes', (project.findProperty('censusPasses') ?: '2')
     systemProperty 'taczspray.census.memory', (project.findProperty('censusMemory') ?: 'false')
     systemProperty 'taczspray.census.only', (project.findProperty('censusOnly') ?: '')
+    systemProperty 'taczspray.census.copies', (project.findProperty('censusCopies') ?: '0')
     if (project.findProperty('censusJvmArgs')) {
         jvmArgs project.findProperty('censusJvmArgs').toString().split(' ')
     }
@@ -129,6 +132,24 @@ tasks.register('regionCensus', Test) {
         showStandardStreams = true
     }
     outputs.upToDateWhen { false }
+}
+
+// Server owners' finishes made to order (FinishCorpus): every field and file a finish may have, every pair of features'
+// values, as folders to copy into a test game's config/taczspray/finishes/, one batch at a time; -PfinishOut=<empty
+// folder>, -PfinishSeed=<n> (1), -PfinishTacz=<TaCZ version the painted ones are for> (1.2.0)
+tasks.register('finishCorpus', JavaExec) {
+    description = 'Writes a corpus of server owners\' finishes covering every field and pair of features'
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.ryukadev.taczspray.FinishCorpus'
+    doFirst {
+        if (!project.findProperty('finishOut')) {
+            throw new GradleException('-PfinishOut=<empty folder> is needed')
+        }
+        args = [file(project.findProperty('finishOut')).absolutePath,
+                (project.findProperty('finishSeed') ?: '1').toString(),
+                (project.findProperty('finishTacz') ?: '1.2.0').toString()]
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {

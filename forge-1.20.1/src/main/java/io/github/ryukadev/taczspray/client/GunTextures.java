@@ -4,6 +4,7 @@ import io.github.ryukadev.taczspray.Inside;
 import io.github.ryukadev.taczspray.Reactions;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.compat.Acceleration;
+import io.github.ryukadev.taczspray.client.perf.PerfWatch;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
@@ -91,6 +92,8 @@ public final class GunTextures {
         /** What the gun was given when TaCZ last read its texture; null when it kept TaCZ's own. */
         @Nullable
         Drawn last;
+        /** Whether it is drawn in the player's own hand in first person. */
+        boolean firstPerson;
 
         Frame(ItemStack gun, boolean plain) {
             this.gun = gun;
@@ -126,6 +129,12 @@ public final class GunTextures {
         drawing.push(new Frame(gun == null ? ItemStack.EMPTY : gun, plain));
     }
 
+    /** A gun drawn in the player's own hand in first person. */
+    public static void enterFirstPerson(ItemStack gun) {
+        enter(gun);
+        drawing.peek().firstPerson = true;
+    }
+
     /**
      * Between two frames nothing is being drawn: a drawing that threw, and so never reached its end, is ended here
      * rather than left to answer for guns drawn after it.
@@ -154,14 +163,19 @@ public final class GunTextures {
         if (original == null || frame.gun.isEmpty() || !paints(frame.gun)) {
             return original;
         }
+        Drawn drawn;
         try {
-            Drawn drawn = source.drawn(frame.gun, original, lod);
+            drawn = source.drawn(frame.gun, original, lod);
             frame.last = drawn;
-            return drawn == null ? original : drawn.texture();
         } catch (RuntimeException e) {
             disable(e);
             return original;
         }
+        // outside the try: whatever the meter does must never turn painting off
+        if (frame.firstPerson && !lod) {
+            PerfWatch.drawn(frame.gun, drawn);
+        }
+        return drawn == null ? original : drawn.texture();
     }
 
     /** The gun being drawn now; empty when none is. */

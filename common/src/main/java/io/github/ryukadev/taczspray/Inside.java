@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -47,6 +48,8 @@ public record Inside(String item, double x, double y, double z, double size, dou
      */
     public record Seated(String bone, double twist) {
         public static final double MAX_TWIST = 180;
+        /** Its fields in {@code finish.json}, which {@link FinishReport} knows them by as well. */
+        static final Set<String> FIELDS = Set.of("bone", "twist");
 
         public Seated {
             if (!BONE.matcher(bone).matches()) {
@@ -67,7 +70,7 @@ public record Inside(String item, double x, double y, double z, double size, dou
             }
             JsonObject o = json.getAsJsonObject();
             for (String key : o.keySet()) {
-                if (!key.equals("bone") && !key.equals("twist")) {
+                if (!FIELDS.contains(key)) {
                     throw new IllegalArgumentException("\"inside\": \"seated\" has \"bone\" and \"twist\", not \""
                             + key + "\"");
                 }

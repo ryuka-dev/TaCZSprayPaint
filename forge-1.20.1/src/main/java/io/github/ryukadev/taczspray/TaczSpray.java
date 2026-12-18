@@ -65,6 +65,8 @@ public final class TaczSpray {
             StudioCheck.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && MultiplayerWatch.enabled()) {
             MultiplayerWatch.start();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.SwapCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.SwapCheck.start();
         }
         if (MultiplayerCheck.enabled()) {
             MultiplayerCheck.start();

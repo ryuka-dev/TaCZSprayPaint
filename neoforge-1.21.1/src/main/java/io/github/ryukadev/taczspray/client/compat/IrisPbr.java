@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client.compat;
 import com.mojang.blaze3d.platform.NativeImage;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.FinishTexture;
+import io.github.ryukadev.taczspray.client.perf.Meter;
 import net.irisshaders.iris.pbr.loader.PBRTextureLoader;
 import net.irisshaders.iris.pbr.loader.PBRTextureLoaderRegistry;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -55,6 +56,7 @@ public final class IrisPbr {
 
         @Override
         public void load(FinishTexture texture, ResourceManager rm, PBRTextureConsumer consumer) {
+            long started = System.nanoTime();
             try {
                 NativeImage specular = texture.specular(rm);
                 if (specular != null) {
@@ -71,6 +73,7 @@ public final class IrisPbr {
                     TaczSpray.LOG.warn("Could not make the LabPBR maps for a painted gun", e);
                 }
             }
+            Meter.RENDER.lap(Meter.Seg.PBR, started);
         }
     }
 }

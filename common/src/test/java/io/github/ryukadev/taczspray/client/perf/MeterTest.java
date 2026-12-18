@@ -1,0 +1,94 @@
+package io.github.ryukadev.taczspray.client.perf;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class MeterTest {
+    private static final long MS = 1_000_000L;
+
+    @Test
+    void partsOfACompositionDoNotCountTwiceTowardsTheFrame() {
+        Meter m = new Meter();
+        m.add(Meter.Seg.READ, 2 * MS);
+        m.add(Meter.Seg.PAINT, 3 * MS);
+        m.add(Meter.Seg.COMPOSE, 6 * MS);
+        m.add(Meter.Seg.REPAINT, MS);
+        m.frame();
+        m.frame();
+        assertEquals(2, m.frames());
+        assertEquals(1, m.busyFrames());
+        assertEquals(7 * MS, m.worstFrameNanos());
+        assertEquals(1, m.framesOver(5));
+        assertEquals(0, m.framesOver(16));
+        assertEquals(6 * MS, m.mostNanos(Meter.Seg.COMPOSE));
+    }
+
+    @Test
+    void theWindowIsTakenApartFromReset() {
+        Meter m = new Meter();
+        m.add(Meter.Seg.COMPOSE, 4 * MS);
+        m.add(Meter.Seg.COMPOSE, 2 * MS);
+        m.reset();
+        long[] w = new long[3];
+        m.takeWindow(w);
+        assertEquals(2, w[0]);
+        assertEquals(6 * MS, w[1]);
+        assertEquals(4 * MS, w[2]);
+        m.takeWindow(w);
+        assertEquals(0, w[0]);
+        assertEquals(0, m.count(Meter.Seg.COMPOSE));
+    }
+
+    @Test
+    void waitsRememberTheLastReason() {
+        Meter m = new Meter();
+        m.waited(Meter.Wait.GAP);
+        assertEquals(Meter.Wait.GAP, m.lastWait());
+        m.served();
+        assertNull(m.lastWait());
+        assertEquals(1, m.waits(Meter.Wait.GAP));
+        assertEquals(1, m.servedCount());
+    }
+
+    @Test
+    void flagsKeepOnlyKnownNamesWithSignsOrNumbers() {
+        String kept = PerfText.flags(List.of("-Xmx4G", "-Xms1024m", "-XX:+UseG1GC", "-XX:-UseFMA",
+                "-XX:MaxGCPauseMillis=37", "-XX:HeapDumpPath=C:/Users/someone/dump", "-Dsecret=1",
+                "-XX:StartFlightRecording=filename=C:/x.jfr", "-Xlog:gc:file=C:/gc.log", "-XX:+HeapDumpOnOutOfMemoryError",
+                "-XX:ActiveProcessorCount=2"));
+        assertEquals("-Xmx4G -Xms1024m -XX:+UseG1GC -XX:-UseFMA -XX:MaxGCPauseMillis=37 -XX:ActiveProcessorCount=2",
+                kept);
+        assertEquals("none", PerfText.flags(List.of("-Dfoo=bar")));
+    }
+
+    @Test
+    void atMostNineLines() {
+        Meter m = new Meter();
+        SwapLog s = new SwapLog(8, System::nanoTime);
+        List<String> lines = PerfText.lines(m, s, "h", "m", "g", "t", gun -> 0.5, System.nanoTime());
+        assertTrue(lines.size() <= 9, lines.toString());
+    }
+
+    @Test
+    void swapsAreGradedByTheDrawTime() {
+        SwapLogTest.Clocked c = new SwapLogTest.Clocked(8);
+        long f = SwapLog.finishKey("a", "a", 0, 0, 0);
+        c.frame(0, 0, new SwapLogTest.Stack("tacz:ak47", f));
+        // W1, painted 0.2 s after shown with a 0.5 s draw: B
+        SwapLogTest.Stack m4 = new SwapLogTest.Stack("tacz:m4a1", f);
+        c.frame(10, 1, m4);
+        c.frame(400, 1, m4);
+        c.drawn(400, "tacz:m4a1", f, false, false);
+        c.frame(600, 1, m4);
+        c.drawn(600, "tacz:m4a1", f, true, false);
+        SwapLog s = c.log;
+        String line = PerfText.swapLine(s, gun -> 0.5);
+        assertTrue(line.contains("W1 0/1/0"), line);
+        assertTrue(PerfText.swapLine(s, gun -> 0.1).contains("W1 0/0/1"));
+    }
+}

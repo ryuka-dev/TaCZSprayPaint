@@ -21,7 +21,7 @@ public abstract class GunItemRendererWrapperMixin {
     @Inject(method = "renderFirstPerson", at = @At("HEAD"))
     private void taczspray$enterFirstPerson(LocalPlayer player, ItemStack stack, ItemDisplayContext ctx, PoseStack pose,
                                             MultiBufferSource buffers, int light, float partialTick, CallbackInfo ci) {
-        GunTextures.enter(stack);
+        GunTextures.enterFirstPerson(stack);
     }
 
     @Inject(method = "renderFirstPerson", at = @At("RETURN"))
