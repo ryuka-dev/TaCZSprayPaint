@@ -1,0 +1,799 @@
+package io.github.ryukadev.taczspray.client.region;
+
+import io.github.ryukadev.taczspray.client.RegionSource;
+import io.github.ryukadev.taczspray.client.SkinTexels;
+import io.github.ryukadev.taczspray.region.BadModelException;
+import io.github.ryukadev.taczspray.region.GunInputs;
+import io.github.ryukadev.taczspray.region.GunSpec;
+import io.github.ryukadev.taczspray.region.RegionCheckpoint;
+import io.github.ryukadev.taczspray.region.RegionGenerator;
+import io.github.ryukadev.taczspray.region.RegionWork;
+
+import javax.annotation.Nullable;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicLongArray;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
+
+/**
+ * The regions of the guns being played with, worked out on this machine from the guns' files: the one owner of region
+ * texels on the client ({@code FinishTextures} only reads them).
+ *
+ * <p>Three threads, none of them the render thread, which only asks ({@link #get}, {@link #want}) and is never kept
+ * waiting. {@code region-io} reads a gun's files, works out its key and looks it up in the cache; it never generates,
+ * so a region already on disk is never held up behind one being generated. Two {@code region} threads generate what
+ * the cache lacks, one at a time: the other, if busy, waits at a checkpoint of its own region (keeping it) for the one
+ * that is wanted more. A region less wanted than all that waits is given up at its next checkpoint and taken up again
+ * later.
+ *
+ * <p>What is right rests on two things, not on catching every resource reload: what is kept on disk is keyed by the
+ * bytes it was made from; and a region found for a gun is bound to the resource epoch it was read in, and is looked
+ * for again once the resources change (served as it was meanwhile). A region whose files changed while it was being
+ * generated is still kept, under the key of the files it was made from.
+ *
+ * <p>Only the generator's refusal of a gun's files is kept as a reason it has no region. A file that could not be read,
+ * one past a limit as it was read, a lack of memory, a region given up: none of these is kept on disk.
+ */
+public final class RegionService implements RegionSource {
+    /** How much a region is wanted, least first. */
+    public enum Priority {
+        /** Worked out ahead, for guns that may come (G10). Only while {@link Settings#prewarmAllowed} says. */
+        PREWARM(Long.MAX_VALUE),
+        /** A gun likely to be drawn soon: in the player's inventory, seen in another's hands. */
+        PREDICT(60_000),
+        /** Being drawn. */
+        DRAWN(2_000),
+        /** In the player's hands. */
+        HELD(2_000),
+        /** Being revealed: just painted. */
+        REVEAL(10_000);
+
+        /** How long a wish lasts without being made again. */
+        final long lasts;
+
+        Priority(long lasts) {
+            this.lasts = lasts;
+        }
+    }
+
+    /** What a pixel a marking looks at may take while the region lasts, in bytes, for the room it is given. */
+    static final long BYTES_PER_PIXEL = 150;
+    /** When a read that the game's resources refused is tried again; then not again until they change. */
+    static final long[] RETRY_MS = {1_000, 5_000, 30_000};
+    /** How often a waiting thread looks again, at most. */
+    private static final long POLL_MS = 20;
+    /** The epoch of what holds for the rest of the game. */
+    private static final long FOR_THIS_GAME = Long.MAX_VALUE;
+    /** How many threads generate (one at a time). */
+    static final int GENERATORS = 2;
+
+    /** Generates one region (the generator, or a stand-in in tests). */
+    @FunctionalInterface
+    public interface Generator {
+        RegionGenerator.Bins generate(GunInputs in, GunSpec.Cover cover, RegionWork work);
+    }
+
+    /** What the service tells the game. Called on the service's threads unless said otherwise. */
+    public interface Events {
+        /** Regions already handed out changed (their guns' files did): textures made with them are out of date. */
+        void changed();
+
+        /** Something the player's log should have. */
+        void warn(String message);
+
+        /** A region was found: generated now, or read from the cache. For checks; nothing may rest on it. */
+        default void found(String region, String key, RegionGenerator.Bins bins, boolean cached) {
+        }
+    }
+
+    /**
+     * @param files          the gun's files (read on the service's threads; throws {@link ResourceUnavailable} for
+     *                       what the game threw)
+     * @param main           where {@link Events#changed} runs: the render thread
+     * @param prewarmAllowed whether regions wanted only ahead of time may be generated now
+     */
+    public record Settings(GunInputs.Files files, ResourceEpoch epoch, RegionCache cache, GunSpec spec,
+                           String release, RegionNames names, Generator generator, HeapWatch heap, Executor main,
+                           Events events, LongSupplier clock, BooleanSupplier prewarmAllowed) {
+    }
+
+    /** Counts, for {@code /taczspray perf}. */
+    public record Stats(long reads, long readsAgain, long cached, long generated, long refused, long unread,
+                        long givenUp, int waiting, int known) {
+    }
+
+    private final Settings s;
+    private final Map<String, Entry> entries = new ConcurrentHashMap<>();
+    private final Map<String, Job> jobs = new ConcurrentHashMap<>();
+    /** Regions to look for, and jobs to generate: guarded by {@link #lock}. */
+    private final Set<Entry> toRead = new LinkedHashSet<>();
+    private final Set<Job> toGenerate = new LinkedHashSet<>();
+    private final Object lock = new Object();
+    /** The job generating now; the others with a thread wait for it. Guarded by {@link #lock}. */
+    @Nullable
+    private Job holder;
+    private final Set<Job> waiting = new HashSet<>();
+    private final Set<Job> alive = new HashSet<>();
+    private long reserved;
+    private volatile boolean stopped;
+    private final List<Thread> threads = new ArrayList<>();
+    private final AtomicLong reads = new AtomicLong();
+    private final AtomicLong readsAgain = new AtomicLong();
+    private final AtomicLong cached = new AtomicLong();
+    private final AtomicLong generated = new AtomicLong();
+    private final AtomicLong refused = new AtomicLong();
+    private final AtomicLong unread = new AtomicLong();
+    private final AtomicLong givenUp = new AtomicLong();
+
+    public RegionService(Settings settings) {
+        this.s = settings;
+    }
+
+    /** Starts the threads (daemons, lowest priority). */
+    public synchronized void start() {
+        if (!threads.isEmpty() || stopped) {
+            return;
+        }
+        threads.add(thread("taczspray-region-io", this::readLoop));
+        for (int i = 0; i < GENERATORS; i++) {
+            threads.add(thread("taczspray-region-" + i, this::generateLoop));
+        }
+        threads.forEach(Thread::start);
+    }
+
+    private static Thread thread(String name, Runnable body) {
+        Thread t = new Thread(body, name);
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    }
+
+    /**
+     * Stops for good: nothing more is read, generated or written; a region being generated stops at its next
+     * checkpoint. The threads are never interrupted (an interrupt closes a zipped pack's channel for every reader).
+     */
+    public void stop() {
+        stopped = true;
+        synchronized (lock) {
+            lock.notifyAll();
+        }
+    }
+
+    // ---- the render thread's side
+
+    /** A region's texels, or why there are none yet; asks for it as being drawn. Never waits. */
+    @Override
+    public Result get(String region) {
+        return ask(region, Priority.DRAWN);
+    }
+
+    /** Asks for a region ahead of being drawn, or more than as drawn (held, revealed). */
+    public void want(String region, Priority priority) {
+        ask(region, priority);
+    }
+
+    private Result ask(String region, Priority priority) {
+        RegionNames.Target target = s.names().target(region);
+        if (target == null) {
+            return new Failed(new IOException("no gun's region is called " + region));
+        }
+        Entry en = entries.computeIfAbsent(region, r -> new Entry(r, target));
+        long now = s.clock().getAsLong();
+        en.wanted.set(priority.ordinal(), now);
+        Models models = en.models;
+        IOException failure = en.failure;
+        long bound = en.epoch;
+        boolean fresh = bound == s.epoch().now() || bound == FOR_THIS_GAME;
+        if (!fresh || (models == null && failure == null)) {
+            lookFor(en);
+        }
+        if (failure != null && (fresh || en.failureKept)) {
+            return new Failed(failure);
+        }
+        return models != null ? new Ready(models) : new Pending();
+    }
+
+    public Stats stats() {
+        synchronized (lock) {
+            return new Stats(reads.get(), readsAgain.get(), cached.get(), generated.get(), refused.get(), unread.get(),
+                    givenUp.get(), toRead.size() + toGenerate.size(), entries.size());
+        }
+    }
+
+    // ---- looking for a region (region-io)
+
+    private void lookFor(Entry en) {
+        if (en.queued.compareAndSet(false, true)) {
+            synchronized (lock) {
+                toRead.add(en);
+                lock.notifyAll();
+            }
+        }
+    }
+
+    private void readLoop() {
+        while (!stopped) {
+            Entry en = takeToRead();
+            if (en == null) {
+                continue;
+            }
+            try {
+                resolve(en);
+            } catch (Throwable t) {
+                if (t instanceof Error && !(t instanceof OutOfMemoryError) && !(t instanceof StackOverflowError)) {
+                    throw t;
+                }
+                bindFailure(en, s.epoch().now(), null, "could not be looked for: " + t);
+                s.events().warn("region " + en.region + ": " + t);
+            }
+        }
+    }
+
+    @Nullable
+    private Entry takeToRead() {
+        synchronized (lock) {
+            while (!stopped) {
+                long now = s.clock().getAsLong();
+                Entry best = null;
+                int bestRank = -1;
+                long nextRetry = Long.MAX_VALUE;
+                for (Entry en : toRead) {
+                    if (en.retryAt > now) {
+                        nextRetry = Math.min(nextRetry, en.retryAt);
+                        continue;
+                    }
+                    int rank = en.rank(now);
+                    if (rank > bestRank) {
+                        best = en;
+                        bestRank = rank;
+                    }
+                }
+                if (best != null) {
+                    toRead.remove(best);
+                    best.queued.set(false);
+                    return best;
+                }
+                waitOn(nextRetry == Long.MAX_VALUE ? POLL_MS * 50 : Math.max(1, Math.min(nextRetry - now, POLL_MS * 50)));
+            }
+            return null;
+        }
+    }
+
+    private void resolve(Entry en) {
+        long e = s.epoch().settled(() -> !stopped);
+        if (e < 0) {
+            return;
+        }
+        GunInputs in;
+        try {
+            reads.incrementAndGet();
+            in = GunInputs.read(en.target.gun(), s.files());
+        } catch (ResourceUnavailable | BadModelException ex) {
+            readFailed(en, e, ex);
+            return;
+        }
+        if (!s.epoch().sound(e)) {
+            readAgain(en);
+            return;
+        }
+        en.tries = 0;
+        String key = RegionCache.key(in, s.spec(), en.target.cover(), s.release());
+        in = null;   // the bytes are not kept while the region waits its turn: they are read again to generate it
+        if (key.equals(en.key) && (en.models != null || en.failureKept)) {
+            en.epoch = e;   // the same files: what was found stands
+            return;
+        }
+        String refusal = s.cache().failed(key);
+        if (refusal != null) {
+            bindFailure(en, e, key, refusal);
+            return;
+        }
+        RegionGenerator.Bins bins = s.cache().get(key);
+        if (bins != null) {
+            try {
+                Models models = models(bins, en.target.cover());
+                cached.incrementAndGet();
+                publish(en, e, key, models);
+                s.events().found(en.region, key, bins, true);
+                return;
+            } catch (IOException bad) {
+                s.events().warn("region " + en.region + ": the cached one does not read (" + bad.getMessage()
+                        + "); generating it again");
+            }
+        }
+        generateFor(en, key, e);
+    }
+
+    private void readFailed(Entry en, long e, RuntimeException ex) {
+        if (!s.epoch().sound(e)) {
+            readAgain(en);
+            return;
+        }
+        if (ex instanceof ResourceUnavailable) {
+            unread.incrementAndGet();
+            if (en.tries < RETRY_MS.length) {
+                en.retryAt = s.clock().getAsLong() + RETRY_MS[en.tries++];
+                synchronized (lock) {
+                    if (en.queued.compareAndSet(false, true)) {
+                        toRead.add(en);
+                    }
+                    lock.notifyAll();
+                }
+                return;
+            }
+            s.events().warn("region " + en.region + ": the game's resources would not give " + en.target.gun()
+                    + "'s files: " + ex.getMessage());
+        }
+        // read as far as it went, in this epoch: not kept, looked for again once the resources change
+        bindFailure(en, e, null, ex.getMessage());
+    }
+
+    private void readAgain(Entry en) {
+        readsAgain.incrementAndGet();
+        lookFor(en);
+    }
+
+    // ---- generating (region-0, region-1)
+
+    private void generateFor(Entry en, String key, long e) {
+        synchronized (lock) {
+            String before = en.pendingKey;
+            if (before != null && !before.equals(key)) {
+                Job old = jobs.get(before);
+                if (old != null) {
+                    old.wanters.remove(en);
+                }
+            }
+            en.pendingKey = key;
+            Job job = jobs.computeIfAbsent(key, k -> new Job(k, en.target));
+            job.wanters.add(en);
+            if (!alive.contains(job)) {
+                toGenerate.add(job);
+            }
+            lock.notifyAll();
+        }
+    }
+
+    private void generateLoop() {
+        while (!stopped) {
+            Job job = takeToGenerate();
+            if (job != null) {
+                generate(job);
+            }
+        }
+    }
+
+    @Nullable
+    private Job takeToGenerate() {
+        synchronized (lock) {
+            while (!stopped) {
+                long now = s.clock().getAsLong();
+                Job best = null;
+                int bestRank = -1;
+                for (Job j : toGenerate) {
+                    int rank = j.rank(now);
+                    if (rank == Priority.PREWARM.ordinal() && !s.prewarmAllowed().getAsBoolean()) {
+                        continue;
+                    }
+                    if (rank > bestRank) {
+                        best = j;
+                        bestRank = rank;
+                    }
+                }
+                for (Job j : List.copyOf(toGenerate)) {
+                    if (j.unwanted()) {
+                        toGenerate.remove(j);
+                        jobs.remove(j.key, j);
+                    }
+                }
+                if (best != null && !best.unwanted()) {
+                    toGenerate.remove(best);
+                    alive.add(best);
+                    best.stop = false;
+                    return best;
+                }
+                waitOn(POLL_MS * 10);
+            }
+            return null;
+        }
+    }
+
+    private void generate(Job job) {
+        boolean again = false;
+        try {
+            // the epoch the files are read in now: what is found is bound to it (the same key as looked for)
+            long e = s.epoch().settled(() -> !stopped);
+            if (e < 0) {
+                return;
+            }
+            GunInputs in;
+            try {
+                in = GunInputs.read(job.target.gun(), s.files());
+            } catch (ResourceUnavailable | BadModelException ex) {
+                // the files changed or would not read since they were looked for: look for them again
+                lookForAgain(job);
+                return;
+            }
+            if (!s.epoch().sound(e) || !job.key.equals(RegionCache.key(in, s.spec(), job.target.cover(),
+                    s.release()))) {
+                lookForAgain(job);
+                return;
+            }
+            Checkpoint checkpoint = new Checkpoint(job);
+            acquire(job);
+            RegionGenerator.Bins bins;
+            try {
+                bins = s.generator().generate(in, job.target.cover(), new RegionWork(checkpoint));
+            } catch (BadModelException ex) {
+                in = null;
+                refused.incrementAndGet();
+                s.cache().fail(job.key, ex.getMessage());
+                for (Entry en : job.wantersNow()) {
+                    if (job.key.equals(en.pendingKey)) {
+                        bindFailure(en, e, job.key, ex.getMessage());
+                    }
+                }
+                return;
+            }
+            in = null;
+            generated.incrementAndGet();
+            s.cache().put(job.key, bins);
+            Models models;
+            try {
+                models = models(bins, job.target.cover());
+            } catch (IOException bad) {
+                // the generator wrote what does not read: ours to fix, not the gun's
+                s.events().warn("region " + job.target.gun() + " " + job.target.cover().key() + ": " + bad);
+                failAll(job, "generated texels that do not read: " + bad.getMessage());
+                return;
+            }
+            for (Entry en : job.wantersNow()) {
+                if (job.key.equals(en.pendingKey)) {
+                    publish(en, e, job.key, models);
+                    s.events().found(en.region, job.key, bins, false);
+                }
+            }
+        } catch (RegionCheckpoint.Stopped stopped) {
+            givenUp.incrementAndGet();
+            again = !this.stopped && !s.epoch().closed() && !job.unwanted();
+        } catch (OutOfMemoryError oom) {
+            failAll(job, "not enough memory to work it out on this machine");
+            s.events().warn("region " + job.target.gun() + " " + job.target.cover().key()
+                    + ": not enough memory to work it out; given up for this game");
+        } catch (StackOverflowError | RuntimeException ex) {
+            // the generator's fault, not the files': not kept, not tried again this game
+            failAll(job, "could not be worked out: " + ex);
+            s.events().warn("region " + job.target.gun() + " " + job.target.cover().key() + ": " + ex);
+        } finally {
+            synchronized (lock) {
+                if (holder == job) {
+                    holder = null;
+                }
+                alive.remove(job);
+                reserved -= job.reserved;
+                job.reserved = 0;
+                if (again) {
+                    toGenerate.add(job);
+                } else {
+                    jobs.remove(job.key, job);
+                }
+                lock.notifyAll();
+            }
+        }
+    }
+
+    private void lookForAgain(Job job) {
+        for (Entry en : job.wantersNow()) {
+            if (job.key.equals(en.pendingKey)) {
+                en.pendingKey = null;
+                en.epoch = -1;
+                lookFor(en);
+            }
+        }
+    }
+
+    private void failAll(Job job, String why) {
+        for (Entry en : job.wantersNow()) {
+            if (job.key.equals(en.pendingKey)) {
+                // for this game only: bound to no key, so a later epoch looks again
+                bindFailure(en, FOR_THIS_GAME, null, why);
+            }
+        }
+    }
+
+    /** Waits for the job's turn to generate: no other generating, none more wanted waiting. */
+    private void acquire(Job job) {
+        synchronized (lock) {
+            waiting.add(job);
+            try {
+                while (true) {
+                    check(job);
+                    long now = s.clock().getAsLong();
+                    if ((holder == null || holder == job) && !outranked(job, now)) {
+                        holder = job;
+                        return;
+                    }
+                    // a job that waits holds a thread: when one more wanted has no thread to run on, this one gives
+                    // way altogether
+                    if (holder != job && outrankedUntaken(job, now) && alive.size() >= GENERATORS) {
+                        job.stop = true;
+                        check(job);
+                    }
+                    waitOn(POLL_MS);
+                }
+            } finally {
+                waiting.remove(job);
+            }
+        }
+    }
+
+    private boolean outranked(Job job, long now) {
+        int rank = job.rank(now);
+        for (Job w : waiting) {
+            if (w != job && w.rank(now) > rank) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean outrankedUntaken(Job job, long now) {
+        int rank = job.rank(now);
+        for (Job w : toGenerate) {
+            if (w.rank(now) > rank && !w.unwanted()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void check(Job job) {
+        if (stopped || s.epoch().closed() || job.stop || job.unwanted()) {
+            throw new RegionCheckpoint.Stopped();
+        }
+    }
+
+    /** Where a region being generated pauses, gives way or stops: never touches what it is made from. */
+    private final class Checkpoint implements RegionCheckpoint {
+        private final Job job;
+        private int calls;
+
+        Checkpoint(Job job) {
+            this.job = job;
+        }
+
+        @Override
+        public void reached() {
+            synchronized (lock) {
+                check(job);
+                // a resource reload takes memory of its own: what takes much waits it out
+                while (s.epoch().reloading()) {
+                    waitOn(POLL_MS);
+                    check(job);
+                }
+                if (++calls % 16 == 0 && s.heap().pressed()) {
+                    Job least = leastAliveBut(null);
+                    if (least != null && least != job && alive.size() > 1) {
+                        least.stop = true;
+                    } else if (least == job && alive.size() > 1) {
+                        job.stop = true;
+                        check(job);
+                    }
+                }
+                long now = s.clock().getAsLong();
+                boolean prewarmHeld = job.rank(now) == Priority.PREWARM.ordinal()
+                        && !s.prewarmAllowed().getAsBoolean();
+                if (outranked(job, now) || prewarmHeld) {
+                    holder = null;
+                    lock.notifyAll();
+                    while (!s.prewarmAllowed().getAsBoolean()
+                            && job.rank(s.clock().getAsLong()) == Priority.PREWARM.ordinal()) {
+                        waitOn(POLL_MS * 5);
+                        check(job);
+                    }
+                    acquire(job);
+                }
+            }
+        }
+
+        @Override
+        public void marking(long pixels) {
+            long need = pixels * BYTES_PER_PIXEL;
+            synchronized (lock) {
+                while (true) {
+                    check(job);
+                    if (reserved + need <= s.heap().room() || alone(job)) {
+                        job.reserved += need;
+                        reserved += need;
+                        return;
+                    }
+                    // another region keeps memory: one less wanted gives it up
+                    Job least = leastAliveBut(job);
+                    long now = s.clock().getAsLong();
+                    if (least != null && least.rank(now) <= job.rank(now)) {
+                        least.stop = true;
+                    }
+                    waitOn(POLL_MS);
+                }
+            }
+        }
+    }
+
+    private boolean alone(Job job) {
+        for (Job a : alive) {
+            if (a != job && a.reserved > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Nullable
+    private Job leastAliveBut(@Nullable Job but) {
+        long now = s.clock().getAsLong();
+        Job least = null;
+        for (Job a : alive) {
+            if (a != but && (least == null || a.rank(now) < least.rank(now))) {
+                least = a;
+            }
+        }
+        return least;
+    }
+
+    private void waitOn(long ms) {
+        try {
+            lock.wait(ms);
+        } catch (InterruptedException e) {
+            // never interrupted on purpose; carry the flag on, and clear it before any read (see Files)
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    // ---- results
+
+    private void publish(Entry en, long e, String key, Models models) {
+        boolean replaced;
+        synchronized (en) {
+            replaced = en.models != null && !key.equals(en.key);
+            en.models = models;
+            en.key = key;
+            en.failure = null;
+            en.failureKept = false;
+            en.epoch = e;
+            if (key.equals(en.pendingKey)) {
+                en.pendingKey = null;
+            }
+        }
+        if (replaced) {
+            s.main().execute(s.events()::changed);
+        }
+    }
+
+    private void bindFailure(Entry en, long e, @Nullable String key, String why) {
+        synchronized (en) {
+            en.failure = new IOException(en.target.gun() + " " + en.target.cover().key() + ": " + why);
+            en.failureKept = key != null;
+            en.key = key;
+            boolean hadModels = en.models != null;
+            en.models = null;
+            en.epoch = e;
+            en.pendingKey = null;
+            if (hadModels) {
+                s.main().execute(s.events()::changed);
+            }
+        }
+    }
+
+    /** A region's texels as the textures index them, from what the generator wrote. */
+    static Models models(RegionGenerator.Bins bins, GunSpec.Cover cover) throws IOException {
+        SkinTexels main = SkinTexels.read(new ByteArrayInputStream(bins.main()));
+        SkinTexels lod = bins.lod() == null ? null : SkinTexels.read(new ByteArrayInputStream(bins.lod()));
+        SkinTexels painted = main;
+        if (bins.mags() != null) {
+            try {
+                painted = main.with(SkinTexels.read(new ByteArrayInputStream(bins.mags())));
+            } catch (IllegalArgumentException e) {
+                throw new IOException("the longer magazines' texels do not fit: " + e.getMessage());
+            }
+        }
+        return new Models(main, lod, painted);
+    }
+
+    // ---- state
+
+    /** A region asked for: what was found for it, in which epoch, and how much it is wanted. */
+    private final class Entry {
+        final String region;
+        final RegionNames.Target target;
+        final AtomicLongArray wanted = new AtomicLongArray(Priority.values().length);
+        final AtomicBoolean queued = new AtomicBoolean();
+        volatile Models models;
+        volatile IOException failure;
+        /** The failure is the generator's refusal of the files under {@link #key}, kept on disk. */
+        volatile boolean failureKept;
+        volatile String key;
+        /** The epoch what was found is bound to; -1 for none, {@link #FOR_THIS_GAME} for this game. */
+        volatile long epoch = -1;
+        /** The key being generated for it. */
+        volatile String pendingKey;
+        volatile long retryAt;
+        volatile int tries;
+
+        Entry(String region, RegionNames.Target target) {
+            this.region = region;
+            this.target = target;
+            for (int i = 0; i < Priority.values().length; i++) {
+                wanted.set(i, Long.MIN_VALUE / 2);
+            }
+        }
+
+        /**
+         * The most it is wanted now: the highest wish still lasting. A gun wanted once for being drawn or more stays
+         * a prediction for the rest of the game; one only ever wanted ahead stays that; -1 for none.
+         */
+        int rank(long now) {
+            int ever = -1;
+            for (int i = Priority.values().length - 1; i >= 0; i--) {
+                Priority p = Priority.values()[i];
+                long at = wanted.get(i);
+                if (at <= Long.MIN_VALUE / 2) {
+                    continue;
+                }
+                if (now - at <= p.lasts) {
+                    return i;
+                }
+                ever = Math.max(ever, Math.min(i, Priority.PREDICT.ordinal()));
+            }
+            return ever;
+        }
+    }
+
+    /** A region to generate: its key and the regions waiting for it. */
+    private final class Job {
+        final String key;
+        final RegionNames.Target target;
+        final Set<Entry> wanters = ConcurrentHashMap.newKeySet();
+        volatile boolean stop;
+        long reserved;
+
+        Job(String key, RegionNames.Target target) {
+            this.key = key;
+            this.target = target;
+        }
+
+        List<Entry> wantersNow() {
+            return List.copyOf(wanters);
+        }
+
+        int rank(long now) {
+            int best = -1;
+            for (Entry en : wanters) {
+                if (key.equals(en.pendingKey)) {
+                    best = Math.max(best, en.rank(now));
+                }
+            }
+            return best;
+        }
+
+        /** No region waits for it any more (looked for again and found to be other files). */
+        boolean unwanted() {
+            for (Entry en : wanters) {
+                if (key.equals(en.pendingKey)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+}

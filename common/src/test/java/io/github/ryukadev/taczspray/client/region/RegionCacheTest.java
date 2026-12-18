@@ -1,0 +1,145 @@
+package io.github.ryukadev.taczspray.client.region;
+
+import io.github.ryukadev.taczspray.region.GunInputs;
+import io.github.ryukadev.taczspray.region.GunSpec;
+import io.github.ryukadev.taczspray.region.RegionGenerator;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class RegionCacheTest {
+    @TempDir
+    Path dir;
+
+    private static byte[] b(String s) {
+        return s.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static final GunInputs IN = new GunInputs("ak47", b("{\"model\":\"m\"}"), b("{\"a\":1}"), new byte[]{1, 2},
+            b("{\"far\":1}"), new byte[]{3}, Map.of("animations/x.animation.json", b("{\"y\":2}")));
+
+    @Test
+    void theKeyChangesWithEveryInput() {
+        GunSpec spec = GunSpec.shipped();
+        Set<String> keys = new HashSet<>();
+        keys.add(RegionCache.key(IN, spec, GunSpec.Cover.FULL, "1.2.0"));
+        keys.add(RegionCache.key(IN, spec, GunSpec.Cover.SHELL, "1.2.0"));
+        keys.add(RegionCache.key(IN, spec, GunSpec.Cover.FULL, "1.1.8"));
+        keys.add(RegionCache.key(IN.key(), spec.rules("ak47") + " ", GunSpec.Cover.FULL, "1.2.0"));
+        // each byte of each file changed in turn
+        byte[][] files = {IN.display(), IN.model(), IN.texture(), IN.farModel(), IN.farTexture()};
+        for (int f = 0; f < files.length; f++) {
+            for (int i = 0; i < files[f].length; i++) {
+                byte[][] changed = new byte[files.length][];
+                for (int g = 0; g < files.length; g++) {
+                    changed[g] = files[g].clone();
+                }
+                changed[f][i]++;
+                GunInputs other = new GunInputs("ak47", changed[0], changed[1], changed[2], changed[3], changed[4],
+                        IN.animations());
+                assertTrue(keys.add(RegionCache.key(other, spec, GunSpec.Cover.FULL, "1.2.0")), "file " + f + " byte " + i);
+            }
+        }
+        GunInputs otherAnimation = new GunInputs("ak47", IN.display(), IN.model(), IN.texture(), IN.farModel(),
+                IN.farTexture(), Map.of("animations/x.animation.json", b("{\"y\":3}")));
+        assertTrue(keys.add(RegionCache.key(otherAnimation, spec, GunSpec.Cover.FULL, "1.2.0")));
+        GunInputs noFar = new GunInputs("ak47", IN.display(), IN.model(), IN.texture(), null, null, IN.animations());
+        assertTrue(keys.add(RegionCache.key(noFar, spec, GunSpec.Cover.FULL, "1.2.0")));
+    }
+
+    @Test
+    void keptAndReadBack() throws IOException {
+        RegionCache cache = new RegionCache(dir, 1 << 20);
+        String key = "a".repeat(64);
+        assertNull(cache.get(key));
+        RegionGenerator.Bins bins = new RegionGenerator.Bins(new byte[]{1, 2, 3}, null, new byte[]{4});
+        cache.put(key, bins);
+        RegionGenerator.Bins back = cache.get(key);
+        assertArrayEquals(bins.main(), back.main());
+        assertNull(back.lod());
+        assertArrayEquals(bins.mags(), back.mags());
+        assertTrue(cache.size() > 0);
+        assertEquals(cache.size(), new RegionCache(dir, 1 << 20).size(), "counted again when opened");
+    }
+
+    @Test
+    void whatDoesNotReadIsNotUsedAndGoes() throws IOException {
+        RegionCache cache = new RegionCache(dir, 1 << 20);
+        String key = "b".repeat(64);
+        byte[] good = RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null));
+        byte[][] bad = {Arrays.copyOf(good, good.length - 3), Arrays.copyOf(good, 10), new byte[0],
+                RegionCache.encode("c".repeat(64), new RegionGenerator.Bins(new byte[1], null, null)),
+                withByte(good, 4, (byte) 9)};
+        for (byte[] b : bad) {
+            Files.write(dir.resolve(key + ".region"), b);
+            assertNull(cache.get(key));
+            assertFalse(Files.exists(dir.resolve(key + ".region")), "deleted");
+        }
+        assertThrows(IllegalArgumentException.class, () -> cache.get("../x"));
+    }
+
+    private static byte[] withByte(byte[] b, int at, byte v) {
+        byte[] c = b.clone();
+        c[at] = v;
+        return c;
+    }
+
+    @Test
+    void refusalsAreKeptUnderTheLimitsTheyWereMadeUnder() throws IOException {
+        RegionCache cache = new RegionCache(dir, 1 << 20);
+        String key = "d".repeat(64);
+        assertNull(cache.failed(key));
+        cache.fail(key, "no faces\nto paint" + "x".repeat(1000));
+        String why = cache.failed(key);
+        assertTrue(why.startsWith("no faces to paint"));
+        assertEquals(RegionCache.MAX_REASON, why.length());
+        // made under other limits: not taken for a refusal under these
+        Files.writeString(dir.resolve(key + ".failed"), "taczspray region refused 1\nother limits\nno faces");
+        assertNull(cache.failed(key));
+    }
+
+    @Test
+    void pastCapacityTheLeastLatelyUsedGo() throws IOException {
+        RegionCache cache = new RegionCache(dir, 3000);
+        String[] keys = {"1".repeat(64), "2".repeat(64), "3".repeat(64)};
+        long t = System.currentTimeMillis() - 100_000;
+        for (String k : keys) {
+            byte[] noise = new byte[1200];
+            new java.util.Random(k.hashCode()).nextBytes(noise);   // deflates to about itself
+            cache.put(k, new RegionGenerator.Bins(noise, null, null));
+            Files.setLastModifiedTime(dir.resolve(k + ".region"), FileTime.fromMillis(t += 1000));
+        }
+        assertNull(cache.get(keys[0]), "the oldest went");
+        assertNotEquals(null, cache.get(keys[2]));
+        assertTrue(cache.size() <= 3000);
+    }
+
+    @Test
+    void oldTemporaryFilesAreCleared() throws IOException {
+        Path old = dir.resolve("x.region.tmp-1");
+        Path fresh = dir.resolve("y.region.tmp-2");
+        Files.write(old, new byte[1]);
+        Files.write(fresh, new byte[1]);
+        Files.setLastModifiedTime(old, FileTime.fromMillis(System.currentTimeMillis() - 7_200_000L));
+        new RegionCache(dir, 1 << 20);
+        assertFalse(Files.exists(old));
+        assertTrue(Files.exists(fresh));
+    }
+}

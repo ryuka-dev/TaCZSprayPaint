@@ -162,6 +162,26 @@ public final class GunSpec {
         return guns.keySet();
     }
 
+    /**
+     * The gun's rules as they decide its regions, written out the same way every time (its entry without the notes for
+     * people): part of a cache key, so that a region kept from other rules is not taken for these.
+     *
+     * @throws IllegalArgumentException when the spec has no such gun
+     */
+    public String rules(String gun) {
+        JsonObject entry = guns.get(gun);
+        if (entry == null) {
+            throw new IllegalArgumentException("guns.json has no " + gun);
+        }
+        JsonObject ruled = new JsonObject();
+        for (Map.Entry<String, JsonElement> kv : entry.entrySet()) {
+            if (!kv.getKey().equals("note") && !kv.getKey().startsWith("note@")) {
+                ruled.add(kv.getKey(), kv.getValue());
+            }
+        }
+        return ruled.toString();
+    }
+
     public boolean has(String gun) {
         return guns.containsKey(gun);
     }
