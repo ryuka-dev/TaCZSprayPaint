@@ -11,10 +11,12 @@
     "BedrockGunModelMixin",
     "BedrockModelAccess",
     "BedrockModelMixin",
+    "ClientIndexManagerMixin",
     "DisplayGunMeshGroupMixin",
     "ExternalGunItemVboRendererMixin",
     "GunDisplayInstanceMixin",
     "GunItemRendererWrapperMixin",
+    "ReloadableResourceManagerMixin",
     "RenderBuffersAccess",
     "RenderSystemAccess"
   ],

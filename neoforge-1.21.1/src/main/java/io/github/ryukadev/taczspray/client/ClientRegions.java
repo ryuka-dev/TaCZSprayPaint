@@ -1,0 +1,378 @@
+package io.github.ryukadev.taczspray.client;
+
+import com.google.gson.JsonParser;
+import io.github.ryukadev.taczspray.ReleaseFamily;
+import io.github.ryukadev.taczspray.TaczRelease;
+import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.client.region.HeapWatch;
+import io.github.ryukadev.taczspray.client.region.RegionCache;
+import io.github.ryukadev.taczspray.client.region.RegionNames;
+import io.github.ryukadev.taczspray.client.region.RegionService;
+import io.github.ryukadev.taczspray.client.region.ResourceEpoch;
+import io.github.ryukadev.taczspray.client.region.ResourceUnavailable;
+import io.github.ryukadev.taczspray.region.BadModelException;
+import io.github.ryukadev.taczspray.region.GunInputs;
+import io.github.ryukadev.taczspray.region.GunSpec;
+import io.github.ryukadev.taczspray.region.RegionGenerator;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.event.GameShuttingDownEvent;
+
+import javax.annotation.Nullable;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * The client's regions: the one {@link RegionService}, started once the game's resources have first loaded and
+ * stopped when the game shuts down, and what asks it for regions ahead of drawing (the guns in the player's hands and
+ * inventory, once a second or so). The resource epoch's hooks ({@code ReloadableResourceManagerMixin}) count only;
+ * everything else here runs on the render thread.
+ */
+@EventBusSubscriber(modid = TaczSpray.MOD_ID, value = Dist.CLIENT)
+public final class ClientRegions {
+    /** The client's resource epoch: the mixin on the resource manager counts reloads into it from the first. */
+    public static final ResourceEpoch EPOCH = new ResourceEpoch();
+    /** The regions kept on this machine, under the game's directory: deleting it only costs working them out again. */
+    static final String CACHE_DIR = "taczspray-cache/regions";
+    /** What the kept regions may take on disk: far above the default gun packs' (about 60 MB unpacked). */
+    static final long CACHE_BYTES = 512L << 20;
+    /** Development: checks every region worked out against the one the jar ships, in the log only. */
+    static final String CHECK = "taczspray.dev.regionCheck";
+    /** Development: makes the service fail as given ({@link #faults}). */
+    static final String FAIL = "taczspray.dev.regionFail";
+    private static final int PREDICT_EVERY = 10;
+
+    private static final AtomicBoolean LOADED = new AtomicBoolean();
+    /** How many times TaCZ has read its index of guns afresh: what a world wants is that world's. */
+    private static long index;
+    @Nullable
+    private static RegionService service;
+    @Nullable
+    private static String unsupported;
+    @Nullable
+    private static RegionCheck check;
+    private static int ticks;
+
+    private ClientRegions() {
+    }
+
+    /** The resources' first load is over (from the hook, on any thread): the service may start. */
+    public static void firstLoadDone() {
+        LOADED.set(true);
+    }
+
+    /**
+     * TaCZ read its index afresh (from its hook, on the thread it reads on): the guns predicted for the last world
+     * are wanted no more. What was found, and the cache, stay.
+     */
+    public static void indexReloaded() {
+        Minecraft.getInstance().execute(() -> {
+            index++;
+            RegionService s = service;
+            if (s != null) {
+                s.forgetWishes();
+            }
+        });
+    }
+
+    /** For checks: the index epoch. */
+    public static long index() {
+        return index;
+    }
+
+    /** For checks: the resource epoch. */
+    public static long resources() {
+        return EPOCH.now();
+    }
+
+    /** A region's texels for drawing, asked for as {@code priority}; render thread. */
+    static io.github.ryukadev.taczspray.client.RegionSource.Result get(String region, RegionService.Priority priority) {
+        RegionService s = service();
+        if (s == null) {
+            return unsupported == null ? new io.github.ryukadev.taczspray.client.RegionSource.Pending()
+                    : new io.github.ryukadev.taczspray.client.RegionSource.Failed(new IOException(unsupported));
+        }
+        if (priority == RegionService.Priority.DRAWN) {
+            return s.get(region);
+        }
+        s.want(region, priority);
+        return s.get(region);
+    }
+
+    /** Asks for a region ahead of drawing it; render thread. */
+    static void want(String region, RegionService.Priority priority) {
+        RegionService s = service();
+        if (s != null) {
+            s.want(region, priority);
+        }
+    }
+
+    /** For {@code /taczspray perf}: what the service has done; null before it starts. */
+    @Nullable
+    public static RegionService.Stats stats() {
+        return service == null ? null : service.stats();
+    }
+
+    @Nullable
+    private static RegionService service() {
+        if (service == null && unsupported == null && LOADED.get() && !EPOCH.closed()) {
+            start();
+        }
+        return service;
+    }
+
+    private static void start() {
+        String release = ReleaseFamily.choose(GunSpec.RELEASES, TaczRelease.version());
+        if (release == null) {
+            unsupported = "TaCZ " + TaczRelease.version() + " is older than any release the regions are made for";
+            TaczSpray.LOG.warn("No regions: {}", unsupported);
+            return;
+        }
+        try {
+            GunSpec spec = GunSpec.shipped();
+            RegionNames names;
+            try (InputStream in = ClientRegions.class.getResourceAsStream(
+                    "/assets/" + TaczSpray.MOD_ID + "/finishes/regions.json")) {
+                if (in == null) {
+                    throw new IOException("the jar has no finishes/regions.json");
+                }
+                names = RegionNames.read(JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
+                        .getAsJsonObject(), TaczRelease::choose);
+            }
+            Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve(CACHE_DIR);
+            RegionCache cache = new RegionCache(dir, CACHE_BYTES);
+            String faults = System.getProperty(FAIL, "");
+            GunInputs.Files files = faulty(new GunFilesReader(EPOCH), faults);
+            RegionService.Generator generator = faulty((in, cover, work) ->
+                    RegionGenerator.generate(in, spec, cover, release, work), faults);
+            if (System.getProperty(CHECK) != null) {
+                check = new RegionCheck();
+            }
+            RegionService.Events events = new RegionService.Events() {
+                @Override
+                public void changed() {
+                    FinishTextures.instance().forgetSoon();
+                }
+
+                @Override
+                public void warn(String message) {
+                    TaczSpray.LOG.warn("Region: {}", message);
+                }
+
+                @Override
+                public void found(String region, String key, RegionGenerator.Bins bins, boolean cached) {
+                    if (check != null) {
+                        check.found(region, bins, cached);
+                    }
+                }
+
+                @Override
+                public void failed(String region, String why) {
+                    if (check != null) {
+                        check.failed(region, why);
+                    }
+                }
+            };
+            Minecraft mc = Minecraft.getInstance();
+            service = new RegionService(new RegionService.Settings(files, EPOCH, cache, spec, release, names,
+                    generator, new HeapWatch(), mc::tell, events, Util::getMillis, () -> false));
+            service.start();
+            TaczSpray.LOG.info("Regions are worked out for TaCZ {} ({}), kept in {} ({} MB)", TaczRelease.version(),
+                    release, dir, cache.size() >> 20);
+            if (check != null) {
+                check.start(names);
+                names.names().forEach(r -> service.want(r, RegionService.Priority.PREDICT));
+            }
+        } catch (IOException | RuntimeException e) {
+            unsupported = "the regions cannot be worked out: " + e;
+            TaczSpray.LOG.error("No regions", e);
+        }
+    }
+
+    @SubscribeEvent
+    public static void tick(ClientTickEvent.Post event) {
+        if (++ticks % PREDICT_EVERY != 0) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || service() == null) {
+            return;
+        }
+        // in the hands, then the hotbar, then the rest: the guns likely to be drawn soon
+        Inventory inv = mc.player.getInventory();
+        FinishTextures textures = FinishTextures.instance();
+        for (int i = 0; i < inv.items.size(); i++) {
+            ItemStack stack = inv.items.get(i);
+            if (stack.isEmpty() || i == inv.selected) {
+                continue;
+            }
+            textures.want(stack, mc.player, Inventory.isHotbarSlot(i) ? RegionService.Priority.DRAWN
+                    : RegionService.Priority.PREDICT);
+        }
+        for (ItemStack stack : new ItemStack[]{mc.player.getMainHandItem(), mc.player.getOffhandItem()}) {
+            if (!stack.isEmpty()) {
+                textures.want(stack, mc.player, RegionService.Priority.HELD);
+            }
+        }
+        if (check != null) {
+            // a world's index read afresh forgets what was wanted: what is left is asked for again
+            check.left.forEach(r -> service.want(r, RegionService.Priority.PREDICT));
+            check.report();
+        }
+    }
+
+    @SubscribeEvent
+    public static void shuttingDown(GameShuttingDownEvent event) {
+        close();
+    }
+
+    /** The game shuts down (or its resource manager closes): nothing more is read, generated or written. */
+    public static void close() {
+        EPOCH.close();
+        RegionService s = service;
+        if (s != null) {
+            s.stop();
+        }
+    }
+
+    // ---- development
+
+    /** {@code -Dtaczspray.dev.regionFail=unavailable|refuse:<gun>|oom:<gun>|error:<gun>}. */
+    private static GunInputs.Files faulty(GunInputs.Files files, String faults) {
+        if (!faults.contains("unavailable")) {
+            return files;
+        }
+        AtomicInteger reads = new AtomicInteger();
+        return new GunInputs.Files() {
+            @Override
+            public byte[] pack(String path, int maxBytes) {
+                fault(path);
+                return files.pack(path, maxBytes);
+            }
+
+            @Override
+            public byte[] internalAnimation(String name, int maxBytes) {
+                fault(name);
+                return files.internalAnimation(name, maxBytes);
+            }
+
+            private void fault(String path) {
+                if (reads.incrementAndGet() % 3 == 0) {
+                    throw new ResourceUnavailable(path, new IOException("made to fail (" + FAIL + ")"));
+                }
+            }
+        };
+    }
+
+    private static RegionService.Generator faulty(RegionService.Generator generator, String faults) {
+        if (faults.isEmpty() || faults.equals("unavailable")) {
+            return generator;
+        }
+        return (in, cover, work) -> {
+            for (String f : faults.split(",")) {
+                String[] p = f.split(":", 2);
+                if (p.length == 2 && p[1].equals(in.gun())) {
+                    switch (p[0]) {
+                        case "refuse" -> throw new BadModelException("made to fail (" + FAIL + ")");
+                        case "oom" -> throw new OutOfMemoryError("made to fail (" + FAIL + ")");
+                        case "error" -> throw new IllegalStateException("made to fail (" + FAIL + ")");
+                        default -> {
+                        }
+                    }
+                }
+            }
+            return generator.generate(in, cover, work);
+        };
+    }
+
+    /**
+     * {@code -Dtaczspray.dev.regionCheck}: asks for every region of this release and compares each, as worked out or
+     * read from the cache, with the files the jar ships (until those go). Writes to the log only.
+     */
+    private static final class RegionCheck {
+        private final java.util.Set<String> left = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        private final AtomicInteger same = new AtomicInteger();
+        private final AtomicInteger differ = new AtomicInteger();
+        private final AtomicInteger cachedCount = new AtomicInteger();
+        private final long started = Util.getMillis();
+        private final AtomicInteger failedCount = new AtomicInteger();
+        private long reportedAt;
+        private boolean done;
+
+        void start(RegionNames names) {
+            left.addAll(names.names());
+            TaczSpray.LOG.info("regionCheck: {} regions to check", left.size());
+        }
+
+        void found(String region, RegionGenerator.Bins bins, boolean cached) {
+            if (!left.remove(region)) {
+                return;
+            }
+            String[] files = {"main.bin", "lod.bin", "mags.bin"};
+            byte[][] got = {bins.main(), bins.lod(), bins.mags()};
+            StringBuilder diff = new StringBuilder();
+            for (int i = 0; i < files.length; i++) {
+                byte[] shipped = shipped(region, files[i]);
+                if (!Arrays.equals(shipped, got[i])) {
+                    diff.append(' ').append(files[i]).append(shipped == null ? " (not shipped)" : got[i] == null
+                            ? " (not made)" : " (" + got[i].length + " bytes, shipped " + shipped.length + ")");
+                }
+            }
+            if (cached) {
+                cachedCount.incrementAndGet();
+            }
+            if (diff.isEmpty()) {
+                same.incrementAndGet();
+            } else {
+                differ.incrementAndGet();
+                TaczSpray.LOG.warn("regionCheck: {} differs:{}", region, diff);
+            }
+        }
+
+        void failed(String region, String why) {
+            if (left.remove(region)) {
+                failedCount.incrementAndGet();
+                TaczSpray.LOG.warn("regionCheck: {} failed: {}", region, why);
+            }
+        }
+
+        /** Every ten seconds while some are left, and once when none are. */
+        void report() {
+            int n = left.size();
+            long now = Util.getMillis();
+            if (done || (n > 0 && now - reportedAt < 10_000)) {
+                return;
+            }
+            reportedAt = now;
+            done = n == 0;
+            TaczSpray.LOG.info("regionCheck: {} same, {} differ, {} failed, {} from the cache, {} left, {} s{}",
+                    same.get(), differ.get(), failedCount.get(), cachedCount.get(), n, (now - started) / 1000,
+                    done ? " (done)" : "");
+            if (done && "quit".equals(System.getProperty(CHECK))) {
+                Minecraft.getInstance().stop();
+            }
+        }
+
+        @Nullable
+        private static byte[] shipped(String region, String file) {
+            try (InputStream in = ClientRegions.class.getResourceAsStream(
+                    "/assets/" + TaczSpray.MOD_ID + "/finishes/" + region + "/" + file)) {
+                return in == null ? null : in.readAllBytes();
+            } catch (IOException e) {
+                return null;
+            }
+        }
+    }
+}

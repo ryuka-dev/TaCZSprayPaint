@@ -74,6 +74,9 @@ public final class TaczSpray {
         if (io.github.ryukadev.taczspray.dev.MultiplayerUnlockCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.MultiplayerUnlockCheck.start();
         }
+        if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.EpochCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.EpochCheck.start();
+        }
         if (CrashCheck.run() > 0) {
             CrashCheck.start();
         }

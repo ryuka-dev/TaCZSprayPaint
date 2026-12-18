@@ -95,6 +95,10 @@ public final class RegionService implements RegionSource {
         /** A region was found: generated now, or read from the cache. For checks; nothing may rest on it. */
         default void found(String region, String key, RegionGenerator.Bins bins, boolean cached) {
         }
+
+        /** A region was found to have none: for checks, as {@link #found}. */
+        default void failed(String region, String why) {
+        }
     }
 
     /**
@@ -194,14 +198,28 @@ public final class RegionService implements RegionSource {
         Models models = en.models;
         IOException failure = en.failure;
         long bound = en.epoch;
-        boolean fresh = bound == s.epoch().now() || bound == FOR_THIS_GAME;
-        if (!fresh || (models == null && failure == null)) {
+        long epochNow = s.epoch().now();
+        boolean fresh = bound == epochNow || bound == FOR_THIS_GAME;
+        // looked for in this epoch already (found, refused, or being generated): not again until it changes
+        if (!fresh && en.lookedIn != epochNow) {
             lookFor(en);
         }
         if (failure != null && (fresh || en.failureKept)) {
             return new Failed(failure);
         }
         return models != null ? new Ready(models) : new Pending();
+    }
+
+    /**
+     * Forgets how much each region was wanted (another world's guns): what was found stays, and a region being
+     * generated for them gives way to any asked for again.
+     */
+    public void forgetWishes() {
+        for (Entry en : entries.values()) {
+            for (int i = 0; i < Priority.values().length; i++) {
+                en.wanted.set(i, Long.MIN_VALUE / 2);
+            }
+        }
     }
 
     public Stats stats() {
@@ -288,6 +306,7 @@ public final class RegionService implements RegionSource {
             return;
         }
         en.tries = 0;
+        en.lookedIn = e;
         String key = RegionCache.key(in, s.spec(), en.target.cover(), s.release());
         in = null;   // the bytes are not kept while the region waits its turn: they are read again to generate it
         if (key.equals(en.key) && (en.models != null || en.failureKept)) {
@@ -498,6 +517,7 @@ public final class RegionService implements RegionSource {
             if (job.key.equals(en.pendingKey)) {
                 en.pendingKey = null;
                 en.epoch = -1;
+                en.lookedIn = -1;
                 lookFor(en);
             }
         }
@@ -693,6 +713,7 @@ public final class RegionService implements RegionSource {
                 s.main().execute(s.events()::changed);
             }
         }
+        s.events().failed(en.region, why);
     }
 
     /** A region's texels as the textures index them, from what the generator wrote. */
@@ -725,6 +746,8 @@ public final class RegionService implements RegionSource {
         volatile String key;
         /** The epoch what was found is bound to; -1 for none, {@link #FOR_THIS_GAME} for this game. */
         volatile long epoch = -1;
+        /** The epoch it was last looked for in (its files read and keyed); -1 for none. */
+        volatile long lookedIn = -1;
         /** The key being generated for it. */
         volatile String pendingKey;
         volatile long retryAt;

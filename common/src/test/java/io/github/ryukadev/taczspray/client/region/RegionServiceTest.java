@@ -128,7 +128,16 @@ class RegionServiceTest {
             }
             sleep(5);
         } while (System.currentTimeMillis() < until);
-        fail(region + " is still " + r + ", not " + kind.getSimpleName());
+        StringBuilder dump = new StringBuilder(" stats " + s.stats());
+        Thread.getAllStackTraces().forEach((t, st) -> {
+            if (t.getName().startsWith("taczspray")) {
+                dump.append("\n").append(t.getName()).append(' ').append(t.getState());
+                for (int i = 0; i < Math.min(8, st.length); i++) {
+                    dump.append("\n    ").append(st[i]);
+                }
+            }
+        });
+        fail(region + " is still " + r + ", not " + kind.getSimpleName() + dump);
         return r;
     }
 
@@ -356,6 +365,54 @@ class RegionServiceTest {
             assertTrue(files.noneMatch(f -> f.toString().endsWith(".region") || f.toString().endsWith(".failed")));
         }
         assertEquals(0, a.stats().generated());
+    }
+
+    @Test
+    void whileBeingGeneratedTheFilesAreNotReadAgainEachFrame() throws IOException {
+        textures.put("ak47", new byte[]{13});
+        AtomicBoolean release = new AtomicBoolean();
+        RegionService a = service((in, cover, work) -> {
+            while (!release.get()) {
+                work.add(RegionWork.Kind.SOLVE, 20_000);
+                sleep(1);
+            }
+            return shipped(in.gun());
+        });
+        for (int i = 0; i < 200; i++) {
+            assertInstanceOf(RegionSource.Pending.class, a.get(AK));
+            sleep(2);
+        }
+        assertEquals(1, a.stats().reads(), "looked for once in this epoch");
+        release.set(true);
+        await(a, AK, RegionSource.Ready.class);
+    }
+
+    @Test
+    void anotherWorldsWishesAreForgotten() throws IOException {
+        textures.put("ak47", new byte[]{14});
+        AtomicBoolean release = new AtomicBoolean();
+        AtomicInteger starts = new AtomicInteger();
+        RegionService a = service((in, cover, work) -> {
+            if (!in.gun().equals("ak47")) {
+                return shipped(in.gun());
+            }
+            starts.incrementAndGet();
+            while (!release.get()) {
+                work.add(RegionWork.Kind.SOLVE, 20_000);
+                sleep(1);
+            }
+            return shipped(in.gun());
+        });
+        a.want(AK, RegionService.Priority.PREDICT);
+        long until = System.currentTimeMillis() + 10_000;
+        while (starts.get() == 0 && System.currentTimeMillis() < until) {
+            sleep(5);
+        }
+        a.forgetWishes();
+        a.want(M4, RegionService.Priority.PREDICT);
+        textures.put("m4a1", new byte[]{15});
+        await(a, M4, RegionSource.Ready.class);
+        release.set(true);
     }
 
     @Test

@@ -128,8 +128,10 @@ public final class PerfWatch {
 
     /** The lines of {@code /taczspray perf}. */
     static List<String> report() {
-        return PerfText.lines(Meter.RENDER, SwapLog.RENDER, header(), machine(), graphics(),
-                FinishTextures.instance().textures(), PerfWatch::drawSeconds, System.nanoTime());
+        List<String> lines = new java.util.ArrayList<>(PerfText.lines(Meter.RENDER, SwapLog.RENDER, header(), machine(),
+                graphics(), FinishTextures.instance().textures(), PerfWatch::drawSeconds, System.nanoTime()));
+        lines.add(PerfText.regions(io.github.ryukadev.taczspray.client.ClientRegions.stats()));
+        return lines;
     }
 
     private static String header() {

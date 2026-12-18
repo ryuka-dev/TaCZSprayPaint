@@ -66,6 +66,11 @@ public final class ResourceEpoch {
         return reloading.get() > 0;
     }
 
+    /** New packs are being put in place: whatever is read now may come from packs being closed. */
+    public boolean swapping() {
+        return swapping.get() > 0;
+    }
+
     /** The epoch now, as a {@link #sound} check compares. */
     public long now() {
         return epoch.get();
