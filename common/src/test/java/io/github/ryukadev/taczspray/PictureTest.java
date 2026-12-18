@@ -287,6 +287,87 @@ class PictureTest {
         assertEquals(0x2060C0, f.look().at(3, 3));
     }
 
+    private static String nearKey(String layout) throws IOException {
+        return keyOf(layout, "near_keys");
+    }
+
+    private static String keyOf(String layout, String which) throws IOException {
+        try (var in = PictureTest.class.getResourceAsStream("/assets/taczspray/finishes/layouts.json")) {
+            return com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in,
+                    java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("layouts")
+                    .getAsJsonObject(layout).getAsJsonObject(which).keySet().iterator().next();
+        }
+    }
+
+    /** The paper a painted finish says it was painted on goes with its pictures: the near one and the far one. */
+    @Test
+    void aPaintedFinishCarriesItsPaper(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        int[] far = layouts("1.2.0").farSize("ak47_full_12");
+        String near = "1".repeat(64);
+        String farPaper = "2".repeat(64);
+        write(dir.resolve("dragon"), "{\"v\": 1, \"grade\": 5, \"gun\": \"tacz:ak47\", \"layout\": \"ak47_full_12\", "
+                + "\"paper\": {\"near\": \"" + near + "\", \"far\": \"" + farPaper + "\"}}", paint(size[0], size[1]));
+        ImageIO.write(paint(far[0], far[1]), "png", dir.resolve("dragon/far.png").toFile());
+        CustomFinish f = only(dir);
+        assertEquals(near, f.look().picture().paper());
+        assertEquals(farPaper, f.look().far().paper());
+        // without "paper", none is known
+        write(dir.resolve("dragon"), "{\"v\": 1, \"grade\": 5, \"gun\": \"tacz:ak47\", \"layout\": \"ak47_full_12\"}",
+                paint(size[0], size[1]));
+        assertNull(only(dir).look().picture().paper());
+        assertNull(only(dir).look().far().paper());
+        assertTrue(FinishReport.unknownFields(json("{\"paper\": {\"near\": \"" + near + "\", \"far\": \"" + near
+                + "\"}}")).isEmpty(), "\"paper\" and its fields are read");
+        assertEquals(1, FinishReport.unknownFields(json("{\"paper\": {\"nera\": \"" + near + "\"}}")).size());
+    }
+
+    /** A "paper" that is not one refuses the finish, as any field written wrongly does. */
+    @Test
+    void aPaperThatIsNotOneIsRefused(@TempDir Path dir) throws IOException {
+        int[] size = sizeOf("ak47_full_12");
+        for (String paper : new String[]{"\"abc\"", "{\"near\": \"" + "G".repeat(64) + "\"}",
+                "{\"near\": \"" + "a".repeat(63) + "\"}", "{\"far\": 5}", "{\"near\": \"" + "A".repeat(64) + "\"}"}) {
+            write(dir.resolve("dragon"), "{\"v\": 1, \"grade\": 5, \"gun\": \"tacz:ak47\", \"layout\": "
+                    + "\"ak47_full_12\", \"paper\": " + paper + "}", paint(size[0], size[1]));
+            assertEquals(List.of(), read(dir, "1.2.0"), paper);
+        }
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> CustomFinish.paper(json("{\"paper\": {\"near\": \"xyz\"}}")));
+        assertTrue(e.getMessage().contains("\"near\" in \"paper\""), e.getMessage());
+        // and a pattern has no paper
+        assertThrows(IllegalArgumentException.class, () -> CustomFinish.parse("stripes",
+                json("{\"v\": 1, \"grade\": 1, \"paper\": {}}"), 1, new int[]{0}));
+    }
+
+    /**
+     * A painted finish loads where its layout is the gun's here, where a gun of each layout is laid out alike (the
+     * names were split for their regions: mk14 across TaCZ releases), or where a gun here is laid out as its paper
+     * says; nowhere else.
+     */
+    @Test
+    void aPaintingLoadsWhereItsPaperIs(@TempDir Path dir) throws IOException {
+        assertEquals("mk14_full_12", layouts("1.2.0").of("tacz:mk14"));
+        int[] mk = sizeOf("mk14_full_116");
+        write(dir.resolve("mk"), "{\"v\": 1, \"grade\": 5, \"gun\": \"tacz:mk14\", \"layout\": \"mk14_full_116\"}",
+                paint(mk[0], mk[1]));
+        assertEquals(List.of("custom_mk"), read(dir, "1.2.0"), "another name, laid out alike");
+        Files.delete(dir.resolve("mk/finish.json"));
+        Files.delete(dir.resolve("mk/paint.png"));
+        Files.delete(dir.resolve("mk"));
+
+        int[] ak = sizeOf("ak47_full_117");
+        String json = "{\"v\": 1, \"grade\": 5, \"gun\": \"tacz:ak47\", \"layout\": \"ak47_full_117\"";
+        write(dir.resolve("ak"), json + "}", paint(ak[0], ak[1]));
+        assertEquals(List.of(), read(dir, "1.2.0"), "laid out otherwise, and no paper");
+        write(dir.resolve("ak"), json + ", \"paper\": {\"near\": \"" + "3".repeat(64) + "\"}}", paint(ak[0], ak[1]));
+        assertEquals(List.of(), read(dir, "1.2.0"), "a paper no gun here is laid out as");
+        write(dir.resolve("ak"), json + ", \"paper\": {\"near\": \"" + nearKey("ak47_full_12") + "\"}}",
+                paint(ak[0], ak[1]));
+        assertEquals(List.of("custom_ak"), read(dir, "1.2.0"), "painted on paper a gun here is laid out as");
+        assertEquals(List.of("custom_ak"), read(dir, "1.1.8"), "and on its own layout's release");
+    }
+
     @Test
     void aPictureForAnotherReleasesLayoutIsLeftOut(@TempDir Path dir) throws IOException {
         int[] size = sizeOf("ak47_full_12");

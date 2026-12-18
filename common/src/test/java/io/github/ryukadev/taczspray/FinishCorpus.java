@@ -377,6 +377,16 @@ final class FinishCorpus {
         String layout = c.get("layout");
         json.addProperty("gun", guns.get(layout));
         json.addProperty("layout", layout);
+        // the paper /taczpaint writes, given with the far model's features so that the plan stays as it was: a paper
+        // of no gun's changes nothing where the layout is the gun's own
+        if (!c.is("far", "none")) {
+            JsonObject paper = new JsonObject();
+            paper.addProperty("near", paperOf(layout + " near"));
+            if (c.is("far", "far_wear")) {
+                paper.addProperty("far", paperOf(layout + " far"));
+            }
+            json.add("paper", paper);
+        }
         int k = Integer.parseInt(c.get("scale"));
         int[] texture = layouts.size(layout);
         int w = texture[0] * k;
@@ -657,6 +667,16 @@ final class FinishCorpus {
         }
         group.add("cubes", list);
         return group;
+    }
+
+    /** A paper of no gun's: 64 hexadecimal digits made of {@code what}. */
+    private static String paperOf(String what) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(what.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static void material(JsonObject json, Case c) {

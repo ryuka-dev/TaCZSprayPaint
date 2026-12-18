@@ -166,14 +166,14 @@ public final class LookInbox {
             coming.remove(look);
             int near = c.head().packed();
             Picture picture = new Picture(c.head().layout(), c.head().width(), c.head().height(),
-                    Arrays.copyOf(whole, near));
+                    Arrays.copyOf(whole, near), c.head().paper());
             // unpacked once, to exactly that size, or refused; what it is checked for below is checked on this
             Picture.Pixels pixels = picture.pixels();
             int at = near;
             Picture far = null;
             if (c.far() != null) {
                 far = new Picture(c.far().layout(), c.far().width(), c.far().height(),
-                        Arrays.copyOfRange(whole, at, at + c.far().packed()));
+                        Arrays.copyOfRange(whole, at, at + c.far().packed()), c.far().paper());
                 at += c.far().packed();
                 Picture.Pixels farPixels = far.pixels();
                 // the far model is drawn solid, and from this picture alone

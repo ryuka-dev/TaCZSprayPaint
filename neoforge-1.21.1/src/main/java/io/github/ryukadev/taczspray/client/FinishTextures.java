@@ -1136,16 +1136,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 throw new IOException("bad texels directory " + from);
             }
             Picture picture = c.picture();
-            if (picture != null && !picture.layout().equals(from)) {
-                report(finish, "it was painted for another TaCZ release's " + gun + " (" + picture.layout()
-                        + "); TaCZ " + TaczRelease.version() + " lays its texture out differently (" + from + ")");
-                return Optional.empty();
-            }
             regionOf.put(finish, from);
             RegionSource.Models region = region(from);
-            if (picture != null && !laidOut(finish, gun, from, region.layout())) {
+            // whether a painting fits is the paper's to say, not the layout's name: a painting for another TaCZ
+            // release's layout fits wherever the gun is laid out the same way
+            if (picture != null && !laidOut(finish, gun, picture, region.layout().near())) {
                 return Optional.empty();
             }
+            Picture far = picture == null ? null : farLaidOut(finish, gun, picture.layout(), c.far(),
+                    region.layout().far());
             SkinTexels[] models = region.array();
             int[] tile = new int[c.size() * c.size()];
             for (int y = 0; y < c.size(); y++) {
@@ -1160,7 +1159,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             List<Tiling> tilings = picture == null ? List.of() : c.tilings();
             List<Shape> added = picture == null ? List.of() : c.shapes();
             return Optional.of(new FinishData(models[0], models[1], tile, c.size(), c.pixel(), c.pixel(), anim,
-                    c.side(), material, picture == null ? null : new Painted(picture, c.far(), models[2]), c.glass(),
+                    c.side(), material, picture == null ? null : new Painted(picture, far, models[2]), c.glass(),
                     picture == null ? List.of() : c.inside(), c.reactions(), tilings, ownFrames(finish, tilings),
                     added));
         } catch (RegionPending e) {
@@ -1311,31 +1310,68 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     }
 
     /**
-     * Whether a picture painted for {@code layout} lands where it was painted on the gun here: whether the gun's model
-     * in the gun packs the game has lays its texture out as the default gun packs' guns of that layout do. Says once
-     * why not.
+     * Whether a picture lands where it was painted on the gun here: whether the gun's near model in the gun packs the
+     * game has lays its texture out as the default gun packs' guns of the picture's layout do, or as the paper the
+     * picture says it was painted on. Says once why not.
      *
-     * @param key the gun's {@link io.github.ryukadev.taczspray.region.LayoutKey} as its region was worked out
+     * @param key the gun's near {@link io.github.ryukadev.taczspray.region.LayoutKey} as its region was worked out
      */
-    private boolean laidOut(String finish, String gun, String layout, String key) {
+    private boolean laidOut(String finish, String gun, Picture picture, String key) {
+        if (key.equals(picture.paper())) {
+            return true;
+        }
         try {
-            if (layouts == null) {
-                layouts = Layouts.load(TaczRelease.version());
-            }
-            if (layouts.fits(layout, key)) {
+            if (layouts().fitsNear(picture.layout(), key)) {
                 return true;
             }
-            report(finish, "the gun packs here lay out the texture of " + gun + " otherwise than TaCZ's own gun "
-                    + "pack, which it was painted on (the model's texture coordinates differ: a resource pack or gun "
-                    + "pack changes this gun's model, or the default gun pack in tacz/ was unpacked by another version "
-                    + "of TaCZ), so the painting would land in the wrong places");
+            report(finish, "the gun packs here lay out the texture of " + gun + " otherwise than the gun it was "
+                    + "painted on (the model's texture coordinates differ: a resource pack or gun pack changes this "
+                    + "gun's model, or the default gun pack in tacz/ was unpacked by another version of TaCZ), so the "
+                    + "painting would land in the wrong places. " + UNPACK_AGAIN);
         } catch (IOException e) {
             report(finish, "the mod's list of layouts does not read: " + e.getMessage());
         }
         return false;
     }
 
-    /** Says once why one of a finish's shapes is not drawn, or not as it should be. */
+    /**
+     * The picture painted for the gun's far model, where it lands where it was painted on the far model here; null
+     * where it would not, and the painting is then carried over to the far model as for a finish without one. Says
+     * once why.
+     *
+     * @param key the gun's far {@link io.github.ryukadev.taczspray.region.LayoutKey}; null where it has no far model
+     */
+    @Nullable
+    private Picture farLaidOut(String finish, String gun, String layout, @Nullable Picture far, @Nullable String key) {
+        if (far == null || key == null || key.equals(far.paper())) {
+            return far;
+        }
+        try {
+            if (layouts().fitsFar(layout, key)) {
+                return far;
+            }
+            reportShape(finish, "far", "the gun packs here lay out the far model's texture of " + gun + " otherwise "
+                    + "than the gun its far.png was painted on, so far.png is not drawn: the painting is carried over "
+                    + "to the far model. " + UNPACK_AGAIN);
+        } catch (IOException e) {
+            reportShape(finish, "far", "the mod's list of layouts does not read: " + e.getMessage());
+        }
+        return null;
+    }
+
+    /** What to do about a gun pack laid out otherwise, told with it. */
+    private static final String UNPACK_AGAIN = "If no pack of yours changes it, TaCZ's own gun pack in tacz/ may be "
+            + "left from another version of TaCZ: close the game, delete tacz/tacz_default_gun and start the game "
+            + "again (with DefaultPackDebug off in TaCZ's tacz-pre.toml), and TaCZ unpacks it afresh";
+
+    private Layouts layouts() throws IOException {
+        if (layouts == null) {
+            layouts = Layouts.load(TaczRelease.version());
+        }
+        return layouts;
+    }
+
+    /** Says once why one of a finish's shapes (or its far picture) is not drawn, or not as it should be. */
     private void reportShape(String finish, String what, String why) {
         if (reported.add(finish + " (" + what + ")")) {
             TaczSpray.LOG.warn("Custom finish {}: {}", finish, why);

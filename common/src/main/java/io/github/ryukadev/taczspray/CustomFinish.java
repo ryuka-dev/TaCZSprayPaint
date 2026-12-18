@@ -157,9 +157,10 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
                 throw new IllegalArgumentException("a painted finish needs \"gun\", the TaCZ gun it was painted "
                         + "for, like \"tacz:ak47\"");
             }
-        } else if (json.has("gun") || json.has("layout")) {
-            throw new IllegalArgumentException("\"gun\" and \"layout\" are for a painted finish, but there is no "
-                    + PAINT + " and no " + GLASS);
+            paper(json);
+        } else if (json.has("gun") || json.has("layout") || json.has("paper")) {
+            throw new IllegalArgumentException("\"gun\", \"layout\" and \"paper\" are for a painted finish, but "
+                    + "there is no " + PAINT + " and no " + GLASS);
         } else if (json.has("inside")) {
             throw new IllegalArgumentException("\"inside\" is for a finish painted for one gun (" + PAINT
                     + "), which knows where the inside of that gun is");
@@ -253,6 +254,47 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         }
         return new CustomFinish(look, json.get("grade").getAsInt(), wearMin, wearMax, guns,
                 !json.has("plain_cans") || json.get("plain_cans").getAsBoolean());
+    }
+
+    /**
+     * The paper a painted finish says it was painted on ({@code "paper": {"near": ..., "far": ...}}, either left out):
+     * the {@link io.github.ryukadev.taczspray.region.LayoutKey} digests of the gun its painter painted, as
+     * {@code /taczpaint} writes them. A gun laid out as one says takes that picture, whether or not TaCZ's own gun
+     * pack lays it out so.
+     */
+    public record Paper(@Nullable String near, @Nullable String far) {
+        static final Paper NONE = new Paper(null, null);
+    }
+
+    /**
+     * {@code "paper"} as {@code finish.json} has it; {@link Paper#NONE} when it has none.
+     *
+     * @throws IllegalArgumentException when it is there and not a paper
+     */
+    public static Paper paper(JsonObject json) {
+        JsonElement e = json.get("paper");
+        if (e == null) {
+            return Paper.NONE;
+        }
+        if (!e.isJsonObject()) {
+            throw new IllegalArgumentException("\"paper\" is {\"near\": ..., \"far\": ...}, as /taczpaint writes it");
+        }
+        JsonObject o = e.getAsJsonObject();
+        return new Paper(digest(o, "near"), digest(o, "far"));
+    }
+
+    @Nullable
+    private static String digest(JsonObject paper, String which) {
+        JsonElement e = paper.get(which);
+        if (e == null) {
+            return null;
+        }
+        String d = e.isJsonPrimitive() && e.getAsJsonPrimitive().isString() ? e.getAsString() : "";
+        if (!Picture.PAPER.matcher(d).matches()) {
+            throw new IllegalArgumentException("\"" + which + "\" in \"paper\" is 64 hexadecimal digits, as "
+                    + "/taczpaint writes it; take \"paper\" out if it was not written so");
+        }
+        return d;
     }
 
     /** {@code "wear"}, the least and the most wear a finish is rolled with: [0, 1] when the file does not say. */
@@ -440,7 +482,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             int h = marks.getHeight();
             byte[][] planes = readTileMarks(png.getParent(), tiles, w, h);
             return Picture.of(layout, w, h, new int[w * h], null, Picture.see(Images.argb(marks), w, w, h), null,
-                    planes == null ? null : planes[0], planes == null ? null : planes[1]);
+                    planes == null ? null : planes[0], planes == null ? null : planes[1]).onPaper(paper(json).near());
         }
         if (Files.size(png) > MAX_PICTURE_FILE) {
             throw new IllegalArgumentException("paint.png is over " + (MAX_PICTURE_FILE >> 20) + " MB");
@@ -472,7 +514,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         }
         return Picture.of(layout, w, h, argb, readWear(png.resolveSibling(WEAR), w, h), see,
                 readLit(png.resolveSibling(LIT), w, h), planes == null ? null : planes[0],
-                planes == null ? null : planes[1]);
+                planes == null ? null : planes[1]).onPaper(paper(json).near());
     }
 
     /**
@@ -813,7 +855,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             throw new IllegalArgumentException(FAR + " has no paint on it; take the file out to have the painting "
                     + "carried over to the low-detail model");
         }
-        return Picture.of(layout, w, h, argb, readiness);
+        return Picture.of(layout, w, h, argb, readiness).onPaper(paper(json).far());
     }
 
     /** A picture of marks beside a painting, refused by its header before any of it is decoded. */
@@ -833,7 +875,9 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
 
     /**
      * The layout a painted finish's {@code finish.json} names, once the installed TaCZ is found to lay that gun's
-     * texture out the same way.
+     * texture out the same way: the layout is the one here, or a default gun pack's gun of the one and of the one here
+     * are laid out alike, or the paper the finish says it was painted on is one a gun here is laid out as. Only the
+     * near model is looked at here: the far model's picture is dropped where it does not fit, on each client.
      */
     private static String layoutHere(JsonObject json, @Nullable Layouts layouts) {
         if (layouts == null) {
@@ -850,12 +894,21 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             throw new IllegalArgumentException("this mod has no finishes for " + gun + " on TaCZ " + layouts.tacz()
                     + ", so nowhere to paint it");
         }
-        if (!here.equals(layout)) {
+        String near = paper(json).near();
+        boolean fits;
+        try {
+            fits = here.equals(layout) || layouts.sameNear(layout, here) || (near != null && layouts.fitsNear(here,
+                    near));
+        } catch (IOException e) {
+            throw new IllegalArgumentException("\"layout\": " + e.getMessage());
+        }
+        if (!fits) {
             Set<String> made = layouts.familiesOf(gun, layout);
             throw new IllegalArgumentException("paint.png was painted for " + gun + " as "
                     + (made.isEmpty() ? "another TaCZ release" : "TaCZ " + String.join(", ", made)) + " lays its "
                     + "texture out (" + layout + "); TaCZ " + layouts.tacz() + " lays it out differently (" + here
-                    + "), so it has to be painted again on this one");
+                    + ")" + (near == null ? "" : ", and not as the gun its \"paper\" says it was painted on")
+                    + ", so it has to be painted again on this one");
         }
         return layout;
     }

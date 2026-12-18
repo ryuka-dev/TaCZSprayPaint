@@ -29,10 +29,11 @@ public final class FinishReport {
     // where these tables take them from): the finishes the tests generate and read back must give every field here
     private static final Set<String> FINISH_FIELDS = fields("v", "name", "grade", "wear", "plain_cans", "cover",
             "projection", "pixel", "guns", "anim", "material", "glass", "gun", "layout", "inside", "lit",
-            "tiles", "shapes");
+            "tiles", "shapes", "paper");
     private static final Set<String> INSIDE_FIELDS = Set.of("item", "at", "size", "turn", "spin", "bone", "tilt",
             "roll", "bob", "sway", "seated");
     private static final Set<String> MATERIAL_FIELDS = Set.of("smoothness", "metal");
+    private static final Set<String> PAPER_FIELDS = Set.of("near", "far");
     private static final Set<String> TILE_FIELDS = Set.of("marks", "texture", "animation", "colours", "scale");
     private static final Set<String> SHAPE_FIELDS = Set.of("texture", "animation", "colours", "scale", "light");
     private static final Set<String> ANIMATION_FIELDS = Set.of("frametime", "interpolate", "frames", "width",
@@ -48,7 +49,7 @@ public final class FinishReport {
     private static final Set<String> SERIES_FIELDS = Set.of("v", "name", "looks", "grades");
     /**
      * Each table of a {@code finish.json}'s fields by its name, as {@link #fieldsUsed} says where a field was: the
-     * top level, an item of {@code "inside"} and its {@code "seated"}, {@code "material"}, an item of
+     * top level, an item of {@code "inside"} and its {@code "seated"}, {@code "material"}, {@code "paper"}, an item of
      * {@code "tiles"} or of {@code "shapes"}, the {@code "animation"} of either and a frame of its {@code "frames"},
      * a key frame of a time line ({@link Moment}), and an effect of {@code "anim"} of each type.
      */
@@ -70,6 +71,7 @@ public final class FinishReport {
         all.put("inside", INSIDE_FIELDS);
         all.put("seated", Inside.Seated.FIELDS);
         all.put("material", MATERIAL_FIELDS);
+        all.put("paper", PAPER_FIELDS);
         all.put("tile", TILE_FIELDS);
         all.put("shape", SHAPE_FIELDS);
         all.put("animation", ANIMATION_FIELDS);
@@ -148,6 +150,10 @@ public final class FinishReport {
             JsonElement material = json.get("material");
             if (material != null && material.isJsonObject()) {
                 within(material.getAsJsonObject(), MATERIAL_FIELDS, "material", "\"material\"", out, seen);
+            }
+            JsonElement paper = json.get("paper");
+            if (paper != null && paper.isJsonObject()) {
+                within(paper.getAsJsonObject(), PAPER_FIELDS, "paper", "\"paper\"", out, seen);
             }
             JsonElement tiles = json.get("tiles");
             if (tiles != null && tiles.isJsonArray()) {

@@ -93,6 +93,29 @@ class CustomLookMessageTest {
     }
 
     @Test
+    void thePaperAPaintingWasPaintedOnIsSentWithIt() {
+        int[] argb = new int[256 * 256];
+        java.util.Arrays.fill(argb, 0, 300, 0xFF4060A0);
+        int[] farArgb = new int[128 * 128];
+        java.util.Arrays.fill(farArgb, 0xFF20A090);
+        String near = "a".repeat(64);
+        String farPaper = "b".repeat(64);
+        Picture picture = Picture.of("ak47_full_12", 256, 256, argb).onPaper(near);
+        Picture far = Picture.of("ak47_full_12", 128, 128, farArgb).onPaper(farPaper);
+        CustomFinish f = CustomFinish.parse("paper", JsonParser.parseString("""
+                {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "ak47_full_12"}
+                """).getAsJsonObject(), 16, tile(16), picture, far);
+        CustomLook back = NetworkTestAccess.roundTripPainted(f.look());
+        assertEquals(near, back.picture().paper());
+        assertEquals(farPaper, back.far().paper());
+        // and none is none
+        CustomFinish none = CustomFinish.parse("plain", JsonParser.parseString("""
+                {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "ak47_full_12"}
+                """).getAsJsonObject(), 16, tile(16), Picture.of("ak47_full_12", 256, 256, argb));
+        assertEquals(null, NetworkTestAccess.roundTripPainted(none.look()).picture().paper());
+    }
+
+    @Test
     void severalItemsAndThePaintLitAreSentWithAPaintedFinish() {
         int[] argb = new int[256 * 256];
         int[] lit = new int[argb.length];
