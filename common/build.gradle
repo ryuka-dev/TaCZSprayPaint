@@ -88,7 +88,8 @@ tasks.register('regionParity', Test) {
 }
 
 // Every gun of other people's gun packs read as the region generator would (zips in -PcorpusRoot, TaCZ's own animations
-// in -PcorpusAnimations): what is refused and why, and anything thrown otherwise
+// in -PcorpusAnimations): what is refused and why, and anything thrown otherwise; with -PcorpusOut=<empty dir> also
+// each gun that reads as a bundle there, for -PcensusCorpus
 tasks.register('corpusTest', Test) {
     description = 'Reads every gun of the gun packs in -PcorpusRoot as the region generator would'
     group = 'verification'
@@ -99,6 +100,7 @@ tasks.register('corpusTest', Test) {
     }
     systemProperty 'taczspray.corpus.root', (project.findProperty('corpusRoot') ?: '')
     systemProperty 'taczspray.corpus.animations', (project.findProperty('corpusAnimations') ?: '')
+    systemProperty 'taczspray.corpus.out', (project.findProperty('corpusOut') ?: '')
     maxHeapSize = '4g'
     testLogging {
         showStandardStreams = true
@@ -121,6 +123,7 @@ tasks.register('regionCensus', Test) {
     systemProperty 'taczspray.census.passes', (project.findProperty('censusPasses') ?: '2')
     systemProperty 'taczspray.census.memory', (project.findProperty('censusMemory') ?: 'false')
     systemProperty 'taczspray.census.only', (project.findProperty('censusOnly') ?: '')
+    systemProperty 'taczspray.census.copies', (project.findProperty('censusCopies') ?: '0')
     if (project.findProperty('censusJvmArgs')) {
         jvmArgs project.findProperty('censusJvmArgs').toString().split(' ')
     }

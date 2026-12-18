@@ -29,6 +29,11 @@ import java.util.zip.ZipFile;
  * default pack's (the generator reads only {@code tacz}); a file not in the pack is looked for under its {@code tacz}
  * namespace, then in the default gun pack beside {@code -PcorpusAnimations} (its {@code ../pack}). Run only as {@code ./gradlew :common:corpusTest}; the packs
  * are not in the repository.
+ *
+ * <p>With {@code -PcorpusOut=<empty dir>}, each gun that reads is also written there as a {@link GunBundle}
+ * ({@code 000.bin}, ...), with {@code index.tsv} (bundle, pack, namespace, gun, texture size, far texture size, model
+ * bytes) and {@code refused.tsv}: the census's {@code -PcensusCorpus}. The list is made afresh from whatever packs are
+ * in the folder; neither it nor the bundles go into the repository.
  */
 @Tag("corpus")
 class GunPackCorpusTest {
@@ -41,6 +46,18 @@ class GunPackCorpusTest {
         List<Path> packs;
         try (Stream<Path> s = Files.list(root)) {
             packs = s.filter(p -> p.getFileName().toString().endsWith(".zip")).sorted().toList();
+        }
+        String outProperty = System.getProperty("taczspray.corpus.out", "");
+        Path out = outProperty.isEmpty() ? null : Path.of(outProperty);
+        List<String> index = new ArrayList<>();
+        List<String> refused = new ArrayList<>();
+        if (out != null) {
+            Files.createDirectories(out);
+            try (Stream<Path> s = Files.list(out)) {
+                if (s.findAny().isPresent()) {
+                    throw new IllegalStateException(out + " is not empty: bundles of another run would be mixed in");
+                }
+            }
         }
         Map<String, Integer> reasons = new TreeMap<>();
         List<String> bugs = new ArrayList<>();
@@ -81,9 +98,14 @@ class GunPackCorpusTest {
                             Animations.moving(a.getKey(), JsonParser.parseString(new String(a.getValue(),
                                     StandardCharsets.UTF_8)));
                         }
-                        TextureAlpha.read(in.texture());
-                        if (in.farTexture() != null) {
-                            TextureAlpha.read(in.farTexture());
+                        TextureAlpha t = TextureAlpha.read(in.texture());
+                        TextureAlpha far = in.farTexture() == null ? null : TextureAlpha.read(in.farTexture());
+                        if (out != null) {
+                            String id = String.format("%03d", index.size());
+                            GunBundle.write(out.resolve(id + ".bin"), in);
+                            index.add(id + "\t" + pack.getFileName() + "\t" + ns + "\t" + gun + "\t" + t.width() + "x"
+                                    + t.height() + "\t" + (far == null ? "-" : far.width() + "x" + far.height()) + "\t"
+                                    + in.model().length);
                         }
                         faces += n;
                         read++;
@@ -92,8 +114,10 @@ class GunPackCorpusTest {
                         String why = e.getMessage() == null ? "(no message)" : e.getMessage()
                                 .replaceAll("[a-z0-9_]+:[a-z0-9_/.-]+", "<name>").replaceAll("\\d+", "N");
                         reasons.merge(why.length() > 140 ? why.substring(0, 140) : why, 1, Integer::sum);
+                        refused.add(pack.getFileName() + "\t" + ns + "\t" + gun + "\t" + e.getMessage());
                     } catch (RuntimeException | StackOverflowError | OutOfMemoryError e) {
                         bugs.add(pack.getFileName() + " " + ns + ":" + gun + ": " + e);
+                        refused.add(pack.getFileName() + "\t" + ns + "\t" + gun + "\tTHROWN " + e);
                     }
                     long ms = (System.nanoTime() - t0) / 1_000_000;
                     if (ms > slowest) {
@@ -109,6 +133,11 @@ class GunPackCorpusTest {
         reasons.forEach((why, n) -> System.out.println("[corpus] refused " + n + ": " + why));
         bugs.forEach(b -> System.out.println("[corpus] THROWN " + b));
         System.out.println("[corpus] thrown other than as a bad model: " + bugs.size());
+        if (out != null) {
+            Files.write(out.resolve("index.tsv"), index, StandardCharsets.UTF_8);
+            Files.write(out.resolve("refused.tsv"), refused, StandardCharsets.UTF_8);
+            System.out.println("[corpus] " + index.size() + " bundles written to " + out.toAbsolutePath());
+        }
     }
 
     private static ZipFile open(Path pack) throws IOException {

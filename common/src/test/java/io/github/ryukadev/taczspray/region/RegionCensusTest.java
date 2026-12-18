@@ -7,8 +7,6 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.io.BufferedInputStream;
-import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.management.ManagementFactory;
@@ -18,7 +16,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -31,8 +28,14 @@ import java.util.stream.Stream;
  * gun, the whole gun as a third party's is painted). One line a region in {@code build/reports/region-census/}: the
  * time, the bytes allocated, each kind's count, the units, the longest stretch between two checkpoints.
  *
- * <p>{@code ./gradlew :common:regionCensus [-PcensusCorpus=dir] [-PcensusPasses=2] [-PcensusMemory=true]}. With memory,
- * each region is generated after a full collection and the heap's peak is read after it (slower).
+ * <p>{@code ./gradlew :common:regionCensus [-PcensusCorpus=dir] [-PcensusPasses=2] [-PcensusMemory=true]
+ * [-PcensusCopies=k]}. With memory, each region is generated after a full collection and the heap's peak is read after
+ * it (slower). Each line ends with the first 16 hex digits of the SHA-256 of the main, far and magazines files made.
+ *
+ * <p>With copies, each region is also generated from {@code k} copies of its gun made in memory, each with the colour
+ * of one opaque pixel of its texture changed (a pack of many guns that share a model, as large packs are): the files
+ * made must be the same, and so must the work counted, but for the texture file's bytes (written again, it compresses
+ * differently); any that is not fails the run.
  */
 @Tag("census")
 class RegionCensusTest {
@@ -146,7 +149,7 @@ class RegionCensusTest {
                 bundles = s.filter(p -> p.toString().endsWith(".bin")).sorted().toList();
             }
             for (Path p : bundles) {
-                GunInputs in = bundle(p);
+                GunInputs in = GunBundle.read(p);
                 String id = p.getFileName().toString().replace(".bin", "");
                 GunSpec spec = GunSpec.read(("{\"" + in.gun() + "\": {\"shell\": {\"include\": []}}}")
                         .getBytes(StandardCharsets.UTF_8));
@@ -162,6 +165,8 @@ class RegionCensusTest {
             jobs.removeIf(j -> !keep.matcher(j.name()).find());
         }
         boolean memory = Boolean.getBoolean("taczspray.census.memory");
+        int copies = Integer.getInteger("taczspray.census.copies", 0);
+        List<String> mismatches = new ArrayList<>();
         List<MemoryPoolMXBean> heap = ManagementFactory.getMemoryPoolMXBeans().stream()
                 .filter(m -> m.getType() == MemoryType.HEAP).toList();
         Path out = Path.of("build/reports/region-census");
@@ -174,7 +179,7 @@ class RegionCensusTest {
             for (RegionWork.Kind k : RegionWork.Kind.values()) {
                 head.append('\t').append(k.name().toLowerCase());
             }
-            head.append("\tmain_bytes\terror\tlongest_between\tless_gc_between");
+            head.append("\tmain_bytes\terror\tlongest_between\tless_gc_between\tmain_sha\tlod_sha\tmags_sha");
             lines.add(head.toString());
             long total = 0;
             for (Job j : jobs) {
@@ -188,11 +193,13 @@ class RegionCensusTest {
                 long t0 = System.nanoTime();
                 String error = "";
                 int mainBytes = -1;
+                String hashes = "\t\t";
                 gaps.last = t0;
                 gaps.gcLast = Gaps.gcMillis();
                 try {
                     RegionGenerator.Bins bins = RegionGenerator.generate(j.in, j.spec, j.cover, j.release, work);
                     mainBytes = bins.main().length;
+                    hashes = hashes(bins);
                 } catch (RuntimeException e) {
                     error = (e.getClass().getSimpleName() + ": " + e.getMessage()).replace('\t', ' ').replace('\n', ' ');
                 }
@@ -219,42 +226,99 @@ class RegionCensusTest {
                     line.append('\t').append(work.count(k));
                 }
                 line.append('\t').append(mainBytes).append('\t').append(error).append('\t').append(gaps.longestBetween)
-                        .append('\t').append(gaps.netBetween);
+                        .append('\t').append(gaps.netBetween).append('\t').append(hashes);
                 lines.add(line.toString());
+                if (pass == 1 && error.isEmpty()) {
+                    for (int c = 0; c < copies; c++) {
+                        String wrong = copy(j, c, hashes, work);
+                        if (wrong != null) {
+                            mismatches.add(j.name + " copy " + c + ": " + wrong);
+                        }
+                    }
+                }
             }
             Path file = out.resolve("pass" + pass + ".tsv");
             Files.write(file, lines, StandardCharsets.UTF_8);
             System.out.println("pass " + pass + ": " + total / 1_000_000 + " ms, " + file.toAbsolutePath());
         }
+        if (copies > 0) {
+            mismatches.forEach(m -> System.out.println("[census] COPY DIFFERS " + m));
+            System.out.println("[census] " + copies + " copies of each region: " + mismatches.size() + " differ");
+            org.junit.jupiter.api.Assertions.assertTrue(mismatches.isEmpty(), mismatches.size() + " copies differ");
+        }
     }
 
-    /** A gun read ahead of time: its name and the bytes of each file, as {@link GunInputs} holds them. */
-    static GunInputs bundle(Path p) throws IOException {
-        try (DataInputStream i = new DataInputStream(new BufferedInputStream(Files.newInputStream(p)))) {
-            String gun = i.readUTF();
-            byte[] display = bytes(i);
-            byte[] model = bytes(i);
-            byte[] texture = bytes(i);
-            byte[] farModel = bytes(i);
-            byte[] farTexture = bytes(i);
-            int n = i.readInt();
-            Map<String, byte[]> animations = new LinkedHashMap<>();
-            for (int k = 0; k < n; k++) {
-                String key = i.readUTF();
-                animations.put(key, bytes(i));
+    /**
+     * Generates the region again from a copy of its gun whose texture has the colour of one opaque pixel changed (the
+     * {@code c}-th opaque pixel, its lowest blue bit): null when it makes the same files with the same work counted
+     * but for the file's bytes, else what differs.
+     */
+    private static String copy(Job j, int c, String hashes, RegionWork original) {
+        GunInputs in = j.in;
+        byte[] texture = recoloured(in.texture(), c);
+        if (texture == null) {
+            return "no opaque pixel " + c;
+        }
+        GunInputs changed = new GunInputs(in.gun(), in.display(), in.model(), texture, in.farModel(), in.farTexture(),
+                in.animations());
+        RegionWork work = new RegionWork(RegionCheckpoint.NONE, Long.MAX_VALUE / 4);
+        String got;
+        try {
+            got = hashes(RegionGenerator.generate(changed, j.spec, j.cover, j.release, work));
+        } catch (RuntimeException e) {
+            return "thrown " + e;
+        }
+        if (!got.equals(hashes)) {
+            return "files " + got + " against " + hashes;
+        }
+        for (RegionWork.Kind k : RegionWork.Kind.values()) {
+            if (k != RegionWork.Kind.PNG && work.count(k) != original.count(k)) {
+                return k + " " + work.count(k) + " against " + original.count(k);
             }
-            return new GunInputs(gun, display, model, texture, farModel, farTexture, animations);
+        }
+        return null;
+    }
+
+    /** The PNG with the lowest blue bit of its {@code c}-th fully opaque pixel flipped, written again; null if none. */
+    private static byte[] recoloured(byte[] png, int c) {
+        try {
+            java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png));
+            java.awt.image.BufferedImage argb = new java.awt.image.BufferedImage(image.getWidth(), image.getHeight(),
+                    java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            argb.getGraphics().drawImage(image, 0, 0, null);
+            int seen = 0;
+            for (int y = 0; y < argb.getHeight(); y++) {
+                for (int x = 0; x < argb.getWidth(); x++) {
+                    int p = argb.getRGB(x, y);
+                    if ((p >>> 24) == 0xFF && seen++ == c) {
+                        argb.setRGB(x, y, p ^ 1);
+                        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                        javax.imageio.ImageIO.write(argb, "png", out);
+                        return out.toByteArray();
+                    }
+                }
+            }
+            return null;
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
         }
     }
 
-    private static byte[] bytes(DataInputStream i) throws IOException {
-        int n = i.readInt();
-        if (n < 0) {
-            return null;
+    /** The first 16 hex digits of the SHA-256 of each file made, tab between; empty for one not made. */
+    private static String hashes(RegionGenerator.Bins bins) {
+        return sha(bins.main()) + "\t" + sha(bins.lod()) + "\t" + sha(bins.mags());
+    }
+
+    private static String sha(byte[] b) {
+        if (b == null) {
+            return "";
         }
-        byte[] b = new byte[n];
-        i.readFully(b);
-        return b;
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(b))
+                    .substring(0, 16);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static JsonObject json(String resource) throws IOException {
