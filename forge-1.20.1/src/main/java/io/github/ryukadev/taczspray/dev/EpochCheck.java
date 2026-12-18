@@ -191,9 +191,9 @@ public final class EpochCheck {
                 // index sent again (the same packet a dedicated server sends). The world is left and joined again
                 mark("left the world and joined again");
                 rejoin = System.getProperty("taczspray.epochcheck.world", "flat");
+                wait = 100;   // set first: leaving runs ticks while the server stops
                 mc.level.disconnect();
                 mc.clearLevel(new GenericDirtMessageScreen(Component.translatable("menu.savingLevel")));
-                wait = 100;
             }
             default -> {
                 if (ClientRegions.checking()) {
