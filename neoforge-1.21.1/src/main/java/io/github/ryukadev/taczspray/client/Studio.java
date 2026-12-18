@@ -59,6 +59,8 @@ public final class Studio {
     private static int ticks;
     /** Whether what the tiles mark on parts this mod does not know is still to be said, once the painting is drawn. */
     private static boolean looseOwed;
+    /** Whether what the open painting had to say on being started or opened has been said. */
+    private static boolean openingSaid = true;
 
     private Studio() {
     }
@@ -116,8 +118,9 @@ public final class Studio {
         }
         try {
             StudioWork.Model far = farOf(gun);
-            StudioWork.checkLaidOut(layouts, gun, layouts.of(gun), model, far);
-            open(StudioWork.start(studioFolder(), finishesFolder(), layouts, name, gun, model, far));
+            // a gun laid out otherwise is painted on its own paper; a far model laid out otherwise is left out
+            StudioWork.Laid laid = StudioWork.checkLaidOut(layouts, gun, layouts.of(gun), model, far);
+            open(StudioWork.start(studioFolder(), finishesFolder(), layouts, name, gun, model, far, laid));
         } catch (StudioWork.Refused e) {
             throw new Problem(told(e.note()));
         }
@@ -132,9 +135,7 @@ public final class Studio {
             StudioWork opened = StudioWork.open(studioFolder(), finishesFolder(), layouts, name, Studio::farOf,
                     (gun, layout) -> {
                         StudioWork.Model own = modelOf(gun);
-                        if (own != null) {
-                            StudioWork.checkLaidOut(layouts, gun, layout, own, farOf(gun));
-                        }
+                        return own == null ? null : StudioWork.checkLaidOut(layouts, gun, layout, own, farOf(gun));
                     });
             StudioWork.Model model = modelOf(opened.gun());
             // the work folder has only the model written for the editor: which parts the gun has is asked afresh
@@ -146,6 +147,17 @@ public final class Studio {
                 .append(" ").append(folderLink(work.model().getParent()));
     }
 
+    /**
+     * What the painting just started or opened is to tell the player, which does not stop it: in yellow, under the
+     * command's own answer. Said once.
+     */
+    static void sayOpening() {
+        if (work != null && !openingSaid) {
+            openingSaid = true;
+            say(Minecraft.getInstance(), work.opening(), ChatFormatting.YELLOW);
+        }
+    }
+
     /** How many lines of one kind a save puts in the chat at most. */
     private static final int LINES_AT_ONCE = 5;
 
@@ -155,6 +167,7 @@ public final class Studio {
                 .sizing(FinishTextures.instance()::frameSizeOf);
         wear = 0;
         looseOwed = true;
+        openingSaid = false;
     }
 
     /** Shows the open painting as worn as this, 0 to 1. */

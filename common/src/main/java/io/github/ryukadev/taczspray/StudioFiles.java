@@ -563,21 +563,63 @@ public final class StudioFiles {
 
     /** The {@code finish.json} the studio starts a painted finish with: the rarest grade, named after its folder. */
     public static String finishJson(String folder, String gun, String layout) {
+        return finishJson(folder, gun, layout, null, null);
+    }
+
+    /**
+     * The same, with the paper it is painted on ({@code "paper"}, {@link CustomFinish#paper}): the digests of how
+     * the gun's textures are laid out where it is painted, the far one left out when there is no far model to paint.
+     */
+    public static String finishJson(String folder, String gun, String layout, @Nullable String near,
+                                    @Nullable String far) {
         Map<String, Object> json = new LinkedHashMap<>();
         json.put("v", 1);
         json.put("name", folder);
         json.put("grade", Finish.GRADES);
         json.put("gun", gun);
         json.put("layout", layout);
+        if (near != null) {
+            Map<String, Object> paper = new LinkedHashMap<>();
+            paper.put("near", near);
+            if (far != null) {
+                paper.put("far", far);
+            }
+            json.put("paper", paper);
+        }
         return new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(json) + "\n";
     }
 
     /** {@link #ABOUT}: the gun and layout a work folder was made for. */
     public static String aboutJson(String gun, String layout) {
+        return aboutJson(gun, layout, null, null);
+    }
+
+    /**
+     * The same, with the paper it was started on ({@link CustomFinish#paper}), when that is known: kept there too,
+     * since {@code finish.json} is written only once something is painted.
+     */
+    public static String aboutJson(String gun, String layout, @Nullable String near, @Nullable String far) {
         JsonObject json = new JsonObject();
         json.addProperty("gun", gun);
         json.addProperty("layout", layout);
+        if (near != null) {
+            JsonObject paper = new JsonObject();
+            paper.addProperty("near", near);
+            if (far != null) {
+                paper.addProperty("far", far);
+            }
+            json.add("paper", paper);
+        }
         return new Gson().toJson(json) + "\n";
+    }
+
+    /** The paper {@link #ABOUT} says a painting was started on; none when it says none, or it does not read. */
+    public static CustomFinish.Paper aboutPaper(String aboutJson) {
+        try {
+            return CustomFinish.paper(JsonParser.parseString(aboutJson).getAsJsonObject());
+        } catch (RuntimeException e) {
+            return CustomFinish.Paper.NONE;
+        }
     }
 
     /** {gun, layout} from {@link #ABOUT}. */
