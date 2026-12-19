@@ -2,8 +2,10 @@ package io.github.ryukadev.taczspray;
 
 import javax.annotation.Nullable;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -11,8 +13,12 @@ import java.util.UUID;
 /**
  * Which look a player's choices give a gun in unlock mode: the gun's own layer, then its type's, then the default, the
  * first that can be used on this gun winning; none when no layer can. A layer can be used when it names a look the
- * table has on the gun (a look bound to one gun only in that gun's own layer), or picks at random from a set of which
- * one or more is such a look: the player's favourites, or every look they have unlocked.
+ * table has on the gun (a look bound to one gun, a finish painted for it, only in that gun's own layer), or picks at
+ * random from a set of which one or more looks are on the gun: the player's favourites, or every look they have
+ * unlocked. A random pick in any layer takes a look bound to this gun as it takes any other on it.
+ *
+ * <p>{@link #explain} says which layer gave the look and why each layer before it did not; {@link #pick} is its
+ * answer, worked out the same way, so what a screen says and what a gun shows cannot part.
  *
  * <p>A random pick is the same on every client and on the server, for as long as the player's round is: each candidate
  * is scored by a hash of (player, round, look, gun) and the highest wins, so the order of the candidates does not
@@ -88,6 +94,62 @@ public final class LookPick {
         }
     }
 
+    /** A layer of a player's choices, in the order they are asked. */
+    public enum Layer {
+        /** What the player chose for this gun. */
+        GUN,
+        /** What the player chose for this gun's type (TaCZ's, as the server's table has it). */
+        TYPE,
+        /** What the player chose for every gun. */
+        DEFAULT
+    }
+
+    /** Why a layer gave the gun nothing, and the next one was asked. */
+    public enum Skip {
+        /** Nothing is chosen in this layer. */
+        NOT_SET,
+        /** The type layer, for a gun the table gives no type. */
+        NO_TYPE,
+        /** The look chosen is not on this gun. */
+        NOT_ON_GUN,
+        /** The look chosen is a finish for this gun alone, which only the gun's own layer can name. */
+        ONE_GUN_FINISH,
+        /** Random from the favourites, and none of them is on this gun. */
+        NO_FAVORITE_ON_GUN,
+        /** Random from everything unlocked, and nothing unlocked is on this gun. */
+        NO_UNLOCKED_ON_GUN
+    }
+
+    /**
+     * One layer as it was asked.
+     *
+     * @param choice  what the player chose there; null for nothing
+     * @param skipped why it gave nothing; null for the layer that gave the look
+     */
+    public record Step(Layer layer, @Nullable UnlockRecord.Choice choice, @Nullable Skip skipped) {
+    }
+
+    /**
+     * What a player's choices give a gun, and how.
+     *
+     * @param pick  the look; null when no layer gives one (the gun is then drawn as it is)
+     * @param steps the layers asked, in order: every one but the last skipped; the last gave {@code pick}, or was
+     *              skipped too when it is null. Empty when there is no view of the player.
+     */
+    public record Outcome(@Nullable Pick pick, List<Step> steps) {
+        static final Outcome NO_VIEW = new Outcome(null, List.of());
+
+        public Outcome {
+            steps = List.copyOf(steps);
+        }
+
+        /** The layer that gave the look; null when none did. */
+        @Nullable
+        public Layer layer() {
+            return pick == null ? null : steps.get(steps.size() - 1).layer();
+        }
+    }
+
     /** What the player's view gives the gun; null when it gives nothing (the gun is then drawn as it is). */
     @Nullable
     public static Pick pick(@Nullable UnlockProjection.View view, LookTable table, UUID player, String gun) {
@@ -96,31 +158,55 @@ public final class LookPick {
 
     @Nullable
     public static Pick pick(Chooser chooser, LookTable table, String gun) {
-        UnlockWire.Config config = chooser.view().config();
-        String look = layer(config.guns().get(gun), true, chooser, table, gun);
-        if (look == null) {
-            String type = table.typeOf(gun);
-            if (type != null) {
-                look = layer(config.types().get(type), false, chooser, table, gun);
-            }
-        }
-        if (look == null) {
-            look = layer(config.fallback(), false, chooser, table, gun);
-        }
-        return look == null ? null : new Pick(look, table.id(look, gun), table.grade(look), table.wearMin(look, gun));
+        return explain(chooser, table, gun).pick();
     }
 
-    /** The look a layer's choice gives the gun; null when the layer cannot be used on it. */
+    /** {@link #pick}'s answer with how it came about; {@link Outcome#NO_VIEW} without a view of the player. */
+    public static Outcome explain(@Nullable UnlockProjection.View view, LookTable table, UUID player, String gun) {
+        return view == null ? Outcome.NO_VIEW : explain(new Chooser(player, view), table, gun);
+    }
+
+    public static Outcome explain(Chooser chooser, LookTable table, String gun) {
+        UnlockWire.Config config = chooser.view().config();
+        List<Step> steps = new ArrayList<>(3);
+        String type = table.typeOf(gun);
+        for (Layer layer : Layer.values()) {
+            UnlockRecord.Choice choice = switch (layer) {
+                case GUN -> config.guns().get(gun);
+                case TYPE -> type == null ? null : config.types().get(type);
+                case DEFAULT -> config.fallback();
+            };
+            if (layer == Layer.TYPE && type == null) {
+                steps.add(new Step(layer, null, Skip.NO_TYPE));
+                continue;
+            }
+            if (choice == null) {
+                steps.add(new Step(layer, null, Skip.NOT_SET));
+                continue;
+            }
+            String look;
+            Skip skip;
+            if (choice instanceof UnlockRecord.Look l) {
+                look = l.look();
+                skip = !table.on(look, gun) ? Skip.NOT_ON_GUN
+                        : layer != Layer.GUN && table.bound(look) ? Skip.ONE_GUN_FINISH : null;
+            } else {
+                boolean favorites = choice == UnlockRecord.Random.FAVORITES;
+                look = random(favorites ? chooser.favorites() : chooser.unlocked(), chooser, table, gun);
+                skip = look != null ? null : favorites ? Skip.NO_FAVORITE_ON_GUN : Skip.NO_UNLOCKED_ON_GUN;
+            }
+            steps.add(new Step(layer, choice, skip));
+            if (skip == null) {
+                return new Outcome(new Pick(look, table.id(look, gun), table.grade(look), table.wearMin(look, gun)),
+                        steps);
+            }
+        }
+        return new Outcome(null, steps);
+    }
+
+    /** The look a random pick from {@code from} gives the gun: of those on it, the highest score; null for none. */
     @Nullable
-    private static String layer(@Nullable UnlockRecord.Choice choice, boolean gunsOwn, Chooser chooser,
-                                LookTable table, String gun) {
-        if (choice == null) {
-            return null;
-        }
-        if (choice instanceof UnlockRecord.Look l) {
-            return usable(l.look(), gunsOwn, table, gun) ? l.look() : null;
-        }
-        Set<String> from = choice == UnlockRecord.Random.FAVORITES ? chooser.favorites() : chooser.unlocked();
+    private static String random(Set<String> from, Chooser chooser, LookTable table, String gun) {
         Set<String> on = table.looksOn(gun);
         long g = gun(gun);
         String best = null;
@@ -128,8 +214,7 @@ public final class LookPick {
         // whichever set is the smaller is gone through: the same candidates either way, and the highest score wins
         boolean fromSide = from.size() <= on.size();
         for (String look : fromSide ? from : on) {
-            if (!(fromSide ? usable(look, gunsOwn, table, gun) : from.contains(look) && (gunsOwn
-                    || !table.bound(look)))) {
+            if (!(fromSide ? table.on(look, gun) : from.contains(look))) {
                 continue;
             }
             long s = score(chooser.base(look), g);
@@ -140,11 +225,6 @@ public final class LookPick {
             }
         }
         return best;
-    }
-
-    /** A look on the gun in the table, and not one bound to it unless this is the gun's own layer. */
-    private static boolean usable(String look, boolean gunsOwn, LookTable table, String gun) {
-        return table.on(look, gun) && (gunsOwn || !table.bound(look));
     }
 
     // --- the hash: part of the protocol (see the class)

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -110,22 +111,120 @@ class LookPickTest {
     }
 
     @Test
-    void aBoundLookOnlyInItsGunsOwnLayer() {
+    void aBoundLookNamedOnlyInItsGunsOwnLayerButDrawnAtRandomInAny() {
         // its gun's own layer, as itself and at random
         assertEquals("amethyst", look(view(0, List.of(), Map.of(AK, new UnlockRecord.Look("amethyst")), Map.of(),
                 null, List.of()), AK));
         assertEquals("amethyst", look(view(0, List.of("amethyst"), Map.of(AK, UnlockRecord.Random.FAVORITES),
                 Map.of(), null, List.of()), AK));
-        // a type's or the default layer never shows it, as itself or at random
+        // a type's or the default layer never names it
         assertEquals("walnut", look(view(0, List.of(), Map.of(), Map.of("rifle",
                 new UnlockRecord.Look("amethyst")), WALNUT, List.of()), AK));
-        assertNull(look(view(0, List.of("amethyst"), Map.of(), Map.of(), UnlockRecord.Random.FAVORITES, List.of()),
-                AK));
+        assertNull(look(view(0, List.of(), Map.of(), Map.of(), new UnlockRecord.Look("amethyst"), List.of()), AK));
+        // but their random picks take it on its gun, as any other look on it: favourite amethyst, random
+        // favourites for rifles, nothing for the ak itself
+        assertEquals("amethyst", look(view(0, List.of("amethyst"), Map.of(), Map.of("rifle",
+                UnlockRecord.Random.FAVORITES), null, List.of()), AK));
+        assertEquals("amethyst", look(view(0, List.of("amethyst"), Map.of(), Map.of(), UnlockRecord.Random.FAVORITES,
+                List.of()), AK));
+        // and never off it: the m4, a rifle too, has nothing among the favourites, so the default is asked
+        assertEquals("walnut", look(view(0, List.of("amethyst"), Map.of(), Map.of("rifle",
+                UnlockRecord.Random.FAVORITES), WALNUT, List.of()), M4));
+        // among everything unlocked it is one candidate like the rest
         UnlockProjection.View many = view(0, List.of(), Map.of(), Map.of(), UnlockRecord.Random.UNLOCKED,
                 List.of("amethyst", "walnut", "sakura", "tiger"));
+        Set<String> onAk = new HashSet<>();
         for (int round = 0; round < 200; round++) {
             UnlockProjection.View r = new UnlockProjection.View(round, many.config(), many.unlocked());
-            assertNotEquals("amethyst", LookPick.pick(r, TABLE, ME, AK).look());
+            onAk.add(LookPick.pick(r, TABLE, ME, AK).look());
+            assertNotEquals("amethyst", LookPick.pick(r, TABLE, ME, M4).look());
+        }
+        assertEquals(Set.of("amethyst", "walnut", "sakura", "tiger"), onAk);
+    }
+
+    // --- how a pick came about
+
+    @Test
+    void explainSaysWhichLayerGaveTheLookAndWhyEachBeforeItDidNot() {
+        // the gun's own names amethyst (not on the m4), rifles pick from favourites (only amethyst, not on the m4),
+        // the default from everything unlocked
+        UnlockProjection.View v = view(0, List.of("amethyst"), Map.of(M4, new UnlockRecord.Look("amethyst")),
+                Map.of("rifle", UnlockRecord.Random.FAVORITES), UnlockRecord.Random.UNLOCKED, List.of("amethyst",
+                        "walnut"));
+        LookPick.Outcome o = LookPick.explain(v, TABLE, ME, M4);
+        assertEquals("walnut", o.pick().look());
+        assertEquals(LookPick.Layer.DEFAULT, o.layer());
+        assertEquals(List.of(
+                new LookPick.Step(LookPick.Layer.GUN, new UnlockRecord.Look("amethyst"), LookPick.Skip.NOT_ON_GUN),
+                new LookPick.Step(LookPick.Layer.TYPE, UnlockRecord.Random.FAVORITES,
+                        LookPick.Skip.NO_FAVORITE_ON_GUN),
+                new LookPick.Step(LookPick.Layer.DEFAULT, UnlockRecord.Random.UNLOCKED, null)), o.steps());
+        assertEquals(o.pick(), LookPick.pick(v, TABLE, ME, M4));
+
+        // a one-gun finish named for a type; nothing set for every gun: drawn as it is
+        LookPick.Outcome none = LookPick.explain(view(0, List.of(), Map.of(), Map.of("rifle",
+                new UnlockRecord.Look("amethyst")), null, List.of()), TABLE, ME, AK);
+        assertNull(none.pick());
+        assertNull(none.layer());
+        assertEquals(List.of(new LookPick.Step(LookPick.Layer.GUN, null, LookPick.Skip.NOT_SET),
+                new LookPick.Step(LookPick.Layer.TYPE, new UnlockRecord.Look("amethyst"),
+                        LookPick.Skip.ONE_GUN_FINISH),
+                new LookPick.Step(LookPick.Layer.DEFAULT, null, LookPick.Skip.NOT_SET)), none.steps());
+
+        // a gun the table gives no type; nothing unlocked on it
+        LookPick.Outcome untyped = LookPick.explain(view(0, List.of(), Map.of(), Map.of(),
+                UnlockRecord.Random.UNLOCKED, List.of("tiger")), TABLE, ME, "tacz:not_in_table");
+        assertEquals(List.of(new LookPick.Step(LookPick.Layer.GUN, null, LookPick.Skip.NOT_SET),
+                new LookPick.Step(LookPick.Layer.TYPE, null, LookPick.Skip.NO_TYPE),
+                new LookPick.Step(LookPick.Layer.DEFAULT, UnlockRecord.Random.UNLOCKED,
+                        LookPick.Skip.NO_UNLOCKED_ON_GUN)), untyped.steps());
+
+        // the gun's own layer giving it: one step; no view: no steps
+        LookPick.Outcome own = LookPick.explain(view(0, List.of(), Map.of(AK, WALNUT), Map.of(), null, List.of()),
+                TABLE, ME, AK);
+        assertEquals(LookPick.Layer.GUN, own.layer());
+        assertEquals(1, own.steps().size());
+        assertEquals(LookPick.Outcome.NO_VIEW, LookPick.explain(null, TABLE, ME, AK));
+    }
+
+    @Test
+    void explainAndPickAgreeEverywhere() {
+        Random rnd = new Random(7);
+        List<String> looks = List.of("walnut", "sakura", "tiger", "amethyst", "gone");
+        List<UnlockRecord.Choice> choices = new ArrayList<>();
+        choices.add(null);
+        choices.add(UnlockRecord.Random.FAVORITES);
+        choices.add(UnlockRecord.Random.UNLOCKED);
+        looks.forEach(l -> choices.add(new UnlockRecord.Look(l)));
+        for (int i = 0; i < 2000; i++) {
+            List<String> some = looks.stream().filter(l -> rnd.nextBoolean()).toList();
+            Map<String, UnlockRecord.Choice> guns = new LinkedHashMap<>();
+            Map<String, UnlockRecord.Choice> types = new LinkedHashMap<>();
+            UnlockRecord.Choice g = choices.get(rnd.nextInt(choices.size()));
+            UnlockRecord.Choice t = choices.get(rnd.nextInt(choices.size()));
+            if (g != null) {
+                guns.put(AK, g);
+                guns.put(M4, g);
+            }
+            if (t != null) {
+                types.put("rifle", t);
+                types.put("pistol", t);
+            }
+            UnlockProjection.View v = view(rnd.nextInt(50), some, guns, types,
+                    choices.get(rnd.nextInt(choices.size())), looks.stream().filter(l -> rnd.nextBoolean()).toList());
+            for (String gun : List.of(AK, M4, GLOCK, "tacz:not_in_table")) {
+                LookPick.Outcome o = LookPick.explain(v, TABLE, ME, gun);
+                assertEquals(LookPick.pick(v, TABLE, ME, gun), o.pick());
+                assertTrue(!o.steps().isEmpty() && o.steps().size() <= 3, "steps are a prefix of the three layers");
+                for (int k = 0; k < o.steps().size(); k++) {
+                    assertEquals(LookPick.Layer.values()[k], o.steps().get(k).layer());
+                    boolean last = k == o.steps().size() - 1;
+                    assertEquals(!last || o.pick() == null, o.steps().get(k).skipped() != null);
+                }
+                if (o.pick() == null) {
+                    assertEquals(3, o.steps().size());
+                }
+            }
         }
     }
 

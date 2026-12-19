@@ -26,9 +26,10 @@ import java.util.function.UnaryOperator;
 /**
  * Unlock mode's choices, drawn: after {@link UnlockCheck}'s items and before {@link SyncCheck}, in a single-player
  * game. The player holds an unpainted gun; for each of a look for the gun itself, a look for the gun that is not on it
- * (falling to random favourites for its type) and random from everything unlocked for every gun, the finish the
- * client draws the gun with in first person is the one the server works out with the same {@link LookPick} from the
- * view it sends and its table. What first person drew is read as the drawing noted it (the holder the hook entered the
+ * (falling to random favourites for its type), random from everything unlocked for every gun, and (where the table has
+ * one) a finish for this gun alone drawn by random favourites for its type, the finish the client draws the gun with
+ * in first person is the one the server works out with the same {@link LookPick} from the view it sends and its
+ * table. What first person drew is read as the drawing noted it (the holder the hook entered the
  * gun for, its finish, whether a texture was made for it), not worked out again here. The record and the hand are put
  * back afterwards. Not part of the mod's behaviour.
  */
@@ -159,6 +160,16 @@ final class LayerCheck {
         cases.add(new Case("random from everything unlocked for every gun",
                 r -> base.apply(r).withFallback(UnlockRecord.Random.UNLOCKED), l -> table.on(l, GUN)
                 && UnlockStore.get(player).has(l)));
+        // a finish for this gun alone is a candidate in every layer's random pick: the only favourite, picked for
+        // the gun's type; the built-in ones load from TaCZ 1.1.7 on, so an older TaCZ has none to try
+        String oneGun = table.looksOn(GUN).stream().filter(table::bound).sorted().findFirst().orElse(null);
+        if (oneGun != null) {
+            cases.add(new Case("a finish for this gun alone, drawn by random favourites for its type",
+                    r -> base.apply(r).unlock(oneGun).withFavorites(List.of(oneGun)).withType(type,
+                            UnlockRecord.Random.FAVORITES), oneGun::equals));
+        } else {
+            TaczSpray.LOG.info("[layers] no finish for {} alone in this table: that case is not run", GUN);
+        }
         return true;
     }
 

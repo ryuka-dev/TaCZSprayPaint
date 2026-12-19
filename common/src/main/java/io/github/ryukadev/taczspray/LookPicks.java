@@ -60,6 +60,16 @@ public final class LookPicks {
     }
 
     /**
+     * Which layer of the player's choices gives the gun its look and why each before it does not, from the same view and
+     * table {@link #pick} answers from: what a screen says of a gun is what it is drawn with. Worked out each time it
+     * is asked (for a screen, not for drawing); {@link LookPick.Outcome#NO_VIEW} when this client has no view of the
+     * player.
+     */
+    public LookPick.Outcome explain(UnlockProjection projection, UUID player, String gun) {
+        return LookPick.explain(projection.view(player), projection.table(), player, gun);
+    }
+
+    /**
      * The finish the player's choices give the gun, new, its wear band placed by where the server's bands end; null when
      * nothing, or the bands are not bands ({@link Finish#validBandUppers}): no finish could be made with them.
      */
