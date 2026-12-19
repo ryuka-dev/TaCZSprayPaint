@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """每把枪的两套上漆区域：外壳（机匣、护木、枪托、握把）与整把，近处与远处模型各一份。
 
-    python tools/regions.py propose          # 给 guns.json 里还没有的枪按骨骼名提一版外壳（不覆盖已有的）
+    python tools/regions.py propose [枪 ...]  # 枪包里有、guns.json 里还没有的枪按骨骼名提一版外壳（不覆盖已有的）
     python tools/regions.py sheet ak47 m4a1  # 出检查图：近处的外壳、整把，远处的外壳、整把 → build/regions/<枪>.png
     python tools/regions.py sheet --all      # 全部枪
     python tools/regions.py review [枪 ...]   # 几把枪一张图：近处外壳、整把，远处外壳 → build/regions/review_N.png
@@ -49,6 +49,11 @@ NOT_SHELL = re.compile(r"barrel|muzzle|mag|sight|scope|rail|bolt|trigger|safety|
 def guns():
     """The guns that have a shell in guns.json."""
     return sorted(load_spec())
+
+
+def pack_guns():
+    """The guns the unpacked gun pack (TACZ_PACK) has a display for, by the <gun>_display.json render.load reads."""
+    return sorted(p.name[:-len("_display.json")] for p in (skingen.BASE_PACK / "display/guns").glob("*_display.json"))
 
 
 def load_spec():
@@ -108,7 +113,7 @@ def full_region(geo, entry):
 
 
 def save_spec(spec):
-    SPEC.write_text(json.dumps(dict(sorted(spec.items())), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    SPEC.write_bytes((json.dumps(dict(sorted(spec.items())), ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
 
 
 def propose_shell(geo):
@@ -270,7 +275,8 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("propose")
+    pr = sub.add_parser("propose")
+    pr.add_argument("guns", nargs="*", help="只提这几把（默认：枪包里有、guns.json 里没有的全部）")
     trial_help = "远处读按 guns.json 现在的样子算的试验导出（改了还没 regionFreeze 时）"
     rv = sub.add_parser("review")
     rv.add_argument("guns", nargs="*")
@@ -290,15 +296,19 @@ def main():
         else:
             exported.check_frozen()
     if args.cmd == "propose":
-        added = 0
-        for gun in guns():
+        added = []
+        for gun in args.guns or pack_guns():
             if gun in spec:
+                if args.guns:
+                    print(f"{gun}：guns.json 里已有，不动")
                 continue
             geo, _ = render.load(gun)
             spec[gun] = {"shell": propose_shell(geo), "note": "按骨骼名自动提的，没看过"}
-            added += 1
-        save_spec(spec)
-        print(f"新提 {added} 把，共 {len(spec)} 把 → {SPEC}")
+            added.append(gun)
+        if added:
+            save_spec(spec)
+        print(f"新提 {len(added)} 把{('：' + '、'.join(added)) if added else ''}（枪包 {skingen.TACZ_PACK.name}），"
+              f"共 {len(spec)} 把 → {SPEC}")
     elif args.cmd == "review":
         for path in review(args.guns or guns(), trial=trial):
             print(path)

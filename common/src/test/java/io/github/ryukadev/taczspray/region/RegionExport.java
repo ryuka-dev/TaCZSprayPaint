@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -31,7 +32,8 @@ import java.util.stream.Stream;
  *
  * <p>Which directory holds a gun's region for each release is the shipped {@code regions.json}; a directory named by
  * several releases is worked out from the newest. Every file is held to the hash frozen in {@code regions-sha.json}
- * before anything is written, so a tool never reads a region the mod would not work out. The export is written beside
+ * before anything is written, so a tool never reads a region the mod would not work out. A guns.json changed and not
+ * frozen yet is refused before anything is worked out, saying what to do (freeze, set it back, or export a trial). The export is written beside
  * the old one and put in its place whole, with {@code export.json} last; a run that fails leaves the old one as it was.
  *
  * <p>A trial ({@code -PregionSpec=<guns.json>}) works the regions of the guns that file has out by its rules instead,
@@ -53,6 +55,26 @@ public final class RegionExport {
 
     /** One directory to write: the gun, the cover and the release to work it out from. */
     private record Job(String dir, String gun, GunSpec.Cover cover, String release) {
+    }
+
+    /**
+     * The guns whose rules in spec are not the ones their frozen directory's files were recorded under
+     * ({@code region-version.json} at the generator's version): guns.json was changed and not frozen yet.
+     */
+    private static TreeSet<String> unfrozen(Iterable<Job> jobs, GunSpec spec, JsonObject sha) throws IOException {
+        JsonObject records = json("/region-version.json").getAsJsonObject(String.valueOf(RegionGenerator.VERSION));
+        JsonObject recorded = records == null ? new JsonObject() : records.getAsJsonObject("regions");
+        TreeSet<String> changed = new TreeSet<>();
+        for (Job j : jobs) {
+            Map<String, String> files = new TreeMap<>();
+            sha.getAsJsonObject(j.dir).entrySet().forEach(f -> files.put(f.getKey(), f.getValue().getAsString()));
+            JsonElement digest = recorded.has(j.dir)
+                    ? recorded.getAsJsonObject(j.dir).get(FreezePlan.rulesHash(spec.rules(j.gun))) : null;
+            if (digest == null || !digest.getAsString().equals(FreezePlan.filesDigest(files))) {
+                changed.add(j.gun);
+            }
+        }
+        return changed;
     }
 
     public static void main(String[] args) throws Exception {
@@ -117,6 +139,17 @@ public final class RegionExport {
         if (!wrong.isEmpty()) {
             wrong.forEach(w -> System.out.println("  " + w));
             fail(wrong.size() + " directories cannot be exported");
+        }
+        if (!trial) {
+            TreeSet<String> changed = unfrozen(jobs.values(), spec, sha);
+            if (!changed.isEmpty()) {
+                String guns = String.join(",", changed);
+                fail("guns.json's rules for " + guns + " are not the frozen ones (changed, not yet frozen), so the "
+                        + "frozen regions cannot be exported from it. Freeze them (./gradlew :common:regionFreeze "
+                        + "-Paccept=" + guns + ", then again with -Pwrite), or set guns.json back (git stash) to export "
+                        + "the frozen regions; to look at the change without freezing, export a trial: ./gradlew "
+                        + ":common:regionExport -PregionSpec=common/src/main/resources/taczspray-region/guns.json");
+            }
         }
 
         Path temp = out.resolveSibling(out.getFileName() + ".tmp");
