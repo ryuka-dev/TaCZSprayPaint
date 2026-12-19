@@ -47,6 +47,9 @@ public final class LookPicks {
     /** Each player's view as last asked for, with what was worked out of it. */
     private final Map<UUID, LookPick.Chooser> choosers = new HashMap<>();
     private long projectionVersion = -1;
+    /** The table the kept picks were worked out from: a new one lets them all go, rather than keep the old alive. */
+    @Nullable
+    private LookTable table;
     private long worked;
 
     /** What the player's choices give the gun, as {@link LookPick#pick}; null when nothing. */
@@ -58,7 +61,7 @@ public final class LookPicks {
 
     /**
      * The finish the player's choices give the gun, new, its wear band placed by where the server's bands end; null when
-     * nothing.
+     * nothing, or the bands are not bands ({@link Finish#validBandUppers}): no finish could be made with them.
      */
     @Nullable
     public Finish finish(UnlockProjection projection, UUID player, String gun, double[] bandUppers) {
@@ -67,6 +70,9 @@ public final class LookPicks {
             return null;
         }
         if (k.finish == null || !Arrays.equals(k.bands, bandUppers)) {
+            if (!Finish.validBandUppers(bandUppers)) {
+                return null;
+            }
             k.bands = bandUppers.clone();
             k.finish = k.pick.finish(bandUppers);
         }
@@ -80,11 +86,16 @@ public final class LookPicks {
             // players gone, or sent anew: what was worked out of their views is let go
             choosers.values().removeIf(c -> projection.view(c.player()) != c.view());
         }
+        LookTable table = projection.table();
+        if (table != this.table) {
+            // every pick is worked out again from a new table anyway: none kept holds on to the old one
+            kept.clear();
+            this.table = table;
+        }
         UnlockProjection.View view = projection.view(player);
         if (view == null) {
             return null;
         }
-        LookTable table = projection.table();
         Key key = new Key(player, gun);
         Kept k = kept.get(key);
         if (k != null && k.view == view && k.table == table) {
@@ -106,6 +117,7 @@ public final class LookPicks {
         kept.clear();
         choosers.clear();
         projectionVersion = -1;
+        table = null;
     }
 
     /** How many picks are kept. For tests and diagnostics. */

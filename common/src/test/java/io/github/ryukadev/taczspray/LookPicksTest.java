@@ -68,6 +68,7 @@ class LookPicksTest {
         picks.pick(p, YOU, AK);
         p.acceptTable(UnlockWire.encodeTable(TABLE));
         picks.pick(p, ME, AK);
+        assertEquals(1, picks.size(), "the picks of the old table are let go at once, not as they are asked for");
         picks.pick(p, YOU, AK);
         assertEquals(4, picks.worked());
         // a table that did not read leaves none: nothing to pick from
@@ -86,6 +87,15 @@ class LookPicksTest {
         assertEquals(2, picks.finish(p, YOU, AK, Finish.defaultBandUppers()).band());
         assertEquals(1, picks.finish(p, YOU, AK, new double[]{0.2, 0.4, 0.6, 0.8, 1.0}).band());
         assertEquals(1, picks.worked());
+    }
+
+    @Test
+    void bandsThatAreNoBandsGiveNoFinish() {
+        UnlockProjection p = projection();
+        LookPicks picks = new LookPicks();
+        assertNull(picks.finish(p, YOU, AK, new double[]{0.5, 1.0}));
+        assertNull(picks.finish(p, YOU, AK, new double[]{0.2, 0.4, 0.6, 0.8, 0.9}));
+        assertEquals(2, picks.finish(p, YOU, AK, Finish.defaultBandUppers()).band());
     }
 
     @Test
