@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * pack: every face's every number, the bones each rule takes, the bones the animations move, the textures' alpha, and
  * the least squares cases, all to the last bit. The default packs (CC BY-NC-ND) are not in the repository: this runs
  * only as {@code ./gradlew :common:parityTest}, on {@code build/tacz-pack/<release>/} ({@code tools/extract.py}) and
- * {@code build/v14/g1/<release>/} (the numbers {@code tools/skingen.py}'s own functions give, exported) under
+ * {@code build/v14/g1/<release>/} (the numbers the Python generator's own functions gave, exported) under
  * {@code -PparityRoot} (default: the repository).
  */
 @Tag("parity")

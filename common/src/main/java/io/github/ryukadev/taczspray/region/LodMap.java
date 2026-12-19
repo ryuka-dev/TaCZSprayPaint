@@ -9,8 +9,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Which faces of a gun's far model a region paints, carried over from the near model by place
- * ({@code regions.lod_paint}): the far model's bones are named otherwise and lie elsewhere, so no bone is chosen on it.
+ * Which faces of a gun's far model a region paints, carried over from the near model by place (once the Python
+ * generator's {@code regions.lod_paint}): the far model's bones are named otherwise and lie elsewhere, so no bone is
+ * chosen on it.
  * The two models' visible faces are laid over each other by their bounding boxes; on each far face 5 by 5 points look
  * for the nearest near face (by the distance from the point to its rectangle), and the face is painted when at least
  * half of them land on painted faces. Every number as the generator computed it.

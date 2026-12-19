@@ -53,11 +53,23 @@ class RegionsShaTest {
         assertEquals(json("/regions-sha.json").keySet(), line.getAsJsonObject("regions").keySet());
     }
 
+    /**
+     * The local region export (build/regions-java, which the offline tools read) still holds the files its export.json
+     * says: none changed or lost since. An export made before the tables were last written (or on another branch) is
+     * only out of date, not wrong: it is skipped with a line saying so, as the tools that read it refuse it themselves
+     * (tools/exported.py) and a build must not hang on a cache on this machine.
+     */
     @Test
     void theExportIsTheFrozenHashes() throws IOException {
         Assumptions.assumeTrue(Files.isRegularFile(EXPORT.resolve("export.json")), "no region export");
-        Assumptions.assumeFalse(json(EXPORT.resolve("export.json")).get("partial").getAsBoolean(), "a partial export");
+        JsonObject meta = json(EXPORT.resolve("export.json"));
+        Assumptions.assumeFalse(meta.get("partial").getAsBoolean(), "a partial export");
         JsonObject sha = json("/regions-sha.json");
+        if (!sha.equals(meta.getAsJsonObject("files"))) {
+            System.out.println("RegionsShaTest: " + EXPORT + " is older than the frozen tables (or from another "
+                    + "branch), not checked; ./gradlew :common:regionExport brings it up to date");
+            Assumptions.abort("the region export is out of date");
+        }
         Set<String> frozen = new TreeSet<>();
         sha.entrySet().forEach(d -> d.getValue().getAsJsonObject().entrySet().forEach(f ->
                 frozen.add(d.getKey() + "/" + f.getKey() + " " + f.getValue().getAsString())));

@@ -225,7 +225,8 @@ public final class RegionFreeze {
             return;
         }
         swap(out);
-        System.out.println("regionFreeze: written " + changes + " changes; now ./gradlew build");
+        System.out.println("regionFreeze: written " + changes + " changes; now ./gradlew :common:regionExport "
+                + "(the offline tools' copy), then ./gradlew build");
     }
 
     /**

@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -31,14 +32,17 @@ import java.util.stream.Stream;
  *
  * <p>Which directory holds a gun's region for each release is the shipped {@code regions.json}; a directory named by
  * several releases is worked out from the newest. Every file is held to the hash frozen in {@code regions-sha.json}
- * before anything is written, so a tool never reads a region the mod would not work out. The export is written beside
+ * before anything is written, so a tool never reads a region the mod would not work out. A guns.json changed and not
+ * frozen yet is refused before anything is worked out, saying what to do (freeze, set it back, or export a trial). The export is written beside
  * the old one and put in its place whole, with {@code export.json} last; a run that fails leaves the old one as it was.
  *
  * <p>A trial ({@code -PregionSpec=<guns.json>}) works the regions of the guns that file has out by its rules instead,
  * holds them to nothing and writes {@code build/regions-trial/}, its {@code export.json} saying {@code "trial": true}
- * and the file's hash: to look at a shell before it is frozen ({@code ./gradlew :common:regionFreeze}). A gun the
- * shipped {@code regions.json} does not have yet goes to {@code <gun>_<cover>}, from the newest unpacked release that
- * has it.
+ * and the file's hash: to look at a shell before it is frozen ({@code ./gradlew :common:regionFreeze}). Its rules may
+ * differ by release where the frozen ones do not, so each unpacked release gets its own {@code <release>/<directory>};
+ * a gun the shipped {@code regions.json} does not have yet goes to {@code <release>/<gun>_<cover>}. A directory a
+ * trial's shells cannot be worked out for (a bone a release lacks, nothing to paint) does not stop the others: it is
+ * left out, and {@code export.json}'s {@code "failed"} says why.
  *
  * <p>Arguments: the repository's root, the folder to write, optionally guns to export (comma separated; a partial
  * export, which {@code export.json} says), and optionally the trial's {@code guns.json}.
@@ -53,6 +57,26 @@ public final class RegionExport {
     private record Job(String dir, String gun, GunSpec.Cover cover, String release) {
     }
 
+    /**
+     * The guns whose rules in spec are not the ones their frozen directory's files were recorded under
+     * ({@code region-version.json} at the generator's version): guns.json was changed and not frozen yet.
+     */
+    private static TreeSet<String> unfrozen(Iterable<Job> jobs, GunSpec spec, JsonObject sha) throws IOException {
+        JsonObject records = json("/region-version.json").getAsJsonObject(String.valueOf(RegionGenerator.VERSION));
+        JsonObject recorded = records == null ? new JsonObject() : records.getAsJsonObject("regions");
+        TreeSet<String> changed = new TreeSet<>();
+        for (Job j : jobs) {
+            Map<String, String> files = new TreeMap<>();
+            sha.getAsJsonObject(j.dir).entrySet().forEach(f -> files.put(f.getKey(), f.getValue().getAsString()));
+            JsonElement digest = recorded.has(j.dir)
+                    ? recorded.getAsJsonObject(j.dir).get(FreezePlan.rulesHash(spec.rules(j.gun))) : null;
+            if (digest == null || !digest.getAsString().equals(FreezePlan.filesDigest(files))) {
+                changed.add(j.gun);
+            }
+        }
+        return changed;
+    }
+
     public static void main(String[] args) throws Exception {
         Path root = Path.of(args[0]).toAbsolutePath().normalize();
         Path out = Path.of(args.length > 1 ? args[1] : root.resolve("build/regions-java").toString())
@@ -61,7 +85,7 @@ public final class RegionExport {
         Path trialFile = args.length > 3 && !args[3].isBlank() ? Path.of(args[3]) : null;
         GunSpec spec = trialFile == null ? GunSpec.shipped() : GunSpec.read(Files.readAllBytes(trialFile));
         boolean trial = trialFile != null;
-        // newest first: a directory several releases name is worked out from the first
+        // newest first: a directory several releases name is worked out from the first (a trial has one per release)
         List<String> releases = new ArrayList<>(Releases.families());
         java.util.Collections.reverse(releases);
         int threads = Integer.getInteger("taczspray.export.threads",
@@ -96,7 +120,8 @@ public final class RegionExport {
                     } else if (!trial && !sha.has(dir)) {
                         wrong.add(dir + ": regions-sha.json has no hashes for it");
                     } else {
-                        jobs.putIfAbsent(dir, new Job(dir, gun, cover, release));
+                        String key = trial ? release + "/" + dir : dir;
+                        jobs.putIfAbsent(key, new Job(key, gun, cover, release));
                     }
                 }
             }
@@ -114,6 +139,17 @@ public final class RegionExport {
         if (!wrong.isEmpty()) {
             wrong.forEach(w -> System.out.println("  " + w));
             fail(wrong.size() + " directories cannot be exported");
+        }
+        if (!trial) {
+            TreeSet<String> changed = unfrozen(jobs.values(), spec, sha);
+            if (!changed.isEmpty()) {
+                String guns = String.join(",", changed);
+                fail("guns.json's rules for " + guns + " are not the frozen ones (changed, not yet frozen), so the "
+                        + "frozen regions cannot be exported from it. Freeze them (./gradlew :common:regionFreeze "
+                        + "-Paccept=" + guns + ", then again with -Pwrite), or set guns.json back (git stash) to export "
+                        + "the frozen regions; to look at the change without freezing, export a trial: ./gradlew "
+                        + ":common:regionExport -PregionSpec=common/src/main/resources/taczspray-region/guns.json");
+            }
         }
 
         Path temp = out.resolveSibling(out.getFileName() + ".tmp");
@@ -140,11 +176,19 @@ public final class RegionExport {
         } finally {
             pool.shutdown();
         }
-        if (!wrong.isEmpty()) {
+        // a trial is someone's shells being tried: one that names a bone a release lacks, or paints nothing, must not
+        // hide the others; the export says which did not come out and why, and the tools refuse those directories
+        Map<String, String> failed = new TreeMap<>();
+        if (!wrong.isEmpty() && trial) {
+            for (String w : wrong) {
+                String dir = w.indexOf(' ') < 0 ? w : w.substring(0, w.indexOf(' '));
+                failed.put(dir.endsWith(":") ? dir.substring(0, dir.length() - 1) : dir, w);
+            }
+            wrong.forEach(w -> System.out.println("  did not come out: " + w));
+        } else if (!wrong.isEmpty()) {
             wrong.forEach(w -> System.out.println("  " + w));
             delete(temp);
-            fail(wrong.size() + " of " + jobs.size() + " directories did not come out" + (trial ? "" : " as frozen")
-                    + "; nothing written");
+            fail(wrong.size() + " of " + jobs.size() + " directories did not come out as frozen; nothing written");
         }
 
         JsonObject done = new JsonObject();
@@ -165,6 +209,11 @@ public final class RegionExport {
             files.add(dir, h);
         });
         done.add("files", files);
+        if (trial) {
+            JsonObject why = new JsonObject();
+            failed.forEach(why::addProperty);
+            done.add("failed", why);
+        }
         Gson gson = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
         // put in place whole: the old export goes only once the new one is complete, export.json last
         Path old = out.resolveSibling(out.getFileName() + ".old");
@@ -176,7 +225,8 @@ public final class RegionExport {
         Files.writeString(out.resolve("export.json"), gson.toJson(done), StandardCharsets.UTF_8);
         delete(old);
         System.out.printf("regionExport: %d directories from %s, %s, in %.0f s, to %s%n", written.size(), unpacked,
-                trial ? "a trial of " + trialFile : "every file as frozen", (System.nanoTime() - start) / 1e9, out);
+                trial ? "a trial of " + trialFile + (failed.isEmpty() ? "" : ", " + failed.size() + " not out (above)")
+                        : "every file as frozen", (System.nanoTime() - start) / 1e9, out);
     }
 
     /**
