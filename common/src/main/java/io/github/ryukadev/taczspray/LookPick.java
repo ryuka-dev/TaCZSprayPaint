@@ -18,15 +18,18 @@ import java.util.UUID;
  * unlocked. A random pick in any layer takes a look bound to this gun as it takes any other on it.
  *
  * <p>{@link #explain} says which layer gave the look and why each layer before it did not; {@link #pick} is its
- * answer, worked out the same way, so what a screen says and what a gun shows cannot part.
+ * answer, so a screen that shows the layer shows what this step gives the gun. (What the gun is drawn with can still
+ * be other: paint on the gun itself, the workbench's preview, choices turned off after an error, wear bands that are
+ * not bands, or a finish this client cannot draw.)
  *
  * <p>A random pick is the same on every client and on the server, for as long as the player's round is: each candidate
  * is scored by a hash of (player, round, look, gun) and the highest wins, so the order of the candidates does not
  * matter and adding one changes the pick only on the guns it wins. Everything here comes from what the server sent
  * (the player's view, the table): nothing this client has or has not got of a finish takes part.
  *
- * <p><b>The hash is part of the protocol.</b> A client and a server that work it out differently show different guns:
- * any change to {@link #base}, {@link #gun} or {@link #score} goes with a new {@link UnlockWire#TABLE_VERSION}.
+ * <p><b>The hash and the candidates are part of the protocol.</b> Clients that work them out differently show a
+ * player's guns differently: once a release has them, any change to {@link #base}, {@link #gun}, {@link #score} or
+ * to which looks a layer may take goes with a new {@link UnlockWire#TABLE_VERSION}.
  */
 public final class LookPick {
     private static final long FNV_OFFSET = 0xcbf29ce484222325L;
@@ -106,13 +109,18 @@ public final class LookPick {
 
     /** Why a layer gave the gun nothing, and the next one was asked. */
     public enum Skip {
+        /** The server's table has no look on this gun at all: no layer can give it one. Every layer says so. */
+        NO_LOOKS_ON_GUN,
         /** Nothing is chosen in this layer. */
         NOT_SET,
         /** The type layer, for a gun the table gives no type. */
         NO_TYPE,
-        /** The look chosen is not on this gun. */
+        /** The look chosen is not on this gun (among them, a finish made for another gun alone). */
         NOT_ON_GUN,
-        /** The look chosen is a finish for this gun alone, which only the gun's own layer can name. */
+        /**
+         * The look chosen is on this gun but made for it alone, and only the gun's own layer may name such a finish
+         * (a type's or the default's random pick may still take it).
+         */
         ONE_GUN_FINISH,
         /** Random from the favourites, and none of them is on this gun. */
         NO_FAVORITE_ON_GUN,
@@ -137,7 +145,7 @@ public final class LookPick {
      *              skipped too when it is null. Empty when there is no view of the player.
      */
     public record Outcome(@Nullable Pick pick, List<Step> steps) {
-        static final Outcome NO_VIEW = new Outcome(null, List.of());
+        public static final Outcome NO_VIEW = new Outcome(null, List.of());
 
         public Outcome {
             steps = List.copyOf(steps);
@@ -170,12 +178,18 @@ public final class LookPick {
         UnlockWire.Config config = chooser.view().config();
         List<Step> steps = new ArrayList<>(3);
         String type = table.typeOf(gun);
+        boolean noLooks = table.looksOn(gun).isEmpty();
         for (Layer layer : Layer.values()) {
             UnlockRecord.Choice choice = switch (layer) {
                 case GUN -> config.guns().get(gun);
                 case TYPE -> type == null ? null : config.types().get(type);
                 case DEFAULT -> config.fallback();
             };
+            // nothing on the gun: every layer would give nothing, whatever it holds, and this is the reason to show
+            if (noLooks) {
+                steps.add(new Step(layer, choice, Skip.NO_LOOKS_ON_GUN));
+                continue;
+            }
             if (layer == Layer.TYPE && type == null) {
                 steps.add(new Step(layer, null, Skip.NO_TYPE));
                 continue;

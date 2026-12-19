@@ -31,7 +31,8 @@ public final class LookTable {
      * One look of the table.
      *
      * @param guns    the guns it goes on
-     * @param bound   it is bound to its one gun (a finish painted for that gun): only that gun's own choice may show it
+     * @param bound   it is bound to its one gun (a finish painted for that gun): only that gun's own layer may name
+     *                it, while a random pick in any layer takes it on that gun like any other look
      * @param grade   1 to 5
      * @param wearMin the wear its finish starts at, on every gun but the odd ones
      * @param odd     the guns its finish is not the usual one on

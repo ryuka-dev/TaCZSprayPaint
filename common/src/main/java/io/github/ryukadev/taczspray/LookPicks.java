@@ -61,12 +61,13 @@ public final class LookPicks {
 
     /**
      * Which layer of the player's choices gives the gun its look and why each before it does not, from the same view and
-     * table {@link #pick} answers from: what a screen says of a gun is what it is drawn with. Worked out each time it
-     * is asked (for a screen, not for drawing); {@link LookPick.Outcome#NO_VIEW} when this client has no view of the
-     * player.
+     * table {@link #pick} answers from, and with the same worked-out favourites and unlocked looks: what a screen says
+     * of a gun is what this step gives it. Not kept (for a screen, not for drawing); {@link LookPick.Outcome#NO_VIEW}
+     * when this client has no view of the player.
      */
     public LookPick.Outcome explain(UnlockProjection projection, UUID player, String gun) {
-        return LookPick.explain(projection.view(player), projection.table(), player, gun);
+        LookPick.Chooser chooser = chooser(projection, player);
+        return chooser == null ? LookPick.Outcome.NO_VIEW : LookPick.explain(chooser, projection.table(), gun);
     }
 
     /**
@@ -91,6 +92,25 @@ public final class LookPicks {
 
     @Nullable
     private Kept kept(UnlockProjection projection, UUID player, String gun) {
+        follow(projection);
+        LookTable table = projection.table();
+        UnlockProjection.View view = projection.view(player);
+        if (view == null) {
+            return null;
+        }
+        Key key = new Key(player, gun);
+        Kept k = kept.get(key);
+        if (k != null && k.view == view && k.table == table) {
+            return k;
+        }
+        k = new Kept(view, table, LookPick.pick(chooser(projection, player), table, gun));
+        worked++;
+        kept.put(key, k);
+        return k;
+    }
+
+    /** Lets go of what the projection no longer has: views replaced or gone, and every pick when the table is new. */
+    private void follow(UnlockProjection projection) {
         if (projection.version() != projectionVersion) {
             projectionVersion = projection.version();
             // players gone, or sent anew: what was worked out of their views is let go
@@ -102,24 +122,22 @@ public final class LookPicks {
             kept.clear();
             this.table = table;
         }
+    }
+
+    /** The player's chooser for their view as the projection has it now; null when it has none. */
+    @Nullable
+    private LookPick.Chooser chooser(UnlockProjection projection, UUID player) {
+        follow(projection);
         UnlockProjection.View view = projection.view(player);
         if (view == null) {
             return null;
-        }
-        Key key = new Key(player, gun);
-        Kept k = kept.get(key);
-        if (k != null && k.view == view && k.table == table) {
-            return k;
         }
         LookPick.Chooser chooser = choosers.get(player);
         if (chooser == null || chooser.view() != view) {
             chooser = new LookPick.Chooser(player, view);
             choosers.put(player, chooser);
         }
-        k = new Kept(view, table, LookPick.pick(chooser, table, gun));
-        worked++;
-        kept.put(key, k);
-        return k;
+        return chooser;
     }
 
     /** Left the server: nothing worked out for it is kept. */
