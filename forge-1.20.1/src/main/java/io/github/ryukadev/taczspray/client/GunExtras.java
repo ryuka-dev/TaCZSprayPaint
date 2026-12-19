@@ -93,7 +93,7 @@ public final class GunExtras {
                 // what a finish answers is the player's own doing, with the gun in the hand: only there do the
                 // items play it
                 Reactions.Playing playing = context.firstPerson() && drawn.reactions().movesItem()
-                        ? Moments.playing(GunTextures.gun(), GunTextures.heldAs(GunTextures.gun()))
+                        ? Moments.playing(GunTextures.finish())
                         : Reactions.Playing.NOTHING;
                 for (Inside inside : drawn.inside()) {
                     inside(inside, drawn.reactions(), playing, parts, pose, light);

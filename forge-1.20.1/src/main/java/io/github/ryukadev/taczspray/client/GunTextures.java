@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.client;
 
+import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.Inside;
 import io.github.ryukadev.taczspray.Reactions;
 import io.github.ryukadev.taczspray.TaczSpray;
@@ -16,8 +17,10 @@ import java.util.List;
  * Which texture a gun is drawn with, and what else is drawn with it. TaCZ only knows textures per gun display, so
  * the renderer hooks note which gun stack is being drawn, and for whom ({@link Holder}: worked out by the hook before
  * the gun is entered, and kept with it), ({@link #enter}, {@link #exit}) and ask here whenever TaCZ reads that
- * display's texture. What the gun was last given is kept while it is drawn, for the hook that draws its
- * glass and the item inside it once TaCZ has drawn the gun ({@link #drawn}).
+ * display's texture. The finish the gun is drawn with is worked out once, as it is entered, and everything asked
+ * while it is drawn is answered from that one (nothing it comes from changes in the middle of a drawing). What the
+ * gun was last given is kept while it is drawn, for the hook that draws its glass and the item inside it once TaCZ
+ * has drawn the gun ({@link #drawn}, {@link #finish()}).
  *
  * <p>Guns are drawn one inside another's drawing at times (an item that is itself a gun), so what is being drawn is
  * a stack. Render thread only.
@@ -43,43 +46,54 @@ public final class GunTextures {
         }
     }
 
-    /** Repaints some guns. Each is asked for a gun as drawn for its holder, which may decide its look. */
+    /**
+     * Repaints some guns. The finish a gun is drawn with is asked for the gun as drawn for its holder, which may decide
+     * its look; the rest is asked for that finish.
+     */
     public interface Source {
-        /** Cheap: whether this gun gets a texture of its own at all. */
-        boolean paints(ItemStack gun, Holder holder);
+        /** Cheap: the finish this gun is drawn with for this holder; null when it keeps TaCZ's own texture. */
+        @Nullable
+        Finish finish(ItemStack gun, Holder holder);
 
         /**
-         * Cheap: whether this gun is known to be drawn with glass or an item inside it. Such a gun has to be drawn
-         * at once, part by part, for those to come after it.
+         * Cheap: whether a gun of this finish is known to be drawn with glass or an item inside it. Such a gun has to
+         * be drawn at once, part by part, for those to come after it.
          */
-        boolean layered(ItemStack gun, Holder holder);
+        boolean layered(Finish finish);
 
-        /** How this gun is drawn, or null to keep TaCZ's own texture. Only asked when {@link #paints} said yes. */
+        /** How a gun of this finish is drawn, or null to keep TaCZ's own texture. */
         @Nullable
-        Drawn drawn(ItemStack gun, Holder holder, ResourceLocation original, boolean lod);
+        Drawn drawn(Finish finish, ResourceLocation original, boolean lod);
 
         /** Whether {@link #drawn} would draw it now, for a gun on a display block, which may wait longer. */
-        default boolean ready(ItemStack gun, Holder holder, ResourceLocation original, boolean lod) {
-            return drawn(gun, holder, original, lod) != null;
+        default boolean ready(Finish finish, ResourceLocation original, boolean lod) {
+            return drawn(finish, original, lod) != null;
         }
     }
 
     private static final Source NONE = new Source() {
         @Override
-        public boolean paints(ItemStack gun, Holder holder) {
+        public Finish finish(ItemStack gun, Holder holder) {
+            return null;
+        }
+
+        @Override
+        public boolean layered(Finish finish) {
             return false;
         }
 
         @Override
-        public boolean layered(ItemStack gun, Holder holder) {
-            return false;
-        }
-
-        @Override
-        public Drawn drawn(ItemStack gun, Holder holder, ResourceLocation original, boolean lod) {
+        public Drawn drawn(Finish finish, ResourceLocation original, boolean lod) {
             return null;
         }
     };
+
+    /**
+     * Development: the last full-detail model given its texture in the player's own hand in first person: for whom
+     * the drawing was entered, the id of the finish it had (null for none) and whether it was drawn with one.
+     */
+    public record Seen(Holder holder, @Nullable String finish, boolean drawn) {
+    }
 
     /** One gun being drawn. */
     private static final class Frame {
@@ -88,16 +102,20 @@ public final class GunTextures {
         final boolean plain;
         /** For whom it is drawn, as the hook that entered it worked out before it did. */
         final Holder holder;
+        /** The finish it is drawn with, for that holder; null when it keeps TaCZ's own texture. */
+        @Nullable
+        final Finish finish;
         /** What the gun was given when TaCZ last read its texture; null when it kept TaCZ's own. */
         @Nullable
         Drawn last;
         /** Whether it is drawn in the player's own hand in first person. */
         boolean firstPerson;
 
-        Frame(ItemStack gun, boolean plain, Holder holder) {
+        Frame(ItemStack gun, boolean plain, Holder holder, @Nullable Finish finish) {
             this.gun = gun;
             this.plain = plain;
             this.holder = holder;
+            this.finish = finish;
         }
     }
 
@@ -106,6 +124,10 @@ public final class GunTextures {
 
     private static Source source = NONE;
     private static final ArrayDeque<Frame> drawing = new ArrayDeque<>();
+    /** Development: whether first-person drawings are noted ({@link #note}); off, nothing is. */
+    private static boolean noting;
+    @Nullable
+    private static Seen seen;
 
     private GunTextures() {
     }
@@ -115,8 +137,8 @@ public final class GunTextures {
     }
 
     /**
-     * A gun begins to be drawn, for {@code holder}: whether it is drawn in layers is decided for that holder before it
-     * is noted, and everything asked while it is drawn is asked for the same holder.
+     * A gun begins to be drawn, for {@code holder}: its finish is worked out for that holder before it is noted, and
+     * whether it is drawn in layers, and everything asked while it is drawn, goes by that finish.
      */
     public static void enter(ItemStack gun, Holder holder) {
         if (drawing.size() >= DEEPEST) {
@@ -125,11 +147,12 @@ public final class GunTextures {
                 exit();
             }
         }
+        Finish finish = finish(gun, holder);
         boolean plain = false;
-        if (gun != null && !gun.isEmpty() && layered(gun, holder)) {
+        if (finish != null && layered(finish)) {
             plain = Acceleration.off();
         }
-        drawing.push(new Frame(gun == null ? ItemStack.EMPTY : gun, plain, holder));
+        drawing.push(new Frame(gun == null ? ItemStack.EMPTY : gun, plain, holder, finish));
     }
 
     /** A gun drawn in the player's own hand in first person, for the player ({@link Holder#own}). */
@@ -163,20 +186,24 @@ public final class GunTextures {
         }
         // whatever it was given before is over: TaCZ is choosing again (the far model first, then the gun's own)
         frame.last = null;
-        if (original == null || frame.gun.isEmpty() || !paints(frame.gun, frame.holder)) {
-            return original;
-        }
-        Drawn drawn;
-        try {
-            drawn = source.drawn(frame.gun, frame.holder, original, lod);
-            frame.last = drawn;
-        } catch (RuntimeException e) {
-            disable(e);
-            return original;
+        Drawn drawn = null;
+        if (original != null && frame.finish != null) {
+            try {
+                drawn = source.drawn(frame.finish, original, lod);
+                frame.last = drawn;
+            } catch (RuntimeException e) {
+                disable(e);
+                return original;
+            }
         }
         // outside the try: whatever the meter does must never turn painting off
         if (frame.firstPerson && !lod) {
-            PerfWatch.drawn(frame.gun, drawn);
+            if (frame.finish != null && original != null) {
+                PerfWatch.drawn(frame.gun, drawn);
+            }
+            if (noting) {
+                seen = new Seen(frame.holder, frame.finish == null ? null : frame.finish.id(), drawn != null);
+            }
         }
         return drawn == null ? original : drawn.texture();
     }
@@ -187,13 +214,24 @@ public final class GunTextures {
         return frame == null ? ItemStack.EMPTY : frame.gun;
     }
 
-    /**
-     * For whom the gun being drawn now is drawn, when it is this very stack; {@link Holder#NONE} otherwise. For a hook
-     * TaCZ calls inside that gun's drawing, which has nothing else to tell it.
-     */
-    public static Holder heldAs(ItemStack gun) {
+    /** The finish the gun being drawn now is drawn with; null when none is being drawn, or it keeps its own. */
+    @Nullable
+    public static Finish finish() {
         Frame frame = drawing.peek();
-        return frame != null && frame.gun == gun ? frame.holder : Holder.NONE;
+        return frame == null ? null : frame.finish;
+    }
+
+    /**
+     * Whether this gun is repainted as the drawing it is part of has it: the gun being drawn now, when it is this very
+     * stack, by the finish it was entered with; any other as drawn for no one. For a hook TaCZ calls inside that gun's
+     * drawing, which has nothing else to tell it.
+     */
+    public static boolean paintsAsDrawn(ItemStack gun) {
+        Frame frame = drawing.peek();
+        if (frame != null && frame.gun == gun) {
+            return frame.finish != null && source != NONE;
+        }
+        return paints(gun, Holder.NONE);
     }
 
     /** How the gun being drawn now was last told to be drawn; null when it keeps TaCZ's own texture. */
@@ -208,15 +246,7 @@ public final class GunTextures {
      * display's texture.
      */
     public static boolean paints(ItemStack gun, Holder holder) {
-        if (gun == null || gun.isEmpty()) {
-            return false;
-        }
-        try {
-            return source.paints(gun, holder);
-        } catch (RuntimeException e) {
-            disable(e);
-            return false;
-        }
+        return finish(gun, holder) != null;
     }
 
     /**
@@ -226,24 +256,53 @@ public final class GunTextures {
      * @param original TaCZ's own texture for that model
      */
     public static boolean ready(ItemStack gun, Holder holder, @Nullable ResourceLocation original, boolean lod) {
-        if (original == null || !paints(gun, holder)) {
+        Finish finish = original == null ? null : finish(gun, holder);
+        if (finish == null) {
             return false;
         }
         try {
-            return source.ready(gun, holder, original, lod);
+            return source.ready(finish, original, lod);
         } catch (RuntimeException e) {
             disable(e);
             return false;
         }
     }
 
-    private static boolean layered(ItemStack gun, Holder holder) {
+    @Nullable
+    private static Finish finish(@Nullable ItemStack gun, Holder holder) {
+        if (gun == null || gun.isEmpty()) {
+            return null;
+        }
         try {
-            return source.layered(gun, holder);
+            return source.finish(gun, holder);
+        } catch (RuntimeException e) {
+            disable(e);
+            return null;
+        }
+    }
+
+    private static boolean layered(Finish finish) {
+        try {
+            return source.layered(finish);
         } catch (RuntimeException e) {
             disable(e);
             return false;
         }
+    }
+
+    /**
+     * Development: notes from now on, or no longer, how the player's own gun is drawn in first person ({@link #seen}),
+     * forgetting what was noted before. Nothing drawn depends on it.
+     */
+    public static void note(boolean on) {
+        noting = on;
+        seen = null;
+    }
+
+    /** Development: what was noted last ({@link #note}); null when nothing has been since. */
+    @Nullable
+    public static Seen seen() {
+        return seen;
     }
 
     /** A broken source must not take gun rendering down with it: log once and draw TaCZ's own textures. */

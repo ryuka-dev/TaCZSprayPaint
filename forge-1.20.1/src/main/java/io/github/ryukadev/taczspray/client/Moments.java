@@ -13,6 +13,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.item.ItemStack;
 
+import javax.annotation.Nullable;
+
 /**
  * When something happens to the gun in the player's own hand that its finish answers ({@link Moment}): the clocks
  * the finish's time lines play on.
@@ -88,7 +90,11 @@ public final class Moments {
      * whose finish is the one an inspection of the player's own gun may have begun on.
      */
     public static Reactions.Playing playing(ItemStack gun, Holder holder) {
-        Finish finish = broken || gun.isEmpty() ? null : FinishTextures.finishOf(gun, holder);
-        return finish == null ? Reactions.Playing.NOTHING : CLOCK.playing(finish, Util.getMillis());
+        return playing(broken || gun.isEmpty() ? null : FinishTextures.finishOf(gun, holder));
+    }
+
+    /** As {@link #playing(ItemStack, Holder)}, for the finish such a gun was found to be drawn with (null for none). */
+    public static Reactions.Playing playing(@Nullable Finish finish) {
+        return broken || finish == null ? Reactions.Playing.NOTHING : CLOCK.playing(finish, Util.getMillis());
     }
 }

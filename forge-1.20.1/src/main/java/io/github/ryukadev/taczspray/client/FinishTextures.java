@@ -423,18 +423,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return budget.size() + " textures, " + (budget.bytes() >> 20) + " MB";
     }
 
+    @Nullable
     @Override
-    public boolean paints(ItemStack gun, Holder holder) {
-        return finishOf(gun, holder) != null;
+    public Finish finish(ItemStack gun, Holder holder) {
+        return finishOf(gun, holder);
     }
 
     @Override
-    public boolean layered(ItemStack gun, Holder holder) {
-        if (layered.isEmpty() || stale) {
-            return false;
-        }
-        Finish finish = finishOf(gun, holder);
-        return finish != null && layered.contains(finish.id());
+    public boolean layered(Finish finish) {
+        return !layered.isEmpty() && !stale && layered.contains(finish.id());
     }
 
     /** What a finish does of its own; nothing for one not drawn yet, which is then not in a hand. */
@@ -452,22 +449,31 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return LookResolver.of(gun, holder);
     }
 
-    /** The texture alone, as {@link #drawn} gives it. */
+    /** The texture alone, as {@link #drawn} gives it for the gun's finish for this holder. */
     @Nullable
     public ResourceLocation texture(ItemStack gun, Holder holder, ResourceLocation original, boolean lod) {
         GunTextures.Drawn drawn = drawn(gun, holder, original, lod);
         return drawn == null ? null : drawn.texture();
     }
 
+    /** As {@link #drawn(Finish, ResourceLocation, boolean)} for the gun's finish for this holder. */
     @Nullable
-    @Override
-    public GunTextures.Drawn drawn(ItemStack gun, Holder holder, ResourceLocation original, boolean lod) {
+    private GunTextures.Drawn drawn(ItemStack gun, Holder holder, ResourceLocation original, boolean lod) {
         if (!Minecraft.getInstance().isSameThread()) {
             return null;
         }
         Finish finish = finishOf(gun, holder);
         if (finish == null) {
             Meter.RENDER.waited(Meter.Wait.NONE);
+            return null;
+        }
+        return drawn(finish, original, lod);
+    }
+
+    @Nullable
+    @Override
+    public GunTextures.Drawn drawn(Finish finish, ResourceLocation original, boolean lod) {
+        if (!Minecraft.getInstance().isSameThread()) {
             return null;
         }
         if (stale) {
@@ -509,7 +515,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (found.moving() != null && !lod) {
             Moving moving = found.moving();
             try {
-                moving.repaint(now, moving.reactions.lights() ? Moments.playing(gun, holder)
+                moving.repaint(now, moving.reactions.lights() ? Moments.playing(finish)
                         : Reactions.Playing.NOTHING);
             } catch (RuntimeException e) {
                 // it stays as it was last painted, and stops moving; nothing else is touched
@@ -920,10 +926,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     /** Whether the texture for a gun on a display block is ready, composing it if it may be; see {@link #DISPLAYS_MB}. */
     @Override
-    public boolean ready(ItemStack gun, Holder holder, ResourceLocation original, boolean lod) {
+    public boolean ready(Finish finish, ResourceLocation original, boolean lod) {
         ceiling = DISPLAYS_MB << 20;
         try {
-            return drawn(gun, holder, original, lod) != null;
+            return drawn(finish, original, lod) != null;
         } finally {
             ceiling = BUDGET_MB << 20;
         }
