@@ -19,7 +19,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -30,7 +32,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -51,7 +55,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -62,7 +68,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -106,13 +114,17 @@
       "near_keys": {
         "882cbde8f5d987ae93165ecd1aeb5c7f6844242c36f66edd5b090a4e2f185db0": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "5ea2db0ed873228e4cc8851ebd18cafcb8c70036528c7eaf0610820189699598": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -156,13 +168,17 @@
       "near_keys": {
         "882cbde8f5d987ae93165ecd1aeb5c7f6844242c36f66edd5b090a4e2f185db0": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "5ea2db0ed873228e4cc8851ebd18cafcb8c70036528c7eaf0610820189699598": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -174,7 +190,9 @@
       "near_keys": {
         "11709a354859dd4b74d5a634d539592902603106ede84dd8387392cbd6ccfb01": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -187,7 +205,9 @@
       "near_keys": {
         "11709a354859dd4b74d5a634d539592902603106ede84dd8387392cbd6ccfb01": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -250,13 +270,17 @@
       "near_keys": {
         "16a93a281c0461a3eba5f4daa2ff5d2469b92dd623984c26bd630e38cc0f6e30": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "c95b8965fc295028eeddf73b1d5930f380a665a0bd9c96b0ae8c869920ac7c24": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -318,13 +342,17 @@
       "near_keys": {
         "16a93a281c0461a3eba5f4daa2ff5d2469b92dd623984c26bd630e38cc0f6e30": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "c95b8965fc295028eeddf73b1d5930f380a665a0bd9c96b0ae8c869920ac7c24": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -340,13 +368,17 @@
       "near_keys": {
         "250c2ebbe137de646d241298382105d7bcb09d0aeb2f1616de83d8b5826e0efa": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "0bc370bedde94825836a15734a881fb1700069b0430a536b6c4d60688b32435f": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -362,13 +394,17 @@
       "near_keys": {
         "250c2ebbe137de646d241298382105d7bcb09d0aeb2f1616de83d8b5826e0efa": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "0bc370bedde94825836a15734a881fb1700069b0430a536b6c4d60688b32435f": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -448,13 +484,17 @@
       "near_keys": {
         "ed858168806c27d1ac115074a6c2e0bac88c6ee3c5373bbd55d7259e825c8455": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "d02a2c846a6f76523275234a13325a574a98c1dbac40436acc7265ce17bdf249": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -498,7 +538,9 @@
         ],
         "ed858168806c27d1ac115074a6c2e0bac88c6ee3c5373bbd55d7259e825c8455": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -508,7 +550,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -548,7 +592,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -558,7 +604,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -598,7 +646,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -608,7 +658,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -648,7 +700,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -658,7 +712,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -698,7 +754,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -708,7 +766,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -729,7 +789,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -740,7 +802,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -761,7 +825,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -772,7 +838,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -793,7 +861,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -804,7 +874,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -825,7 +897,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -836,7 +910,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -857,7 +933,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -868,7 +946,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -889,7 +969,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -900,7 +982,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -921,7 +1005,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -932,7 +1018,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -953,7 +1041,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -964,7 +1054,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -984,7 +1076,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -994,7 +1088,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1014,7 +1110,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -1024,7 +1122,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1066,13 +1166,17 @@
       "near_keys": {
         "3a37a0021c979898dbb416d2817c1d2a7a2b8a82b0b0bf3cff2b73f2c6bdf34a": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "ab7ba1ecfba7ec30b12b17c760d829335b5e42f665e4806889f9ad87ac2294e0": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1088,7 +1192,9 @@
       "near_keys": {
         "3a37a0021c979898dbb416d2817c1d2a7a2b8a82b0b0bf3cff2b73f2c6bdf34a": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ],
         "60a864e8b31d65e79309006dd7b90668b984a04c07d880e07fd7cafe886f1995": [
           "1.1.7-hotfix",
@@ -1104,7 +1210,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1125,7 +1233,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -1136,7 +1246,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1157,7 +1269,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -1168,7 +1282,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1191,7 +1307,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -1202,7 +1320,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1225,7 +1345,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -1236,7 +1358,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1252,13 +1376,17 @@
       "near_keys": {
         "43ceddf895ce0c2c2a57b6faa2d755183d1406cca1beb8502028780d8dc2ff4a": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "d8e244e9ad64dfd694bd0644cdefc12bf5b523330b1d12987a0688e717be5b43": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1274,13 +1402,17 @@
       "near_keys": {
         "43ceddf895ce0c2c2a57b6faa2d755183d1406cca1beb8502028780d8dc2ff4a": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "d8e244e9ad64dfd694bd0644cdefc12bf5b523330b1d12987a0688e717be5b43": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1342,13 +1474,17 @@
       "near_keys": {
         "6824bcc9f570f5101deb5d5a7206fd927a7de382f0ec3dc43b4fc3a68e534841": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "579ed26b931ba714add7dde5bb4fa705ef2d4064e419812c83693e05e7ada7fd": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1390,7 +1526,9 @@
         ],
         "6824bcc9f570f5101deb5d5a7206fd927a7de382f0ec3dc43b4fc3a68e534841": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -1400,7 +1538,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1462,13 +1602,17 @@
       "near_keys": {
         "8ca41bd84eee6e465f87d2327af65fcc36456d95630388b96a3f77e10dbad7bf": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "35e2829a879116f989ef983645cf8658eb0747528a4372213b1e6b982e154095": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1530,13 +1674,17 @@
       "near_keys": {
         "8ca41bd84eee6e465f87d2327af65fcc36456d95630388b96a3f77e10dbad7bf": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "35e2829a879116f989ef983645cf8658eb0747528a4372213b1e6b982e154095": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1554,7 +1702,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -1562,7 +1712,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1580,7 +1732,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -1588,7 +1742,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1628,7 +1784,9 @@
       "near_keys": {
         "65bf233587ff7cd6f5707efa14bcf31c76f5d0d5e03217d355851a195e90af52": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ],
         "c0089f9e8baef9fbc0899677cc3e3e2a2b8ea21112d1c60d8a6f2b2a588d2085": [
           "1.1.8-hotfix",
@@ -1640,7 +1798,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1680,7 +1840,9 @@
       "near_keys": {
         "65bf233587ff7cd6f5707efa14bcf31c76f5d0d5e03217d355851a195e90af52": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ],
         "c0089f9e8baef9fbc0899677cc3e3e2a2b8ea21112d1c60d8a6f2b2a588d2085": [
           "1.1.8-hotfix",
@@ -1692,7 +1854,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1708,13 +1872,17 @@
       "near_keys": {
         "b4c83234f419e73fe8a1f171fa280cb1c10c45684b4384d411cecd506936a620": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "f6f463bdfb91f1745557cdbd49d3786d4fde5898931099cd15c89b7bd8065f70": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1730,13 +1898,17 @@
       "near_keys": {
         "b4c83234f419e73fe8a1f171fa280cb1c10c45684b4384d411cecd506936a620": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "f6f463bdfb91f1745557cdbd49d3786d4fde5898931099cd15c89b7bd8065f70": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1752,13 +1924,17 @@
       "near_keys": {
         "39babe176adb0cdbd0ba8a2c5afb074aab2386f52b2d399f2806f892f1a13ef0": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "082b8923c436b3acddc7c2e4f8f454de93a28f0427ca9753812a0b5cb0feb5da": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1774,13 +1950,17 @@
       "near_keys": {
         "39babe176adb0cdbd0ba8a2c5afb074aab2386f52b2d399f2806f892f1a13ef0": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "082b8923c436b3acddc7c2e4f8f454de93a28f0427ca9753812a0b5cb0feb5da": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1818,13 +1998,17 @@
       "near_keys": {
         "57260022ed7729927755a5767a54f615558cbc18be4ec15fc160d0041b1dbd75": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "c367edf2b95fe5729f1d43b7eba2a1d0bf240b43a211e4eaf08af6de30ff8baf": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1840,7 +2024,9 @@
       "near_keys": {
         "57260022ed7729927755a5767a54f615558cbc18be4ec15fc160d0041b1dbd75": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ],
         "e2d8979a490240334e58d5e01b5bf3e2a4f123c288c1f6a6a706f1cfeb061a80": [
           "1.1.8-hotfix",
@@ -1852,7 +2038,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1870,7 +2058,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -1878,7 +2068,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1896,7 +2088,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -1904,7 +2098,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1924,7 +2120,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -1934,7 +2132,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -1954,7 +2154,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -1964,7 +2166,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2010,13 +2214,17 @@
       "near_keys": {
         "ca4ab5dd82062409facd77f1bf67b4591bfd0a5633b8df6859e584692bbe139b": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "fb96ecf6cfcb753a53fb31328fa7a0503e83715cd4aba1423c8fbe51a5ea3a93": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2062,13 +2270,17 @@
       "near_keys": {
         "ca4ab5dd82062409facd77f1bf67b4591bfd0a5633b8df6859e584692bbe139b": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "fb96ecf6cfcb753a53fb31328fa7a0503e83715cd4aba1423c8fbe51a5ea3a93": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2130,13 +2342,17 @@
       "near_keys": {
         "2795828537b7825fe28172a8d55c67311f375bfd607726ca37d6ad5fa68ac446": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "31bc8b4bf9682473d54c770592f6152da77045e5b05b9c27ec7380993a6162c6": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2198,13 +2414,17 @@
       "near_keys": {
         "2795828537b7825fe28172a8d55c67311f375bfd607726ca37d6ad5fa68ac446": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "31bc8b4bf9682473d54c770592f6152da77045e5b05b9c27ec7380993a6162c6": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2242,7 +2462,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ],
         "d7287e2cf51e9dfb711c9c37cad5deb28c6381dc38f36b1aa45b6b3ad8683750": [
           "1.1.7-hotfix",
@@ -2256,7 +2478,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2316,7 +2540,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -2324,7 +2550,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2340,13 +2568,17 @@
       "near_keys": {
         "a3ca12071fae94140b9a7481765c98c3915b5d25ddd7e97367b0144651d2cfd4": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "46b59a898b0dc274f910d5189c67a5a6ccb9efdd609cc4fe4e800434e3f58d6c": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2362,13 +2594,17 @@
       "near_keys": {
         "a3ca12071fae94140b9a7481765c98c3915b5d25ddd7e97367b0144651d2cfd4": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "46b59a898b0dc274f910d5189c67a5a6ccb9efdd609cc4fe4e800434e3f58d6c": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2380,7 +2616,9 @@
       "near_keys": {
         "8bbdbe6705c18b2e80fa0e6902fd7b47ab79377df60e871e79fff6be5c6dc3db": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -2393,7 +2631,9 @@
       "near_keys": {
         "8bbdbe6705c18b2e80fa0e6902fd7b47ab79377df60e871e79fff6be5c6dc3db": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -2415,7 +2655,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -2426,7 +2668,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2447,7 +2691,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -2458,7 +2704,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2479,7 +2727,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -2490,7 +2740,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2534,13 +2786,17 @@
       "near_keys": {
         "bbcb85558faa08e2e33c9618d73b4a1cb7c7dfb1cb2f20a035710dc8490fe75e": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "80d92e96e04039bad4faa054aa3c631de82c31032e172398871436eb76ddbaf1": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2561,7 +2817,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -2572,7 +2830,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2593,7 +2853,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -2604,7 +2866,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2684,13 +2948,17 @@
       "near_keys": {
         "fbf1f6b67867d80a322346a0a37794174c21d9a58a72ed144de4758d2bdda3b4": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "fd2ddfb22eac3225cab86984656296fa0e753bd2bcc75e1dc5f3d78261a677f4": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2754,13 +3022,17 @@
       "near_keys": {
         "fbf1f6b67867d80a322346a0a37794174c21d9a58a72ed144de4758d2bdda3b4": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "fd2ddfb22eac3225cab86984656296fa0e753bd2bcc75e1dc5f3d78261a677f4": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2781,7 +3053,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -2792,7 +3066,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2813,7 +3089,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -2824,7 +3102,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2845,7 +3125,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -2856,7 +3138,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2877,7 +3161,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -2888,7 +3174,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2932,13 +3220,17 @@
       "near_keys": {
         "c94285005d66aa164431626250ed4a70e9f62fdf22587025a0afaaf7e28a076c": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "be911e97e5072a8355798b0949e0cf683a160b149639dafddeb73fefc2577e66": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2961,7 +3253,9 @@
         ],
         "c94285005d66aa164431626250ed4a70e9f62fdf22587025a0afaaf7e28a076c": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -2972,7 +3266,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -2990,7 +3286,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -2998,7 +3296,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3016,7 +3316,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -3024,7 +3326,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3036,7 +3340,9 @@
       "near_keys": {
         "80784d8cdca87520ab9b816c4fe744f5952920361d0e010da70856b2c138f75e": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -3049,7 +3355,9 @@
       "near_keys": {
         "80784d8cdca87520ab9b816c4fe744f5952920361d0e010da70856b2c138f75e": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -3071,7 +3379,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -3082,7 +3392,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3103,7 +3415,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -3114,7 +3428,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3176,13 +3492,17 @@
       "near_keys": {
         "00bcd51fceebdda2d316886f7b78cd032c6e9c1a9dd0d627d7b0ac4a220f181e": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "4c87905bc7ff235f7fff329bc384ca3a6b0a86154f52ad485c2e50121df6f729": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3226,13 +3546,17 @@
       "near_keys": {
         "00bcd51fceebdda2d316886f7b78cd032c6e9c1a9dd0d627d7b0ac4a220f181e": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "4c87905bc7ff235f7fff329bc384ca3a6b0a86154f52ad485c2e50121df6f729": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3248,13 +3572,17 @@
       "near_keys": {
         "eee4d07789a21eef2c85237a6eda43ad6900b047dc60441a79a4a93ebb1aa848": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "fac25f2fd59d49c26340ef281a263c039aeb58f86f8a677fc30e2b1845152ea7": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3270,13 +3598,17 @@
       "near_keys": {
         "eee4d07789a21eef2c85237a6eda43ad6900b047dc60441a79a4a93ebb1aa848": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "fac25f2fd59d49c26340ef281a263c039aeb58f86f8a677fc30e2b1845152ea7": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3292,13 +3624,17 @@
       "near_keys": {
         "e54514c5013a4bc9ad41a35126bdf174f74f3838bd0a36f0236d72669c04a2f2": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "94da81da36e7bd28f55a26eb424c4b07e119809e2948bf7596abc1c04a102f54": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3314,13 +3650,17 @@
       "near_keys": {
         "e54514c5013a4bc9ad41a35126bdf174f74f3838bd0a36f0236d72669c04a2f2": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "94da81da36e7bd28f55a26eb424c4b07e119809e2948bf7596abc1c04a102f54": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3336,7 +3676,9 @@
       "near_keys": {
         "a0adfeb7de29ac459d371048072a8ad1ac567094d340ff0d1311383979bface1": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ],
         "b981374a75a9725c5538d795de1ec697b60cb8e3bb83b1e4a0459505a6e3c254": [
           "1.1.6-hotfix",
@@ -3354,7 +3696,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3370,7 +3714,9 @@
       "near_keys": {
         "a0adfeb7de29ac459d371048072a8ad1ac567094d340ff0d1311383979bface1": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ],
         "b981374a75a9725c5538d795de1ec697b60cb8e3bb83b1e4a0459505a6e3c254": [
           "1.1.6-hotfix",
@@ -3388,7 +3734,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3409,7 +3757,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -3420,7 +3770,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3441,7 +3793,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -3452,7 +3806,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3464,7 +3820,9 @@
       "near_keys": {
         "3039c33b751decb0dc29388d1138bf3f3111ebb9eac91ff65590e81b9c6ab2e8": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -3477,7 +3835,9 @@
       "near_keys": {
         "3039c33b751decb0dc29388d1138bf3f3111ebb9eac91ff65590e81b9c6ab2e8": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -3498,7 +3858,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -3508,7 +3870,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3528,7 +3892,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -3538,7 +3904,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3558,7 +3926,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ],
         "bdbe7602a80fd6c61d091eac96292e59e097f37a4662ebce139398f611b1e8f5": [
           "1.1.6-hotfix"
@@ -3572,7 +3942,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3592,7 +3964,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ],
         "bdbe7602a80fd6c61d091eac96292e59e097f37a4662ebce139398f611b1e8f5": [
           "1.1.6-hotfix"
@@ -3606,7 +3980,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3618,7 +3994,9 @@
       "near_keys": {
         "42330f8e9396c6d09929d1a0c91056b1e0933f2d0f75b874c08fee03eccea2ff": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -3631,7 +4009,9 @@
       "near_keys": {
         "42330f8e9396c6d09929d1a0c91056b1e0933f2d0f75b874c08fee03eccea2ff": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -3650,7 +4030,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -3658,7 +4040,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3676,7 +4060,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -3684,7 +4070,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3705,7 +4093,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -3716,7 +4106,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3737,7 +4129,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -3748,7 +4142,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3810,13 +4206,17 @@
       "near_keys": {
         "3e4aa9afea8df10577ca65f10c747dcfbf4c189c2de42b8b3025b6e11423cc28": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "c823f165a3c42f991e382a63587a0bddae71e74baf5175996879d9d57091e67f": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3878,13 +4278,17 @@
       "near_keys": {
         "3e4aa9afea8df10577ca65f10c747dcfbf4c189c2de42b8b3025b6e11423cc28": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "c823f165a3c42f991e382a63587a0bddae71e74baf5175996879d9d57091e67f": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -3946,13 +4350,17 @@
       "near_keys": {
         "95783da4445cb37d5ff228cc98e50d00c805a7dde4fd988d574bf391b8afa950": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "2c4889bbfc3ed37c2ea9a005d41416e83febd84759a7445ca48900649e7c8322": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4014,13 +4422,17 @@
       "near_keys": {
         "95783da4445cb37d5ff228cc98e50d00c805a7dde4fd988d574bf391b8afa950": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "2c4889bbfc3ed37c2ea9a005d41416e83febd84759a7445ca48900649e7c8322": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4066,13 +4478,17 @@
       "near_keys": {
         "bdc17d4ecbbbef0d0e4c780acd29bda21add9a1375869d63bce6c654a6da5078": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "fb556426c19877cb10bbca37a4931f56566882fcda1db85723968caaefe48c71": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4118,13 +4534,17 @@
       "near_keys": {
         "bdc17d4ecbbbef0d0e4c780acd29bda21add9a1375869d63bce6c654a6da5078": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "fb556426c19877cb10bbca37a4931f56566882fcda1db85723968caaefe48c71": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4140,13 +4560,17 @@
       "near_keys": {
         "f300229d9956e904e614e8e8fd14000e8c5a8f0c9bbe4a47b63aced6c3da4307": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "22e0b0b2855f29e4434ef7669e017678536999c108933d188ace85fb2f40b01e": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4162,13 +4586,17 @@
       "near_keys": {
         "f300229d9956e904e614e8e8fd14000e8c5a8f0c9bbe4a47b63aced6c3da4307": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "22e0b0b2855f29e4434ef7669e017678536999c108933d188ace85fb2f40b01e": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4212,13 +4640,17 @@
       "near_keys": {
         "51741ad073a104df171cf7989effaa86efb741c70d4ba489b647fe0513511fb1": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "ed7aa67049649c7141d17e142777192ce7524d010ab5be2a90917f4a72dc1921": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4239,7 +4671,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -4250,7 +4684,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4270,7 +4706,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -4280,7 +4718,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4300,7 +4740,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -4310,7 +4752,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4326,7 +4770,9 @@
       "near_keys": {
         "33ce724f49d590bc32493c18df7ed6b2dde4b9aa6d84c0061d05353654459ba0": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ],
         "86a5e2b3559d04750d550c1c231c73815077d397772c296baeb439c7750aa52c": [
           "1.1.6-hotfix",
@@ -4344,7 +4790,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4360,7 +4808,9 @@
       "near_keys": {
         "33ce724f49d590bc32493c18df7ed6b2dde4b9aa6d84c0061d05353654459ba0": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ],
         "86a5e2b3559d04750d550c1c231c73815077d397772c296baeb439c7750aa52c": [
           "1.1.6-hotfix",
@@ -4378,7 +4828,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4422,13 +4874,17 @@
       "near_keys": {
         "5fbcc14f7503f721c1cc755b210d19ba8c9bd23ae279bafd29dc859cca2ef19d": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "4324d47105e53ebead820d8da2eb6c0bd464f1b28e89395c295957983227dd14": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4449,7 +4905,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -4460,7 +4918,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4472,7 +4932,9 @@
       "near_keys": {
         "9f2b359d028f0f774346f46aae99890ee1a7bc342a1c643aadd624e9d6ec415d": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -4485,7 +4947,9 @@
       "near_keys": {
         "9f2b359d028f0f774346f46aae99890ee1a7bc342a1c643aadd624e9d6ec415d": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -4524,13 +4988,17 @@
       "near_keys": {
         "47cc19e9c02be22e64bad6f2414c9d76478675c06fc5dcf944f0e509f3c1e4d7": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "c4efaf1512242dbb1153e7c4a30cb450a852ae6bf9db7410f8e946a8d3ba6e3d": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4568,13 +5036,17 @@
       "near_keys": {
         "47cc19e9c02be22e64bad6f2414c9d76478675c06fc5dcf944f0e509f3c1e4d7": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "c4efaf1512242dbb1153e7c4a30cb450a852ae6bf9db7410f8e946a8d3ba6e3d": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4612,13 +5084,17 @@
       "near_keys": {
         "c5f65dd34274a9797269769266202ff6e0060358fe972e4ce82c5516ba44d4e1": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "ca68edf734aef31b6e3bc7e818165e409812f8a79d6f537f8026893537559ffc": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4656,13 +5132,17 @@
       "near_keys": {
         "c5f65dd34274a9797269769266202ff6e0060358fe972e4ce82c5516ba44d4e1": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "ca68edf734aef31b6e3bc7e818165e409812f8a79d6f537f8026893537559ffc": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4678,13 +5158,17 @@
       "near_keys": {
         "baa827efe6a5e90836a7b5adab64f169a866042d489d2deadc94e572db087652": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "b3bbc857a6d376766453fe305bc141d3c6c5aecf7cd3ca81bcad59f0c081e04c": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4700,13 +5184,17 @@
       "near_keys": {
         "baa827efe6a5e90836a7b5adab64f169a866042d489d2deadc94e572db087652": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "b3bbc857a6d376766453fe305bc141d3c6c5aecf7cd3ca81bcad59f0c081e04c": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4738,7 +5226,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -4748,7 +5238,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4780,7 +5272,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -4790,7 +5284,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4834,13 +5330,17 @@
       "near_keys": {
         "9ae720fab88ec72bf1cc52ca83cae38aedcfdf3f0d055c592362f68b6d5969b1": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "eec3174a3e1e9e7c4e68994d34183804a0e95391ef35319db3344cfbffe0e325": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4861,7 +5361,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -4872,7 +5374,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4893,7 +5397,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -4904,7 +5410,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4925,7 +5433,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
@@ -4936,7 +5446,9 @@
           "1.1.8-hotfix",
           "1.1.8-hotfix2",
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -4948,7 +5460,9 @@
       "near_keys": {
         "073c5c9ab8e4e83b30c96bf41826774dd3fa08a19aa04dd7ea56fbd0df918177": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -4961,7 +5475,9 @@
       "near_keys": {
         "073c5c9ab8e4e83b30c96bf41826774dd3fa08a19aa04dd7ea56fbd0df918177": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {}
@@ -5006,13 +5522,17 @@
       "near_keys": {
         "35155dce80d58d777a793e3489a8cfb12c8a7343e73bf7bfdf662d89cc654da0": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "03b81b900e8966d6524a344aa0ce81101e2ca03d20244b244ddac432fbad35d8": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -5056,13 +5576,17 @@
       "near_keys": {
         "35155dce80d58d777a793e3489a8cfb12c8a7343e73bf7bfdf662d89cc654da0": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "03b81b900e8966d6524a344aa0ce81101e2ca03d20244b244ddac432fbad35d8": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -5106,13 +5630,17 @@
       "near_keys": {
         "6a62fe39b53850bed1dc426006b228005f66d07b5ee479f01a86e829b727befa": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "0e6e8cd9fa2960b5fe9ddd5d527d789a3e3308bae6707333079b6a3d3fdcf235": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     },
@@ -5156,13 +5684,17 @@
       "near_keys": {
         "6a62fe39b53850bed1dc426006b228005f66d07b5ee479f01a86e829b727befa": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       },
       "far_keys": {
         "0e6e8cd9fa2960b5fe9ddd5d527d789a3e3308bae6707333079b6a3d3fdcf235": [
           "1.2.0-hotfix forge",
-          "1.2.0-hotfix neoforge"
+          "1.2.0-hotfix neoforge",
+          "1.2.0-hotfix2 forge",
+          "1.2.0-hotfix2 neoforge"
         ]
       }
     }
