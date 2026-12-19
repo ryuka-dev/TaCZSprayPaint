@@ -40,7 +40,13 @@ import java.util.zip.ZipFile;
  * {@code -Pwrite} writes them, all together; {@code -Paccept=<gun>,...} takes a change to those guns' regions (after a
  * change to their rules in {@code guns.json}). Refused, it prints why and writes nothing.
  *
- * <p>Arguments: the repository's root, then {@code --write}, {@code --accept=<gun>,...}.
+ * <p>A family new to the tables ({@code -PnewFamily=<family>}) is the owner's decision, and more than the tables
+ * ({@link FreezePlan}); the families of the release list must be the game's ({@link GunSpec#RELEASES}). Every jar is
+ * held to its SHA-256 in the list first.
+ *
+ * <p>After writing: {@code ./gradlew build}, which holds the records and the tables to each other.
+ *
+ * <p>Arguments: the repository's root, then {@code --write}, {@code --accept=<gun>,...}, {@code --new-family=<f>,...}.
  */
 public final class RegionFreeze {
     private static final String FINISHES = "common/src/main/resources/assets/taczspray/finishes/";
@@ -63,17 +69,33 @@ public final class RegionFreeze {
         Path root = Path.of(args[0]).toAbsolutePath().normalize();
         boolean write = false;
         Set<String> accept = new TreeSet<>();
+        Set<String> newFamily = new TreeSet<>();
         for (String a : Arrays.asList(args).subList(1, args.length)) {
             if (a.equals("--write")) {
                 write = true;
             } else if (a.startsWith("--accept=")) {
                 Arrays.stream(a.substring("--accept=".length()).split(",")).map(String::trim)
                         .filter(s -> !s.isEmpty()).forEach(accept::add);
+            } else if (a.startsWith("--new-family=")) {
+                Arrays.stream(a.substring("--new-family=".length()).split(",")).map(String::trim)
+                        .filter(s -> !s.isEmpty()).forEach(newFamily::add);
             } else {
                 fail("unknown argument " + a);
             }
         }
         List<Releases.Release> releases = Releases.read(root);
+        if (!new TreeSet<>(Releases.families(releases)).equals(new TreeSet<>(GunSpec.RELEASES))) {
+            fail("the families of tools/tacz-releases.json " + Releases.families(releases) + " are not the game's, "
+                    + "GunSpec.RELEASES " + new TreeSet<>(GunSpec.RELEASES) + ": a release is of the family the game "
+                    + "takes it for (the newest not past its version); a new family is the owner's decision and a change "
+                    + "to the game's code first");
+        }
+        for (Releases.Release r : releases) {
+            String wrongJar = Releases.verify(root, r);
+            if (wrongJar != null) {
+                fail(wrongJar);
+            }
+        }
         GunSpec spec = GunSpec.read(Files.readAllBytes(root.resolve(SPEC)));
         Map<String, String> rules = new TreeMap<>();
         spec.guns().forEach(g -> rules.put(g, FreezePlan.rulesHash(spec.rules(g))));
@@ -86,6 +108,7 @@ public final class RegionFreeze {
 
         long start = System.nanoTime();
         List<FreezePlan.Generated> generated = new ArrayList<>();
+        List<FreezePlan.Pack> packs = new ArrayList<>();
         List<String> wrong = new ArrayList<>();
         int threads = Integer.getInteger("taczspray.freeze.threads",
                 Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2)));
@@ -102,6 +125,7 @@ public final class RegionFreeze {
                 Map<String, Future<Got>> mine = new LinkedHashMap<>();
                 int guns = 0;
                 try (ZipFile zip = new ZipFile(jar.toFile())) {
+                    packs.add(new FreezePlan.Pack(label, r.family(), r.unpack(), JarPack.guns(zip)));
                     GunInputs.Files files = JarPack.files(zip);
                     for (String gun : spec.guns()) {
                         if (!JarPack.has(zip, gun)) {
@@ -159,7 +183,7 @@ public final class RegionFreeze {
         });
         releases.stream().filter(r -> listed.contains(Releases.label(r, releases))).forEach(r -> tabled.add(r.family()));
         FreezePlan.Outcome plan = FreezePlan.plan(new FreezePlan.Input(Releases.families(releases), tabled, regions, sha,
-                recorded, rules, generated, accept, painted(root.resolve(PAINTED))));
+                recorded, rules, generated, accept, painted(root.resolve(PAINTED)), packs, newFamily));
         plan.notes().forEach(n -> System.out.println("  " + n));
         if (plan.refused()) {
             plan.refusals().forEach(w -> System.out.println("  refused: " + w));
@@ -200,14 +224,54 @@ public final class RegionFreeze {
             System.out.println("regionFreeze: " + changes + " changes, not written (-Pwrite writes them)");
             return;
         }
-        // every file written beside its place first, then all put in place
+        swap(out);
+        System.out.println("regionFreeze: written " + changes + " changes; now ./gradlew build");
+    }
+
+    /**
+     * Puts every file in place, or none: each is written beside its place first and the old ones kept aside, then put in
+     * place one by one; when any step fails, every file put in place goes back to the old one.
+     */
+    static void swap(Map<Path, String> out) throws IOException {
         for (Map.Entry<Path, String> o : out.entrySet()) {
             Files.writeString(temp(o.getKey()), o.getValue(), StandardCharsets.UTF_8);
         }
-        for (Path p : out.keySet()) {
-            Files.move(temp(p), p, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        List<Path> kept = new ArrayList<>();
+        List<Path> placed = new ArrayList<>();
+        try {
+            for (Path p : out.keySet()) {
+                Files.copy(p, old(p), StandardCopyOption.REPLACE_EXISTING);
+                kept.add(p);
+            }
+            for (Path p : out.keySet()) {
+                Files.move(temp(p), p, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                placed.add(p);
+            }
+        } catch (IOException | RuntimeException e) {
+            Set<Path> stuck = new java.util.LinkedHashSet<>();
+            for (Path p : placed) {
+                try {
+                    Files.move(old(p), p, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (IOException x) {
+                    stuck.add(p);
+                }
+            }
+            for (Path p : out.keySet()) {
+                Files.deleteIfExists(temp(p));
+                if (!stuck.contains(p)) {
+                    Files.deleteIfExists(old(p));
+                }
+            }
+            throw new IOException(stuck.isEmpty() ? "nothing written: " + e : "written in part: put these back from "
+                    + "their .old copies (or git restore): " + stuck, e);
         }
-        System.out.println("regionFreeze: written " + changes + " changes");
+        for (Path p : kept) {
+            Files.deleteIfExists(old(p));
+        }
+    }
+
+    private static Path old(Path p) {
+        return p.resolveSibling(p.getFileName() + ".old");
     }
 
     private static Got generate(GunInputs in, GunSpec spec, GunSpec.Cover cover, String family) {

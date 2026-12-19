@@ -136,8 +136,9 @@ tasks.register('regionCensus', Test) {
 
 // The region tables: regions.json, layouts.json, the frozen hashes (regions-sha.json) and the generator version's record
 // (region-version.json), from every region of every release jar tools/tacz-releases.json lists (RegionFreeze, FreezePlan).
-// Only checks and prints the changes, or "no changes"; -Pwrite writes them, -Paccept=<gun>,... takes a change to those
-// guns' regions (* for every gun)
+// Only checks and prints the changes, or "no changes"; -Pwrite writes them (then ./gradlew build), -Paccept=<gun>,...
+// takes a change to those guns' regions (* for every gun), -PnewFamily=<family> a family new to the tables once the
+// owner has decided on it
 tasks.register('regionFreeze', JavaExec) {
     description = 'Checks, and with -Pwrite writes, the region tables against every supported TaCZ release'
     group = 'build'
@@ -151,6 +152,9 @@ tasks.register('regionFreeze', JavaExec) {
         }
         if (project.findProperty('accept')) {
             a << "--accept=${project.findProperty('accept')}"
+        }
+        if (project.findProperty('newFamily')) {
+            a << "--new-family=${project.findProperty('newFamily')}"
         }
         args = a
     }

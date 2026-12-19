@@ -19,6 +19,16 @@ final class JarPack {
         return zip.getEntry(PACK + GunInputs.displayPath(gun)) != null;
     }
 
+    /** Every gun the release's default gun pack has: each display file's name. */
+    static java.util.Set<String> guns(ZipFile zip) {
+        String dir = PACK + "display/guns/";
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        zip.stream().map(ZipEntry::getName).filter(n -> n.startsWith(dir) && n.endsWith("_display.json")
+                        && n.indexOf('/', dir.length()) < 0)
+                .forEach(n -> out.add(n.substring(dir.length(), n.length() - "_display.json".length())));
+        return out;
+    }
+
     static GunInputs.Files files(ZipFile zip) {
         return new GunInputs.Files() {
             @Override

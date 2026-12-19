@@ -23,10 +23,13 @@ import java.util.TreeSet;
  * are and every region the supported releases give, the tables as they are to be, or why not.
  *
  * <ul>
- *   <li>The releases of one family must give one region (every file alike); otherwise the family is not one.
+ *   <li>The releases of one family must give one region (every file alike); otherwise the family is not one. The
+ *       release of a family {@code tools/extract.py} unpacks must have every gun another release of it has, or the
+ *       gates and exports that read the unpacked pack would miss them.
+ *   <li>A family new to the tables is refused unless named: it is the owner's decision, and more than the tables.
  *   <li>Names only grow: a (gun, cover, family) keeps the directory {@code regions.json} gives it. A directory whose
  *       files changed is refused unless its gun is accepted; accepted, it is refused again when the gun's rules in
- *       {@code guns.json} are the ones its files were recorded with (then the generator changed, and
+ *       {@code guns.json} are ones it was recorded with under other files (then the generator changed, and
  *       {@link RegionGenerator#VERSION} has to go up), and otherwise its hashes are replaced and the hand-painted
  *       finishes painted on it are listed. A directory whose families no longer give one region (a split), or two of a
  *       cover that come to give the same (a merge), are refused.
@@ -46,6 +49,10 @@ final class FreezePlan {
                      int[] size, @Nullable int[] far, String nearKey, @Nullable String farKey) {
     }
 
+    /** A release's default gun pack: the guns it has (all of them, not only those guns.json rules). */
+    record Pack(String label, String family, boolean unpack, Set<String> guns) {
+    }
+
     /**
      * What the plan starts from.
      *
@@ -59,11 +66,18 @@ final class FreezePlan {
      * @param generated what every supported release gives
      * @param accept    the guns whose changed files are accepted; "*" for every gun
      * @param painted   a directory to the hand-painted finishes painted on it
+     * @param packs     every release's default gun pack
+     * @param newFamily the families new to the tables that the owner has decided to take ({@code -PnewFamily})
      */
-    record Input(List<String> families, Set<String> tabled, JsonObject regions, JsonObject sha, Map<String, Map<String, String>> recorded,
-                 Map<String, String> rules, List<Generated> generated, Set<String> accept,
-                 Map<String, List<String>> painted) {
+    record Input(List<String> families, Set<String> tabled, JsonObject regions, JsonObject sha,
+                 Map<String, Map<String, String>> recorded, Map<String, String> rules, List<Generated> generated,
+                 Set<String> accept, Map<String, List<String>> painted, List<Pack> packs, Set<String> newFamily) {
     }
+
+    /** What to say when files changed under rules they were recorded with. */
+    static final String RAISE = "the generator changed: raise RegionGenerator.VERSION, then ./gradlew :common:"
+            + "regionFreeze -Paccept=<gun>,... (or *) -Pwrite records the new version's line. A new VERSION makes every "
+            + "player and every pack's baked cache work every region out again, so it is the owner's to decide";
 
     /**
      * The tables to be (all null when refused), what is worth saying about them, and why they cannot be.
@@ -165,6 +179,28 @@ final class FreezePlan {
                 refusals.add(gun + ": no supported release has it");
             }
         }
+        // the unpacked release of a family has every gun the family's releases have
+        Map<String, List<Pack>> packs = new TreeMap<>(ReleaseFamily::compare);
+        in.packs().forEach(p -> packs.computeIfAbsent(p.family(), k -> new ArrayList<>()).add(p));
+        packs.forEach((family, ps) -> {
+            Set<String> every = new TreeSet<>();
+            ps.forEach(p -> every.addAll(p.guns()));
+            for (Pack p : ps) {
+                Set<String> lacks = new TreeSet<>(every);
+                lacks.removeAll(p.guns());
+                if (lacks.isEmpty()) {
+                    continue;
+                }
+                if (p.unpack()) {
+                    refusals.add("family " + family + ": " + p.label() + ", the release tools/extract.py unpacks, "
+                            + "lacks " + lacks + ", which another release of the family has: mark the release with "
+                            + "every gun \"unpack\" in tools/tacz-releases.json, then python tools/extract.py");
+                } else {
+                    notes.add("family " + family + ": " + p.label() + " lacks " + lacks + ", which another release of "
+                            + "the family has");
+                }
+            }
+        });
         Set<String> known = new TreeSet<>(ReleaseFamily::compare);
         known.addAll(in.tabled());
         for (Map.Entry<String, JsonElement> g : in.regions().entrySet()) {
@@ -180,6 +216,19 @@ final class FreezePlan {
                         }
                     }
                 }
+            }
+        }
+        for (String f : in.families()) {
+            if (!known.contains(f) && !in.newFamily().contains(f)) {
+                refusals.add("family " + f + " is new to the tables. A new family is the owner's decision and more "
+                        + "than the tables: GunSpec.RELEASES, guns.json's shell@/lod@" + f + " rules, the hand-painted "
+                        + "finishes' layouts (painted/<finish>/<directory>/), ShippedTableTest, and the parity tests' "
+                        + "exports under build/v14/; once decided, -PnewFamily=" + f + " names its directories");
+            }
+        }
+        for (String f : in.newFamily()) {
+            if (!in.families().contains(f)) {
+                refusals.add("-PnewFamily names " + f + ", which no supported release is of");
             }
         }
         if (!refusals.isEmpty()) {
@@ -277,8 +326,7 @@ final class FreezePlan {
                 r.put(rules, digest);
                 added++;
             } else if (!had.equals(digest)) {
-                refusals.add(dir + ": region-version.json recorded other files under the same rules: raise "
-                        + "RegionGenerator.VERSION");
+                refusals.add(dir + ": region-version.json recorded other files under the same rules; " + RAISE);
             }
         }
         if (added > 0) {
@@ -358,7 +406,10 @@ final class FreezePlan {
             d.getValue().forEach(f -> kinds.computeIfAbsent(present.get(f), k -> new ArrayList<>()).add(f));
             if (kinds.size() > 1) {
                 refusals.add(dir + ": its families would no longer give one region (a split): "
-                        + String.join(" / ", kinds.values().stream().map(Object::toString).toList()));
+                        + String.join(" / ", kinds.values().stream().map(Object::toString).toList())
+                        + ". A directory never splits, since names only grow and a hand-painted finish names its "
+                        + "whole-gun directory: write the change so that every family of the directory comes out "
+                        + "alike (a rule for each of them, not one shell@/lod@ for one), or take it to the owner");
                 continue;
             }
             SortedMap<String, String> now = kinds.keySet().iterator().next();
@@ -377,10 +428,13 @@ final class FreezePlan {
                         + "where, and -Paccept=" + gun + " takes the change when it is meant");
                 continue;
             }
+            // rules it was recorded with give the files recorded with them, or the generator changed; rules back to
+            // ones recorded before, with their files, are taken (the records loop below refuses the other case)
             Map<String, String> records = in.recorded().get(dir);
-            if (records != null && records.containsKey(in.rules().get(gun))) {
-                refusals.add(dir + ": " + changed + " changed under the rules guns.json had when it was recorded, "
-                        + "so the generator changed: raise RegionGenerator.VERSION");
+            String recordedFiles = records == null ? null : records.get(in.rules().get(gun));
+            if (recordedFiles != null && !recordedFiles.equals(filesDigest(now))) {
+                refusals.add(dir + ": " + changed + " changed under the rules guns.json had when it was recorded; "
+                        + RAISE);
                 continue;
             }
             sha.add(dir, json(now));

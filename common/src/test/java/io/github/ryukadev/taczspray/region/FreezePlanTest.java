@@ -77,7 +77,19 @@ class FreezePlanTest {
                                            Map<String, String> rules, Set<String> accept,
                                            Map<String, List<String>> painted) {
         return FreezePlan.plan(new FreezePlan.Input(families, Set.of("1.1.8", "1.2.0"), json(REGIONS), json(SHA),
-                recorded(), rules, generated, accept, painted));
+                recorded(), rules, generated, accept, painted, packs(generated),
+                families.contains("1.3.0") ? Set.of("1.3.0") : Set.of()));
+    }
+
+    /** Each release's pack as having the guns it gives regions for; the first of each family unpacked. */
+    private static List<FreezePlan.Pack> packs(List<FreezePlan.Generated> generated) {
+        Map<String, FreezePlan.Pack> packs = new java.util.LinkedHashMap<>();
+        Set<String> families = new java.util.HashSet<>();
+        for (FreezePlan.Generated g : generated) {
+            packs.computeIfAbsent(g.label(), l -> new FreezePlan.Pack(l, g.family(), families.add(g.family()),
+                    new java.util.TreeSet<>())).guns().add(g.gun());
+        }
+        return new ArrayList<>(packs.values());
     }
 
     private static FreezePlan.Outcome plan(List<FreezePlan.Generated> generated, Map<String, String> rules,
@@ -138,8 +150,9 @@ class FreezePlanTest {
         g.add(gen(FORGE, "h", GunSpec.Cover.SHELL, files("a")));
         g.add(gen(F118, "h", GunSpec.Cover.FULL, files("c")));
         g.add(gen(FORGE, "h", GunSpec.Cover.FULL, files("c")));
-        FreezePlan.Outcome o = FreezePlan.plan(new FreezePlan.Input(List.of("1.1.7", "1.1.8", "1.2.0"), Set.of(),
-                new JsonObject(), new JsonObject(), Map.of(), Map.of("h", R), g, Set.of(), Map.of()));
+        FreezePlan.Outcome o = FreezePlan.plan(new FreezePlan.Input(List.of("1.1.7", "1.1.8", "1.2.0"),
+                Set.of("1.1.7", "1.1.8", "1.2.0"), new JsonObject(), new JsonObject(), Map.of(), Map.of("h", R), g,
+                Set.of(), Map.of(), packs(g), Set.of()));
         assertFalse(o.refused(), o.refusals().toString());
         assertEquals(json("""
                 {"full": "h_full", "shell": {"1.1.7": "h_shell_117", "1.1.8": "h_shell_118", "1.2": "h_shell_117"}}"""),
@@ -198,6 +211,53 @@ class FreezePlanTest {
         assertEquals(FreezePlan.filesDigest(Map.of("main.bin", "s2")), r.get(R), "a record is never taken back");
         assertEquals(FreezePlan.filesDigest(Map.of("main.bin", "s2x")), r.get(R2));
         assertTrue(o.notes().stream().anyMatch(n -> n.startsWith("g_shell_12: accepted")), o.notes().toString());
+    }
+
+    @Test
+    void rulesChangedBackToOnesRecordedWithTheirFilesAreTaken() {
+        // R -> R2 written, then R2 -> R again: the files are those R was recorded with
+        List<FreezePlan.Generated> changed = replace(replace(asFrozen(), FORGE, GunSpec.Cover.SHELL, files("s2x")), NEO,
+                GunSpec.Cover.SHELL, files("s2x"));
+        FreezePlan.Outcome there = plan(changed, Map.of("g", R2), Set.of("g"));
+        assertFalse(there.refused(), there.refusals().toString());
+        FreezePlan.Outcome back = FreezePlan.plan(new FreezePlan.Input(List.of("1.1.8", "1.2.0"),
+                Set.of("1.1.8", "1.2.0"), json(REGIONS), there.sha(), there.recorded(), Map.of("g", R), asFrozen(),
+                Set.of("g"), Map.of(), packs(asFrozen()), Set.of()));
+        assertFalse(back.refused(), back.refusals().toString());
+        assertEquals(json(SHA), back.sha());
+        assertEquals(there.recorded(), back.recorded(), "nothing new to record");
+    }
+
+    @Test
+    void theUnpackedReleaseOfAFamilyHasEveryGunOfIt() {
+        List<FreezePlan.Generated> g = asFrozen();
+        g.add(gen(NEO, "h", GunSpec.Cover.FULL, files("hf")));
+        g.add(gen(NEO, "h", GunSpec.Cover.SHELL, files("hs")));
+        // forge 1.2.0-hotfix, unpacked, lacks h
+        refused(plan(g, Map.of("g", R, "h", R), Set.of()), "the release tools/extract.py unpacks, lacks [h]");
+        List<FreezePlan.Pack> moved = new ArrayList<>();
+        for (FreezePlan.Pack p : packs(g)) {
+            moved.add(new FreezePlan.Pack(p.label(), p.family(), p.label().equals(F118) || p.label().equals(NEO),
+                    p.guns()));
+        }
+        FreezePlan.Outcome o = FreezePlan.plan(new FreezePlan.Input(List.of("1.1.8", "1.2.0"), Set.of("1.1.8", "1.2.0"),
+                json(REGIONS), json(SHA), recorded(), Map.of("g", R, "h", R), g, Set.of(), Map.of(), moved, Set.of()));
+        assertFalse(o.refused(), o.refusals().toString());
+        assertTrue(o.notes().stream().anyMatch(n -> n.contains(FORGE + " lacks [h]")), o.notes().toString());
+    }
+
+    @Test
+    void aFamilyNewToTheTablesIsTakenOnlyWhenNamed() {
+        List<FreezePlan.Generated> g = asFrozen();
+        g.add(gen("1.3.0", "g", GunSpec.Cover.SHELL, files("s2")));
+        g.add(gen("1.3.0", "g", GunSpec.Cover.FULL, full("f")));
+        FreezePlan.Outcome o = FreezePlan.plan(new FreezePlan.Input(List.of("1.1.8", "1.2.0", "1.3.0"),
+                Set.of("1.1.8", "1.2.0"), json(REGIONS), json(SHA), recorded(), Map.of("g", R), g, Set.of(), Map.of(),
+                packs(g), Set.of()));
+        refused(o, "family 1.3.0 is new to the tables");
+        refused(FreezePlan.plan(new FreezePlan.Input(List.of("1.1.8", "1.2.0"), Set.of("1.1.8", "1.2.0"),
+                json(REGIONS), json(SHA), recorded(), Map.of("g", R), asFrozen(), Set.of(), Map.of(),
+                packs(asFrozen()), Set.of("1.3.0"))), "-PnewFamily names 1.3.0");
     }
 
     @Test
