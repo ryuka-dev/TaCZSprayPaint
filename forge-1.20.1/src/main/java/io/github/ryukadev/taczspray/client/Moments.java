@@ -48,7 +48,8 @@ public final class Moments {
                 return;
             }
             ItemStack held = player.getMainHandItem();
-            Finish finish = FinishTextures.finishOf(held);
+            // the player's own gun, as first person draws it
+            Finish finish = FinishTextures.finishOf(held, Holder.own(player.getUUID()));
             if (finish == null || !plays(held, controller)) {
                 return;
             }
@@ -82,9 +83,12 @@ public final class Moments {
                 && display.getAnimationStateMachine().getAnimationController() == controller;
     }
 
-    /** Which of this gun's finish's time lines are playing, and how far each is. */
-    public static Reactions.Playing playing(ItemStack gun) {
-        Finish finish = broken || gun.isEmpty() ? null : FinishTextures.finishOf(gun);
+    /**
+     * Which of this gun's finish's time lines are playing, and how far each is: the gun as drawn for {@code holder},
+     * whose finish is the one an inspection of the player's own gun may have begun on.
+     */
+    public static Reactions.Playing playing(ItemStack gun, Holder holder) {
+        Finish finish = broken || gun.isEmpty() ? null : FinishTextures.finishOf(gun, holder);
         return finish == null ? Reactions.Playing.NOTHING : CLOCK.playing(finish, Util.getMillis());
     }
 }

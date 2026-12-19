@@ -23,7 +23,7 @@ public abstract class ExternalGunItemVboRendererMixin {
     private static void taczspray$regularPathWhenPainted(ItemStack stack, ItemDisplayContext context, boolean useLod,
                                                          PoseStack pose, MultiBufferSource buffers, int light,
                                                          int overlay, CallbackInfoReturnable<StaticGunRenderResult> cir) {
-        if (GunTextures.paints(stack)) {
+        if (GunTextures.paints(stack, GunTextures.heldAs(stack))) {
             cir.setReturnValue(StaticGunRenderResult.UNSUPPORTED);
         }
     }

@@ -189,6 +189,11 @@ public final class ClientCatalog {
         return bands.clone();
     }
 
+    /** The same, not copied, for a hot path that only reads it (it is replaced, never changed). */
+    static double[] bandsAsKept() {
+        return bands;
+    }
+
     /** The series' name in the game's language. */
     public static String seriesName(String id) {
         return Series.name(series.getOrDefault(id, Map.of()), language(), id);

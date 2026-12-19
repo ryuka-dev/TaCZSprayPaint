@@ -177,7 +177,8 @@ public final class Gallery {
                         shot(mc, String.format("%s-%s-%03d", name, RELOAD ? "reload" : "inspect", at - HAND_AT - 1));
                         TaczSpray.LOG.info("[gallery] {} ticks into the inspection of {}: its time line is at {}",
                                 at - HAND_AT - 1, gun.id(), io.github.ryukadev.taczspray.client.Moments
-                                        .playing(mc.player.getMainHandItem())
+                                        .playing(mc.player.getMainHandItem(), io.github.ryukadev.taczspray.client
+                                                .Holder.own(mc.player.getUUID()))
                                         .seconds(io.github.ryukadev.taczspray.Moment.INSPECT));
                     }
                 }

@@ -8,7 +8,6 @@ import io.github.ryukadev.taczspray.Layouts;
 import io.github.ryukadev.taczspray.CustomFinish;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
-import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.Inside;
 import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.Picture;
@@ -29,7 +28,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
@@ -426,16 +424,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     }
 
     @Override
-    public boolean paints(ItemStack gun) {
-        return FinishTag.of(gun) != null || Studio.preview(gun) != null;
+    public boolean paints(ItemStack gun, Holder holder) {
+        return finishOf(gun, holder) != null;
     }
 
     @Override
-    public boolean layered(ItemStack gun) {
+    public boolean layered(ItemStack gun, Holder holder) {
         if (layered.isEmpty() || stale) {
             return false;
         }
-        Finish finish = finishOf(gun);
+        Finish finish = finishOf(gun, holder);
         return finish != null && layered.contains(finish.id());
     }
 
@@ -446,28 +444,28 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     }
 
     /**
-     * The finish a gun is drawn with ({@link LookResolver}): a painting open in the studio stands in for whatever its
-     * kind of gun carries; the player holding the gun being drawn, if any, is the holder.
+     * The finish a gun is drawn with for this holder ({@link LookResolver}): a painting open in the studio stands in
+     * for whatever its kind of gun carries, then the finish on the gun, then (in unlock mode) the holder's choice.
      */
     @Nullable
-    static Finish finishOf(ItemStack gun) {
-        return LookResolver.of(gun, GunTextures.holder());
+    public static Finish finishOf(ItemStack gun, Holder holder) {
+        return LookResolver.of(gun, holder);
     }
 
     /** The texture alone, as {@link #drawn} gives it. */
     @Nullable
-    public ResourceLocation texture(ItemStack gun, ResourceLocation original, boolean lod) {
-        GunTextures.Drawn drawn = drawn(gun, original, lod);
+    public ResourceLocation texture(ItemStack gun, Holder holder, ResourceLocation original, boolean lod) {
+        GunTextures.Drawn drawn = drawn(gun, holder, original, lod);
         return drawn == null ? null : drawn.texture();
     }
 
     @Nullable
     @Override
-    public GunTextures.Drawn drawn(ItemStack gun, ResourceLocation original, boolean lod) {
+    public GunTextures.Drawn drawn(ItemStack gun, Holder holder, ResourceLocation original, boolean lod) {
         if (!Minecraft.getInstance().isSameThread()) {
             return null;
         }
-        Finish finish = finishOf(gun);
+        Finish finish = finishOf(gun, holder);
         if (finish == null) {
             Meter.RENDER.waited(Meter.Wait.NONE);
             return null;
@@ -511,7 +509,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (found.moving() != null && !lod) {
             Moving moving = found.moving();
             try {
-                moving.repaint(now, moving.reactions.lights() ? Moments.playing(gun) : Reactions.Playing.NOTHING);
+                moving.repaint(now, moving.reactions.lights() ? Moments.playing(gun, holder)
+                        : Reactions.Playing.NOTHING);
             } catch (RuntimeException e) {
                 // it stays as it was last painted, and stops moving; nothing else is touched
                 report(key.finish() + " (moving)", e.toString());
@@ -544,11 +543,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * frame. Render thread only.
      */
     @Nullable
-    public int[][] snapshot(ItemStack gun, ResourceLocation original, boolean lod, long at) {
-        if (drawn(gun, original, lod) == null) {
+    public int[][] snapshot(ItemStack gun, Holder holder, ResourceLocation original, boolean lod, long at) {
+        if (drawn(gun, holder, original, lod) == null) {
             return null;
         }
-        Made found = made.get(keyOf(finishOf(gun), original, lod));
+        Made found = made.get(keyOf(finishOf(gun, holder), original, lod));
         if (found == null || found.drawn() == null) {
             return null;
         }
@@ -921,10 +920,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     /** Whether the texture for a gun on a display block is ready, composing it if it may be; see {@link #DISPLAYS_MB}. */
     @Override
-    public boolean ready(ItemStack gun, ResourceLocation original, boolean lod) {
+    public boolean ready(ItemStack gun, Holder holder, ResourceLocation original, boolean lod) {
         ceiling = DISPLAYS_MB << 20;
         try {
-            return drawn(gun, original, lod) != null;
+            return drawn(gun, holder, original, lod) != null;
         } finally {
             ceiling = BUDGET_MB << 20;
         }
@@ -967,9 +966,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     /**
      * Asks for the region a gun's finish paints, ahead of drawing it or more than as drawn (in the hand, revealed):
-     * the first time, the finish is read (not its region).
+     * the first time, the finish is read (not its region). {@code holder} is the one the gun will be drawn for, so that
+     * what is asked for is what will be drawn.
      */
-    public void want(ItemStack gun, @Nullable Entity holder, RegionService.Priority priority) {
+    public void want(ItemStack gun, Holder holder, RegionService.Priority priority) {
         Finish finish = LookResolver.of(gun, holder);
         if (finish == null) {
             return;

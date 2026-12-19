@@ -223,18 +223,20 @@ public final class ClientRegions {
         // in the hands, then the hotbar, then the rest: the guns likely to be drawn soon
         Inventory inv = mc.player.getInventory();
         FinishTextures textures = FinishTextures.instance();
+        // the player's own guns, as first person draws them: for the player
+        Holder own = Holder.own(mc.player.getUUID());
         textures.allowReads(2);
         for (int i = 0; i < inv.items.size(); i++) {
             ItemStack stack = inv.items.get(i);
             if (stack.isEmpty() || i == inv.selected) {
                 continue;
             }
-            textures.want(stack, mc.player, Inventory.isHotbarSlot(i) ? RegionService.Priority.DRAWN
+            textures.want(stack, own, Inventory.isHotbarSlot(i) ? RegionService.Priority.DRAWN
                     : RegionService.Priority.PREDICT);
         }
         for (ItemStack stack : new ItemStack[]{mc.player.getMainHandItem(), mc.player.getOffhandItem()}) {
             if (!stack.isEmpty()) {
-                textures.want(stack, mc.player, RegionService.Priority.HELD);
+                textures.want(stack, own, RegionService.Priority.HELD);
             }
         }
         if (check != null) {

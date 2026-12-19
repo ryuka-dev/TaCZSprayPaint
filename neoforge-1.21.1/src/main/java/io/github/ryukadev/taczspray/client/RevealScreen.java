@@ -105,13 +105,15 @@ public final class RevealScreen extends Screen {
         wantWinner();
     }
 
-    /** The gun as it was painted is worked out before any other (its region, if not ready). */
+    /**
+     * The gun as it was painted is worked out before any other (its region, if not ready); for nobody, as the screen
+     * draws it.
+     */
     private void wantWinner() {
-        var player = Minecraft.getInstance().player;
-        FinishTextures.instance().want(reveal.gun(), player, RegionService.Priority.REVEAL);
+        FinishTextures.instance().want(reveal.gun(), Holder.NONE, RegionService.Priority.REVEAL);
         int at = reveal.winAt();
         if (at >= 0 && at < shown.size() && !shown.get(at).isEmpty()) {
-            FinishTextures.instance().want(shown.get(at), player, RegionService.Priority.REVEAL);
+            FinishTextures.instance().want(shown.get(at), Holder.NONE, RegionService.Priority.REVEAL);
         }
     }
 
