@@ -16,6 +16,7 @@ import io.github.ryukadev.taczspray.region.GunSpec;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
@@ -30,6 +31,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -237,6 +239,21 @@ public final class ClientRegions {
         for (ItemStack stack : new ItemStack[]{mc.player.getMainHandItem(), mc.player.getOffhandItem()}) {
             if (!stack.isEmpty()) {
                 textures.want(stack, own, RegionService.Priority.HELD);
+            }
+        }
+        if (mc.level != null) {
+            // other players' guns in their hands, for whom they are drawn there (HeldGuns): last, a few at a time
+            List<AbstractClientPlayer> players = mc.level.players();
+            for (int i = 0; i < players.size(); i++) {
+                AbstractClientPlayer other = players.get(i);
+                if (other == mc.player) {
+                    continue;
+                }
+                for (ItemStack stack : new ItemStack[]{other.getMainHandItem(), other.getOffhandItem()}) {
+                    if (!stack.isEmpty()) {
+                        textures.want(stack, HeldGuns.holderOf(other, stack), RegionService.Priority.PREDICT);
+                    }
+                }
             }
         }
         if (check != null) {
