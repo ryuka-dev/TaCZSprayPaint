@@ -101,6 +101,8 @@ public final class HolderProbe {
     /** Limit run: the fake players admitted this frame and last, and how often that changed. */
     private Set<Integer> admittedNow = new HashSet<>();
     private Set<Integer> admittedLast;
+    /** Whether the frame now ending was counted from its start (the first counted frame began with nothing noted). */
+    private boolean admittedWhole;
     private int changes;
     private int mostAdmitted;
     private int paintedBeyond;
@@ -184,14 +186,19 @@ public final class HolderProbe {
         }
         nestedThisFrame = 0;
         if (limit && counting) {
-            mostAdmitted = Math.max(mostAdmitted, admittedNow.size());
-            if (admittedLast != null && !admittedLast.equals(admittedNow)) {
-                changes++;
+            if (admittedWhole) {
+                mostAdmitted = Math.max(mostAdmitted, admittedNow.size());
+                if (admittedLast != null && !admittedLast.equals(admittedNow)) {
+                    changes++;
+                }
+                admittedLast = admittedNow;
             }
-            admittedLast = admittedNow;
             admittedNow = new HashSet<>();
+            admittedWhole = true;
         } else {
             admittedNow.clear();
+            admittedLast = null;
+            admittedWhole = false;
         }
     }
 
