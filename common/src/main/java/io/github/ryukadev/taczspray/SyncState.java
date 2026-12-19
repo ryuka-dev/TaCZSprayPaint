@@ -211,6 +211,15 @@ public final class SyncState {
 
     // --- views
 
+    /**
+     * The player's view as clients are sent it now, as {@link UnlockProjection} holds it once they took it in: for
+     * working out on the server what clients pick from it ({@link LookPick}).
+     */
+    public UnlockProjection.View view(UnlockRecord r) {
+        UnlockWire.Config config = config(r);
+        return new UnlockProjection.View(r.round(), config, needsUnlocked(config) ? looks(r.unlocked()) : List.of());
+    }
+
     /** The player's choices as clients can use them: only looks of the table, guns and types of the server. */
     UnlockWire.Config config(UnlockRecord r) {
         List<String> favorites = looks(r.favorites());

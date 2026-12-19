@@ -103,6 +103,12 @@ public final class UnlockSync {
         return sentBytes;
     }
 
+    /** The player's view as clients are sent it now, for a check of what they pick from it. */
+    public static UnlockProjection.View view(UnlockRecord r) {
+        facts();
+        return STATE.view(r);
+    }
+
     /** The digest of every view sent, for a check that a client holds the same. */
     public static String digest() {
         return STATE.digest();
