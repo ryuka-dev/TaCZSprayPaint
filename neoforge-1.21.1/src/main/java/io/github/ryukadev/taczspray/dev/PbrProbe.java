@@ -4,6 +4,7 @@ import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.client.resource.GunDisplayInstance;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.FinishTextures;
+import io.github.ryukadev.taczspray.client.Holder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -38,7 +39,7 @@ final class PbrProbe {
             TaczSpray.LOG.info("[pbr] no display for {}", gun);
             return;
         }
-        ResourceLocation painted = FinishTextures.instance().texture(gun, original, false);
+        ResourceLocation painted = FinishTextures.instance().texture(gun, Holder.NONE, original, false);
         TaczSpray.LOG.info("[pbr] gun texture {}: {}", original, specular(original));
         TaczSpray.LOG.info("[pbr] painted texture {}: {}", painted, painted == null ? "-" : specular(painted));
         TaczSpray.LOG.info("[pbr] vanilla texture without one {}: {}", NO_SPECULAR, specular(NO_SPECULAR));

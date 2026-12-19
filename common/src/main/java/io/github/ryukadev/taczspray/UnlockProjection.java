@@ -31,7 +31,7 @@ public final class UnlockProjection {
     private final Map<UUID, View> views = new LinkedHashMap<>();
     @Nullable
     private UnlockWire.Mine mine;
-    private Map<String, Set<String>> gunsOfLook = Map.of();
+    private LookTable table = LookTable.NONE;
     private long version;
 
     /** A {@link UnlockWire#encode(UnlockWire.Looks) Looks} message: decoded and taken, or refused whole. */
@@ -61,13 +61,14 @@ public final class UnlockProjection {
 
     /**
      * The catalog's table of which guns each look goes on ({@link UnlockWire#encodeTable}); empty bytes for none (spray
-     * mode). One that does not read leaves no table, and is refused.
+     * mode). One that does not read leaves no table, and is refused. Each one taken is a new {@link #table()}, even
+     * when it says the same.
      */
     public void acceptTable(byte[] bytes) {
         version++;
-        gunsOfLook = Map.of();
+        table = LookTable.NONE;
         if (bytes.length > 0) {
-            gunsOfLook = UnlockWire.decodeTable(bytes);
+            table = UnlockWire.decodeTable(bytes);
         }
     }
 
@@ -75,13 +76,18 @@ public final class UnlockProjection {
     public void clear() {
         views.clear();
         mine = null;
-        gunsOfLook = Map.of();
+        table = LookTable.NONE;
         version++;
     }
 
     /** Which guns each look of the server's table goes on; empty in spray mode. */
     public Map<String, Set<String>> gunsOfLook() {
-        return gunsOfLook;
+        return table.gunsOfLook();
+    }
+
+    /** The server's table of which looks go on which guns; {@link LookTable#NONE} in spray mode. */
+    public LookTable table() {
+        return table;
     }
 
     /** A number that changes whenever anything here does. */

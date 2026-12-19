@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.net;
 import io.github.ryukadev.taczspray.CustomFinish;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.LookTable;
 import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.UnlockWire;
 import org.junit.jupiter.api.Test;
@@ -76,17 +77,20 @@ class CatalogMessageTest {
         for (int i = 0; i < 2000; i++) {
             guns.add("a_gun_pack_of_some_length_" + i % 40 + ":a_gun_model_with_a_long_name_" + i);
         }
-        Map<String, Set<String>> looks = new LinkedHashMap<>();
+        Map<String, LookTable.Entry> looks = new LinkedHashMap<>();
+        Map<String, String> types = new LinkedHashMap<>();
         for (int l = 0; l < 300; l++) {
             Set<String> on = new TreeSet<>();
             for (int g = 0; g < guns.size(); g++) {
                 if (l < 5 || (g * 31 + l * 17) % 3 == 0) {
                     on.add(guns.get(g));
+                    types.put(guns.get(g), "type_" + g % 20);
                 }
             }
-            looks.put("a_look_whose_name_is_rather_long_" + l, on);
+            // as long as a look's name can be on these guns: a finish id is at most 64 characters
+            looks.put("a_look_of_some_length_" + l, new LookTable.Entry(on, false, 1 + l % 5, 0, Map.of()));
         }
-        byte[] table = UnlockWire.encodeTable(looks);
+        byte[] table = UnlockWire.encodeTable(new LookTable(types, looks));
         CatalogMessage m = new CatalogMessage(series(64, CatalogMessage.MAX_LANGUAGES), custom(),
                 Finish.defaultBandUppers(), Mode.UNLOCK, table);
         assertTrue(m.size() < 450 * 1024, m.size() + " bytes");

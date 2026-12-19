@@ -57,7 +57,8 @@ public final class PaintedDisplays {
                 return false;
             }
             ItemStack stack = owner.getItem(index);
-            if (stack.isEmpty() || !GunTextures.paints(stack)) {
+            // a gun on a display block is on nobody
+            if (stack.isEmpty() || !GunTextures.paints(stack, Holder.NONE)) {
                 return false;
             }
             Vec3 camera = mc.gameRenderer.getMainCamera().getPosition();
@@ -85,6 +86,6 @@ public final class PaintedDisplays {
         int range = RenderConfig.GUN_LOD_RENDER_DISTANCE.get();
         Pair<BedrockGunModel, ResourceLocation> lod = display.getLodModel();
         boolean far = lod != null && (range <= 0 || distanceSq >= (double) range * range);
-        return GunTextures.ready(stack, far ? lod.getRight() : display.getModelTexture(), far);
+        return GunTextures.ready(stack, Holder.NONE, far ? lod.getRight() : display.getModelTexture(), far);
     }
 }

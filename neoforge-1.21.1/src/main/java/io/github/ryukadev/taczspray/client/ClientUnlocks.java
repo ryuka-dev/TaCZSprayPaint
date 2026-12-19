@@ -75,6 +75,7 @@ public final class ClientUnlocks {
     public static void sprayMode() {
         PROJECTION.clear();
         REPLIED.clear();
+        LookResolver.forget();
     }
 
     private static void warn(String what, UnlockWire.Bad e) {
@@ -112,6 +113,7 @@ public final class ClientUnlocks {
     public static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
         PROJECTION.clear();
         REPLIED.clear();
+        LookResolver.forget();
         warned = false;
     }
 }

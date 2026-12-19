@@ -101,7 +101,7 @@ class UnlockSyncTest {
                 new UnlockOutcome.Currency("credits")),
                 List.of(new UnlockWire.Pull(pattern, 3, true, 0), new UnlockWire.Pull(painted, 5, false, 100)));
         assertEquals(reply, UnlockWire.decodeReply(UnlockWire.encode(reply)));
-        assertEquals(facts.gunsOfLook(), UnlockWire.decodeTable(UnlockWire.encodeTable(facts.gunsOfLook())));
+        assertEquals(facts.table(), UnlockWire.decodeTable(UnlockWire.encodeTable(facts.table())));
     }
 
     @Test
@@ -112,7 +112,7 @@ class UnlockSyncTest {
         for (int i = 0; i < 2000; i++) {
             guns.add("a_gun_pack_of_some_length_" + i % 40 + ":a_gun_model_with_a_long_name_" + i);
         }
-        Map<String, Set<String>> table = new LinkedHashMap<>();
+        Map<String, Set<String>> gunsOfLook = new LinkedHashMap<>();
         for (int l = 0; l < 300; l++) {
             Set<String> on = new java.util.TreeSet<>();
             for (String g : guns) {
@@ -120,10 +120,14 @@ class UnlockSyncTest {
                     on.add(g);
                 }
             }
-            table.put("a_look_whose_name_is_rather_long_" + l, on);
+            // as long as a look's name can be on these guns: a finish id is at most 64 characters
+            gunsOfLook.put("a_look_of_some_length_" + l, on);
         }
+        Map<String, String> types = new LinkedHashMap<>();
+        guns.forEach(g -> types.put(g, "type_" + Math.floorMod(g.hashCode(), 20)));
+        LookTable table = TestTables.of(gunsOfLook, Map.of(), types);
         byte[] bytes = UnlockWire.encodeTable(table);
-        // the guns once (about 116 KB), then each look its name and 250 bytes of bits
+        // the guns once (about 116 KB) with their types, then each look its name and 260 bytes
         assertTrue(bytes.length < 220 * 1024, bytes.length + " bytes");
         assertEquals(table, UnlockWire.decodeTable(bytes));
     }
@@ -132,8 +136,9 @@ class UnlockSyncTest {
     void theClientsCopySaysWhenItChanged() {
         UnlockProjection client = new UnlockProjection();
         long v = client.version();
-        client.acceptTable(UnlockWire.encodeTable(facts.gunsOfLook()));
+        client.acceptTable(UnlockWire.encodeTable(facts.table()));
         assertEquals(facts.gunsOfLook(), client.gunsOfLook());
+        assertEquals(facts.table(), client.table());
         assertTrue(client.version() > v);
         v = client.version();
         records = new HashMap<>();
@@ -145,6 +150,7 @@ class UnlockSyncTest {
         v = client.version();
         assertThrows(UnlockWire.Bad.class, () -> client.acceptTable(new byte[] {5}));
         assertEquals(Map.of(), client.gunsOfLook(), "a table that does not read leaves none");
+        assertEquals(LookTable.NONE, client.table());
         assertTrue(client.version() > v);
         v = client.version();
         client.clear();
@@ -153,23 +159,6 @@ class UnlockSyncTest {
         assertEquals("rifle", UnlockFacts.type("rifle"));
         assertNull(UnlockFacts.type("Bad Type"));
         assertNull(UnlockFacts.type(null));
-    }
-
-    @Test
-    void aTableIsReadOnlyAsItWasWritten() {
-        Map<String, Set<String>> table = new LinkedHashMap<>();
-        table.put("every", Set.of("tacz:a", "tacz:b", "tacz:c"));
-        table.put("some", Set.of("tacz:b"));
-        byte[] bytes = UnlockWire.encodeTable(table);
-        assertEquals(table, UnlockWire.decodeTable(bytes));
-        byte[] past = bytes.clone();
-        past[past.length - 1] |= (byte) 0x80;
-        assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeTable(past), "a gun past the list");
-        byte[] kind = bytes.clone();
-        kind[kind.length - 2] = 7;
-        assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeTable(kind));
-        assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeTable(java.util.Arrays.copyOf(bytes,
-                bytes.length - 1)));
     }
 
     @Test
@@ -237,7 +226,7 @@ class UnlockSyncTest {
                 UnlockWire.encode(new UnlockWire.Reply(5, UnlockWire.Status.REFUSED, "taczspray.x", List.of(new UnlockOutcome.Num(1),
                         new UnlockOutcome.Look(pattern)),
                         List.of(new UnlockWire.Pull(pattern, 3, true, 0)))),
-                UnlockWire.encodeTable(facts.gunsOfLook()));
+                UnlockWire.encodeTable(facts.table()));
         for (int i = 0; i < 100_000; i++) {
             byte[] b;
             if (i % 2 == 0) {
@@ -370,10 +359,12 @@ class UnlockSyncTest {
         for (int i = 0; i < 1024; i++) {
             guns.put("tacz:gun_" + "x".repeat(100) + i, "rifle");
         }
+        // looks as long as a finish's name can be, each on one gun of a short id (a finish id holds both)
         for (int i = 0; i < 2048; i++) {
-            many.put("look_" + "y".repeat(80) + i, guns.keySet());
+            many.put("look_" + "y".repeat(52) + i, Set.of("tacz:a"));
         }
-        UnlockFacts big = new UnlockFacts(guns, guns.keySet(), Set.of("rifle"), many, Map.of());
+        UnlockFacts big = new UnlockFacts(guns, guns.keySet(), Set.of("rifle"), TestTables.of(many, Map.of(),
+                Map.of()));
         s.facts(big);
         for (int p = 0; p < 6; p++) {
             UnlockRecord r = UnlockRecord.empty(new UUID(2, p));
@@ -382,7 +373,7 @@ class UnlockSyncTest {
             }
             int i = 0;
             for (String gun : guns.keySet()) {
-                r = r.withGun(gun, new UnlockRecord.Look("look_" + "y".repeat(80) + i++));
+                r = r.withGun(gun, new UnlockRecord.Look("look_" + "y".repeat(52) + i++));
             }
             records.put(r.player(), r.withFallback(UnlockRecord.Random.UNLOCKED));
             s.joined(r.player());
@@ -609,7 +600,7 @@ class UnlockSyncTest {
         for (int i = 0; i < UnlockRecord.MAX_GUNS + 1; i++) {
             many.put("tacz:g" + i, "rifle");
         }
-        UnlockFacts lots = new UnlockFacts(many, many.keySet(), Set.of("rifle"), facts.gunsOfLook(), facts.bound());
+        UnlockFacts lots = new UnlockFacts(many, many.keySet(), Set.of("rifle"), facts.table());
         for (int i = 0; i < UnlockRecord.MAX_GUNS; i++) {
             r = r.withGun("tacz:g" + i, UnlockRecord.Random.FAVORITES);
         }

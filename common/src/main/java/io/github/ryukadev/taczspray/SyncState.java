@@ -182,9 +182,9 @@ public final class SyncState {
     /** The entry for the parts of the player's view that changed, kept as sent; null when none did or it is too large. */
     @Nullable
     private byte[] viewEntry(UUID p, UnlockRecord r, Consumer<String> problems) {
-        UnlockWire.Config config = config(r);
-        Sent now = new Sent(UnlockWire.round(r.round()), UnlockWire.config(config),
-                UnlockWire.unlocked(needsUnlocked(config) ? looks(r.unlocked()) : List.of()));
+        UnlockProjection.View v = view(r);
+        Sent now = new Sent(UnlockWire.round(v.round()), UnlockWire.config(v.config()),
+                UnlockWire.unlocked(v.unlocked()));
         byte[] entry = entry(p, now, sent.get(p));
         if (entry == null) {
             return null;
@@ -210,6 +210,16 @@ public final class SyncState {
     }
 
     // --- views
+
+    /**
+     * The player's view as clients are sent it now, as {@link UnlockProjection} holds it once they took it in: for
+     * working out on the server what clients pick from it ({@link LookPick}). What is sent is encoded from this, so the
+     * two cannot differ.
+     */
+    public UnlockProjection.View view(UnlockRecord r) {
+        UnlockWire.Config config = config(r);
+        return new UnlockProjection.View(r.round(), config, needsUnlocked(config) ? looks(r.unlocked()) : List.of());
+    }
 
     /** The player's choices as clients can use them: only looks of the table, guns and types of the server. */
     UnlockWire.Config config(UnlockRecord r) {

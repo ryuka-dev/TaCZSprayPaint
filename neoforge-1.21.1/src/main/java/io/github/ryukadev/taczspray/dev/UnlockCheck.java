@@ -34,8 +34,8 @@ import java.util.Set;
  * ({@code selftest.sh <version> unlock}, in a fresh copy of the world). With the first player on, in survival: a plain
  * can unlocks one finish with no gun in hand and is used up; a case ten; a can of one finish unlocks it, and a second
  * one is refused and kept; a series can draws from its series; a can used with a gun in the off hand leaves the gun
- * as it was; the remover only strips the gun. Logs a verdict for each and ends the game. Not part of the mod's
- * behaviour.
+ * as it was; the remover only strips the gun. In a single-player game the choices are then checked as first person
+ * draws them ({@link LayerCheck}). Logs a verdict for each and ends the game. Not part of the mod's behaviour.
  */
 public final class UnlockCheck {
     public static final String PROPERTY = "taczspray.unlockcheck";
@@ -45,6 +45,8 @@ public final class UnlockCheck {
     private static final int WAIT = 600;
     private static int waited;
     private int ticks = -1;
+    /** The choices drawn ({@link LayerCheck}), once the items are checked; null before and after. */
+    private LayerCheck layers;
 
     private UnlockCheck() {
     }
@@ -60,6 +62,12 @@ public final class UnlockCheck {
     private void tick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         if (server == null) {
+            return;
+        }
+        if (layers != null) {
+            if (layers.tick(server)) {
+                layers = null;
+            }
             return;
         }
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
@@ -88,8 +96,9 @@ public final class UnlockCheck {
             checks.check("the check ran through", false, e);
         }
         if (FMLEnvironment.dist.isClient()) {
-            // requests and views between the client and the server, then a death and a save; it ends the game
-            SyncCheck.after(player, checks);
+            // the choices as first person draws them; then requests and views between the client and the server, then
+            // a death and a save; it ends the game
+            layers = new LayerCheck(player, checks, () -> SyncCheck.after(player, checks));
             return;
         }
         checks.summary();

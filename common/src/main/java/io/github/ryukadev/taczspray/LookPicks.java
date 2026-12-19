@@ -1,0 +1,132 @@
+package io.github.ryukadev.taczspray;
+
+import javax.annotation.Nullable;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The picks a client has worked out ({@link LookPick}), kept for as long as what they came from is: each is for a
+ * player and a gun, and is worked out again once the server has sent that player a new view or a new table (told by
+ * the very objects, not their contents: a view or table taken in is always a new one). A player's change of choices
+ * so only costs their own picks. There is no limit on how many are worked out in a frame: every pass of a frame
+ * (a shader pack's shadow pass and the one after it) gets the same answer. At most {@link #MOST} are kept, the least
+ * recently asked for going first. The client's own thread only.
+ */
+public final class LookPicks {
+    public static final int MOST = 4096;
+
+    private record Key(UUID player, String gun) {
+    }
+
+    private static final class Kept {
+        final UnlockProjection.View view;
+        final LookTable table;
+        @Nullable
+        final LookPick.Pick pick;
+        @Nullable
+        double[] bands;
+        @Nullable
+        Finish finish;
+
+        Kept(UnlockProjection.View view, LookTable table, @Nullable LookPick.Pick pick) {
+            this.view = view;
+            this.table = table;
+            this.pick = pick;
+        }
+    }
+
+    private final Map<Key, Kept> kept = new LinkedHashMap<>(64, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Key, Kept> eldest) {
+            return size() > MOST;
+        }
+    };
+    /** Each player's view as last asked for, with what was worked out of it. */
+    private final Map<UUID, LookPick.Chooser> choosers = new HashMap<>();
+    private long projectionVersion = -1;
+    /** The table the kept picks were worked out from: a new one lets them all go, rather than keep the old alive. */
+    @Nullable
+    private LookTable table;
+    private long worked;
+
+    /** What the player's choices give the gun, as {@link LookPick#pick}; null when nothing. */
+    @Nullable
+    public LookPick.Pick pick(UnlockProjection projection, UUID player, String gun) {
+        Kept k = kept(projection, player, gun);
+        return k == null ? null : k.pick;
+    }
+
+    /**
+     * The finish the player's choices give the gun, new, its wear band placed by where the server's bands end; null when
+     * nothing, or the bands are not bands ({@link Finish#validBandUppers}): no finish could be made with them.
+     */
+    @Nullable
+    public Finish finish(UnlockProjection projection, UUID player, String gun, double[] bandUppers) {
+        Kept k = kept(projection, player, gun);
+        if (k == null || k.pick == null) {
+            return null;
+        }
+        if (k.finish == null || !Arrays.equals(k.bands, bandUppers)) {
+            if (!Finish.validBandUppers(bandUppers)) {
+                return null;
+            }
+            k.bands = bandUppers.clone();
+            k.finish = k.pick.finish(bandUppers);
+        }
+        return k.finish;
+    }
+
+    @Nullable
+    private Kept kept(UnlockProjection projection, UUID player, String gun) {
+        if (projection.version() != projectionVersion) {
+            projectionVersion = projection.version();
+            // players gone, or sent anew: what was worked out of their views is let go
+            choosers.values().removeIf(c -> projection.view(c.player()) != c.view());
+        }
+        LookTable table = projection.table();
+        if (table != this.table) {
+            // every pick is worked out again from a new table anyway: none kept holds on to the old one
+            kept.clear();
+            this.table = table;
+        }
+        UnlockProjection.View view = projection.view(player);
+        if (view == null) {
+            return null;
+        }
+        Key key = new Key(player, gun);
+        Kept k = kept.get(key);
+        if (k != null && k.view == view && k.table == table) {
+            return k;
+        }
+        LookPick.Chooser chooser = choosers.get(player);
+        if (chooser == null || chooser.view() != view) {
+            chooser = new LookPick.Chooser(player, view);
+            choosers.put(player, chooser);
+        }
+        k = new Kept(view, table, LookPick.pick(chooser, table, gun));
+        worked++;
+        kept.put(key, k);
+        return k;
+    }
+
+    /** Left the server: nothing worked out for it is kept. */
+    public void clear() {
+        kept.clear();
+        choosers.clear();
+        projectionVersion = -1;
+        table = null;
+    }
+
+    /** How many picks are kept. For tests and diagnostics. */
+    public int size() {
+        return kept.size();
+    }
+
+    /** How many picks have been worked out since this was made. For tests and diagnostics. */
+    public long worked() {
+        return worked;
+    }
+}

@@ -19,7 +19,7 @@ class UnlockRequestsTest {
     private static final UUID ME = UUID.fromString("0b9e0d3c-6d8e-4f36-9a1f-2a3a2f6a7b10");
     private static final String GUN = "tacz:ak47";
     private static final UnlockFacts FACTS = new UnlockFacts(Map.of(GUN, "rifle"), Set.of(GUN), Set.of("rifle"),
-            Map.of("walnut", Set.of(GUN)), Map.of());
+            TestTables.of(Map.of("walnut", Set.of(GUN)), Map.of(), Map.of(GUN, "rifle")));
 
     /** The loader's half: a record in memory, and what each action gives. */
     private static final class Stand implements UnlockRequests.Server {

@@ -369,12 +369,7 @@ public final class FinishTable {
 
     /** Which band a wear falls in, from 0 for the least worn. */
     int bandOf(double wear) {
-        for (int i = 0; i < bands.size(); i++) {
-            if (wear < bands.get(i).upper()) {
-                return i;
-            }
-        }
-        return bands.size() - 1;
+        return Finish.band(wear, bandUppers()) - 1;
     }
 
     static Entry evenly(List<Entry> pool, DoubleSupplier random) {

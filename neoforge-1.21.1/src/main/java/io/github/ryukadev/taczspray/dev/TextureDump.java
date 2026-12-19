@@ -10,6 +10,7 @@ import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.FinishTexture;
 import io.github.ryukadev.taczspray.client.FinishTextures;
+import io.github.ryukadev.taczspray.client.Holder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -155,7 +156,8 @@ public final class TextureDump {
         } else {
             original = display.getModelTexture();
         }
-        int[][] pixels = FinishTextures.instance().snapshot(gun, original, job.far(), AT);
+        // the finish on the gun, for nobody: the texture as composed, through no renderer hook
+        int[][] pixels = FinishTextures.instance().snapshot(gun, Holder.NONE, original, job.far(), AT);
         if (pixels == null) {
             return false;
         }
@@ -178,7 +180,7 @@ public final class TextureDump {
      * FinishTextures#snapshot} gives pixels; null when the gun pack has none for the gun.
      */
     private static int[] specular(ItemStack gun, ResourceLocation original, boolean far) {
-        ResourceLocation id = FinishTextures.instance().texture(gun, original, far);
+        ResourceLocation id = FinishTextures.instance().texture(gun, Holder.NONE, original, far);
         Minecraft mc = Minecraft.getInstance();
         if (id == null || !(mc.getTextureManager().getTexture(id) instanceof FinishTexture texture)) {
             return null;

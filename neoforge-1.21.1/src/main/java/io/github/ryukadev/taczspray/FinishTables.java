@@ -167,6 +167,9 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
             UnlockSync.reloaded();
         }
         double[] bands = now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers();
+        if (WorldMode.current() == Mode.UNLOCK && UnlockSync.tableProblem() != null) {
+            tableTooLarge(UnlockSync.tableProblem());
+        }
         CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(), bands, WorldMode.current(),
                 WorldMode.current() == Mode.UNLOCK ? UnlockSync.table() : new byte[0], FinishTables::tableTooLarge);
         List<CustomPacketPayload> messages = new ArrayList<>();
