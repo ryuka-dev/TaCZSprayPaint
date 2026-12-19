@@ -33,6 +33,19 @@ public record Finish(String id, String look, int grade, int band, double wear, i
         }
     }
 
+    /**
+     * The wear band (1 to 5) a wear falls in, by where the bands end ({@link #validBandUppers}): the first band whose
+     * end lies above it, the last for a wear at its end. As a roll of the finish table places its wear.
+     */
+    public static int band(double wear, double[] uppers) {
+        for (int i = 0; i < uppers.length; i++) {
+            if (wear < uppers[i]) {
+                return i + 1;
+            }
+        }
+        return uppers.length;
+    }
+
     public static double[] defaultBandUppers() {
         return BAND_UPPERS.clone();
     }
