@@ -77,7 +77,7 @@ public final class UnlockSync {
             TimelessAPI.getAllCommonGunIndex().forEach(e -> guns.put(e.getKey().toString(), e.getValue().getType()));
             f = UnlockFacts.of(FinishTables.current(), guns);
             facts = f;
-            table = UnlockWire.encodeTable(f.gunsOfLook());
+            table = UnlockWire.encodeTable(f.table());
             STATE.facts(f);
         }
         return f;

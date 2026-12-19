@@ -34,6 +34,10 @@ public final class UnlockWire {
     public static final int MOST_TABLE_GUNS = 16_384;
     public static final int MOST_TABLE_LOOKS = 65_536;
     private static final int VERSION = 1;
+    /** The table's version: also that of how clients pick from it ({@link LookPick}). */
+    static final int TABLE_VERSION = 2;
+    /** A finish id as the table may send it: anything else is refused before it is matched as a finish name. */
+    private static final Pattern ODD_ID = Pattern.compile("[a-z0-9_]{1,64}");
     private static final Pattern REASON = Pattern.compile("[a-z0-9_.]{0,96}");
     /** A text argument of a reply: printable ASCII, long enough for any id (a series' is at most 64). */
     public static final Pattern ARG = Pattern.compile("[ -~]{0,96}");
@@ -455,73 +459,130 @@ public final class UnlockWire {
     // --- which looks each gun can show
 
     /**
-     * Look to the guns the finish table has it on: every gun id once, then each look with a mark for "every gun in the
-     * list" or a bitset of the list. A look costs its id and at most {@code guns/8 + 2} bytes, so the table is about
-     * {@code guns * (id + 1) + looks * (id + 2 + guns / 8)} bytes: 2000 guns and 300 looks, ids of about 60 characters,
-     * come to under 220 KiB ({@code UnlockSyncTest}). The catalog that carries it holds it to its bound
-     * ({@code CatalogMessage.MOST}).
+     * The table of which looks go on which guns ({@link LookTable}): a version, every gun id once, the gun types and each
+     * gun's, then each look with a mark for "every gun in the list" or a bitset of the list, whether it is bound to its
+     * gun, its grade and starting wear, and the guns its finish is odd on. A look costs its id, at most
+     * {@code guns/8 + 12} bytes and its odd guns, so the table is about {@code guns * (id + 2) + looks * (id + 12 +
+     * guns / 8)} bytes: 2000 guns and 300 looks, ids of about 60 characters, come to under 220 KiB
+     * ({@code UnlockSyncTest}). The catalog that carries it holds it to its bound ({@code CatalogMessage.MOST}).
+     *
+     * <p>Clients pick looks from this table with a hash ({@link LookPick}) that is part of what the version stands
+     * for: a change to how picks are worked out is a new version of the table, refused by clients of the old.
      */
-    public static byte[] encodeTable(Map<String, Set<String>> gunsOfLook) {
+    public static byte[] encodeTable(LookTable table) {
         Map<String, Integer> index = new LinkedHashMap<>();
-        gunsOfLook.values().forEach(guns -> guns.forEach(g -> index.putIfAbsent(g, index.size())));
-        Out o = new Out();
-        o.list(new ArrayList<>(index.keySet()));
-        o.varInt(gunsOfLook.size());
-        byte[] bits = new byte[(index.size() + 7) / 8];
-        gunsOfLook.forEach((look, guns) -> {
-            o.text(look);
-            if (guns.size() == index.size()) {
-                o.raw(0);
-                return;
+        table.looks().values().forEach(e -> e.guns().forEach(g -> index.putIfAbsent(g, index.size())));
+        Map<String, Integer> types = new LinkedHashMap<>();
+        index.keySet().forEach(g -> {
+            String t = table.typeOf(g);
+            if (t != null) {
+                types.putIfAbsent(t, types.size());
             }
-            o.raw(1);
-            java.util.Arrays.fill(bits, (byte) 0);
-            guns.forEach(g -> {
-                int at = index.get(g);
-                bits[at >> 3] |= (byte) (1 << (at & 7));
+        });
+        Out o = new Out();
+        o.raw(TABLE_VERSION);
+        o.list(new ArrayList<>(index.keySet()));
+        o.list(new ArrayList<>(types.keySet()));
+        index.keySet().forEach(g -> {
+            String t = table.typeOf(g);
+            o.varInt(t == null ? 0 : types.get(t) + 1);
+        });
+        o.varInt(table.looks().size());
+        byte[] bits = new byte[(index.size() + 7) / 8];
+        table.looks().forEach((look, e) -> {
+            o.text(look);
+            boolean some = e.guns().size() != index.size();
+            o.raw((some ? 1 : 0) | (e.bound() ? 2 : 0));
+            if (some) {
+                java.util.Arrays.fill(bits, (byte) 0);
+                e.guns().forEach(g -> {
+                    int at = index.get(g);
+                    bits[at >> 3] |= (byte) (1 << (at & 7));
+                });
+                o.append(bits);
+            }
+            o.raw(e.grade());
+            o.dbl(e.wearMin());
+            Map<Integer, LookTable.Odd> odd = new java.util.TreeMap<>();
+            e.odd().forEach((g, x) -> odd.put(index.get(g), x));
+            o.varInt(odd.size());
+            odd.forEach((at, x) -> {
+                o.varInt(at);
+                o.text(x.id());
+                o.dbl(x.wearMin());
             });
-            o.append(bits);
         });
         return o.bytes();
     }
 
-    public static Map<String, Set<String>> decodeTable(byte[] bytes) {
+    /** A table as {@link #encodeTable} writes it; one that is not, or that could give a finish that cannot be, is Bad. */
+    public static LookTable decodeTable(byte[] bytes) {
         In in = new In(bytes);
+        if (in.raw() != TABLE_VERSION) {
+            throw new Bad("not this version of the table");
+        }
         List<String> guns = in.list(UnlockRecord.GUN, MOST_TABLE_GUNS);
-        int n = in.count(MOST_TABLE_LOOKS, 2);
-        int width = (guns.size() + 7) / 8;
-        Set<String> all = Collections.unmodifiableSet(new LinkedHashSet<>(guns));
-        Map<String, Set<String>> out = new LinkedHashMap<>();
-        for (int i = 0; i < n; i++) {
-            String look = in.text(UnlockRecord.LOOK);
-            int kind = in.raw();
-            Set<String> on;
-            if (kind == 0) {
-                on = all;
-            } else if (kind == 1) {
-                Set<String> some = new LinkedHashSet<>();
-                for (int k = 0; k < width; k++) {
-                    int b = in.raw();
-                    for (int bit = 0; bit < 8; bit++) {
-                        if ((b >> bit & 1) != 0) {
-                            int at = k * 8 + bit;
-                            if (at >= guns.size()) {
-                                throw new Bad("a gun past the list");
-                            }
-                            some.add(guns.get(at));
-                        }
-                    }
-                }
-                on = Collections.unmodifiableSet(some);
-            } else {
-                throw new Bad("unknown kind of look");
-            }
-            if (out.put(look, on) != null) {
-                throw new Bad("a look twice");
+        List<String> types = in.list(UnlockRecord.TYPE, MOST_TABLE_GUNS);
+        Map<String, String> typeOf = new LinkedHashMap<>();
+        for (String g : guns) {
+            int t = in.varInt(0, types.size());
+            if (t > 0) {
+                typeOf.put(g, types.get(t - 1));
             }
         }
-        in.end();
-        return Collections.unmodifiableMap(out);
+        int n = in.count(MOST_TABLE_LOOKS, 13);
+        int width = (guns.size() + 7) / 8;
+        Set<String> all = Collections.unmodifiableSet(new LinkedHashSet<>(guns));
+        Map<String, LookTable.Entry> out = new LinkedHashMap<>();
+        try {
+            for (int i = 0; i < n; i++) {
+                String look = in.text(UnlockRecord.LOOK);
+                int flags = in.raw();
+                if ((flags & ~3) != 0) {
+                    throw new Bad("unknown kind of look");
+                }
+                Set<String> on;
+                if ((flags & 1) == 0) {
+                    on = all;
+                } else {
+                    Set<String> some = new LinkedHashSet<>();
+                    for (int k = 0; k < width; k++) {
+                        int b = in.raw();
+                        for (int bit = 0; bit < 8; bit++) {
+                            if ((b >> bit & 1) != 0) {
+                                int at = k * 8 + bit;
+                                if (at >= guns.size()) {
+                                    throw new Bad("a gun past the list");
+                                }
+                                some.add(guns.get(at));
+                            }
+                        }
+                    }
+                    on = some;
+                }
+                int grade = in.raw();
+                double wearMin = in.dbl();
+                int odds = in.count(on.size(), 11);
+                Map<String, LookTable.Odd> odd = new LinkedHashMap<>();
+                int last = -1;
+                for (int k = 0; k < odds; k++) {
+                    int at = in.varInt(0, guns.size() - 1);
+                    if (at <= last || !on.contains(guns.get(at))) {
+                        throw new Bad("odd guns out of order, or not the look's");
+                    }
+                    last = at;
+                    odd.put(guns.get(at), new LookTable.Odd(in.text(ODD_ID), in.dbl()));
+                }
+                if (out.put(look, new LookTable.Entry(on, (flags & 2) != 0, grade, wearMin, odd)) != null) {
+                    throw new Bad("a look twice");
+                }
+            }
+            in.end();
+            return new LookTable(typeOf, out);
+        } catch (IllegalArgumentException e) {
+            // a value no finish could be made of: the whole table is refused
+            throw new Bad("a table that gives no finish: " + e.getMessage());
+        }
     }
 
     // --- bytes
@@ -556,6 +617,13 @@ public final class UnlockWire {
                 v >>>= 7;
             }
             out.write((int) v);
+        }
+
+        void dbl(double d) {
+            long bits = Double.doubleToRawLongBits(d);
+            for (int i = 56; i >= 0; i -= 8) {
+                out.write((int) (bits >>> i) & 0xFF);
+            }
         }
 
         void uuid(UUID u) {
@@ -644,6 +712,19 @@ public final class UnlockWire {
                 throw new Bad("more said than there is");
             }
             return n;
+        }
+
+        /** A number from 0 to 1, as a wear is. */
+        double dbl() {
+            long bits = 0;
+            for (int i = 0; i < 8; i++) {
+                bits = bits << 8 | raw();
+            }
+            double d = Double.longBitsToDouble(bits);
+            if (!(d >= 0 && d <= 1)) {
+                throw new Bad("a wear outside 0 to 1");
+            }
+            return d;
         }
 
         UUID uuid() {

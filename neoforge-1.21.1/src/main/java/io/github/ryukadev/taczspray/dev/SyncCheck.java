@@ -20,7 +20,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -170,9 +169,9 @@ public final class SyncCheck {
                 UnlockRecord r = UnlockStore.get(player);
                 checks.check("[sync] the client has the player's own balances", mine != null
                         && mine.balances().equals(r.balances()) && mine.pity().equals(r.pity()), mine);
-                Map<String, ?> table = ClientSide.table();
-                checks.check("[sync] the client has which guns each look goes on",
-                        table.equals(UnlockSync.facts().gunsOfLook()), table.size() + " looks");
+                io.github.ryukadev.taczspray.LookTable table = ClientSide.table();
+                checks.check("[sync] the client has the server's table of which looks go on which guns",
+                        table.equals(UnlockSync.facts().table()), table);
                 stage = 1;
                 at = 0;
             }
@@ -293,8 +292,8 @@ public final class SyncCheck {
             return onClient(() -> io.github.ryukadev.taczspray.client.ClientUnlocks.projection().mine());
         }
 
-        static Map<String, ?> table() {
-            return onClient(io.github.ryukadev.taczspray.client.ClientUnlocks::gunsOfLook);
+        static io.github.ryukadev.taczspray.LookTable table() {
+            return onClient(() -> io.github.ryukadev.taczspray.client.ClientUnlocks.projection().table());
         }
 
         static UnlockWire.Reply replied(int nonce) {
