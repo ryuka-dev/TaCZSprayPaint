@@ -376,7 +376,7 @@ public final class StudioWork {
     /**
      * The same, with how the gun's models are laid out here ({@link #checkLaidOut}): a gun laid out otherwise than the
      * default gun packs' guns of its layout is painted all the same, on its own paper, which {@code finish.json} is
-     * started with; and its far model is left out where that is laid out otherwise. Either is told
+     * started with; so is a far model laid out otherwise, which is painted on its own paper too. Either is told
      * ({@link #opening}).
      *
      * @param laid how the gun's models are laid out here; null when that is not known, and then the painting is made
@@ -504,8 +504,8 @@ public final class StudioWork {
      *
      * @param keys     how the gun's textures are laid out on its models here ({@link LayoutKey})
      * @param nearFits whether the near model is laid out as the default gun packs' guns of the layout are
-     * @param farFits  whether the far model is, or there is none here: where it is not, a picture painted on it would
-     *                 not be drawn, and it is left out of the painting
+     * @param farFits  whether the far model is, or there is none here: where it is not, the painting is made on its
+     *                 own paper there too, which the player is told when it is started
      */
     public record Laid(LayoutKey.Keys keys, boolean nearFits, boolean farFits) {
     }
@@ -613,10 +613,11 @@ public final class StudioWork {
                 throw new Refused(Note.of("taczspray.studio.other_layout", name, about[0]));
             }
             // the paper the painting was painted on: as finish.json says once there is one, which is what the game
-            // goes by (and the player's to edit), or else as the work folder was started on
+            // goes by (and the player's to edit), or else as the work folder was started on; and so too while
+            // finish.json has a mistake, which the painting is opened to have put right (and which is told)
             Path finishJson = finishDir.resolve(FINISH);
-            CustomFinish.Paper paper = Files.exists(finishJson) ? paperOf(finishJson)
-                    : StudioFiles.aboutPaper(aboutJson);
+            CustomFinish.Paper written = Files.exists(finishJson) ? paperOf(finishJson) : null;
+            CustomFinish.Paper paper = written != null ? written : StudioFiles.aboutPaper(aboutJson);
             Laid laid = check.check(about[0], about[1]);
             boolean farFits = true;
             List<Note> opening = new ArrayList<>();
@@ -704,17 +705,16 @@ public final class StudioWork {
     }
 
     /**
-     * The paper a painting's {@code finish.json} says it was painted on; none when there is no such file, or it does
-     * not read (which is told when it is read).
+     * The paper a painting's existing {@code finish.json} says it was painted on (none where it says none); null
+     * where the file, or its {@code "paper"}, does not read, which is told when the painting reads it. Read as none,
+     * a mistake made editing the file would refuse a painting on its own paper as laid out otherwise.
      */
+    @Nullable
     private static CustomFinish.Paper paperOf(Path finishJson) {
-        if (!Files.exists(finishJson)) {
-            return CustomFinish.Paper.NONE;
-        }
         try {
             return CustomFinish.paper(JsonParser.parseString(Files.readString(finishJson)).getAsJsonObject());
         } catch (IOException | RuntimeException e) {
-            return CustomFinish.Paper.NONE;
+            return null;
         }
     }
 

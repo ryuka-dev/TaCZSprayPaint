@@ -249,6 +249,46 @@ class StudioWorkTest {
     }
 
     /**
+     * A finish.json that does not read says nothing of the paper the painting is on: the work folder's is gone by, so
+     * that a mistake made editing the file does not refuse the painting as laid out otherwise; it opens to have the
+     * mistake put right, and the mistake is told.
+     */
+    @Test
+    void aFinishJsonThatDoesNotReadIsToBePutRight(@TempDir Path dir) throws Exception {
+        Layouts layouts = layouts();
+        int[] size = layouts.size(layouts.of(GUN));
+        StudioWork.Model model = new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]);
+        StudioWork.Laid laid = StudioWork.checkLaidOut(layouts, GUN, layouts.of(GUN), model, null);
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        StudioWork work = StudioWork.start(studio, finishes, layouts, "own", GUN, model, null, laid);
+        paintOne(work, studio.resolve("own/" + StudioFiles.TEXTURE), 12, 5);
+        Path json = finishes.resolve("own/finish.json");
+        String good = Files.readString(json);
+        StudioWork.Laid official = new StudioWork.Laid(
+                new io.github.ryukadev.taczspray.region.LayoutKey.Keys(officialNear(layouts), null), true, true);
+        // a comma left out, then a paper written wrongly
+        for (String broken : new String[]{good.replace("\"grade\": 5,", "\"grade\": 5"),
+                good.replace(laid.keys().near(), "xyz")}) {
+            Files.writeString(json, broken);
+            StudioWork again = StudioWork.open(studio, finishes, layouts, "own", gun -> null, (gun, l) -> laid);
+            assertEquals(List.of(), again.opening());
+            Path texture = studio.resolve("own/" + StudioFiles.TEXTURE);
+            BufferedImage image = ImageIO.read(texture.toFile());
+            image.setRGB(13, 5, 0xFFE02020);
+            save(texture, image);
+            StudioWork.Seen seen = settle(again);
+            assertNotNull(seen);
+            assertEquals("taczspray.studio.bad_finish", seen.problem().key());
+            assertArrayEquals(broken.getBytes(java.nio.charset.StandardCharsets.UTF_8), Files.readAllBytes(json),
+                    "the player's file is left for the player to put right");
+            // still the paper it was started on: not opened where the default pack lays the gun out
+            assertEquals("taczspray.studio.other_model", refusal(() -> StudioWork.open(studio, finishes, layouts,
+                    "own", gun -> null, (gun, l) -> official)));
+        }
+    }
+
+    /**
      * A painting started before papers were kept, opened and saved again where the gun is laid out as the default
      * pack lays it out: its finish.json is the player's, and stays byte for byte as it was.
      */

@@ -118,7 +118,7 @@ public final class Studio {
         }
         try {
             StudioWork.Model far = farOf(gun);
-            // a gun laid out otherwise is painted on its own paper; a far model laid out otherwise is left out
+            // a gun laid out otherwise, near or far, is painted on its own paper
             StudioWork.Laid laid = StudioWork.checkLaidOut(layouts, gun, layouts.of(gun), model, far);
             open(StudioWork.start(studioFolder(), finishesFolder(), layouts, name, gun, model, far, laid));
         } catch (StudioWork.Refused e) {
