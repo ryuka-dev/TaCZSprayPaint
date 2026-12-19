@@ -36,7 +36,7 @@ public final class UnlockWire {
     /**
      * At most this many looks on guns (every look's guns, summed) in a table a client takes in: what a client holds of a
      * table grows with them, where the bytes do not (a look on every gun is a byte). A table of 2000 guns and 300 looks
-     * has about 200 000; a server whose table has more sends none ({@code UnlockSync}).
+     * has at most 600 000 (the largest a client takes in holds about 50 MB for a moment); a server whose table has more sends none ({@code UnlockSync}).
      */
     public static final int MOST_TABLE_PAIRS = 1 << 20;
     private static final int VERSION = 1;
