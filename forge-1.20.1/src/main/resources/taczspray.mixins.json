@@ -16,6 +16,7 @@
     "ExternalGunItemVboRendererMixin",
     "GunDisplayInstanceMixin",
     "GunItemRendererWrapperMixin",
+    "LivingEntityRendererMixin",
     "ReloadableResourceManagerMixin",
     "RenderBuffersAccess",
     "RenderSystemAccess"

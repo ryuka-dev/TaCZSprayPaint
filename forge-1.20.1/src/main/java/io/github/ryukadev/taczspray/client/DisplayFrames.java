@@ -10,6 +10,9 @@ import net.minecraftforge.fml.common.Mod;
 /**
  * Starts each frame of {@link PaintedDisplays}' choosing, before anything is drawn. Knows no TaCZ class, so that it
  * loads with any TaCZ release, including those before 1.2.0 that have no display blocks.
+ *
+ * <p>Starts {@link HeldGuns}' frame too: guns and living things left being drawn are dropped, and the guns on
+ * others to be drawn with their paint are chosen. A tick may hold many frames, so this is not left to the tick.
  */
 @Mod.EventBusSubscriber(modid = TaczSpray.MOD_ID, value = Dist.CLIENT)
 public final class DisplayFrames {
@@ -25,6 +28,8 @@ public final class DisplayFrames {
         if (event.phase != TickEvent.Phase.START) {
             return;
         }
+        // guns on living things first: what was left being drawn goes, and the guns on others are chosen
+        HeldGuns.frame();
         int limit = PlayerSettings.paintedDisplayGuns();
         on = limit > 0;
         if (on) {

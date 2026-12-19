@@ -98,6 +98,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * gun in the hand and the reveal.
      */
     static final long DISPLAYS_MB = 384;
+    /**
+     * How much of it guns on others (other players, mobs, armour stands) may have composed for them, so that a crowd
+     * leaves room for the gun in the hand and the reveal.
+     */
+    static final long OTHERS_MB = 384;
     static final long FRAME_MS = Repainting.FRAME_MS;
     /** At most one new texture composed in this many milliseconds (about a frame at 60 fps). */
     static final long COMPOSE_GAP_MS = 15;
@@ -467,12 +472,33 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             Meter.RENDER.waited(Meter.Wait.NONE);
             return null;
         }
-        return drawn(finish, original, lod);
+        return drawn(finish, holder, original, lod);
     }
 
     @Nullable
     @Override
-    public GunTextures.Drawn drawn(Finish finish, ResourceLocation original, boolean lod) {
+    public GunTextures.Drawn drawn(Finish finish, Holder holder, ResourceLocation original, boolean lod) {
+        if (holder.hands() != Holder.Hands.OTHER) {
+            return compose(finish, original, lod, true);
+        }
+        // on someone else: less room, and a moving finish stays as it was last painted (it moves on only where it is
+        // drawn for the player, or for nobody; the texture is shared, so it moves there too while it does)
+        long before = ceiling;
+        ceiling = Math.min(before, OTHERS_MB << 20);
+        try {
+            return compose(finish, original, lod, false);
+        } finally {
+            ceiling = before;
+        }
+    }
+
+    /**
+     * The texture of a gun of this finish for that model, composed now if it may be; null while it is not.
+     *
+     * @param moves whether a moving finish moves on as it is drawn
+     */
+    @Nullable
+    private GunTextures.Drawn compose(Finish finish, ResourceLocation original, boolean lod, boolean moves) {
         if (!Minecraft.getInstance().isSameThread()) {
             return null;
         }
@@ -512,7 +538,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             budget.used(key, now);
         }
         // a moving finish moves on the full-detail model only: at a distance the low-detail one stays still
-        if (found.moving() != null && !lod) {
+        if (found.moving() != null && !lod && moves) {
             Moving moving = found.moving();
             try {
                 moving.repaint(now, moving.reactions.lights() ? Moments.playing(finish)
@@ -929,7 +955,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     public boolean ready(Finish finish, ResourceLocation original, boolean lod) {
         ceiling = DISPLAYS_MB << 20;
         try {
-            return drawn(finish, original, lod) != null;
+            // a gun on a display block is on nobody
+            return compose(finish, original, lod, true) != null;
         } finally {
             ceiling = BUDGET_MB << 20;
         }

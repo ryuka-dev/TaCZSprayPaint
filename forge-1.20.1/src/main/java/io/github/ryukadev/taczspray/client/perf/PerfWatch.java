@@ -2,17 +2,21 @@ package io.github.ryukadev.taczspray.client.perf;
 
 import com.mojang.blaze3d.platform.GlUtil;
 import com.tacz.guns.api.TimelessAPI;
-import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.GunTextures;
+import io.github.ryukadev.taczspray.client.Holder;
 import io.github.ryukadev.taczspray.client.compat.Shaders;
 import io.github.ryukadev.taczspray.region.Fma;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
@@ -34,7 +38,9 @@ import java.util.Locale;
 
 /**
  * Feeds {@link Meter#RENDER} and {@link SwapLog#RENDER} on this loader: the boundary between frames, the gun in the
- * player's hand as each frame starts, and each first-person drawing of a gun while a change waits. A frame in which the
+ * player's hand as each frame starts, and each first-person drawing of a gun while a change waits; and, for
+ * {@link SwapLog.Kind#W4}, the gun in each other player's main hand and each drawing of a gun on them while one waits.
+ * A gun's finish is the one it is drawn with ({@link FinishTextures#finishOf}): in unlock mode a holder's choice too. A frame in which the
  * hand did not change compares two values and reads nothing else; otherwise only plain reads of values already there:
  * nothing is copied or made.
  */
@@ -50,7 +56,9 @@ public final class PerfWatch {
 
         @Override
         public long finishKey(Object stack) {
-            return PerfWatch.finishKey(((ItemStack) stack).getTag());
+            LocalPlayer player = Minecraft.getInstance().player;
+            return player == null ? 0 : PerfWatch.finishKey(FinishTextures.finishOf((ItemStack) stack,
+                    Holder.own(player.getUUID())));
         }
     };
 
@@ -72,6 +80,24 @@ public final class PerfWatch {
         }
     }
 
+    /** The other player whose main hand is being read ({@link #OTHER_HAND}). */
+    private static Player reading;
+    /** Reads a stack in another player's main hand, for them: only when their hand changed. */
+    private static final SwapLog.Hand OTHER_HAND = new SwapLog.Hand() {
+        @Override
+        public String gunId(Object stack) {
+            return HAND.gunId(stack);
+        }
+
+        @Override
+        public long finishKey(Object stack) {
+            Player player = reading;
+            return player == null ? 0 : PerfWatch.finishKey(FinishTextures.finishOf((ItemStack) stack,
+                    new Holder(Holder.Hands.OTHER, player.getUUID())));
+        }
+    };
+    private static final OtherHands OTHERS = new OtherHands(SwapLog.RENDER, System::nanoTime);
+
     /** The player the hand was last read from, by identity. */
     private static LocalPlayer lastPlayer;
 
@@ -90,25 +116,54 @@ public final class PerfWatch {
             // another world, a rejoin, a respawn: what was in the hand before is not a change
             lastPlayer = player;
             SwapLog.RENDER.forget();
+            OTHERS.forget();
         }
         if (player == null) {
             return;
         }
         // getSelected, not getItem(slot): that one walks the compartments with an iterator, a new one each frame
         SwapLog.RENDER.observe(player.getInventory().selected, player.getInventory().getSelected(), HAND);
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) {
+            return;
+        }
+        OTHERS.frame();
+        List<AbstractClientPlayer> players = level.players();
+        for (int i = 0; i < players.size(); i++) {
+            AbstractClientPlayer other = players.get(i);
+            if (other != player) {
+                reading = other;
+                OTHERS.observe(other, other.getMainHandItem(), OTHER_HAND);
+            }
+        }
+        reading = null;
     }
 
     /**
-     * A gun's full-detail model was given its texture in first person ({@link GunTextures}): {@code drawn} is what it
-     * was given, null when it kept its own.
+     * A gun's full-detail model was given its texture in first person ({@link GunTextures}): {@code finish} is the one
+     * it is drawn with, {@code drawn} what it was given, null when it kept its own.
      */
-    public static void drawn(ItemStack gun, @Nullable GunTextures.Drawn drawn) {
+    public static void drawn(ItemStack gun, Finish finish, @Nullable GunTextures.Drawn drawn) {
         if (!SwapLog.RENDER.waiting()) {
             return;
         }
-        CompoundTag tag = gun.getTag();
         boolean unsupported = drawn == null && Meter.RENDER.lastWait() == Meter.Wait.FAILED;
-        SwapLog.RENDER.drawn(gunId(tag), finishKey(tag), drawn != null, unsupported);
+        SwapLog.RENDER.drawn(gunId(gun), finishKey(finish), drawn != null, unsupported);
+    }
+
+    /**
+     * A gun with a finish was drawn on another living thing ({@link GunTextures}): {@code painted} whether any of its
+     * models was given its paint.
+     */
+    public static void drawnOn(Object on, ItemStack gun, boolean painted) {
+        if (OTHERS.waiting()) {
+            OTHERS.drawn(on, gun, painted);
+        }
+    }
+
+    @Nullable
+    private static String gunId(ItemStack gun) {
+        return gunId(gun.getTag());
     }
 
     @Nullable
@@ -117,12 +172,8 @@ public final class PerfWatch {
         return tag != null && tag.get(GUN_ID) instanceof StringTag id ? id.getAsString() : null;
     }
 
-    private static long finishKey(@Nullable CompoundTag tag) {
-        if (tag == null || !(tag.get(FinishTag.TAG) instanceof CompoundTag f)) {
-            return 0;
-        }
-        return SwapLog.finishKey(f.getString("id"), f.getString("look"), f.getDouble("wear"), f.getInt("pattern_no"),
-                f.getInt("wear_no"));
+    private static long finishKey(@Nullable Finish f) {
+        return f == null ? 0 : SwapLog.finishKey(f.id(), f.look(), f.wear(), f.patternNo(), f.wearNo());
     }
 
     /** The lines of {@code /taczspray perf}. */
