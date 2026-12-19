@@ -172,6 +172,57 @@ class LayoutsTest {
         assertTrue(layouts.sameNear("timeless50_full_116", "timeless50_full_117"), "one without a far model");
     }
 
+    /**
+     * The rule a picture is drawn by: on its layout's papers where it was painted on one of them (or says none), on
+     * its own paper alone where it was painted on a model no default gun pack has; never on both, which would draw a
+     * painting made on a changed model on the unchanged one.
+     */
+    @Test
+    void aPictureOnItsOwnPaperIsDrawnOnThatAlone() {
+        java.util.Set<String> painted = java.util.Set.of("a", "b");
+        java.util.Set<String> here = java.util.Set.of("c");
+        // painted on one of the layout's papers, or before papers were kept: any of the layout's
+        assertEquals(Layouts.Fit.TAKES, Layouts.fit(painted, null, "a", here));
+        assertEquals(Layouts.Fit.TAKES, Layouts.fit(painted, "a", "b", here));
+        assertEquals(Layouts.Fit.THIS_RELEASE, Layouts.fit(painted, "a", "c", here));
+        assertEquals(Layouts.Fit.OTHERWISE, Layouts.fit(painted, null, "x", here));
+        // painted on its own: that alone
+        assertEquals(Layouts.Fit.TAKES, Layouts.fit(painted, "p", "p", here));
+        assertEquals(Layouts.Fit.OWN_PAPER, Layouts.fit(painted, "p", "a", here), "not the default pack's model");
+        assertEquals(Layouts.Fit.OWN_PAPER, Layouts.fit(painted, "p", "c", here));
+        assertEquals(Layouts.Fit.OWN_PAPER, Layouts.fit(painted, "p", "x", here));
+        // a layout with no far model: a picture for it is drawn on no far model but its own paper's
+        assertEquals(Layouts.Fit.OTHERWISE, Layouts.fit(java.util.Set.of(), null, "a", java.util.Set.of()));
+        assertEquals(Layouts.Fit.TAKES, Layouts.fit(java.util.Set.of(), "p", "p", java.util.Set.of()));
+    }
+
+    /** The same on the frozen table, and what a server offers by it. */
+    @Test
+    void theRuleOnTheFrozenTable() throws IOException {
+        Layouts layouts = Layouts.load("1.2.0");
+        String official = new java.util.TreeSet<>(layouts.nearKeys("ak47_full_12")).first();
+        String older = new java.util.TreeSet<>(layouts.nearKeys("ak47_full_117")).first();
+        String own = "1".repeat(64);
+        assertEquals(Layouts.Fit.TAKES, layouts.fitNear("ak47_full_12", null, official, "ak47_full_12"));
+        assertEquals(Layouts.Fit.OWN_PAPER, layouts.fitNear("ak47_full_12", own, official, "ak47_full_12"));
+        assertEquals(Layouts.Fit.TAKES, layouts.fitNear("ak47_full_12", own, own, "ak47_full_12"));
+        assertEquals(Layouts.Fit.THIS_RELEASE, layouts.fitNear("ak47_full_117", older, official, "ak47_full_12"));
+        assertEquals(Layouts.Fit.OTHERWISE, layouts.fitNear("ak47_full_12", null, older, "ak47_full_12"),
+                "the default pack of another release, left in tacz/");
+        assertEquals(Layouts.Fit.OTHERWISE, layouts.fitNear("ak47_full_12", null, own, null));
+        // rpk: the near model alike from 1.1.8 to 1.2, the far one not
+        String rpkFar = new java.util.TreeSet<>(layouts.farKeys("rpk_full_118")).first();
+        String rpkFarHere = new java.util.TreeSet<>(layouts.farKeys("rpk_full_12")).first();
+        assertEquals(Layouts.Fit.THIS_RELEASE, layouts.fitFar("rpk_full_118", rpkFar, rpkFarHere, "rpk_full_12"));
+        // a server offers a picture where its layout is the gun's, or a gun of the gun's is laid out as it is drawn on
+        assertTrue(layouts.offers("ak47_full_12", own, "ak47_full_12"), "a client with the pack draws it");
+        assertTrue(layouts.offers("mk14_full_116", null, "mk14_full_12"));
+        assertFalse(layouts.offers("ak47_full_117", null, "ak47_full_12"));
+        assertFalse(layouts.offers("ak47_full_117", own, "ak47_full_12"));
+        assertTrue(layouts.offers("ak47_full_117", official, "ak47_full_12"), "a paper a gun here is laid out as");
+        assertFalse(layouts.offers("ak47_full_117", older, "ak47_full_12"), "the older release's own paper");
+    }
+
     /** The table this reads is the second: near and far keys apart. One of the first is refused. */
     @Test
     void theTableIsOfTheSecondVersion() throws IOException {

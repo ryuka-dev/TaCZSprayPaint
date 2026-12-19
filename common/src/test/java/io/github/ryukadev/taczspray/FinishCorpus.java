@@ -377,13 +377,13 @@ final class FinishCorpus {
         String layout = c.get("layout");
         json.addProperty("gun", guns.get(layout));
         json.addProperty("layout", layout);
-        // the paper /taczpaint writes, given with the far model's features so that the plan stays as it was: a paper
-        // of no gun's changes nothing where the layout is the gun's own
+        // the paper /taczpaint writes, given with the far model's features so that the plan stays as it was: one the
+        // layout's default gun pack guns are laid out as, so that the finish is drawn as one without would be
         if (!c.is("far", "none")) {
             JsonObject paper = new JsonObject();
-            paper.addProperty("near", paperOf(layout + " near"));
+            paper.addProperty("near", first(layouts.nearKeys(layout)));
             if (c.is("far", "far_wear")) {
-                paper.addProperty("far", paperOf(layout + " far"));
+                paper.addProperty("far", first(layouts.farKeys(layout)));
             }
             json.add("paper", paper);
         }
@@ -669,14 +669,9 @@ final class FinishCorpus {
         return group;
     }
 
-    /** A paper of no gun's: 64 hexadecimal digits made of {@code what}. */
-    private static String paperOf(String what) {
-        try {
-            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(what.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+    /** The least of some keys, so that the same plan writes the same paper. */
+    private static String first(java.util.Set<String> keys) {
+        return new java.util.TreeSet<>(keys).first();
     }
 
     private static void material(JsonObject json, Case c) {

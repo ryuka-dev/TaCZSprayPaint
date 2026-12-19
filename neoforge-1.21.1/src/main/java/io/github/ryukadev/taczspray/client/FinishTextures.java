@@ -1140,11 +1140,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             RegionSource.Models region = region(from);
             // whether a painting fits is the paper's to say, not the layout's name: a painting for another TaCZ
             // release's layout fits wherever the gun is laid out the same way
-            if (picture != null && !laidOut(finish, gun, picture, region.layout().near())) {
+            if (picture != null && !laidOut(finish, gun, picture, region.layout().near(), from, region.main())) {
                 return Optional.empty();
             }
             Picture far = picture == null ? null : farLaidOut(finish, gun, picture.layout(), c.far(),
-                    region.layout().far());
+                    region.layout().far(), from, region.lod());
             SkinTexels[] models = region.array();
             int[] tile = new int[c.size() * c.size()];
             for (int y = 0; y < c.size(); y++) {
@@ -1310,53 +1310,108 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     }
 
     /**
-     * Whether a picture lands where it was painted on the gun here: whether the gun's near model in the gun packs the
-     * game has lays its texture out as the default gun packs' guns of the picture's layout do, or as the paper the
-     * picture says it was painted on. Says once why not.
+     * Whether a picture lands where it was painted on the gun here, as {@link Layouts#fit} rules on the gun's near
+     * model in the gun packs the game has, and is of a size the gun's texture here takes. Says once why not.
      *
-     * @param key the gun's near {@link io.github.ryukadev.taczspray.region.LayoutKey} as its region was worked out
+     * @param key   the gun's near {@link io.github.ryukadev.taczspray.region.LayoutKey} as its region was worked out
+     * @param here  the gun's layout on this TaCZ release
+     * @param model the near model's texels, for the size of its texture; null where it has none
      */
-    private boolean laidOut(String finish, String gun, Picture picture, String key) {
-        if (key.equals(picture.paper())) {
-            return true;
-        }
+    private boolean laidOut(String finish, String gun, Picture picture, String key, String here,
+                            @Nullable SkinTexels model) {
+        Layouts.Fit fit;
         try {
-            if (layouts().fitsNear(picture.layout(), key)) {
-                return true;
-            }
-            report(finish, "the gun packs here lay out the texture of " + gun + " otherwise than the gun it was "
-                    + "painted on (the model's texture coordinates differ: a resource pack or gun pack changes this "
-                    + "gun's model, or the default gun pack in tacz/ was unpacked by another version of TaCZ), so the "
-                    + "painting would land in the wrong places. " + UNPACK_AGAIN);
+            fit = layouts().fitNear(picture.layout(), picture.paper(), key, here);
         } catch (IOException e) {
             report(finish, "the mod's list of layouts does not read: " + e.getMessage());
+            return false;
         }
-        return false;
+        String why = fit == Layouts.Fit.TAKES ? sizeOff(picture, model)
+                : whyNot(fit, "the texture of " + gun, picture.layout(), "the painting would land in the wrong "
+                + "places", "paint it again on this release");
+        if (why != null) {
+            report(finish, why);
+            return false;
+        }
+        return true;
     }
 
     /**
-     * The picture painted for the gun's far model, where it lands where it was painted on the far model here; null
-     * where it would not, and the painting is then carried over to the far model as for a finish without one. Says
-     * once why.
+     * The picture painted for the gun's far model, where it lands where it was painted on the far model here (as
+     * {@link Layouts#fit} rules) and is of a size its texture takes; null where it would not, and the painting is then
+     * carried over to the far model as for a finish without one. Says once why.
      *
-     * @param key the gun's far {@link io.github.ryukadev.taczspray.region.LayoutKey}; null where it has no far model
+     * @param key   the gun's far {@link io.github.ryukadev.taczspray.region.LayoutKey}; null where it has no far model
+     * @param here  the gun's layout on this TaCZ release
+     * @param model the far model's texels, for the size of its texture; null where it has none
      */
     @Nullable
-    private Picture farLaidOut(String finish, String gun, String layout, @Nullable Picture far, @Nullable String key) {
-        if (far == null || key == null || key.equals(far.paper())) {
+    private Picture farLaidOut(String finish, String gun, String layout, @Nullable Picture far, @Nullable String key,
+                               String here, @Nullable SkinTexels model) {
+        if (far == null || key == null) {
             return far;
         }
+        Layouts.Fit fit;
         try {
-            if (layouts().fitsFar(layout, key)) {
-                return far;
-            }
-            reportShape(finish, "far", "the gun packs here lay out the far model's texture of " + gun + " otherwise "
-                    + "than the gun its far.png was painted on, so far.png is not drawn: the painting is carried over "
-                    + "to the far model. " + UNPACK_AGAIN);
+            fit = layouts().fitFar(layout, far.paper(), key, here);
         } catch (IOException e) {
             reportShape(finish, "far", "the mod's list of layouts does not read: " + e.getMessage());
+            return null;
         }
+        String why = fit == Layouts.Fit.TAKES ? sizeOff(far, model)
+                : whyNot(fit, "the far model's texture of " + gun, layout, "far.png is not drawn",
+                "paint far.png again on this release, or take it out");
+        if (why == null) {
+            return far;
+        }
+        reportShape(finish, "far", why + "; the painting is carried over to the far model");
         return null;
+    }
+
+    /**
+     * Why a picture does not land where it was painted, for the log: {@code what} is laid out otherwise here, and
+     * what to do about it, which depends on why.
+     *
+     * @param so    what follows from it
+     * @param again what to do where TaCZ itself changed the model
+     */
+    private String whyNot(Layouts.Fit fit, String what, String layout, String so, String again) {
+        String tacz;
+        try {
+            tacz = layouts().tacz();
+        } catch (IOException e) {
+            tacz = "here";
+        }
+        return switch (fit) {
+            case OWN_PAPER -> "it was painted on a model a resource pack or gun pack changed (its \"paper\" is not "
+                    + "how TaCZ's own gun pack lays out " + what + "), and the gun packs here lay " + what
+                    + " out otherwise, so " + so + ". Turn on the pack it was painted with; if that pack has since "
+                    + "changed the model, it has to be painted again";
+            case THIS_RELEASE -> "TaCZ " + tacz + " lays out " + what + " otherwise than the TaCZ release it was "
+                    + "painted for (" + layout + "), so " + so + ": " + again;
+            default -> "the gun packs here lay out " + what + " otherwise than the gun it was painted on (a resource "
+                    + "pack or gun pack changes this gun's model, or the default gun pack in tacz/ was unpacked by "
+                    + "another version of TaCZ), so " + so + ". " + UNPACK_AGAIN;
+        };
+    }
+
+    /**
+     * Why a picture cannot be drawn on a texture of the model's size, where a hand-edited paper says it is painted for
+     * a texture of another size; null where it can.
+     */
+    @Nullable
+    private static String sizeOff(Picture picture, @Nullable SkinTexels model) {
+        if (model == null) {
+            return null;
+        }
+        try {
+            Picture.times(picture.width(), picture.height(), model.width, model.height);
+            return null;
+        } catch (IllegalArgumentException e) {
+            return "the picture is " + picture.width() + "x" + picture.height() + " and the texture here is "
+                    + model.width + "x" + model.height + ", which it was not painted for (is \"paper\" in finish.json "
+                    + "this picture's own?)";
+        }
     }
 
     /** What to do about a gun pack laid out otherwise, told with it. */

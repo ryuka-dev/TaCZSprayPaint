@@ -23,9 +23,10 @@ import java.util.TreeSet;
  * <p>The names are frozen in {@code layouts.json}, with the size of each layout's texture and far texture and the
  * {@link LayoutKey}s of the default gun packs' guns laid out that way, near and far apart (written by {@code ./gradlew
  * :common:freezeLayouts}). A server reads sizes from it and never a gun pack; a client checks that a gun's models in
- * the gun packs it has are laid out as one of those (or as the paper a picture says it was painted on) before it
- * paints a picture on them. A name says where to find the papers a picture painted for it fits; whether it fits a gun
- * is the keys' to say, so two names with a paper in common take each other's pictures.
+ * the gun packs it has are laid out as a picture would be drawn on ({@link #fit}: as one of those, or only as the
+ * paper the picture says it was painted on where that is none of them) before it paints a picture on them. A name says
+ * where to find the papers a picture painted for it fits; whether it fits a gun is the keys' to say, so two names with
+ * a paper in common take each other's pictures.
  *
  * <p>Read from the mod's own jar by class path, not through the game's resources: a dedicated server has no client
  * resources, but the files are in its jar all the same.
@@ -196,6 +197,92 @@ public final class Layouts {
             keys.getAsJsonArray(key).forEach(e -> out.add(e.getAsString()));
         }
         return out;
+    }
+
+    /** The near keys a default gun pack's gun of {@code layout} has, in no particular order. */
+    public Set<String> nearKeys(String layout) throws IOException {
+        return Set.copyOf(keys(layout, "near_keys").keySet());
+    }
+
+    /** The far keys a default gun pack's gun of {@code layout} has; empty where it has no far model. */
+    public Set<String> farKeys(String layout) throws IOException {
+        return Set.copyOf(keys(layout, "far_keys").keySet());
+    }
+
+    /** How a picture painted for a layout fares on a gun whose model is laid out as a key says. */
+    public enum Fit {
+        /** It lands where it was painted. */
+        TAKES,
+        /**
+         * It was painted on its own paper, one no default gun pack's gun of its layout is laid out as (a resource pack
+         * or gun pack changed the model it was painted on), and the gun here is laid out otherwise.
+         */
+        OWN_PAPER,
+        /**
+         * The gun here is laid out as this TaCZ release's own gun pack lays it out, otherwise than the release the
+         * picture was painted for: TaCZ changed the model between them.
+         */
+        THIS_RELEASE,
+        /**
+         * The gun here is laid out as this TaCZ release's own gun pack does not lay it out: a resource pack or gun
+         * pack changes the model, or TaCZ's own gun pack in {@code tacz/} was unpacked by another release.
+         */
+        OTHERWISE
+    }
+
+    /**
+     * The rule a client, the workbench and a server go by alike. A picture painted for a layout on a paper of that
+     * layout (or with no paper, painted before papers were kept) is drawn on every gun laid out as a default gun
+     * pack's gun of the layout is; a picture painted on a paper of its own, which no such gun is laid out as, is drawn
+     * only on a gun laid out as that paper says. Taking the two together would draw a painting made on a changed
+     * model on the unchanged one, where it lands in the wrong places.
+     *
+     * @param painted the keys of the picture's layout ({@link #nearKeys} or {@link #farKeys})
+     * @param paper   the key the picture says it was painted on; null where it says none
+     * @param key     how the gun here is laid out
+     * @param here    the keys of the layout of the gun here on this TaCZ release; empty where it has none
+     */
+    public static Fit fit(Set<String> painted, @Nullable String paper, String key, Set<String> here) {
+        boolean own = paper != null && !painted.contains(paper);
+        if (own ? key.equals(paper) : painted.contains(key)) {
+            return Fit.TAKES;
+        }
+        if (own) {
+            return Fit.OWN_PAPER;
+        }
+        return here.contains(key) ? Fit.THIS_RELEASE : Fit.OTHERWISE;
+    }
+
+    /**
+     * {@link #fit} for a near picture painted for {@code layout} on a gun laid out as {@code key}, whose layout on this
+     * release is {@code here} (null where it has none).
+     */
+    public Fit fitNear(String layout, @Nullable String paper, String key, @Nullable String here) throws IOException {
+        return fit(nearKeys(layout), paper, key, here == null ? Set.of() : nearKeys(here));
+    }
+
+    /** The same for a far picture and the gun's far model. */
+    public Fit fitFar(String layout, @Nullable String paper, String key, @Nullable String here) throws IOException {
+        return fit(farKeys(layout), paper, key, here == null ? Set.of() : farKeys(here));
+    }
+
+    /**
+     * Whether a server offers a picture painted for {@code layout} on {@code paper} for a gun of the layout
+     * {@code here}: where it is the gun's layout (only a client knows how its gun is laid out, and says), or where
+     * some default gun pack's gun of that layout is laid out as the picture is drawn on.
+     */
+    public boolean offers(String layout, @Nullable String paper, String here) throws IOException {
+        if (layout.equals(here)) {
+            entry(layout);
+            return true;
+        }
+        Set<String> painted = nearKeys(layout);
+        for (String key : nearKeys(here)) {
+            if (fit(painted, paper, key, Set.of()) == Fit.TAKES) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private JsonObject keys(String layout, String which) throws IOException {

@@ -875,9 +875,10 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
 
     /**
      * The layout a painted finish's {@code finish.json} names, once the installed TaCZ is found to lay that gun's
-     * texture out the same way: the layout is the one here, or a default gun pack's gun of the one and of the one here
-     * are laid out alike, or the paper the finish says it was painted on is one a gun here is laid out as. Only the
-     * near model is looked at here: the far model's picture is dropped where it does not fit, on each client.
+     * texture out the same way ({@link Layouts#offers}): the layout is the one here, or a default gun pack's gun of the
+     * layout here is laid out as the picture is drawn on. Only the near model is looked at here, and only as the
+     * default gun packs lay it out: each client goes on to judge its own models, and drops the far model's picture
+     * where that does not fit.
      */
     private static String layoutHere(JsonObject json, @Nullable Layouts layouts) {
         if (layouts == null) {
@@ -897,8 +898,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         String near = paper(json).near();
         boolean fits;
         try {
-            fits = here.equals(layout) || layouts.sameNear(layout, here) || (near != null && layouts.fitsNear(here,
-                    near));
+            fits = layouts.offers(layout, near, here);
         } catch (IOException e) {
             throw new IllegalArgumentException("\"layout\": " + e.getMessage());
         }
