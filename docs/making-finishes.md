@@ -208,13 +208,18 @@ Each time you save, the mod also writes the finish into `config/taczspray/finish
   "name": "my_ak",
   "grade": 5,
   "gun": "tacz:ak47",
-  "layout": "ak47_full_12"
+  "layout": "ak47_full_12",
+  "paper": {
+    "near": "16a93a281c0461a3eba5f4daa2ff5d2469b92dd623984c26bd630e38cc0f6e30",
+    "far": "c95b8965fc295028eeddf73b1d5930f380a665a0bd9c96b0ae8c869920ac7c24"
+  }
 }
 ```
 
 - Change `name` to the name you want. It is written the same way as for a pattern finish.
 - `grade` is the grade, as in [the table above](#every-field-of-finishjson). It starts at 5 (Unique), the rarest. A plain spray can gives a Unique finish about once in four hundred sprays, and the Unique finishes of a gun share that chance (the AK already has one, Amethyst). Lower it to make the finish more common.
 - `gun` and `layout` are filled in by the mod and say which gun the picture was painted for. **Do not change them.**
+- `paper` is filled in by the mod too. Its two codes stand for how the gun's texture, and its far model's, were laid out on the model you painted on (see [Putting it on a server](#putting-it-on-a-server)). **Do not change it either.** The examples further down leave it out to stay short; keep yours.
 - You can add `wear`, `anim`, `material` and `plain_cans`, which work as they do for a pattern finish. `cover`, `projection`, `pixel`, `guns`, `glass` and the `flow` effect belong to pattern finishes only, and a painted finish that has one of them is refused.
 
 While the painting is open, a change to `finish.json` takes effect in the game as soon as you save the file. If the file has a mistake, the chat says what it is in red. When the file reads, the chat says in grey what it was read as, in a line that starts `Read finish.json:`. The line comes when what was read differs from the last time, and once more after a mistake is put right. You see the name and the grade on the can in the next paragraph.
@@ -776,6 +781,7 @@ The picture shows one gun twice. On the left is the far model, which is what oth
 - If the finish uses `lit.png`, a far model you painted yourself does not get brighter with it. Paint `far.png` at the brightness it should normally have.
 - A painted far model alone is not a finish. The gun itself has to have paint or glass.
 - A gun without a far model has none of these files in its work folder.
+- `far.png` is drawn only on a far model laid out as the one you painted it on. Where a resource pack or gun pack lays the far model out otherwise, or another TaCZ release changed it, the painting is carried over to it as though there were no `far.png`, and the log says so once. When `/taczpaint open` finds the far model laid out otherwise, it says so in yellow and leaves the far model out of the work folder; `far.png` and `far_wear.png` in the finish folder stay as they are. Whenever the work folder has no far model, saving leaves those two files alone.
 
 ### Finer detail
 
@@ -816,7 +822,9 @@ Limits:
 
 - 64 custom finishes at most, pattern and painted finishes counted together.
 - A picture file over 4 MB is not read. Once compressed, the gun's picture and the far model's picture can each be 1 MB at most, and the pictures of all painted finishes and all icons together 8 MB. The marks of `tiles` are part of the gun's picture, and the frame pictures of `tiles` and `shapes` count toward the 8 MB.
-- A painted finish belongs to one gun. TaCZ releases sometimes rearrange a gun's texture. On a release where the gun's texture is laid out differently the finish is not loaded, and the log says so. Paint on the TaCZ release the server runs.
+- A painted finish belongs to one gun, laid out as it was where you painted it: which pixel of the texture lands where on the model. TaCZ releases sometimes rearrange a gun's texture, and so can a resource pack or gun pack that changes the gun's model. A server leaves the finish out on a TaCZ release where the gun is laid out differently, and the log says so. A player's game does not draw it on a gun laid out differently from the one it was painted on, and its log says so; that player sees the gun's own texture. Paint on the TaCZ release the server runs.
+- A finish painted on a gun whose model a pack of yours has changed is painted for that model: the workbench says so in yellow when you start. It shows only for players whose gun is laid out the same way, such as players with the same pack. Players without the pack see the gun's own texture, not your painting in the wrong places. If only the far model is changed, they see the painting up close and the far model takes its colours from it.
+- A finish painted with such a pack in version 1.3 or earlier of this mod does not say which model it was painted on, and is drawn only where the gun is laid out as TaCZ's own gun pack lays it out: not for players with the pack. Start it again with `/taczpaint new` on this version to have it shown there.
 
 ## Part 3: when something does not work
 
@@ -865,6 +873,16 @@ When all is well the log has a line like `3 custom finishes loaded: [custom_my_a
 | `This gun has no ... finish` | The finish loaded but does not go on the gun in your hand | A painted finish only goes on the gun it was painted on. For a pattern finish, check `guns` |
 | While painting: `The texture was made larger without being scaled...` | Resize Texture was not set to Scale | Undo and do it again. See [Finer detail](#finer-detail) |
 | While painting: `This gun's texture is currently ...` | A resource pack has replaced this gun's texture | Turn that resource pack off to paint |
+| `paint.png was painted for tacz:ak47 as TaCZ 1.1.7, 1.1.8 lays its texture out (ak47_full_117); TaCZ 1.2.0 lays it out differently (ak47_full_12) ...` | The finish was painted on another TaCZ release, which lays this gun's texture out otherwise | Paint it again on this release |
+| `... is drawn with the gun's own texture: the gun packs here lay out the texture of ... otherwise than the gun it was painted on ...` (in a player's log) | In this player's game a resource pack or gun pack changes the gun's model, or TaCZ's own gun pack in `tacz/` was left from another TaCZ release | If no pack changes the gun: close the game, delete `tacz/tacz_default_gun` and start the game again, and TaCZ unpacks it afresh. It does so only while `DefaultPackDebug` in TaCZ's `tacz-pre.toml` is off, as it is unless you turned it on. That file is in `tacz/` on Forge and in `config/` on NeoForge |
+| `... it was painted on a model a resource pack or gun pack changed ...` (in a player's log) | The finish was painted with a pack that changes the gun's model, and this player does not have that pack, or the pack has changed the model since | Install the pack. If the pack changed the model since, paint the finish again |
+| `Custom finish ...: TaCZ ... lays out the far model's texture of ... otherwise than the TaCZ release it was painted for ...` (in a player's log) | The finish was painted on another TaCZ release, whose far model of this gun is laid out otherwise: `far.png` is not drawn, and the painting is carried over to the far model | Paint the far model again on this release, or take `far.png` out |
+| `Custom finish ...: the gun packs here lay out the far model's texture of ... otherwise ...` (in a player's log) | As two rows up, for the far model only: `far.png` is not drawn, and the painting is carried over to the far model | As two rows up |
+| `... the picture is ...x... and the texture here is ...x..., which it was not painted for ...` (in a player's log) | `paper` in `finish.json` was changed by hand, and no longer belongs to the picture | Put back the `paper` the mod wrote, or take it out |
+| While painting: `"..." was painted on ... laid out otherwise than here` | The painting was started with a pack that changes the gun's model and that pack is off now; or it was started without and such a pack is on now; or the pack has changed the model since; or TaCZ's own gun pack in `tacz/` is another release's | Turn on the pack it was painted with, or turn off the one it was painted without. If the pack changed the model since, start the painting again. Otherwise have TaCZ unpack its gun pack afresh as above. A painting started with such a pack in version 1.3 or earlier cannot be opened with the pack on: start it again |
+| While painting (yellow): `The gun packs here lay out the texture of ..., or of its far model, differently from TaCZ's own gun pack` | A pack of yours changes this gun's model. You can paint, but the finish is for that model | Nothing, if that is what you want. Otherwise as above |
+| While painting (yellow): `The gun packs here lay out the texture of the far model of ...` | The painting is opened again where the far model is laid out otherwise than it was painted on. It is left out of the work folder, and `far.png` in the finish folder is kept | As two rows up |
+| While painting (yellow): `This version of TaCZ lays out the texture of the far model of ...` | The painting is opened on another TaCZ release, whose far model of this gun is laid out otherwise. It is left out of the work folder, and `far.png` in the finish folder is kept | To paint the far model for this release, start a new painting on it |
 | While painting: `finish.json has a mistake, so the painting is shown without it: ...` | `finish.json` has a mistake, given after the colon | Fix it and save. The message goes away |
 
 A few things that are not errors:
@@ -884,6 +902,7 @@ A few things that are not errors:
 | `v` | (required) | Always `1` |
 | `name`, `grade`, `wear`, `anim`, `material`, `plain_cans` | | As for a [pattern finish](#every-field-of-finishjson). `anim` cannot use `flow` |
 | `gun`, `layout` | (filled in by the mod) | The gun the picture was painted for and the way its texture is laid out. Do not change them |
+| `paper` | (filled in by the mod) | How the gun's texture (`near`) and its far model's (`far`) were laid out on the model it was painted on, each 64 hexadecimal digits. Without it a finish is drawn only where the gun is laid out as TaCZ's own gun pack lays it out. Do not change it |
 | `inside` | none | The items inside the gun, one or a list of up to 4. See [An item inside the gun](#an-item-inside-the-gun) |
 | `lit` | `0` | How much of `lit.png` shows normally, 0 to 1. See [Step 7](#step-7-parts-that-light-up) |
 | `on_inspect` | none | The inspection animation. See [Step 8](#step-8-an-animation-for-the-inspection) |

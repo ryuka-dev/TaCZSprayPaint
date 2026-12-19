@@ -24,9 +24,15 @@ import java.util.zip.Inflater;
  * @param height in pixels
  * @param packed the pixels, how readily each loses its paint and how see-through each is, {@link #pack packed};
  *               not to be changed
+ * @param paper  the paper it was painted on, when that is known: the digest of how the texture it was painted on is
+ *               laid out ({@link io.github.ryukadev.taczspray.region.LayoutKey.Keys}), the near one for a picture of
+ *               the gun and the far one for a picture of its far model. A gun laid out so takes the picture whether
+ *               or not the default gun packs' guns of its layout are laid out so; null when it is not known
  */
-public record Picture(String layout, int width, int height, byte[] packed) {
+public record Picture(String layout, int width, int height, byte[] packed, @Nullable String paper) {
     public static final Pattern LAYOUT = Pattern.compile("[a-z0-9_]{1,64}");
+    /** A paper: a {@link io.github.ryukadev.taczspray.region.LayoutKey} digest, hex SHA-256. */
+    public static final Pattern PAPER = Pattern.compile("[0-9a-f]{64}");
     public static final int MIN_SIDE = 16;
     public static final int MAX_SIDE = 1024;
     /** Packed, a picture is at most this many bytes. */
@@ -109,27 +115,49 @@ public record Picture(String layout, int width, int height, byte[] packed) {
     }
 
     /** A picture still to come, as a client is told of it: what it is of, and how many packed bytes. */
-    public record Head(String layout, int width, int height, int packed) {
+    public record Head(String layout, int width, int height, int packed, @Nullable String paper) {
         public Head {
             if (!LAYOUT.matcher(layout).matches() || packed < 1 || packed > MAX_PACKED) {
                 throw new IllegalArgumentException("bad picture of " + packed + " bytes for " + layout);
             }
+            checkPaper(paper);
             checkSize(width, height);
         }
 
-        public static Head of(Picture p) {
-            return new Head(p.layout, p.width, p.height, p.packed.length);
+        public Head(String layout, int width, int height, int packed) {
+            this(layout, width, height, packed, null);
         }
+
+        public static Head of(Picture p) {
+            return new Head(p.layout, p.width, p.height, p.packed.length, p.paper);
+        }
+    }
+
+    /** A picture of which it is not known what paper it was painted on. */
+    public Picture(String layout, int width, int height, byte[] packed) {
+        this(layout, width, height, packed, null);
     }
 
     public Picture {
         if (!LAYOUT.matcher(layout).matches()) {
             throw new IllegalArgumentException("bad layout name " + layout);
         }
+        checkPaper(paper);
         checkSize(width, height);
         if (packed.length == 0 || packed.length > MAX_PACKED) {
             throw new IllegalArgumentException("the picture packs to " + packed.length + " bytes; at most " + MAX_PACKED
                     + " (paint fewer pixels, or flatter colours)");
+        }
+    }
+
+    /** The same picture, said to be painted on {@code paper} (null for not known). */
+    public Picture onPaper(@Nullable String paper) {
+        return new Picture(layout, width, height, packed, paper);
+    }
+
+    private static void checkPaper(@Nullable String paper) {
+        if (paper != null && !PAPER.matcher(paper).matches()) {
+            throw new IllegalArgumentException("bad paper " + paper);
         }
     }
 

@@ -19,11 +19,12 @@ public interface RegionSource {
      * @param lod     the low-detail model's; null when it has none
      * @param painted the full-detail model's with the longer magazines' joined on, which a finish painted by hand
      *                paints; {@code main} itself when the gun has no longer magazines
-     * @param layout  how the texture of the gun the region was worked out from is laid out
-     *                ({@link io.github.ryukadev.taczspray.region.LayoutKey}): a picture painted for the region is
-     *                drawn only on a gun laid out as the default gun packs' guns of its layout are
+     * @param layout  how the textures of the gun the region was worked out from are laid out
+     *                ({@link io.github.ryukadev.taczspray.region.LayoutKey}): a picture painted by hand is drawn
+     *                only where its paper is this one, and its far picture only where the far one is
      */
-    record Models(@Nullable SkinTexels main, @Nullable SkinTexels lod, @Nullable SkinTexels painted, String layout) {
+    record Models(@Nullable SkinTexels main, @Nullable SkinTexels lod, @Nullable SkinTexels painted,
+                  io.github.ryukadev.taczspray.region.LayoutKey.Keys layout) {
         public Models {
             java.util.Objects.requireNonNull(layout, "layout");
         }

@@ -377,6 +377,16 @@ final class FinishCorpus {
         String layout = c.get("layout");
         json.addProperty("gun", guns.get(layout));
         json.addProperty("layout", layout);
+        // the paper /taczpaint writes, given with the far model's features so that the plan stays as it was: one the
+        // layout's default gun pack guns are laid out as, so that the finish is drawn as one without would be
+        if (!c.is("far", "none")) {
+            JsonObject paper = new JsonObject();
+            paper.addProperty("near", first(layouts.nearKeys(layout)));
+            if (c.is("far", "far_wear")) {
+                paper.addProperty("far", first(layouts.farKeys(layout)));
+            }
+            json.add("paper", paper);
+        }
         int k = Integer.parseInt(c.get("scale"));
         int[] texture = layouts.size(layout);
         int w = texture[0] * k;
@@ -657,6 +667,11 @@ final class FinishCorpus {
         }
         group.add("cubes", list);
         return group;
+    }
+
+    /** The least of some keys, so that the same plan writes the same paper. */
+    private static String first(java.util.Set<String> keys) {
+        return new java.util.TreeSet<>(keys).first();
     }
 
     private static void material(JsonObject json, Case c) {

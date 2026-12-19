@@ -10,18 +10,32 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
 /**
- * How a gun's texture is laid out on its models, as a digest: the size of its texture (in pixels, and as the model
- * file gives it) and the rectangle on the texture of every face of every cube, in the order of the file; the same for
- * the far model, when the gun has one. A picture painted on a gun's texture lands where it was painted on any gun
- * whose key is the same, whatever the colours of its texture or where its cubes are; on one whose key differs it may
- * land in the wrong places.
+ * How a gun's texture is laid out on its models, as two digests: one of the near model, one of the far model when the
+ * gun has one. Each is of the size of its texture (in pixels, and as the model file gives it) and the rectangle on the
+ * texture of every face of every cube, in the order of the file. A picture painted on a gun's texture lands where it
+ * was painted on any gun whose near digest is the same, whatever the colours of its texture or where its cubes are;
+ * on one whose digest differs it may land in the wrong places. The same holds of a picture painted on the far texture
+ * and the far digest.
+ *
+ * <p>The two are kept apart because they are two textures, and two facts: a gun pack or a resource pack may change,
+ * add or take away a gun's far model and leave the near one as it was (TaCZ's own releases have), and then only what
+ * was painted on the far texture no longer lands where it was painted.
  *
  * <p>Faces are read as {@link ModelFaces} reads them for TaCZ: a face with nothing in its place, or with no width or
  * no height on the texture, is not one. Bone names are not part of the key.
  */
 public final class LayoutKey {
     /** Changes whenever what the key covers changes: keys of another version are never equal to these. */
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
+
+    /**
+     * A gun's two digests: {@code far} null when the gun has no far model (or no far texture to go with it).
+     */
+    public record Keys(String near, @Nullable String far) {
+        public Keys {
+            java.util.Objects.requireNonNull(near, "near");
+        }
+    }
 
     private LayoutKey() {
     }
@@ -31,7 +45,7 @@ public final class LayoutKey {
      *
      * @throws BadModelException when a model or texture does not read
      */
-    public static String of(GunInputs in) {
+    public static Keys of(GunInputs in) {
         int[] size = TextureAlpha.size(in.texture());
         JsonObject far = in.farGeometry();
         int[] farSize = far == null ? null : TextureAlpha.size(in.farTexture());
@@ -45,7 +59,7 @@ public final class LayoutKey {
      *
      * @throws BadModelException when a model does not read
      */
-    public static String ofFiles(byte[] model, int width, int height, @Nullable byte[] farModel, int farWidth,
+    public static Keys ofFiles(byte[] model, int width, int height, @Nullable byte[] farModel, int farWidth,
                                  int farHeight) {
         RegionWork work = RegionWork.unpaused();
         JsonObject far = farModel == null || GunInputs.passedOverFar(farModel, work) ? null
@@ -54,16 +68,16 @@ public final class LayoutKey {
     }
 
     /** The key of parsed geometries: {@code far} null when the gun has no far model. */
-    static String of(JsonObject geometry, int width, int height, @Nullable JsonObject far, int farWidth,
-                     int farHeight) {
+    static Keys of(JsonObject geometry, int width, int height, @Nullable JsonObject far, int farWidth,
+                   int farHeight) {
+        return new Keys(digest("near", geometry, width, height),
+                far == null ? null : digest("far", far, farWidth, farHeight));
+    }
+
+    private static String digest(String which, JsonObject geometry, int width, int height) {
         Text s = new Text();
-        s.append("taczspray layout ").append(VERSION).append('\n');
-        model(s, "near", geometry, width, height);
-        if (far == null) {
-            s.append("far none\n");
-        } else {
-            model(s, "far", far, farWidth, farHeight);
-        }
+        s.append("taczspray layout ").append(VERSION).append(' ').append(which).append('\n');
+        model(s, which, geometry, width, height);
         return s.digest();
     }
 

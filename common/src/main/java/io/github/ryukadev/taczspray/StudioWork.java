@@ -2,6 +2,7 @@ package io.github.ryukadev.taczspray;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.ryukadev.taczspray.region.LayoutKey;
 
 import javax.annotation.Nullable;
 import javax.imageio.ImageIO;
@@ -15,6 +16,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -168,6 +170,18 @@ public final class StudioWork {
     private final int ownHeight;
     @Nullable
     private final Far far;
+    /**
+     * The paper the painting is made on, as {@code finish.json} is started with and the painting shown here says
+     * ({@link Picture#paper}): the digests of how the gun's textures were laid out where it was started
+     * ({@link LayoutKey.Keys}), never how they are laid out where it is opened again; the far one only while the far
+     * model is painted. Null where the painting says none.
+     */
+    @Nullable
+    private final String nearPaper;
+    @Nullable
+    private final String farPaper;
+    /** What the player is told when the painting is started or opened: neither stops it. */
+    private final List<Note> opening;
     /** The bones of the model written for the editor: what is gone by while the gun's own model is not known. */
     private final Set<String> bones;
     /** The parts the gun has, by the gun pack's own model. */
@@ -238,7 +252,11 @@ public final class StudioWork {
     }
 
     private StudioWork(String name, String gun, String layout, Path work, Path finishDir, int[] own, int ownWidth,
-                       int ownHeight, @Nullable Far far) {
+                       int ownHeight, @Nullable Far far, @Nullable String nearPaper, @Nullable String farPaper,
+                       List<Note> opening) {
+        this.nearPaper = nearPaper;
+        this.farPaper = far == null ? null : farPaper;
+        this.opening = List.copyOf(opening);
         this.name = name;
         this.gun = gun;
         this.layout = layout;
@@ -352,6 +370,20 @@ public final class StudioWork {
      */
     public static StudioWork start(Path studio, Path finishes, Layouts layouts, String name, String gun, Model model,
                                    @Nullable Model far) throws Refused {
+        return start(studio, finishes, layouts, name, gun, model, far, null);
+    }
+
+    /**
+     * The same, with how the gun's models are laid out here ({@link #checkLaidOut}): a gun laid out otherwise than the
+     * default gun packs' guns of its layout is painted all the same, on its own paper, which {@code finish.json} is
+     * started with; so is a far model laid out otherwise, which is painted on its own paper too. Either is told
+     * ({@link #opening}).
+     *
+     * @param laid how the gun's models are laid out here; null when that is not known, and then the painting is made
+     *             as before there were papers
+     */
+    public static StudioWork start(Path studio, Path finishes, Layouts layouts, String name, String gun, Model model,
+                                   @Nullable Model far, @Nullable Laid laid) throws Refused {
         String geoJson = model.geoJson();
         int[] argb = model.argb();
         int width = model.width();
@@ -389,10 +421,18 @@ public final class StudioWork {
             writeImage(work.resolve(ORIGINAL), image);
             writeImage(work.resolve(StudioFiles.WEAR), image(StudioFiles.wearGround(argb), width, height));
             writeImage(work.resolve(StudioFiles.GLASS), image(StudioFiles.glassGround(argb), width, height));
+            // what is painted here is painted on the paper here, the far model's as well as the near one's
             Far farFiles = writeFar(work, layouts, layout, far);
-            write(work.resolve(StudioFiles.ABOUT), StudioFiles.aboutJson(gun, layout).getBytes(StandardCharsets.UTF_8));
-            return new StudioWork(name, gun, layout, work, finishDir, argb.clone(), width, height, farFiles)
-                    .modelled(geoJson);
+            String nearPaper = laid == null ? null : laid.keys().near();
+            String farPaper = laid == null || farFiles == null ? null : laid.keys().far();
+            write(work.resolve(StudioFiles.ABOUT), StudioFiles.aboutJson(gun, layout, nearPaper, farPaper)
+                    .getBytes(StandardCharsets.UTF_8));
+            List<Note> opening = new ArrayList<>();
+            if (laid != null && (!laid.nearFits() || farFiles != null && !laid.farFits())) {
+                opening.add(Note.of("taczspray.studio.own_model", gun));
+            }
+            return new StudioWork(name, gun, layout, work, finishDir, argb.clone(), width, height, farFiles,
+                    nearPaper, farPaper, opening).modelled(geoJson);
         } catch (IOException | RuntimeException e) {
             // a gun pack's model can be anything: whatever goes wrong reading it is told, not thrown at the game
             discard(work);
@@ -460,14 +500,26 @@ public final class StudioWork {
     }
 
     /**
-     * Refuses to paint a gun whose model, in the gun packs the game has, lays its texture out otherwise than the
-     * default gun packs' guns of its layout ({@link Layouts#fits}): a painting made on it would not be drawn, since
-     * there its picture would land in the wrong places.
+     * How a gun's models are laid out where it is painted, and whether as a picture painted for a layout fits.
+     *
+     * @param keys     how the gun's textures are laid out on its models here ({@link LayoutKey})
+     * @param nearFits whether the near model is laid out as the default gun packs' guns of the layout are
+     * @param farFits  whether the far model is, or there is none here: where it is not, the painting is made on its
+     *                 own paper there too, which the player is told when it is started
+     */
+    public record Laid(LayoutKey.Keys keys, boolean nearFits, boolean farFits) {
+    }
+
+    /**
+     * How a gun's models, in the gun packs the game has, are laid out next to the default gun packs' guns of
+     * {@code layout} ({@link Layouts#fitsNear}, {@link Layouts#fitsFar}). Laid out otherwise is no reason to refuse:
+     * a painting made on it is made on its own paper, and drawn wherever a gun is laid out the same way.
      *
      * @param model the gun's model and texture as the game has them
      * @param far   the model drawn at a distance and its texture, or null when the gun has none
+     * @throws Refused when the texture is not the size the layout's is, or a model does not read
      */
-    public static void checkLaidOut(Layouts layouts, String gun, String layout, Model model, @Nullable Model far)
+    public static Laid checkLaidOut(Layouts layouts, String gun, String layout, Model model, @Nullable Model far)
             throws Refused {
         try {
             int[] size = layouts.size(layout);
@@ -478,28 +530,20 @@ public final class StudioWork {
         } catch (IOException e) {
             throw new Refused(Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
         }
-        String key;
+        LayoutKey.Keys keys;
         try {
-            key = io.github.ryukadev.taczspray.region.LayoutKey.ofFiles(
-                    model.geoJson().getBytes(StandardCharsets.UTF_8), model.width(), model.height(),
+            keys = LayoutKey.ofFiles(model.geoJson().getBytes(StandardCharsets.UTF_8), model.width(), model.height(),
                     far == null ? null : far.geoJson().getBytes(StandardCharsets.UTF_8),
                     far == null ? 0 : far.width(), far == null ? 0 : far.height());
         } catch (RuntimeException e) {
             throw new Refused(Note.of("taczspray.studio.failed", "the model of " + gun + " does not read: "
                     + e.getMessage()));
         }
-        boolean fits;
         try {
-            fits = layouts.fits(layout, key);
+            return new Laid(keys, layouts.fitsNear(layout, keys.near()),
+                    keys.far() == null || layouts.fitsFar(layout, keys.far()));
         } catch (IOException e) {
             throw new Refused(Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
-        }
-        if (!fits) {
-            throw new Refused(Note.of("taczspray.studio.failed", "the gun packs here lay out the texture of " + gun
-                    + " otherwise than TaCZ's own gun pack, which finishes are painted for (the model's texture "
-                    + "coordinates differ: a resource pack or gun pack changes this gun's model, or the default gun "
-                    + "pack in tacz/ was unpacked by another version of TaCZ). A painting made on it would not be "
-                    + "drawn; turn that pack off, or let TaCZ unpack its gun pack again, to paint this gun"));
         }
     }
 
@@ -521,20 +565,29 @@ public final class StudioWork {
      */
     public static StudioWork open(Path studio, Path finishes, Layouts layouts, String name,
                                   @Nullable Function<String, Model> farOf) throws Refused {
-        return open(studio, finishes, layouts, name, farOf, (gun, layout) -> {
-        });
+        return open(studio, finishes, layouts, name, farOf, (gun, layout) -> null);
     }
 
     /** Asked of a painting opened again before anything is written into its folder. */
     @FunctionalInterface
     public interface Check {
-        /** @throws Refused when the painting is not to be opened here */
-        void check(String gun, String layout) throws Refused;
+        /**
+         * @return how the gun's models are laid out here ({@link #checkLaidOut}); null when that is not known
+         * @throws Refused when the painting is not to be opened here
+         */
+        @Nullable
+        Laid check(String gun, String layout) throws Refused;
     }
 
     /**
      * {@link #open(Path, Path, Layouts, String, Function)}, with {@code check} asked once the painting's gun and layout
      * are known and before anything is written: a painting refused leaves its folder as it was.
+     *
+     * <p>A painting opens where its gun's near model is laid out as its picture would be drawn on ({@link
+     * Layouts#fit}, by the paper the painting says it was painted on: its {@code finish.json}'s once there is one, as
+     * the game reads that, and the work folder's before): under another name too (TaCZ releases that lay the gun out
+     * the same way). Where the far model is laid out otherwise, the far model is left out, and the far pictures in the
+     * finish folder are left as they are.
      */
     public static StudioWork open(Path studio, Path finishes, Layouts layouts, String name,
                                   @Nullable Function<String, Model> farOf, Check check) throws Refused {
@@ -545,15 +598,48 @@ public final class StudioWork {
         Path work = studio.resolve(name);
         Path finishDir = finishes.resolve(name);
         try {
-            String[] about = StudioFiles.about(Files.readString(work.resolve(StudioFiles.ABOUT)));
-            if (!about[1].equals(layouts.of(about[0]))) {
+            String aboutJson = Files.readString(work.resolve(StudioFiles.ABOUT));
+            String[] about = StudioFiles.about(aboutJson);
+            String here = layouts.of(about[0]);
+            if (here == null) {
                 throw new Refused(Note.of("taczspray.studio.other_layout", name, about[0]));
             }
             // saving writes paint.png there: never over a finish that came from somewhere else since
             if (!ours(finishDir.resolve(FINISH), about[0], about[1])) {
                 throw new Refused(Note.of("taczspray.studio.other_finish", name));
             }
-            check.check(about[0], about[1]);
+            // a layout of another size is another release's, whatever a pack does to the texture here
+            if (!about[1].equals(here) && !Arrays.equals(layouts.size(about[1]), layouts.size(here))) {
+                throw new Refused(Note.of("taczspray.studio.other_layout", name, about[0]));
+            }
+            // the paper the painting was painted on: as finish.json says once there is one, which is what the game
+            // goes by (and the player's to edit), or else as the work folder was started on; and so too while
+            // finish.json has a mistake, which the painting is opened to have put right (and which is told)
+            Path finishJson = finishDir.resolve(FINISH);
+            CustomFinish.Paper written = Files.exists(finishJson) ? paperOf(finishJson) : null;
+            CustomFinish.Paper paper = written != null ? written : StudioFiles.aboutPaper(aboutJson);
+            Laid laid = check.check(about[0], about[1]);
+            boolean farFits = true;
+            List<Note> opening = new ArrayList<>();
+            if (laid == null) {
+                // how the gun is laid out here is not known: only a painting for the layout here is opened
+                if (!about[1].equals(here)) {
+                    throw new Refused(Note.of("taczspray.studio.other_layout", name, about[0]));
+                }
+            } else {
+                if (layouts.fitNear(about[1], paper.near(), laid.keys().near(), here) != Layouts.Fit.TAKES) {
+                    throw new Refused(about[1].equals(here) ? Note.of("taczspray.studio.other_model", name, about[0])
+                            : Note.of("taczspray.studio.other_layout", name, about[0]));
+                }
+                String farKey = laid.keys().far();
+                Layouts.Fit farFit = farKey == null ? Layouts.Fit.TAKES
+                        : layouts.fitFar(about[1], paper.far(), farKey, here);
+                farFits = farFit == Layouts.Fit.TAKES;
+                if (!farFits) {
+                    opening.add(Note.of(farFit == Layouts.Fit.THIS_RELEASE ? "taczspray.studio.other_far_release"
+                            : "taczspray.studio.other_far", about[0]));
+                }
+            }
             int[] size = layouts.size(about[1]);
             BufferedImage original = readImage(work.resolve(ORIGINAL), (w, h) -> {
                 if (w != size[0] || h != size[1]) {
@@ -569,7 +655,8 @@ public final class StudioWork {
                 writeImage(work.resolve(StudioFiles.GLASS), image(StudioFiles.glassGround(own), size[0], size[1]));
             }
             return new StudioWork(name, about[0], about[1], work, finishDir, own, size[0], size[1],
-                    openFar(work, layouts, about[0], about[1], farOf));
+                    farFits ? openFar(work, layouts, about[0], about[1], farOf) : null, paper.near(), paper.far(),
+                    opening);
         } catch (IOException | RuntimeException e) {
             throw new Refused(Note.of("taczspray.studio.failed", String.valueOf(e.getMessage())));
         }
@@ -618,6 +705,20 @@ public final class StudioWork {
     }
 
     /**
+     * The paper a painting's existing {@code finish.json} says it was painted on (none where it says none); null
+     * where the file, or its {@code "paper"}, does not read, which is told when the painting reads it. Read as none,
+     * a mistake made editing the file would refuse a painting on its own paper as laid out otherwise.
+     */
+    @Nullable
+    private static CustomFinish.Paper paperOf(Path finishJson) {
+        try {
+            return CustomFinish.paper(JsonParser.parseString(Files.readString(finishJson)).getAsJsonObject());
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
      * Whether the finish folder's {@code finish.json} is this painting's: none yet, or one for the same gun and
      * layout. One that does not read counts as ours with a mistake in it, which is told when it is read.
      */
@@ -646,6 +747,11 @@ public final class StudioWork {
     /** The layout of the gun's texture the painting is made for ({@link Layouts#of}). */
     public String layout() {
         return layout;
+    }
+
+    /** What the player is to be told on starting or opening the painting, which goes on all the same. */
+    public List<Note> opening() {
+        return opening;
     }
 
     /** The model file to open in the editor. */
@@ -785,7 +891,8 @@ public final class StudioWork {
             try {
                 had |= Files.deleteIfExists(finishDir.resolve(PAINT));
                 had |= Files.deleteIfExists(finishDir.resolve(CustomFinish.GLASS));
-                for (String file : new String[]{CustomFinish.WEAR, CustomFinish.FAR, CustomFinish.FAR_WEAR}) {
+                for (String file : far == null ? new String[]{CustomFinish.WEAR}
+                        : new String[]{CustomFinish.WEAR, CustomFinish.FAR, CustomFinish.FAR_WEAR}) {
                     Files.deleteIfExists(finishDir.resolve(file));
                 }
             } catch (IOException e) {
@@ -900,7 +1007,7 @@ public final class StudioWork {
         if (packed.length > Picture.MAX_PACKED) {
             throw new Told(Note.of("taczspray.studio.too_detailed"));
         }
-        Picture picture = new Picture(layout, w, h, packed);
+        Picture picture = new Picture(layout, w, h, packed, nearPaper);
         // the far model's texture, when the gun has such a model and anything is painted on it. What is wrong with
         // it is said, and the gun's own painting is shown without it
         FarRead farRead = null;
@@ -931,7 +1038,8 @@ public final class StudioWork {
                 started = true;
                 Files.createDirectories(finishDir);
                 // only ever where there is none: the file is the player's from then on
-                Files.write(json, StudioFiles.finishJson(name, gun, layout).getBytes(StandardCharsets.UTF_8),
+                Files.write(json, StudioFiles.finishJson(name, gun, layout, nearPaper, farPaper)
+                                .getBytes(StandardCharsets.UTF_8),
                         StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
             }
             try {
@@ -1002,7 +1110,7 @@ public final class StudioWork {
             if (read == null) {
                 // the painting is still shown, by the finish.json a painting starts with, and so without tiles
                 Picture untiled = planes == null ? picture
-                        : new Picture(layout, w, h, Picture.pack(paint, readiness, see, lit));
+                        : new Picture(layout, w, h, Picture.pack(paint, readiness, see, lit), nearPaper);
                 read = CustomFinish.parse(name, JsonParser.parseString(StudioFiles.finishJson(name, gun, layout))
                         .getAsJsonObject(), CustomFinish.SWATCH, swatch, untiled, farPicture).look();
             }
@@ -1010,10 +1118,16 @@ public final class StudioWork {
             // that comes off where its painter did not say
             put(finishDir.resolve(CustomFinish.WEAR), readiness == null ? null : wearMarks.image());
             put(finishDir.resolve(CustomFinish.GLASS), see == null ? null : glassMarks.image());
-            put(finishDir.resolve(CustomFinish.FAR_WEAR), farMarks == null ? null : farMarks.image());
+            // a session without the far model (laid out otherwise here, its files in the work folder gone, or none
+            // to paint) has nothing to say about the far pictures: those in the finish folder are left as they are
+            if (far != null) {
+                put(finishDir.resolve(CustomFinish.FAR_WEAR), farMarks == null ? null : farMarks.image());
+            }
             put(finishDir.resolve(PAINT), painted == 0 ? null : image(paint, w, h));
-            put(finishDir.resolve(CustomFinish.FAR),
-                    farPicture == null ? null : image(farRead.paint(), farPicture.width(), farPicture.height()));
+            if (far != null) {
+                put(finishDir.resolve(CustomFinish.FAR),
+                        farPicture == null ? null : image(farRead.paint(), farPicture.width(), farPicture.height()));
+            }
         } catch (IOException e) {
             // the finish folder, not the texture: the painting shown stays the one written
             throw new Unwritten(e);
@@ -1196,7 +1310,8 @@ public final class StudioWork {
         if (packed.length > Picture.MAX_PACKED) {
             throw new Told(Note.of("taczspray.studio.in_file", file, Note.of("taczspray.studio.too_detailed")));
         }
-        return new FarRead(new Picture(layout, w, h, packed), paint, readiness == null ? null : marks, painted);
+        return new FarRead(new Picture(layout, w, h, packed, farPaper), paint, readiness == null ? null : marks,
+                painted);
     }
 
     /** @throws Told when a saved texture is not the gun's texture's size, or 2 or 4 times it, or is too large */

@@ -24,8 +24,9 @@ import java.util.zip.ZipFile;
 
 /**
  * Writes {@code layouts.json}: for every region directory {@code regions.json} names, the size of its texture and far
- * texture and the {@link LayoutKey} of every default gun pack's gun laid out that way, from every TaCZ release jar the
- * mod supports (in {@code libs/}, read as they are, so that a release never unpacked is covered too). Run as
+ * texture and the {@link LayoutKey}s (near and far apart) of every default gun pack's gun laid out that way, from every
+ * TaCZ release jar the mod supports (in {@code libs/}, read as they are, so that a release never unpacked is covered
+ * too). Run as
  * {@code ./gradlew :common:freezeLayouts}. Fails, writing nothing, when a jar is missing or two releases give a
  * directory different sizes.
  *
@@ -55,7 +56,8 @@ public final class FreezeLayouts {
     private static final class Entry {
         int[] size;
         int[] far;
-        final Map<String, TreeSet<String>> keys = new TreeMap<>();
+        final Map<String, TreeSet<String>> nearKeys = new TreeMap<>();
+        final Map<String, TreeSet<String>> farKeys = new TreeMap<>();
     }
 
     public static void main(String[] args) throws Exception {
@@ -80,7 +82,7 @@ public final class FreezeLayouts {
                         continue;   // this release has no such gun
                     }
                     GunInputs in = GunInputs.read(gun, files);
-                    String key = LayoutKey.of(in);
+                    LayoutKey.Keys key = LayoutKey.of(in);
                     int[] size = TextureAlpha.size(in.texture());
                     int[] far = in.farTexture() == null ? null : TextureAlpha.size(in.farTexture());
                     guns++;
@@ -96,7 +98,10 @@ public final class FreezeLayouts {
                         } else if (!java.util.Arrays.equals(e.size, size) || !java.util.Arrays.equals(e.far, far)) {
                             wrong.add(dir + ": " + release + "'s " + gun + " has another texture size");
                         }
-                        e.keys.computeIfAbsent(key, k -> new TreeSet<>()).add(release);
+                        e.nearKeys.computeIfAbsent(key.near(), k -> new TreeSet<>()).add(release);
+                        if (key.far() != null) {
+                            e.farKeys.computeIfAbsent(key.far(), k -> new TreeSet<>()).add(release);
+                        }
                     }
                 }
                 System.out.printf("freezeLayouts: %s, %d guns%n", release, guns);
@@ -130,20 +135,15 @@ public final class FreezeLayouts {
             if (e.far != null) {
                 o.add("far", pair(e.far));
             }
-            JsonObject keys = new JsonObject();
-            e.keys.forEach((key, releases) -> {
-                JsonArray a = new JsonArray();
-                releases.forEach(a::add);
-                keys.add(key, a);
-            });
-            o.add("keys", keys);
+            o.add("near_keys", keys(e.nearKeys));
+            o.add("far_keys", keys(e.farKeys));
             layouts.add(t.getKey(), o);
-            if (e.keys.size() > 1) {
+            if (e.nearKeys.size() > 1 || e.farKeys.size() > 1) {
                 several++;
             }
         }
         JsonObject file = new JsonObject();
-        file.addProperty("v", 1);
+        file.addProperty("v", 2);
         file.addProperty("key", LayoutKey.VERSION);
         file.add("layouts", layouts);
         String text = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(file) + "\n";
@@ -187,6 +187,16 @@ public final class FreezeLayouts {
                 }
             }
         };
+    }
+
+    private static JsonObject keys(Map<String, TreeSet<String>> byKey) {
+        JsonObject keys = new JsonObject();
+        byKey.forEach((key, releases) -> {
+            JsonArray a = new JsonArray();
+            releases.forEach(a::add);
+            keys.add(key, a);
+        });
+        return keys;
     }
 
     private static JsonArray pair(int[] p) {

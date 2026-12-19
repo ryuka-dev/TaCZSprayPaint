@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** {@link LayoutKey}: what a picture's place on the texture depends on, and nothing else. */
@@ -23,7 +25,9 @@ class LayoutKeyTest {
     }
 
     private static String key(String model, int w, int h) {
-        return LayoutKey.ofFiles(model.getBytes(StandardCharsets.UTF_8), w, h, null, 0, 0);
+        LayoutKey.Keys keys = LayoutKey.ofFiles(model.getBytes(StandardCharsets.UTF_8), w, h, null, 0, 0);
+        assertNull(keys.far(), "no far model, no far key");
+        return keys.near();
     }
 
     @Test
@@ -40,14 +44,37 @@ class LayoutKeyTest {
     }
 
     @Test
-    void theFarModelCounts() {
+    void theFarModelHasAKeyOfItsOwn() {
         byte[] near = model("body", "[0, 0, 0]", "[0, 0]", "").getBytes(StandardCharsets.UTF_8);
         byte[] far = model("lod", "[0, 0, 0]", "[4, 4]", "").getBytes(StandardCharsets.UTF_8);
-        String none = LayoutKey.ofFiles(near, 64, 32, null, 0, 0);
-        String with = LayoutKey.ofFiles(near, 64, 32, far, 32, 16);
-        assertNotEquals(none, with);
-        assertNotEquals(with, LayoutKey.ofFiles(near, 64, 32, far, 64, 32));
+        LayoutKey.Keys none = LayoutKey.ofFiles(near, 64, 32, null, 0, 0);
+        LayoutKey.Keys with = LayoutKey.ofFiles(near, 64, 32, far, 32, 16);
+        assertNull(none.far());
+        assertNotNull(with.far());
+        assertEquals(none.near(), with.near(), "the near key knows nothing of the far model");
+        assertNotEquals(with.far(), LayoutKey.ofFiles(near, 64, 32, far, 64, 32).far(), "a larger far texture");
         assertEquals(with, LayoutKey.ofFiles(near, 64, 32, far, 32, 16));
+        // the near and far digests are of their own kind: one model as both gives two digests
+        LayoutKey.Keys same = LayoutKey.ofFiles(near, 64, 32, near, 64, 32);
+        assertNotEquals(same.near(), same.far());
+    }
+
+    /** Each key changes with its own model alone. */
+    @Test
+    void nearAndFarAreApart() {
+        byte[] near = model("body", "[0, 0, 0]", "[0, 0]", "").getBytes(StandardCharsets.UTF_8);
+        byte[] nearMoved = model("body", "[0, 0, 0]", "[1, 0]", "").getBytes(StandardCharsets.UTF_8);
+        byte[] far = model("lod", "[0, 0, 0]", "[4, 4]", "").getBytes(StandardCharsets.UTF_8);
+        byte[] farMoved = model("lod", "[0, 0, 0]", "[5, 4]", "").getBytes(StandardCharsets.UTF_8);
+        LayoutKey.Keys base = LayoutKey.ofFiles(near, 64, 32, far, 32, 16);
+        LayoutKey.Keys nearChanged = LayoutKey.ofFiles(nearMoved, 64, 32, far, 32, 16);
+        LayoutKey.Keys farChanged = LayoutKey.ofFiles(near, 64, 32, farMoved, 32, 16);
+        assertNotEquals(base.near(), nearChanged.near());
+        assertEquals(base.far(), nearChanged.far(), "the far key does not see the near model");
+        assertEquals(base.near(), farChanged.near(), "the near key does not see the far model");
+        assertNotEquals(base.far(), farChanged.far());
+        assertEquals(base.near(), LayoutKey.ofFiles(near, 64, 32, far, 64, 32).near(),
+                "a far texture's size is the far key's");
     }
 
     /** What the generator never reads is no reason to refuse a gun: a texture height TaCZ takes as text is kept. */

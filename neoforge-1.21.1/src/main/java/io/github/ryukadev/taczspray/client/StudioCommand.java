@@ -64,6 +64,7 @@ public final class StudioCommand {
         Minecraft mc = Minecraft.getInstance();
         try {
             mc.gui.getChat().addMessage(action.run());
+            Studio.sayOpening();
             return 1;
         } catch (Studio.Problem e) {
             mc.gui.getChat().addMessage(e.told().copy().withStyle(ChatFormatting.RED));
