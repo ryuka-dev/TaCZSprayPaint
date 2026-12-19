@@ -12,6 +12,7 @@ import io.github.ryukadev.taczspray.client.DisplayAdmission;
 import io.github.ryukadev.taczspray.client.GunTextures;
 import io.github.ryukadev.taczspray.client.HeldGuns;
 import io.github.ryukadev.taczspray.client.Holder;
+import io.github.ryukadev.taczspray.client.perf.SwapLog;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.RemotePlayer;
@@ -31,6 +32,8 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -59,16 +62,22 @@ import java.util.function.Consumer;
  * <p>{@code scene}: guns in the player's own hands and on its back (the hotbar's first slot, the second selected the
  * normal way), in a zombie's hands, an armour stand's, a client-only player's (hands and back), one on the ground,
  * one in an item frame, and a gun drawn inside another gun's drawing; seen from behind, from the front and in first
- * person. Every drawing is counted by (thing, slot, the way TaCZ was asked to draw it, hands, whether a choice could
- * apply, whether it had a finish, within the limit of guns on others, what TaCZ 1.2.0's cached-mesh path was left to
- * do, whose texture it was given), and judged against what each must be. Run with a limit above the guns on others
- * ({@code painted_held_guns}), so that all of them are drawn with their paint.
+ * person. Whom each gun drawn is really on is found by the probe itself, by looking the very stack drawn up in the
+ * scene (inventories, equipment, the item on the ground, in the frame), never from what the mod worked out; every
+ * drawing is counted by (that owner and where on it, the way TaCZ was asked to draw it, whether the mod seated it on
+ * that same thing and slot, hands, whose choice it took: the owner's or another's, whether it had a finish, within
+ * the limit of guns on others, what TaCZ 1.2.0's cached-mesh path was left to do, whose texture it was given), and
+ * judged against what each must be. Run with a limit above the guns on others ({@code painted_held_guns}), so that
+ * all of them are drawn with their paint. ({@code mesh=KEPT} is also written for a gun TaCZ then turns away from its
+ * cached meshes by itself, in its own previews and where it cannot use them: drawn the regular way all the same.)
  *
  * <p>{@code limit}: eight client-only players in a row, each a painted gun in the hand, with the player's limit low
  * (4): no more than the limit and a quarter are drawn with their paint in any frame, those not admitted are never
- * painted, and which ones are does not change from frame to frame while nobody moves.
+ * painted, and which ones are does not change from frame to frame while nobody moves, although every few ticks each
+ * is handed a new stack of the same gun, as on firing (which is no change of gun for the meter either).
  *
- * <p>Both: no texture of this mod's was read into a cached mesh ({@link GunTextures#meshLeaks}). Lines start
+ * <p>Both: no texture of this mod's was given while the cached-mesh path had a gun ({@link GunTextures#meshLeaks}, a
+ * guard against regressions). Lines start
  * {@code [holders]}, verdicts {@code [check]}; then the game quits. Not part of the mod's behaviour.
  */
 public final class HolderProbe {
@@ -85,6 +94,8 @@ public final class HolderProbe {
     private static final String[] GUNS = {"tacz:ak47", "tacz:m4a1", "tacz:glock_17", "tacz:hk_mp5a5", "tacz:m870",
             "tacz:deagle", "tacz:ai_awp", "tacz:p90", "tacz:scar_l"};
     private static final int LIMIT_PLAYERS = 8;
+    /** Limit run: every this many ticks each client-only player is handed a new stack of the same gun. */
+    private static final int REFIRE = 7;
 
     private final boolean limit;
     private final String[] phases;
@@ -106,8 +117,9 @@ public final class HolderProbe {
     private int changes;
     private int mostAdmitted;
     private int paintedBeyond;
+    private int refired;
 
-    private record Draw(String key) {
+    private record Draw(String key, int fake) {
     }
 
     private HolderProbe(boolean limit) {
@@ -127,18 +139,70 @@ public final class HolderProbe {
         GunTextures.watch(probe.new Watcher());
     }
 
+    /** Whom a drawn stack is really on, found in the scene by identity, and where on it; null entity for none. */
+    private record Owner(String kind, @Nullable Entity entity, String slot) {
+    }
+
+    /** The very stack looked up in the scene: never what the mod worked out. */
+    private Owner owner(ItemStack gun) {
+        Minecraft mc = Minecraft.getInstance();
+        if (nesting) {
+            return new Owner("nested", null, "-");
+        }
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (e instanceof Player p) {
+                Inventory inv = p.getInventory();
+                for (int i = 0; i < inv.items.size(); i++) {
+                    if (inv.items.get(i) == gun) {
+                        return new Owner(kind(p), p, i == inv.selected ? "main" : i < 9 ? "hotbar" + i : "inventory");
+                    }
+                }
+                for (int i = 0; i < inv.offhand.size(); i++) {
+                    if (inv.offhand.get(i) == gun) {
+                        return new Owner(kind(p), p, "off");
+                    }
+                }
+                for (int i = 0; i < inv.armor.size(); i++) {
+                    if (inv.armor.get(i) == gun) {
+                        return new Owner(kind(p), p, "armor" + i);
+                    }
+                }
+            } else if (e instanceof LivingEntity l) {
+                for (EquipmentSlot slot : EquipmentSlot.values()) {
+                    if (l.getItemBySlot(slot) == gun) {
+                        return new Owner(kind(l), l, slot == EquipmentSlot.MAINHAND ? "main"
+                                : slot == EquipmentSlot.OFFHAND ? "off" : "armor" + slot.getIndex());
+                    }
+                }
+            } else if (e instanceof ItemEntity item && item.getItem() == gun) {
+                return new Owner("ground", item, "-");
+            } else if (e instanceof ItemFrame frame && frame.getItem() == gun) {
+                return new Owner("item_frame", frame, "-");
+            }
+        }
+        return new Owner("none", null, "-");
+    }
+
     private final class Watcher implements GunTextures.Watch {
         @Override
         public void entered(ItemStack gun, Holder holder, @Nullable Finish finish, boolean firstPerson) {
+            Owner owner = owner(gun);
             LivingEntity on = HeldGuns.seatOn();
-            String thing = firstPerson ? "first_person" : nesting ? "nested" : on == null ? "nobody" : kind(on);
             ItemDisplayContext context = firstPerson ? null : HeldGuns.seatContext();
-            String key = "thing=" + thing + " slot=" + (on == null || firstPerson || nesting ? "-"
-                    : HeldGuns.slotName(HeldGuns.seatSlot())) + " ctx=" + (context == null ? "-" : context)
-                    + " hands=" + holder.hands() + " chooser=" + (holder.chooser() == null ? "n" : "y");
-            draws.push(new Draw(key + "|" + (on instanceof RemotePlayer && !firstPerson && !nesting ? on.getId() : -1)));
-            if (!limit && !nesting && counting && nestedThisFrame == 0 && on instanceof RemotePlayer && !firstPerson
-                    && !nestedGun.isEmpty()) {
+            // where the mod seated it, beside where it really is
+            String seat = firstPerson ? "-" : on == null ? "nobody" : on != owner.entity() ? "other:" + kind(on)
+                    : HeldGuns.slotName(HeldGuns.seatSlot()).equals(owner.slot()) ? "same"
+                    : "slot:" + HeldGuns.slotName(HeldGuns.seatSlot());
+            UUID chooser = holder.chooser();
+            String chose = chooser == null ? "n" : owner.entity() instanceof Player p && chooser.equals(p.getUUID())
+                    ? "owner" : "other";
+            String key = "owner=" + (firstPerson ? "first_person" : owner.kind()) + " slot=" + owner.slot() + " ctx="
+                    + (context == null ? "-" : context) + " seat=" + seat + " hands=" + holder.hands() + " chooser="
+                    + chose;
+            int fake = owner.entity() instanceof RemotePlayer && !firstPerson ? owner.entity().getId() : -1;
+            draws.push(new Draw(key, fake));
+            if (!limit && !nesting && counting && nestedThisFrame == 0 && owner.entity() instanceof RemotePlayer
+                    && !firstPerson && !nestedGun.isEmpty()) {
                 drawNested();
             }
         }
@@ -149,15 +213,12 @@ public final class HolderProbe {
             if (d == null || !counting) {
                 return;
             }
-            int bar = d.key.lastIndexOf('|');
-            int fake = Integer.parseInt(d.key.substring(bar + 1));
-            String key = d.key.substring(0, bar) + " finish=" + (finish ? "y" : "n") + " limit="
-                    + (beyondLimit ? "out" : "in") + " mesh=" + mesh + " tex="
-                    + (ours > 0 ? "ours" : own > 0 ? "own" : "none");
+            String key = d.key() + " finish=" + (finish ? "y" : "n") + " limit=" + (beyondLimit ? "out" : "in")
+                    + " mesh=" + mesh + " tex=" + (ours > 0 ? "ours" : own > 0 ? "own" : "none");
             counts.merge(key, 1, Integer::sum);
-            if (limit && fake >= 0 && finish) {
+            if (limit && d.fake() >= 0 && finish) {
                 if (!beyondLimit) {
-                    admittedNow.add(fake);
+                    admittedNow.add(d.fake());
                 } else if (ours > 0) {
                     paintedBeyond++;
                 }
@@ -240,6 +301,13 @@ public final class HolderProbe {
             if (!counting) {
                 admittedLast = null;
             }
+            if (limit && in % REFIRE == 0) {
+                // as on firing: the server hands back a new stack of the same gun
+                for (RemotePlayer fake : fakes) {
+                    fake.getInventory().setItem(0, fake.getInventory().getItem(0).copy());
+                }
+                refired++;
+            }
             return;
         }
         if (in == 0 && p == phases.length) {
@@ -254,8 +322,10 @@ public final class HolderProbe {
         counts.forEach((k, n) -> TaczSpray.LOG.info("[holders] {} x{}", k, n));
         TaczSpray.LOG.info("[holders] frames that began with something left being drawn: {}",
                 HeldGuns.leftAtFrameStart());
-        checks.check("no paint read into TaCZ's cached meshes", GunTextures.meshLeaks() == 0,
-                GunTextures.meshLeaks() + " times");
+        // a guard against a change to how textures are given: by how they are given now it cannot count, and it
+        // does not look at what TaCZ's meshes really hold
+        checks.check("no texture of the mod's given while TaCZ's cached-mesh path has a gun", GunTextures.meshLeaks()
+                == 0, GunTextures.meshLeaks() + " times");
         if (limit) {
             int most = PlayerSettings.paintedHeldGuns();
             int reach = DisplayAdmission.reach(most);
@@ -265,6 +335,9 @@ public final class HolderProbe {
             checks.check("which guns on others are painted does not change while nobody moves", changes == 0,
                     changes + " changes");
             checks.check("a gun beyond the limit is never painted", paintedBeyond == 0, paintedBeyond + " drawings");
+            checks.check("a new stack of the same gun is no change of gun on others", refired > 0
+                    && SwapLog.OTHERS.written() == 0, SwapLog.OTHERS.written() + " recorded over " + refired
+                    + " new stacks each");
         } else {
             judgeScene();
         }
@@ -273,53 +346,65 @@ public final class HolderProbe {
 
     private void judgeScene() {
         List<String> wrong = new ArrayList<>();
-        Set<String> things = new HashSet<>();
+        Set<String> owners = new HashSet<>();
         Set<String> paintedSeen = new HashSet<>();
         Set<String> paintedWanted = new HashSet<>();
         int beyond = 0;
         for (String k : counts.keySet()) {
-            String thing = field(k, "thing");
+            String owner = field(k, "owner");
+            String ctx = field(k, "ctx");
+            String seat = field(k, "seat");
             String hands = field(k, "hands");
             String chooser = field(k, "chooser");
-            String slot = field(k, "slot");
-            String ctx = field(k, "ctx");
-            things.add(thing + ("nobody".equals(thing) ? ":" + ctx : ""));
-            String must = switch (thing) {
-                case "self", "first_person" -> "OWN";
-                case "remote_player", "zombie", "armor_stand" -> "OTHER";
-                default -> "NONE";
+            boolean firstPerson = "first_person".equals(owner);
+            // TaCZ draws nothing of the model in these, and the mod works nobody out for them
+            boolean drawsModel = firstPerson || !(ctx.equals("THIRD_PERSON_LEFT_HAND") || ctx.equals("GUI")
+                    || ctx.startsWith("FIRST_PERSON"));
+            boolean living = switch (owner) {
+                case "self", "remote_player", "zombie", "armor_stand" -> true;
+                default -> false;
             };
-            if (!must.equals(hands)) {
-                wrong.add(k + " (hands must be " + must + ")");
+            String mustSeat;
+            String mustHands;
+            String mustChooser;
+            if (firstPerson) {
+                mustSeat = "-";
+                mustHands = "OWN";
+                mustChooser = "owner";
+            } else if (!drawsModel || !living) {
+                mustSeat = "nobody";
+                mustHands = "NONE";
+                mustChooser = "n";
+            } else {
+                mustSeat = "same";
+                mustHands = "self".equals(owner) ? "OWN" : "OTHER";
+                mustChooser = "self".equals(owner) || "remote_player".equals(owner) ? "owner" : "n";
             }
-            boolean choice = ("self".equals(thing) || "remote_player".equals(thing) || "first_person".equals(thing))
-                    && !"elsewhere".equals(slot);
-            if (!"-".equals(slot) || "first_person".equals(thing)) {
-                if (choice != "y".equals(chooser)) {
-                    wrong.add(k + " (a choice " + (choice ? "must" : "must not") + " apply)");
-                }
+            if (!mustSeat.equals(seat) || !mustHands.equals(hands) || !mustChooser.equals(chooser)) {
+                wrong.add(k + " (must be seat=" + mustSeat + " hands=" + mustHands + " chooser=" + mustChooser + ")");
+            }
+            if (drawsModel) {
+                owners.add(owner);
             }
             if ("out".equals(field(k, "limit"))) {
                 beyond++;
             }
-            boolean drawsModel = !"-".equals(ctx) ? !ctx.equals("THIRD_PERSON_LEFT_HAND") && !ctx.equals("GUI")
-                    && !ctx.startsWith("FIRST_PERSON") : "first_person".equals(thing);
-            if ("y".equals(field(k, "finish")) && drawsModel && !"nested".equals(thing)) {
-                String group = thing + " " + slot + " " + ctx;
+            if ("y".equals(field(k, "finish")) && drawsModel && !"nested".equals(owner)) {
+                String group = owner + " " + field(k, "slot") + " " + ctx;
                 paintedWanted.add(group);
                 if ("ours".equals(field(k, "tex"))) {
                     paintedSeen.add(group);
                 }
             }
         }
-        checks.check("each gun is drawn for whom it is on", wrong.isEmpty(), wrong.isEmpty() ? counts.size()
+        checks.check("each gun is drawn for whom it is really on", wrong.isEmpty(), wrong.isEmpty() ? counts.size()
                 + " kinds of drawing" : String.join("; ", wrong));
         for (String t : new String[]{"self", "first_person", "zombie", "armor_stand", "remote_player", "nested",
-                "nobody:GROUND", "nobody:FIXED"}) {
-            checks.check("drawn: " + t, things.contains(t), things);
+                "ground", "item_frame"}) {
+            checks.check("drawn: " + t, owners.contains(t), owners);
         }
         checks.check("the player's own back (first hotbar slot) is drawn",
-                counts.keySet().stream().anyMatch(k -> "self".equals(field(k, "thing"))
+                counts.keySet().stream().anyMatch(k -> "self".equals(field(k, "owner"))
                         && "hotbar0".equals(field(k, "slot"))), "TaCZ skips the selected slot only");
         checks.check("no gun beyond the limit (run with one above the guns on others)", beyond == 0,
                 beyond + " kinds of drawing");

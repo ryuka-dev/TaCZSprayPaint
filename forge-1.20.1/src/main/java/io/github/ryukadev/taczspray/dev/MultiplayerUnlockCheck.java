@@ -27,7 +27,8 @@ import java.util.UUID;
  * each client then logs the digest of the views it holds, which mp.sh compares with the server's; a reroll of everyone
  * is counted in bytes. Then whom a gun is drawn for: the two face each other, the first is given guns (in the hand,
  * on the back, in the off hand) and choices (one look for the AK, a random unlocked one otherwise), the second
- * another look for every gun; each client logs, for each gun it drew on the first, the finish it drew, which mp.sh
+ * another look for every gun; each client notes, from a line that tells it to start, every finish it draws each gun
+ * on the first with, and logs them when asked, which mp.sh
  * compares with the server's own pick from the same facts; the first drops the AK (on the ground it is nobody's), the
  * second picks it up (now it is the second's). Then the first player is sent away, and the second's views must lose
  * them. Then {@link MultiplayerCheck#DONE}. Not part of the mod's behaviour.
@@ -40,6 +41,8 @@ public final class MultiplayerUnlockCheck {
     static final String DIGEST = "[mpu] digest ";
     /** A line to every client: log the finishes you drew on this player (or on the ground), under this number. */
     static final String HOLDERS = "[mpu] holders ";
+    /** A line to every client: from now, note every finish each gun is drawn with, for the next {@link #HOLDERS}. */
+    static final String RECORD = "[mpu] record";
     /** Who is asked about when it is the ground. */
     static final String GROUND = "ground";
     private static final String AK = "tacz:ak47";
@@ -118,6 +121,9 @@ public final class MultiplayerUnlockCheck {
                 digest(server, 2);
             }
             case SETTLE + 160 -> holdersUp(server, players);
+            // each step's change has reached the clients by now: from here every drawing must be as the server picks
+            case SETTLE + 220, SETTLE + 290, SETTLE + 370 -> server.getPlayerList()
+                    .broadcastSystemMessage(Component.literal(RECORD), false);
             case SETTLE + 240 -> holders(server, 1, first);
             case SETTLE + 250 -> drop(server);
             case SETTLE + 310 -> holdersOnGround(server, 2);
