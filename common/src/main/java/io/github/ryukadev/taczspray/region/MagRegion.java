@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The texels only the longer magazines use, for finishes painted by hand ({@code skingen.mag_region}): each level
+ * The texels only the longer magazines use, for finishes painted by hand (once {@code skingen.mag_region}): each level
  * marked as the gun looks with it on ({@link PaintRegion.Selection#magazine}), joined; a texel two levels use is the
  * lower level's. Texels the gun's body uses too are the body's and not here.
  *

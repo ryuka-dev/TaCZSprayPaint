@@ -2,17 +2,23 @@
 """每把枪的两套上漆区域：外壳（机匣、护木、枪托、握把）与整把，近处与远处模型各一份。
 
     python tools/regions.py propose          # 给 guns.json 里还没有的枪按骨骼名提一版外壳（不覆盖已有的）
-    python tools/regions.py sheet ak47 m4a1  # 出检查图：近处的外壳、整把，远处的外壳、整把 → out/regions/<枪>.png
+    python tools/regions.py sheet ak47 m4a1  # 出检查图：近处的外壳、整把，远处的外壳、整把 → build/regions/<枪>.png
     python tools/regions.py sheet --all      # 全部枪
+    python tools/regions.py review [枪 ...]   # 几把枪一张图：近处外壳、整把，远处外壳 → build/regions/review_N.png
+
+远处那几格画的是 mod 的生成器导出的区域（tools/exported.py：先跑 ./gradlew :common:regionExport）。改了 guns.json、
+还没 regionFreeze 时加 --trial，读按这份 guns.json 算的试验导出（先跑
+./gradlew :common:regionExport -PregionSpec=common/src/main/resources/taczspray-region/guns.json）。
 
 区域写在 common/src/main/resources/taczspray-region/guns.json（提交，随 jar 发：mod 里的生成器 GunSpec 也读它）：{"<枪>": {"shell": {"include": [...], "exclude": [...]}, "note": "..."}}。
 整把是根骨骼扣掉看不见与不上漆的（skingen.HIDDEN、UNPAINTED），不用写；只有弹药露在外面的枪写
 "full": {"exclude": [...]}（m320 的榴弹、左轮转轮里的子弹）。外壳先由 propose 按名字提，再逐把看图改。
 某个 TaCZ 版本模型不同时写 "shell@<版本>"（版本是 build/tacz-pack 下的目录名，如 1.1.6）。
 
-远处模型的骨骼另起名字、位置也和近处的对不齐（ak47 差好几个单位），所以不另选：把两个模型按可见面的包围盒对齐，
-远处的每个面看它中心离近处哪个面最近，那个面上不上漆，它就上不上漆。包围盒对不齐的枪，外壳写 "lod" 或
-"lod@<版本>"（见 lod_paint）；整把的远处一律按包围盒。
+远处模型的骨骼另起名字、位置也和近处的对不齐（ak47 差好几个单位），所以不另选：mod 的生成器把两个模型按可见面的
+包围盒对齐，远处的每个面看它离近处哪个面最近，那个面上不上漆，它就上不上漆。包围盒对不齐的枪，外壳写 "lod" 或
+"lod@<版本>"：{"scale": "none"} 把两个模型当成同一个坐标系，不移不缩；{"facing": f} 只找法线和远处这个面夹角在
+acos(f) 以内的近处面（lod_fit 查写法）；整把的远处一律按包围盒。
 """
 import argparse
 import json
@@ -24,12 +30,15 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).parent))
+import exported  # noqa: E402
 import render  # noqa: E402
 import skingen  # noqa: E402
 
 # carried in the mod's jar: the generator there reads it too (GunSpec)
 SPEC = Path(__file__).resolve().parents[1] / "common/src/main/resources/taczspray-region/guns.json"
 OUT = skingen.ROOT / "build/regions"
+
+PAINT = (255, 40, 200)
 
 # 外壳不要的部件（骨骼或它的上级名字含这些）：枪管与枪口、弹匣、瞄具与导轨、枪机与拉机柄、扳机与快慢机、各种小件
 NOT_SHELL = re.compile(r"barrel|muzzle|mag|sight|scope|rail|bolt|trigger|safety|selector|pull|charg|hammer|eject"
@@ -132,98 +141,76 @@ def root_of(geo):
 
 
 def painted_bones(geo, region):
-    """一个区域实际上漆的骨骼（与 skingen.paint_region 的选法一致：减去看不见、不上漆与 exclude）。"""
+    """一个区域实际上漆的骨骼（与 mod 的生成器选法一致：减去看不见、不上漆与 exclude）。只按骨骼看，不扣贴花、
+    共用的 UV 这些按像素扣掉的地方。"""
     out = skingen.subtree(geo, region["include"]) - skingen.hidden_bones(geo) - skingen.hidden_bones(geo, skingen.UNPAINTED)
     if region.get("exclude"):
         out -= skingen.subtree(geo, region["exclude"])
     return out
 
 
-def visible_faces(geo):
-    hide = render.hidden_bones(geo)
-    return [f for f in skingen.load_faces(geo) if f.bone not in hide]
+def far_region(gun, cover, release, trial=None):
+    """远处模型和它这个区域上漆的像素（exported.read，导出里的 lod.bin）：(模型, 贴图, 像素表, 提醒)；没有远处模型时
+    None。trial 是试验导出所用的 guns.json（不给就读正式的导出）。读正式导出时，guns.json 里这把枪的规则改过、还没
+    regionFreeze，提醒里写明：这时近处按改后的规则涂，远处却是冻结时的。导出里没有这个区域（试验算不出来、导出过期）
+    抛 exported.ExportError，调用方按枪报出来、接着画别的枪。"""
+    try:
+        lod_geo, lod_tex = render.load(gun, lod=True)
+    except (KeyError, FileNotFoundError, SystemExit):
+        return None
+    note = ""
+    if trial is None and exported.unfrozen(gun, exported.directory(gun, cover, release)):
+        note = "guns.json 改过、还没 regionFreeze：远处是冻结时的规则，看改后的加 --trial"
+    return lod_geo, lod_tex, exported.read(exported.region_file(gun, cover, release, "lod.bin", trial)), note
 
 
-def lod_paint(main_geo, lod_geo, region, fit=None):
-    """远处模型上该上漆的面，从近处模型的区域按位置映射过来。返回（序号集合，面表）：序号是 skingen.load_faces(lod_geo)
-    里的位置（skingen.paint_region 的 only 收它），面表就是那份 load_faces。
-
-    两个模型的可见面按包围盒对齐；远处每个面上取 5×5 个点，各找离它最近的近处面（点到矩形的距离），一半以上落在
-    上漆的面上就上漆。
-
-    fit 是 guns.json 的 "lod"（lod_fit 查过的；只给外壳用）：不写就是上面的包围盒对齐。包围盒在有的枪上对不齐
-    （TaCZ 1.2 的 ak47 把原厂枪托挪进了默认配件，vector45 远处的弹匣比近处长），这些枪逐把写：
-    "scale": "none" 把两个模型当成同一个坐标系，不移不缩；"facing": f 只找法线和远处这个面夹角在 acos(f) 以内的
-    近处面（一个也没有时照旧找全部），斜面、薄边就不会落到旁边的导轨上。"""
-    chosen = painted_bones(main_geo, region)
-    main = visible_faces(main_geo)
-    lod = skingen.load_faces(lod_geo)
-    hide = render.hidden_bones(lod_geo)
-    shown = [f for f in lod if f.bone not in hide]
-    mp = np.array([v for f in main for v in f.v])
-    lp = np.array([v for f in shown for v in f.v])
-    lo_m, hi_m, lo_l, hi_l = mp.min(0), mp.max(0), lp.min(0), lp.max(0)
-    scale = (hi_m - lo_m) / np.maximum(1e-6, hi_l - lo_l)
-    if fit and fit.get("scale") == "none":
-        scale, lo_m, lo_l = np.ones(3), np.zeros(3), np.zeros(3)
-    facing = fit.get("facing") if fit else None
-    normals = np.array([f.n for f in main]) if facing is not None else None
-    v1 = np.array([f.v[1] for f in main])
-    ea = np.array([f.ea for f in main])
-    eb = np.array([f.eb for f in main])
-    la2 = np.maximum(1e-9, (ea * ea).sum(1))
-    lb2 = np.maximum(1e-9, (eb * eb).sum(1))
-    painted = np.array([f.bone in chosen for f in main])
-    grid = [(i + 0.5) / 5 for i in range(5)]
-    out = set()
-    for i, f in enumerate(lod):
-        if f.bone in hide:
-            continue
-        toward = None
-        if facing is not None:
-            toward = (normals @ f.n) >= facing
-            if not toward.any():
-                toward = None
-        votes = 0
-        for ga in grid:
-            for gb in grid:
-                c = (f.point(ga, gb) - lo_l) * scale + lo_m
-                d = c - v1
-                a = np.clip((d * ea).sum(1) / la2, 0, 1)
-                b = np.clip((d * eb).sum(1) / lb2, 0, 1)
-                q = v1 + a[:, None] * ea + b[:, None] * eb
-                dist = ((c - q) ** 2).sum(1)
-                if toward is not None:
-                    dist = np.where(toward, dist, np.inf)
-                votes += bool(painted[int(np.argmin(dist))])
-        if votes * 2 >= len(grid) ** 2:
-            out.add(i)
-    return out, lod
+def far_or_reason(gun, cover, release, trial=None):
+    """far_region，但导出里没有这个区域时返回原因（字符串）而不是中止。"""
+    try:
+        return far_region(gun, cover, release, trial)
+    except exported.ExportError as e:
+        print(f"{gun} {cover} 远处：{e}", flush=True)
+        return str(e)
 
 
-def sheet(gun, spec):
+def painted_texture(tex, packed, colour=PAINT):
+    """贴图上这个区域的像素（exported.read 的像素表）涂成 colour，留一点原图的明暗（和 render 的 tint 一样）；
+    交给 render.render 的 texture_colour，按像素看远处哪里上漆。"""
+    a = np.asarray(tex.convert("RGBA"), float).copy()
+    if packed["texels"]:
+        xs = np.array([t["x"] for t in packed["texels"]])
+        ys = np.array([t["y"] for t in packed["texels"]])
+        lum = a[ys, xs, :3].mean(axis=-1, keepdims=True) / 255
+        a[ys, xs, :3] = np.array(colour, float)[None, :] * (0.55 + 0.45 * lum)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
+
+
+def sheet(gun, spec, trial=None):
     release = skingen.TACZ_PACK.name
     region = for_release(spec[gun], "shell", release)
-    fit = lod_fit(gun, for_release(spec[gun], "lod", release))
     main_geo, main_tex = render.load(gun)
     full = full_region(main_geo, spec[gun])
     imgs, labels = [], []
     for name, reg in (("外壳", region), ("整把", full)):
         chosen = painted_bones(main_geo, reg)
-        tint = (lambda c: (lambda bone: (255, 40, 200) if bone in c else None))(chosen)
+        tint = (lambda c: (lambda bone: PAINT if bone in c else None))(chosen)
         imgs.append(render.render(main_geo, main_tex, "right", 7, tint))
         labels.append(f"{gun} 近处 · {name}（右）")
         imgs.append(render.render(main_geo, main_tex, "left", 7, tint))
         labels.append(f"{gun} 近处 · {name}（左）")
-    try:
-        lod_geo, lod_tex = render.load(gun, lod=True)
-    except (KeyError, FileNotFoundError, SystemExit):
-        lod_geo = None
-    if lod_geo is not None:
-        for name, reg, f in (("外壳", region, fit), ("整把", full, None)):
-            idx, lod_faces = lod_paint(main_geo, lod_geo, reg, f)
-            imgs.append(render_faces(lod_geo, lod_tex, lod_faces, {id(lod_faces[i]) for i in idx}))
-            labels.append(f"{gun} 远处 · {name}（右，按位置从近处映射）")
+    source = "试验导出" if trial else "导出"
+    for name, cover in (("外壳", "shell"), ("整把", "full")):
+        far = far_or_reason(gun, cover, release, trial)
+        if far is None:
+            break
+        if isinstance(far, str):
+            imgs.append(Image.new("RGBA", (8, 8)))
+            labels.append(f"{gun} 远处 · {name}：{far}")
+            continue
+        lod_geo, lod_tex, packed, note = far
+        imgs.append(render.render(lod_geo, lod_tex, "right", 14, texture_colour=painted_texture(lod_tex, packed)))
+        labels.append(f"{gun} 远处 · {name}（右，{source}的 lod.bin，{len(packed['texels'])} 个像素）"
+                      + (f"  ！{note}" if note else ""))
     out = render.sheet(imgs, labels)
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"{gun}.png"
@@ -231,22 +218,9 @@ def sheet(gun, spec):
     return path
 
 
-def render_faces(geo, tex, faces, ids):
-    """远处模型：faces 里 id 在 ids 中的面涂品红。render.render 按骨骼上色、自己读面，这里把这批面交给它，
-    要涂的面骨骼名加一个记号。"""
-    for f in faces:
-        if id(f) in ids:
-            f.bone = f.bone + "\u0000paint"
-    orig = skingen.load_faces
-    skingen.load_faces = lambda g: faces
-    try:
-        return render.render(geo, tex, "right", 14, lambda bone: (255, 40, 200) if bone.endswith("\u0000paint") else None)
-    finally:
-        skingen.load_faces = orig
-
-
-def review(names, per=6):
-    """一张图看几把枪：每把一行，近处外壳、近处整把、远处外壳（都是右侧），缩小拼在一起 → out/regions/review_N.png。"""
+def review(names, per=6, trial=None):
+    """一张图看几把枪：每把一行，近处外壳、近处整把、远处外壳（都是右侧，远处按导出的 lod.bin），缩小拼在一起
+    → build/regions/review_N.png。"""
     spec = load_spec()
     rows = []
     for gun in names:
@@ -257,15 +231,20 @@ def review(names, per=6):
         for reg in (shell, full_region(main_geo, spec[gun])):
             chosen = painted_bones(main_geo, reg)
             cells.append(render.render(main_geo, main_tex, "right", 5,
-                                       (lambda c: (lambda bone: (255, 40, 200) if bone in c else None))(chosen)))
-        try:
-            lod_geo, lod_tex = render.load(gun, lod=True)
-            idx, faces = lod_paint(main_geo, lod_geo, shell, lod_fit(gun, for_release(spec[gun], "lod", release)))
-            cells.append(render_faces(lod_geo, lod_tex, faces, {id(faces[i]) for i in idx})
+                                       (lambda c: (lambda bone: PAINT if bone in c else None))(chosen)))
+        far = far_or_reason(gun, "shell", release, trial)
+        label = gun
+        if isinstance(far, tuple):
+            lod_geo, lod_tex, packed, note = far
+            cells.append(render.render(lod_geo, lod_tex, "right", 14,
+                                       texture_colour=painted_texture(lod_tex, packed))
                          .resize((cells[0].width, cells[0].height)))
-        except (KeyError, FileNotFoundError, SystemExit):
-            pass
-        rows.append((gun, cells))
+            if note:
+                print(f"{gun}：{note}")
+                label = f"{gun} ！"
+        elif far is not None:
+            label = f"{gun} ×"
+        rows.append((label, cells))
         print(gun)
     font = render.label_font(12)
     paths = []
@@ -292,13 +271,24 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("propose")
+    trial_help = "远处读按 guns.json 现在的样子算的试验导出（改了还没 regionFreeze 时）"
     rv = sub.add_parser("review")
     rv.add_argument("guns", nargs="*")
+    rv.add_argument("--trial", action="store_true", help=trial_help)
     s = sub.add_parser("sheet")
     s.add_argument("guns", nargs="*")
     s.add_argument("--all", action="store_true")
+    s.add_argument("--trial", action="store_true", help=trial_help)
     args = ap.parse_args()
     spec = load_spec()
+    trial = None
+    if args.cmd != "propose":
+        # the far model's regions come from the mod's export: refuse a missing or wrong one before drawing anything
+        if args.trial:
+            trial = SPEC
+            exported.check_trial(trial)
+        else:
+            exported.check_frozen()
     if args.cmd == "propose":
         added = 0
         for gun in guns():
@@ -310,11 +300,11 @@ def main():
         save_spec(spec)
         print(f"新提 {added} 把，共 {len(spec)} 把 → {SPEC}")
     elif args.cmd == "review":
-        for path in review(args.guns or guns()):
+        for path in review(args.guns or guns(), trial=trial):
             print(path)
     else:
         for gun in (guns() if args.all else args.guns):
-            print(sheet(gun, spec))
+            print(sheet(gun, spec, trial))
 
 
 if __name__ == "__main__":

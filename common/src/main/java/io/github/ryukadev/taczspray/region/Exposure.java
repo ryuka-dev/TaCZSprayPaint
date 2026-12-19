@@ -2,7 +2,7 @@ package io.github.ryukadev.taczspray.region;
 
 /**
  * How exposed each place on a gun is, 0..1, to the last bit as the shipped regions' generator took it
- * ({@code exposure_of}): the nearer the gun's outline (the convex hull of the corners of its faces that are seen,
+ * (its {@code exposure_of}): the nearer the gun's outline (the convex hull of the corners of its faces that are seen,
  * {@link Hull3}), the more exposed, and more still near two of the hull's planes at once (its edges and corners, the
  * parts that stand out); recesses are not exposed. The wear of a finish follows it.
  *

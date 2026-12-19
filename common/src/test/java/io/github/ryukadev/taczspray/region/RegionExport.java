@@ -36,9 +36,11 @@ import java.util.stream.Stream;
  *
  * <p>A trial ({@code -PregionSpec=<guns.json>}) works the regions of the guns that file has out by its rules instead,
  * holds them to nothing and writes {@code build/regions-trial/}, its {@code export.json} saying {@code "trial": true}
- * and the file's hash: to look at a shell before it is frozen ({@code ./gradlew :common:regionFreeze}). A gun the
- * shipped {@code regions.json} does not have yet goes to {@code <gun>_<cover>}, from the newest unpacked release that
- * has it.
+ * and the file's hash: to look at a shell before it is frozen ({@code ./gradlew :common:regionFreeze}). Its rules may
+ * differ by release where the frozen ones do not, so each unpacked release gets its own {@code <release>/<directory>};
+ * a gun the shipped {@code regions.json} does not have yet goes to {@code <release>/<gun>_<cover>}. A directory a
+ * trial's shells cannot be worked out for (a bone a release lacks, nothing to paint) does not stop the others: it is
+ * left out, and {@code export.json}'s {@code "failed"} says why.
  *
  * <p>Arguments: the repository's root, the folder to write, optionally guns to export (comma separated; a partial
  * export, which {@code export.json} says), and optionally the trial's {@code guns.json}.
@@ -61,7 +63,7 @@ public final class RegionExport {
         Path trialFile = args.length > 3 && !args[3].isBlank() ? Path.of(args[3]) : null;
         GunSpec spec = trialFile == null ? GunSpec.shipped() : GunSpec.read(Files.readAllBytes(trialFile));
         boolean trial = trialFile != null;
-        // newest first: a directory several releases name is worked out from the first
+        // newest first: a directory several releases name is worked out from the first (a trial has one per release)
         List<String> releases = new ArrayList<>(Releases.families());
         java.util.Collections.reverse(releases);
         int threads = Integer.getInteger("taczspray.export.threads",
@@ -96,7 +98,8 @@ public final class RegionExport {
                     } else if (!trial && !sha.has(dir)) {
                         wrong.add(dir + ": regions-sha.json has no hashes for it");
                     } else {
-                        jobs.putIfAbsent(dir, new Job(dir, gun, cover, release));
+                        String key = trial ? release + "/" + dir : dir;
+                        jobs.putIfAbsent(key, new Job(key, gun, cover, release));
                     }
                 }
             }
@@ -140,11 +143,19 @@ public final class RegionExport {
         } finally {
             pool.shutdown();
         }
-        if (!wrong.isEmpty()) {
+        // a trial is someone's shells being tried: one that names a bone a release lacks, or paints nothing, must not
+        // hide the others; the export says which did not come out and why, and the tools refuse those directories
+        Map<String, String> failed = new TreeMap<>();
+        if (!wrong.isEmpty() && trial) {
+            for (String w : wrong) {
+                String dir = w.indexOf(' ') < 0 ? w : w.substring(0, w.indexOf(' '));
+                failed.put(dir.endsWith(":") ? dir.substring(0, dir.length() - 1) : dir, w);
+            }
+            wrong.forEach(w -> System.out.println("  did not come out: " + w));
+        } else if (!wrong.isEmpty()) {
             wrong.forEach(w -> System.out.println("  " + w));
             delete(temp);
-            fail(wrong.size() + " of " + jobs.size() + " directories did not come out" + (trial ? "" : " as frozen")
-                    + "; nothing written");
+            fail(wrong.size() + " of " + jobs.size() + " directories did not come out as frozen; nothing written");
         }
 
         JsonObject done = new JsonObject();
@@ -165,6 +176,11 @@ public final class RegionExport {
             files.add(dir, h);
         });
         done.add("files", files);
+        if (trial) {
+            JsonObject why = new JsonObject();
+            failed.forEach(why::addProperty);
+            done.add("failed", why);
+        }
         Gson gson = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
         // put in place whole: the old export goes only once the new one is complete, export.json last
         Path old = out.resolveSibling(out.getFileName() + ".old");
@@ -176,7 +192,8 @@ public final class RegionExport {
         Files.writeString(out.resolve("export.json"), gson.toJson(done), StandardCharsets.UTF_8);
         delete(old);
         System.out.printf("regionExport: %d directories from %s, %s, in %.0f s, to %s%n", written.size(), unpacked,
-                trial ? "a trial of " + trialFile : "every file as frozen", (System.nanoTime() - start) / 1e9, out);
+                trial ? "a trial of " + trialFile + (failed.isEmpty() ? "" : ", " + failed.size() + " not out (above)")
+                        : "every file as frozen", (System.nanoTime() - start) / 1e9, out);
     }
 
     /**
