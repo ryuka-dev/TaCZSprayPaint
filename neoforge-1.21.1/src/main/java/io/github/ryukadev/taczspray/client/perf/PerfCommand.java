@@ -39,6 +39,7 @@ public final class PerfCommand {
     private static int reset() {
         Meter.RENDER.reset();
         SwapLog.RENDER.reset();
+        SwapLog.OTHERS.reset();
         Minecraft.getInstance().gui.getChat().addMessage(Component.literal("Counting afresh from now."));
         return 1;
     }

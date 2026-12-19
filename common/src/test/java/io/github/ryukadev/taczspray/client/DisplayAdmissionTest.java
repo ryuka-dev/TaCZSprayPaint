@@ -206,4 +206,27 @@ class DisplayAdmissionTest {
         assertFalse(a.draws(new Object(), 1, 0, () -> true), "before the first frame");
         assertThrows(IllegalArgumentException.class, () -> a.frame(0));
     }
+
+    @Test
+    void twoAdmissionsDoNotShareTheirPlaces() {
+        // the display blocks' and the guns on others' own: what one admits is as it would be without the other
+        List<Object> guns = slots(6);
+        DisplayAdmission<Object> alone = new DisplayAdmission<>();
+        DisplayAdmission<Object> displays = new DisplayAdmission<>();
+        DisplayAdmission<Object> others = new DisplayAdmission<>();
+        for (int f = 0; f < 4; f++) {
+            alone.frame(2);
+            displays.frame(2);
+            others.frame(1);
+            for (int i = 0; i < 3; i++) {
+                // the others' nearer than any display: they must not take the displays' places
+                assertEquals(alone.draws(guns.get(i), i + 5, i, () -> true),
+                        displays.draws(guns.get(i), i + 5, i, () -> true));
+                others.draws(guns.get(i + 3), i, i + 3, () -> true);
+            }
+        }
+        assertEquals(alone.drawnLast(), displays.drawnLast());
+        assertEquals(3, displays.known());
+        assertEquals(3, others.known());
+    }
 }

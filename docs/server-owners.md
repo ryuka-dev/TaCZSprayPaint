@@ -115,10 +115,13 @@ Each player has a `config/taczspray/client.toml` of their own, in their game fol
 |---|---|---|
 | `[shaders] see_through_glass` | `true` | Glass on painted guns while a shader pack is on. `true` draws it see-through, as without a shader pack. `false` draws it as solid paint. Without a shader pack it does nothing. |
 | `[displays] painted_display_guns` | `32` | How many painted guns on TaCZ's gun pegboards and in its display cases (TaCZ 1.2.0) are drawn with their finishes: the nearest ones. The rest show plain. `0` shows them all plain. |
+| `[others] painted_held_guns` | `32` | How many guns with a finish on other players, mobs and armor stands (in either hand, or on the back) are drawn with their finishes: the nearest ones, counted gun by gun. The rest show plain. The player's own guns are not counted and always show their finishes. Applies in spray mode and in unlock mode alike. `0` shows them all plain. |
 
 In testing, Complementary Reimagined, BSL and MakeUp draw the glass correctly, and Photon 1.4 draws it opaque, which looks much like `false`. Other packs have not been tried. If the glass on a gun shows as a hole, comes out black, or flickers with a player's shader pack, that player sets `see_through_glass = false`. The game reads the file again when it changes; if the guns do not change, restart the game.
 
 TaCZ draws plain guns on pegboards and in display cases in a way that costs very little, and a gun with a finish cannot be drawn that way, so each painted gun costs more. In testing, 32 painted guns took about 2.5 ms more per frame with TaCZ's default settings. With TaCZ's `GunLodRenderDistance` raised, guns near the player are drawn with the full model, and each one costs about 0.6 ms. On a server with a shop wall of many painted guns, a player whose game stutters in front of it lowers `painted_display_guns`; a player with a fast computer can raise it. When a wall first comes into view, the finishes come on one gun at a time over a few seconds, and the game may stutter briefly while they do.
+
+`painted_held_guns` does the same for guns on others. A player whose game stutters in a crowd of players with painted guns lowers it. With TaCZ 1.2.0, a painted gun on someone, on the ground or in an item frame shows plain until its finish is ready, and the first time TaCZ draws a gun of that kind this way it may be missing for a few frames, as TaCZ's own plain guns are.
 
 ## Commands
 

@@ -62,8 +62,9 @@ public final class PerfText {
                 + s.givenUp() + " given way";
     }
 
-    public static List<String> lines(Meter m, SwapLog swaps, String header, String machine, String graphics,
-                                     String textures, ToDoubleFunction<String> drawSeconds, long now) {
+    public static List<String> lines(Meter m, SwapLog swaps, SwapLog others, String header, String machine,
+                                     String graphics, String textures, ToDoubleFunction<String> drawSeconds,
+                                     long now) {
         List<String> out = new ArrayList<>();
         double seconds = (now - m.since()) / 1e9;
         out.add(header + "; counting for " + f1(seconds) + " s, " + m.frames() + " frames");
@@ -86,19 +87,26 @@ public final class PerfText {
         out.add("render thread: timed work in " + busy + " of " + m.frames() + " frames, mean "
                 + (busy == 0 ? "0" : ms(m.busyNanos() / busy)) + " ms, worst " + ms(m.worstFrameNanos())
                 + " ms; frames over 2/5/16 ms: " + m.framesOver(2) + "/" + m.framesOver(5) + "/" + m.framesOver(16));
-        out.add(swapLine(swaps, drawSeconds));
+        out.add(swapLine(swaps, drawSeconds) + othersPart(others, drawSeconds));
         return out;
     }
 
-    /** The changes of gun in the hand, by kind: how many, and of those painted how soon. */
+    /**
+     * The changes of gun in the player's own hand, by kind (W1 to W3; anything else in the log is not counted): how
+     * many, and of those painted how soon.
+     */
     static String swapLine(SwapLog swaps, ToDoubleFunction<String> drawSeconds) {
-        int n = swaps.size();
         int[][] grades = new int[SwapLog.Kind.values().length][3];
         int unsupported = 0;
         int other = 0;
-        int[] plains = new int[n];
+        int[] plains = new int[swaps.size()];
         int counted = 0;
-        for (int k = 0; k < n; k++) {
+        int n = 0;
+        for (int k = 0; k < swaps.size(); k++) {
+            if (swaps.kind(k) == SwapLog.Kind.W4) {
+                continue;
+            }
+            n++;
             SwapLog.Outcome o = swaps.outcome(k);
             int w = swaps.kind(k).ordinal();
             switch (o) {
@@ -128,6 +136,36 @@ public final class PerfText {
                 .append(counted == 0 ? 0 : sorted[counted - 1]).append("; unsupported ").append(unsupported)
                 .append(", not judged ").append(other);
         return s.toString();
+    }
+
+    /**
+     * The changes of gun in others' main hands (W4): graded as the player's own, and those drawn beyond the player's
+     * limit of guns on others apart.
+     */
+    static String othersPart(SwapLog others, ToDoubleFunction<String> drawSeconds) {
+        int[] g = new int[3];
+        int beyond = 0;
+        int n = 0;
+        for (int k = 0; k < others.size(); k++) {
+            if (others.kind(k) != SwapLog.Kind.W4) {
+                continue;
+            }
+            n++;
+            SwapLog.Outcome o = others.outcome(k);
+            switch (o) {
+                case PAINTED_AT_ONCE -> g[0]++;
+                case PAINTED_LATER, NEVER_PAINTED -> {
+                    double draw = drawSeconds.applyAsDouble(others.gun(k));
+                    boolean inDraw = o == SwapLog.Outcome.PAINTED_LATER && !Double.isNaN(draw)
+                            && others.doneAt(k) - others.shownAt(k) <= draw * 1e9;
+                    g[inDraw ? 1 : 2]++;
+                }
+                case BEYOND_LIMIT -> beyond++;
+                default -> { }
+            }
+        }
+        return "; others (last " + n + "): W4 " + g[0] + "/" + g[1] + "/" + g[2] + " (A/B/C), beyond the limit "
+                + beyond;
     }
 
     private static String mean(Meter m, Meter.Seg seg) {

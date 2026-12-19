@@ -32,6 +32,8 @@ import java.util.Map;
 final class GunModel {
     private static final Map<String, Bounds> BOUNDS = new HashMap<>();
     private static boolean measuring;
+    /** How deep in drawing a gun for a screen ({@link #draw}): such a gun is never left to TaCZ's cached meshes. */
+    private static int drawing;
 
     private GunModel() {
     }
@@ -94,8 +96,13 @@ final class GunModel {
             pose.mulPose(Axis.YP.rotationDegrees(yaw));
             pose.translate(-(b.minX() + b.maxX()) / 2, -(b.minY() + b.maxY()) / 2, -(b.minZ() + b.maxZ()) / 2);
             Lighting.setupFor3DItems();
-            mc.getItemRenderer().renderStatic(gun, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT,
-                    OverlayTexture.NO_OVERLAY, pose, g.bufferSource(), mc.level, 0);
+            drawing++;
+            try {
+                mc.getItemRenderer().renderStatic(gun, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT,
+                        OverlayTexture.NO_OVERLAY, pose, g.bufferSource(), mc.level, 0);
+            } finally {
+                drawing--;
+            }
             g.flush();
         } finally {
             // put back even when TaCZ throws, or every later frame would draw with this gun's matrices
@@ -118,6 +125,14 @@ final class GunModel {
     /** Whether a gun is being drawn only to be measured: nothing of it is to reach the screen. */
     static boolean measuring() {
         return measuring;
+    }
+
+    /**
+     * Whether a gun is being drawn, or measured, for one of this mod's screens: TaCZ 1.2.0's cached meshes would build
+     * it over some frames, drawing nothing meanwhile and nothing that can be measured, so it is drawn the regular way.
+     */
+    static boolean inScreen() {
+        return measuring || drawing > 0;
     }
 
     private static Bounds bounds(ItemStack gun) {

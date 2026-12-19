@@ -20,7 +20,8 @@ import java.util.function.LongSupplier;
  * <li>{@link Kind#W2}: another slot otherwise;</li>
  * <li>{@link Kind#W3}: the same slot, another gun: given straight into the hand.</li>
  * </ul>
- * Guns in others' hands ({@link Kind#W4}) are not seen here yet.
+ * Guns in others' hands ({@link Kind#W4}) are watched by {@link OtherHands}, which records them in a log of their own
+ * ({@link #OTHERS}): a crowd changing guns would push the player's own out of this one.
  */
 public final class SwapLog {
     /** Reads what a stack in the hand is: only when the hand changed, so that a steady frame reads nothing. */
@@ -52,7 +53,9 @@ public final class SwapLog {
         /** Another change came while it was shown plain. */
         CUT_SHORT,
         /** Not drawn in first person within {@value #GIVE_UP} frames (a third-person camera, a screen open). */
-        UNSEEN
+        UNSEEN,
+        /** On someone else, drawn beyond the player's limit of guns on others: plain by choice, not graded. */
+        BEYOND_LIMIT
     }
 
     private static final Kind[] KINDS = Kind.values();
@@ -64,6 +67,9 @@ public final class SwapLog {
      * measuring tool writes them out).
      */
     public static final SwapLog RENDER = new SwapLog(System.getProperty("taczspray.dev.swaplog") == null ? 256 : 65536,
+            System::nanoTime);
+    /** The render thread's, for guns in others' hands ({@link OtherHands}): as many, apart from the player's own. */
+    public static final SwapLog OTHERS = new SwapLog(System.getProperty("taczspray.dev.swaplog") == null ? 256 : 65536,
             System::nanoTime);
 
     private final int capacity;
@@ -202,14 +208,6 @@ public final class SwapLog {
 
     private void close(Outcome how, long now) {
         open = false;
-        int i = (int) (written % capacity);
-        written++;
-        known[i] = pKnown;
-        shown[i] = pShown;
-        done[i] = now;
-        plain[i] = pPlain;
-        outcome[i] = (byte) how.ordinal();
-        gun[i] = pGun;
         Kind k;
         if (!pSlot) {
             k = Kind.W3;
@@ -218,6 +216,19 @@ public final class SwapLog {
         } else {
             k = Kind.W2;
         }
+        record(k, pKnown, pShown, now, pPlain, pGun, how);
+    }
+
+    /** Keeps a closed change: the player's own, or another's ({@link OtherHands}). */
+    void record(Kind k, long knownAt, long shownAt, long doneAt, int plainFrames, String gunId, Outcome how) {
+        int i = (int) (written % capacity);
+        written++;
+        known[i] = knownAt;
+        shown[i] = shownAt;
+        done[i] = doneAt;
+        plain[i] = plainFrames;
+        outcome[i] = (byte) how.ordinal();
+        gun[i] = gunId;
         kind[i] = (byte) k.ordinal();
     }
 

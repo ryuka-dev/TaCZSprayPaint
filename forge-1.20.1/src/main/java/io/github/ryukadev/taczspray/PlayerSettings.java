@@ -12,8 +12,11 @@ public final class PlayerSettings {
     public static final ForgeConfigSpec SPEC;
     private static final ForgeConfigSpec.BooleanValue SEE_THROUGH_GLASS;
     private static final ForgeConfigSpec.IntValue PAINTED_DISPLAY_GUNS;
+    private static final ForgeConfigSpec.IntValue PAINTED_HELD_GUNS;
     /** How many painted guns on display blocks are drawn with their paint, until the file has been read. */
     public static final int PAINTED_DISPLAY_GUNS_DEFAULT = 32;
+    /** How many painted guns on others are drawn with their paint, until the file has been read. */
+    public static final int PAINTED_HELD_GUNS_DEFAULT = 32;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -32,16 +35,21 @@ public final class PlayerSettings {
                 "Guns in item frames and in hands are not counted.")
                 .defineInRange("painted_display_guns", PAINTED_DISPLAY_GUNS_DEFAULT, 0, 4096);
         b.pop();
+        b.push("others");
+        PAINTED_HELD_GUNS = b.comment("Guns with a finish on other players and on mobs and armor stands (in either hand, or on",
+                "their back): how many of the nearest are drawn with their finish. One drawn with its finish costs the",
+                "game more than a plain one, so the rest are drawn plain. Counted gun by gun, in spray mode and in",
+                "unlock mode alike. Your own guns are never counted and always show their finish. Lower it if a crowd",
+                "with painted guns makes the game stutter, or raise it on a fast computer; 0 draws them all plain.",
+                "Guns on the ground, in item frames and on display blocks are not counted.")
+                .defineInRange("painted_held_guns", PAINTED_HELD_GUNS_DEFAULT, 0, 4096);
+        b.pop();
         SPEC = b.build();
     }
 
     private PlayerSettings() {
     }
 
-    /**
-     * Whether glass is drawn see-through under a shader pack; the default until the file has been read, and while it is
-     * being read again (asked for each gun drawn, this is never to throw into the game's drawing).
-     */
     /**
      * How many of the nearest painted guns on display blocks are drawn with their paint; the default until the file
      * has been read, and while it is being read again (asked each frame).
@@ -54,6 +62,22 @@ public final class PlayerSettings {
         }
     }
 
+    /**
+     * How many of the nearest painted guns on others are drawn with their paint; the default until the file has been
+     * read, and while it is being read again (asked each frame).
+     */
+    public static int paintedHeldGuns() {
+        try {
+            return SPEC.isLoaded() ? PAINTED_HELD_GUNS.get() : PAINTED_HELD_GUNS_DEFAULT;
+        } catch (RuntimeException e) {
+            return PAINTED_HELD_GUNS_DEFAULT;
+        }
+    }
+
+    /**
+     * Whether glass is drawn see-through under a shader pack; the default until the file has been read, and while it is
+     * being read again (asked for each gun drawn, this is never to throw into the game's drawing).
+     */
     public static boolean seeThroughGlass() {
         try {
             return !SPEC.isLoaded() || SEE_THROUGH_GLASS.get();

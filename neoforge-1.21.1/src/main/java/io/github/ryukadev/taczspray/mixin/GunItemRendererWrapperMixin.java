@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.mixin;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.tacz.guns.client.renderer.item.GunItemRendererWrapper;
 import io.github.ryukadev.taczspray.client.GunTextures;
+import io.github.ryukadev.taczspray.client.HeldGuns;
 import io.github.ryukadev.taczspray.client.Holder;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -36,8 +37,8 @@ public abstract class GunItemRendererWrapperMixin {
     @Inject(method = "renderByItem", at = @At("HEAD"))
     private void taczspray$enterItem(ItemStack stack, ItemDisplayContext ctx, PoseStack pose, MultiBufferSource buffers,
                                      int light, int overlay, CallbackInfo ci) {
-        // on whom this is drawn is not known here: drawn for nobody
-        GunTextures.enter(stack, Holder.NONE);
+        // on whom: the living thing being drawn round it, if any (HeldGuns)
+        HeldGuns.enterGun(stack, ctx);
     }
 
     @Inject(method = "renderByItem", at = @At("RETURN"))
