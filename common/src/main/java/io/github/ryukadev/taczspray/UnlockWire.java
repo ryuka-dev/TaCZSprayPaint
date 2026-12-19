@@ -33,6 +33,12 @@ public final class UnlockWire {
     public static final int MOST_ARGS = 4;
     public static final int MOST_TABLE_GUNS = 16_384;
     public static final int MOST_TABLE_LOOKS = 65_536;
+    /**
+     * At most this many looks on guns (every look's guns, summed) in a table a client takes in: what a client holds of a
+     * table grows with them, where the bytes do not (a look on every gun is a byte). A table of 2000 guns and 300 looks
+     * has about 200 000; a server whose table has more sends none ({@code UnlockSync}).
+     */
+    public static final int MOST_TABLE_PAIRS = 1 << 20;
     private static final int VERSION = 1;
     /** The table's version: also that of how clients pick from it ({@link LookPick}). */
     static final int TABLE_VERSION = 2;
@@ -468,8 +474,15 @@ public final class UnlockWire {
      *
      * <p>Clients pick looks from this table with a hash ({@link LookPick}) that is part of what the version stands
      * for: a change to how picks are worked out is a new version of the table, refused by clients of the old.
+     *
+     * @throws IllegalArgumentException for a table of more than {@link #MOST_TABLE_PAIRS} looks on guns, which no
+     *                                  client would take in
      */
     public static byte[] encodeTable(LookTable table) {
+        if (table.pairs() > MOST_TABLE_PAIRS) {
+            throw new IllegalArgumentException("a table of " + table.pairs() + " looks on guns, more than a client "
+                    + "takes in");
+        }
         Map<String, Integer> index = new LinkedHashMap<>();
         table.looks().values().forEach(e -> e.guns().forEach(g -> index.putIfAbsent(g, index.size())));
         Map<String, Integer> types = new LinkedHashMap<>();
@@ -515,7 +528,10 @@ public final class UnlockWire {
         return o.bytes();
     }
 
-    /** A table as {@link #encodeTable} writes it; one that is not, or that could give a finish that cannot be, is Bad. */
+    /**
+     * A table as {@link #encodeTable} writes it; one that is not, that could give a finish that cannot be, or that has
+     * more than {@link #MOST_TABLE_PAIRS} looks on guns (counted before each look is kept), is Bad.
+     */
     public static LookTable decodeTable(byte[] bytes) {
         In in = new In(bytes);
         if (in.raw() != TABLE_VERSION) {
@@ -532,8 +548,10 @@ public final class UnlockWire {
         }
         int n = in.count(MOST_TABLE_LOOKS, 13);
         int width = (guns.size() + 7) / 8;
-        Set<String> all = Collections.unmodifiableSet(new LinkedHashSet<>(guns));
+        // one set for every look on every gun: an entry keeps it as it is
+        Set<String> all = LookTable.guns(guns);
         Map<String, LookTable.Entry> out = new LinkedHashMap<>();
+        long pairs = 0;
         try {
             for (int i = 0; i < n; i++) {
                 String look = in.text(UnlockRecord.LOOK);
@@ -559,6 +577,10 @@ public final class UnlockWire {
                         }
                     }
                     on = some;
+                }
+                pairs += on.size();
+                if (pairs > MOST_TABLE_PAIRS) {
+                    throw new Bad("more looks on guns than a table holds");
                 }
                 int grade = in.raw();
                 double wearMin = in.dbl();

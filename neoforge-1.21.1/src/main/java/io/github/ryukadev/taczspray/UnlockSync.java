@@ -53,6 +53,9 @@ public final class UnlockSync {
     /** The facts' table of which guns each look goes on, as the catalog sends it; null with the facts. */
     @Nullable
     private static byte[] table;
+    /** Why the table is not sent, when it is not; told with the catalog ({@link FinishTables}). */
+    @javax.annotation.Nullable
+    private static String tableProblem;
     /** Bytes of views and own data sent since the start, every copy counted: a counter for checks only. */
     private static long sentBytes;
 
@@ -77,7 +80,16 @@ public final class UnlockSync {
             TimelessAPI.getAllCommonGunIndex().forEach(e -> guns.put(e.getKey().toString(), e.getValue().getType()));
             f = UnlockFacts.of(FinishTables.current(), guns);
             facts = f;
-            table = UnlockWire.encodeTable(f.table());
+            if (f.table().pairs() > UnlockWire.MOST_TABLE_PAIRS) {
+                // a new array each time: the problem is told once for each table worked out
+                table = new byte[0];
+                tableProblem = "the table of which guns each look goes on has " + f.table().pairs()
+                        + " looks on guns, more than a client takes in (" + UnlockWire.MOST_TABLE_PAIRS
+                        + "): sent without it";
+            } else {
+                table = UnlockWire.encodeTable(f.table());
+                tableProblem = null;
+            }
             STATE.facts(f);
         }
         return f;
@@ -89,10 +101,18 @@ public final class UnlockSync {
         return table;
     }
 
+    /** Why {@link #table} is empty though the server has looks; null when it is not left out. */
+    @javax.annotation.Nullable
+    public static String tableProblem() {
+        facts();
+        return tableProblem;
+    }
+
     /** The data packs (the finish table, the gun packs) were read again: the facts are worked out again. */
     public static void reloaded() {
         facts = null;
         table = null;
+        tableProblem = null;
         if (WorldMode.current() == Mode.UNLOCK) {
             facts();
         }
@@ -132,6 +152,7 @@ public final class UnlockSync {
         REQUESTS.clear();
         facts = null;
         table = null;
+        tableProblem = null;
     }
 
     /** After {@link UnlockStore#joined} matched the stamps: everyone's view to the player, theirs to everyone next. */

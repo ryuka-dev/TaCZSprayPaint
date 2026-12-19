@@ -22,7 +22,9 @@ public record Finish(String id, String look, int grade, int band, double wear, i
     private static final double[] BAND_UPPERS = {0.07, 0.15, 0.38, 0.45, 1.0};
     /** The stored form's version: a gun carrying another one reads as unpainted. */
     public static final int VERSION = 1;
-    static final Pattern NAME = Pattern.compile("[a-z0-9_]{1,64}");
+    /** The longest a finish id or look name may be. */
+    static final int NAME_LENGTH = 64;
+    static final Pattern NAME = Pattern.compile("[a-z0-9_]{1," + NAME_LENGTH + "}");
 
     public Finish {
         if (!NAME.matcher(id).matches() || !NAME.matcher(look).matches()) {

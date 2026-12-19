@@ -1,8 +1,11 @@
 package io.github.ryukadev.taczspray;
 
 import javax.annotation.Nullable;
+import java.util.AbstractSet;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -35,7 +38,7 @@ public final class LookTable {
      */
     public record Entry(Set<String> guns, boolean bound, int grade, double wearMin, Map<String, Odd> odd) {
         public Entry {
-            guns = Collections.unmodifiableSet(new LinkedHashSet<>(guns));
+            guns = LookTable.guns(guns);
             if (bound && guns.size() != 1) {
                 throw new IllegalArgumentException("a bound look on " + guns.size() + " guns");
             }
@@ -43,12 +46,56 @@ public final class LookTable {
                 throw new IllegalArgumentException("grade " + grade);
             }
             checkWear(wearMin);
+            wearMin = plain(wearMin);
             for (Map.Entry<String, Odd> o : odd.entrySet()) {
                 if (!guns.contains(o.getKey())) {
                     throw new IllegalArgumentException("an odd finish on a gun the look is not on");
                 }
             }
-            odd = Collections.unmodifiableMap(new LinkedHashMap<>(odd));
+            odd = odd.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(odd));
+        }
+    }
+
+    /**
+     * The guns of a look, as an {@link Entry} holds them: unchangeable, in the order given. A set that is one already is
+     * taken as it is, not copied, so that the looks on every gun of a table share one, and an entry made again from
+     * another keeps its set: a table's size is then its guns and looks, not every look on every gun over again.
+     */
+    public static Set<String> guns(Collection<String> guns) {
+        return guns instanceof GunSet held ? held : new GunSet(guns);
+    }
+
+    private static final class GunSet extends AbstractSet<String> {
+        private final Set<String> guns;
+        private int hash;
+
+        GunSet(Collection<String> guns) {
+            this.guns = Collections.unmodifiableSet(new LinkedHashSet<>(guns));
+        }
+
+        @Override
+        public Iterator<String> iterator() {
+            return guns.iterator();
+        }
+
+        @Override
+        public int size() {
+            return guns.size();
+        }
+
+        @Override
+        public boolean contains(Object o) {
+            return guns.contains(o);
+        }
+
+        @Override
+        public int hashCode() {
+            int h = hash;
+            if (h == 0) {
+                h = guns.hashCode();
+                hash = h;
+            }
+            return h;
         }
     }
 
@@ -59,6 +106,20 @@ public final class LookTable {
                 throw new IllegalArgumentException("finish id " + UnlockRecord.quote(id));
             }
             checkWear(wearMin);
+            wearMin = plain(wearMin);
+        }
+    }
+
+    /** A gun of the table while it is made: how long a look's name its usual finish id has room for, and its looks. */
+    private static final class Slot {
+        final int room;
+        final Set<String> looks = new LinkedHashSet<>();
+
+        Slot(String gun) {
+            if (!UnlockRecord.GUN.matcher(gun).matches()) {
+                throw new IllegalArgumentException("gun " + UnlockRecord.quote(gun));
+            }
+            room = roomForLook(gun);
         }
     }
 
@@ -67,8 +128,13 @@ public final class LookTable {
     private final Map<String, Set<String>> gunsOfLook;
     private final Map<String, String> bound;
     private final Map<String, Set<String>> looksOn;
+    private final long pairs;
 
     /**
+     * Each gun and each look is checked once, and each look on a gun is only told whether the look's name fits its usual
+     * finish id ({@link #roomForLook}). Nothing here limits how many looks on guns there are: the server's own table
+     * may have any number, and what a client takes in is held to {@link UnlockWire#MOST_TABLE_PAIRS} before it is made.
+     *
      * @param typeOf each gun of the table that has a type, to it (no other guns)
      * @param looks  each look, by name
      */
@@ -76,26 +142,32 @@ public final class LookTable {
         Map<String, Entry> l = new LinkedHashMap<>();
         Map<String, Set<String>> gunsOf = new LinkedHashMap<>();
         Map<String, String> b = new LinkedHashMap<>();
-        Map<String, Set<String>> on = new HashMap<>();
+        Map<String, Slot> slots = new HashMap<>();
+        long[] count = {0};
         looks.forEach((look, e) -> {
             if (!UnlockRecord.LOOK.matcher(look).matches() || !Finish.NAME.matcher(look).matches()) {
                 throw new IllegalArgumentException("look " + UnlockRecord.quote(look));
             }
-            Map<String, Odd> odd = new LinkedHashMap<>();
+            Map<String, Odd> odd = e.odd();
             for (String gun : e.guns()) {
-                if (!UnlockRecord.GUN.matcher(gun).matches()) {
-                    throw new IllegalArgumentException("gun " + UnlockRecord.quote(gun));
-                }
-                Odd o = e.odd().get(gun);
+                Slot slot = slots.computeIfAbsent(gun, Slot::new);
+                Odd o = odd.get(gun);
                 // one the same as the usual is no odd one: kept out, so that equal tables are equal values
-                if (o != null && !(o.id().equals(usualId(gun, look)) && same(o.wearMin(), e.wearMin()))) {
-                    odd.put(gun, o);
-                } else if (!Finish.NAME.matcher(usualId(gun, look)).matches()) {
+                if (o != null && o.id().equals(usualId(gun, look)) && same(o.wearMin(), e.wearMin())) {
+                    if (odd == e.odd()) {
+                        odd = new LinkedHashMap<>(odd);
+                    }
+                    odd.remove(gun);
+                    o = null;
+                }
+                if (o == null && look.length() > slot.room) {
                     throw new IllegalArgumentException("finish id " + UnlockRecord.quote(usualId(gun, look)));
                 }
-                on.computeIfAbsent(gun, x -> new LinkedHashSet<>()).add(look);
+                slot.looks.add(look);
             }
-            Entry kept = new Entry(e.guns(), e.bound(), e.grade(), e.wearMin(), odd);
+            count[0] += e.guns().size();
+            // made again only when an odd finish was left out; its guns are taken as they are, not copied
+            Entry kept = odd == e.odd() ? e : new Entry(e.guns(), e.bound(), e.grade(), e.wearMin(), odd);
             l.put(look, kept);
             gunsOf.put(look, kept.guns());
             if (kept.bound()) {
@@ -103,14 +175,16 @@ public final class LookTable {
             }
         });
         typeOf.forEach((gun, type) -> {
-            if (!on.containsKey(gun)) {
+            if (!slots.containsKey(gun)) {
                 throw new IllegalArgumentException("a type for gun " + UnlockRecord.quote(gun) + ", not in the table");
             }
             if (type == null || !UnlockRecord.TYPE.matcher(type).matches()) {
                 throw new IllegalArgumentException("gun type " + UnlockRecord.quote(String.valueOf(type)));
             }
         });
-        on.replaceAll((gun, s) -> Collections.unmodifiableSet(s));
+        Map<String, Set<String>> on = new HashMap<>(slots.size() * 4 / 3 + 1);
+        slots.forEach((gun, s) -> on.put(gun, Collections.unmodifiableSet(s.looks)));
+        this.pairs = count[0];
         this.typeOf = Collections.unmodifiableMap(new LinkedHashMap<>(typeOf));
         this.looks = Collections.unmodifiableMap(l);
         this.gunsOfLook = Collections.unmodifiableMap(gunsOf);
@@ -120,9 +194,11 @@ public final class LookTable {
 
     /**
      * The table from the finish table: each look on the guns it has rows for, of those a record can hold (a row for any
-     * other gun or look is left out); a look's grade the lowest of its rows; a look whose rows are all on one gun
-     * (counting every row, as a can of one finish does) is bound to it; the finish of a look on a gun the first row of
-     * the two; a look's starting wear the one most of its guns have (the lowest of those as many).
+     * other gun or look is left out); a look's grade the lowest of its rows (of every row, where a pool counts only
+     * the rows it draws from: the two differ only for a look a data pack gives several grades, which a pool reports);
+     * a look whose rows are all on one gun (counting every row, as a can of one finish does) is bound to it; the finish
+     * of a look on a gun the first row of the two; a look's starting wear the one most of its guns have (the lowest of
+     * those as many).
      *
      * @param serverGuns the server's guns to their types, as {@link UnlockFacts} has them: of these, the table's
      */
@@ -145,7 +221,7 @@ public final class LookTable {
             double usual = mostCommonWear(byGun.values());
             Map<String, Odd> odd = new LinkedHashMap<>();
             byGun.forEach((gun, e) -> {
-                if (!e.id().equals(usualId(gun, look)) || !same(e.wearMin(), usual)) {
+                if (!e.id().equals(usualId(gun, look)) || !same(plain(e.wearMin()), usual)) {
                     odd.put(gun, new Odd(e.id(), e.wearMin()));
                 }
             });
@@ -169,7 +245,7 @@ public final class LookTable {
     private static double mostCommonWear(Iterable<FinishTable.Entry> rows) {
         Map<Long, Integer> count = new TreeMap<>();
         for (FinishTable.Entry e : rows) {
-            count.merge(Double.doubleToLongBits(e.wearMin()), 1, Integer::sum);
+            count.merge(Double.doubleToLongBits(plain(e.wearMin())), 1, Integer::sum);
         }
         double best = 0;
         int most = 0;
@@ -186,6 +262,27 @@ public final class LookTable {
     /** {@code <gun's path>_<look>}: the id the finish of a look on a gun has unless the table says otherwise. */
     public static String usualId(String gun, String look) {
         return gun.substring(gun.indexOf(':') + 1) + "_" + look;
+    }
+
+    /**
+     * The longest name of a look ({@link Finish#NAME}) the gun's usual finish id ({@link #usualId}) has room for: the id
+     * is a finish name exactly when its path is one, and the path, the {@code _} and the look's name are no longer than
+     * a finish name may be. Less than 1 when there is no room, or the path has letters a finish name cannot hold.
+     */
+    static int roomForLook(String gun) {
+        int from = gun.indexOf(':') + 1;
+        for (int i = from; i < gun.length(); i++) {
+            char c = gun.charAt(i);
+            if (!(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_')) {
+                return 0;
+            }
+        }
+        return Finish.NAME_LENGTH - 1 - (gun.length() - from);
+    }
+
+    /** {@code -0.0} as {@code 0.0}: the same wear, kept as one value so that equal tables are equal and encode alike. */
+    private static double plain(double wear) {
+        return wear + 0.0;
     }
 
     private static boolean same(double a, double b) {
@@ -256,6 +353,11 @@ public final class LookTable {
         Entry e = looks.get(look);
         Odd o = e.odd().get(gun);
         return o != null ? o.wearMin() : e.wearMin();
+    }
+
+    /** How many looks on guns the table has: every look's guns, summed. */
+    public long pairs() {
+        return pairs;
     }
 
     /** The look's grade; only for a look in the table. */

@@ -21,6 +21,7 @@ import java.util.TreeSet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -145,6 +146,77 @@ class LookTableTest {
         LookTable t = new LookTable(Map.of(), Map.of("walnut", new LookTable.Entry(Set.of("tacz:a"), false, 1, 0,
                 Map.of("tacz:a", new LookTable.Odd("a_walnut", 0)))));
         assertEquals(Map.of(), t.looks().get("walnut").odd());
+        // -0.0 is the wear 0.0, as one value
+        LookTable.Entry minus = new LookTable.Entry(Set.of("tacz:a"), false, 1, -0.0, Map.of("tacz:a",
+                new LookTable.Odd("own", -0.0)));
+        assertEquals(new LookTable.Entry(Set.of("tacz:a"), false, 1, 0.0, Map.of("tacz:a",
+                new LookTable.Odd("own", 0.0))), minus);
+    }
+
+    @Test
+    void aUsualIdIsAFinishNameExactlyWhenTheLookFitsItsGun() {
+        Random random = new Random(5);
+        String usual = "abcxyz0189_";
+        String other = "./-";
+        for (int i = 0; i < 50_000; i++) {
+            StringBuilder path = new StringBuilder();
+            int n = 1 + random.nextInt(i % 2 == 0 ? 70 : 128);
+            for (int k = 0; k < n; k++) {
+                path.append(random.nextInt(200) == 0 ? other.charAt(random.nextInt(other.length()))
+                        : usual.charAt(random.nextInt(usual.length())));
+            }
+            StringBuilder look = new StringBuilder();
+            int m = 1 + random.nextInt(64);
+            for (int k = 0; k < m; k++) {
+                look.append(usual.charAt(random.nextInt(usual.length())));
+            }
+            String gun = (i % 3 == 0 ? "a_pack" : "tacz") + ":" + path;
+            boolean name = Finish.NAME.matcher(LookTable.usualId(gun, look.toString())).matches();
+            assertEquals(name, look.length() <= LookTable.roomForLook(gun), gun + " " + look);
+            boolean made;
+            try {
+                new LookTable(Map.of(), Map.of(look.toString(), new LookTable.Entry(Set.of(gun), false, 1, 0,
+                        Map.of())));
+                made = true;
+            } catch (IllegalArgumentException e) {
+                made = false;
+            }
+            assertEquals(name && UnlockRecord.GUN.matcher(gun).matches(), made, gun + " " + look);
+        }
+    }
+
+    @Test
+    void anyFinishTableGivesATable() {
+        Random random = new Random(7);
+        List<String> guns = List.of("tacz:ak47", "tacz:hk/g3", "tacz:m4a1", "a.pack-x:a/b.c", "Tacz:AK", "nocolon",
+                "tacz:" + "p".repeat(62), "tacz:" + "q".repeat(63), "tacz:" + "r".repeat(129), "a_pack:x");
+        List<String> looks = List.of("walnut", "sakura", "a", "l".repeat(64), "tiger_2", "x".repeat(40));
+        for (int round = 0; round < 300; round++) {
+            List<JsonObject> rows = new ArrayList<>();
+            int n = 1 + random.nextInt(40);
+            for (int i = 0; i < n; i++) {
+                String look = looks.get(random.nextInt(looks.size()));
+                String gun = guns.get(random.nextInt(guns.size()));
+                String id = random.nextBoolean() ? "id_" + random.nextInt(20) : look;
+                double wear = switch (random.nextInt(4)) {
+                    case 0 -> 0.0;
+                    case 1 -> -0.0;
+                    case 2 -> 0.5;
+                    default -> random.nextDouble();
+                };
+                rows.add(row(id, gun, look, 1 + random.nextInt(5), wear));
+            }
+            Map<String, String> server = new LinkedHashMap<>();
+            guns.forEach(g -> {
+                if (random.nextBoolean()) {
+                    server.put(g, random.nextBoolean() ? "rifle" : "Not A Type");
+                }
+            });
+            LookTable t = LookTable.of(table(rows.toArray(JsonObject[]::new)), server);
+            assertEquals(t, UnlockWire.decodeTable(UnlockWire.encodeTable(t)), "round " + round);
+            t.looks().forEach((look, e) -> e.guns().forEach(gun -> new Finish(t.id(look, gun), look, t.grade(look),
+                    1, t.wearMin(look, gun), 0, 0)));
+        }
     }
 
     // --- the wire
@@ -276,6 +348,75 @@ class LookTableTest {
             byte[] b = bad.get(i);
             assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeTable(b), "case " + i);
         }
+    }
+
+    @Test
+    void anOddFinishThatIsTheUsualOneReadsAsNone() {
+        byte[] b = look(W.head(TWO, List.of(), 0, 0).n(1), "walnut", 0, 1, 0.0, 1, "b_walnut", 0.0).bytes();
+        LookTable t = UnlockWire.decodeTable(b);
+        assertEquals(Map.of(), t.looks().get("walnut").odd());
+        assertEquals(UnlockWire.decodeTable(look(W.head(TWO, List.of(), 0, 0).n(1), "walnut", 0, 1, 0.0, -1, null, 0)
+                .bytes()), t);
+    }
+
+    /** A name of one to three letters for each number up to 52 058: different numbers, different names. */
+    private static String shortName(int i) {
+        String letters = "abcdefghijklmnopqrstuvwxyz0123456789_";
+        int b = letters.length();
+        int length = i < b ? 1 : i < b + b * b ? 2 : 3;
+        int at = i - (length == 1 ? 0 : length == 2 ? b : b + b * b);
+        StringBuilder s = new StringBuilder();
+        for (int k = 0; k < length; k++) {
+            s.append(letters.charAt(at % b));
+            at /= b;
+        }
+        return s.toString();
+    }
+
+    private static List<String> manyGuns() {
+        List<String> guns = new ArrayList<>();
+        for (int i = 0; i < UnlockWire.MOST_TABLE_GUNS; i++) {
+            guns.add("a:" + shortName(i));
+        }
+        return guns;
+    }
+
+    /** Every look of {@code looks} on every one of {@code guns}, as bytes. */
+    private static byte[] everyLookOnEveryGun(List<String> guns, int looks) {
+        W w = W.head(guns, List.of(), new int[guns.size()]).n(looks);
+        for (int l = 0; l < looks; l++) {
+            w.text(shortName(l)).raw(0, 1).dbl(0).n(0);
+        }
+        return w.bytes();
+    }
+
+    @Test
+    void aTableOfMoreLooksOnGunsThanAClientTakesInIsRefusedBeforeItIsMade() {
+        List<String> guns = manyGuns();
+        // fewer than a message's bytes, and every name a finish name: 52 059 looks on 16 384 guns, 850 million pairs
+        byte[] many = everyLookOnEveryGun(guns, 52_059);
+        assertTrue(many.length < 900 * 1024, many.length + " bytes");
+        java.lang.management.ThreadMXBean threads = java.lang.management.ManagementFactory.getThreadMXBean();
+        long before = threads instanceof com.sun.management.ThreadMXBean sun && sun.isThreadAllocatedMemorySupported()
+                ? sun.getThreadAllocatedBytes(Thread.currentThread().getId()) : -1;
+        assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeTable(many));
+        if (before >= 0) {
+            long used = ((com.sun.management.ThreadMXBean) threads).getThreadAllocatedBytes(
+                    Thread.currentThread().getId()) - before;
+            assertTrue(used < 64L << 20, used + " bytes made before it was refused");
+        }
+        // up to the bound a table reads, its looks on every gun sharing one set; past it, it is refused
+        int most = UnlockWire.MOST_TABLE_PAIRS / guns.size();
+        LookTable t = UnlockWire.decodeTable(everyLookOnEveryGun(guns, most));
+        assertEquals(UnlockWire.MOST_TABLE_PAIRS, t.pairs());
+        assertSame(t.looks().get(shortName(0)).guns(), t.looks().get(shortName(most - 1)).guns());
+        assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeTable(everyLookOnEveryGun(guns, most + 1)));
+        // and a server does not write one
+        Map<String, LookTable.Entry> more = new LinkedHashMap<>(t.looks());
+        more.put("one_more", new LookTable.Entry(t.looks().get(shortName(0)).guns(), false, 1, 0, Map.of()));
+        LookTable over = new LookTable(Map.of(), more);
+        assertEquals(UnlockWire.MOST_TABLE_PAIRS + guns.size(), over.pairs());
+        assertThrows(IllegalArgumentException.class, () -> UnlockWire.encodeTable(over));
     }
 
     @Test
