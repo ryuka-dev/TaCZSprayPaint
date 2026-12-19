@@ -27,17 +27,25 @@ import java.util.function.UnaryOperator;
  * Unlock mode's choices, drawn: after {@link UnlockCheck}'s items and before {@link SyncCheck}, in a single-player
  * game. The player holds an unpainted gun; for each of a look for the gun itself, a look for the gun that is not on it
  * (falling to random favourites for its type) and random from everything unlocked for every gun, the finish the
- * client gives the gun in first person is the one the server works out with the same {@link LookPick} from the view
- * it sends and its table. The record and the hand are put back afterwards. Not part of the mod's behaviour.
+ * client draws the gun with in first person is the one the server works out with the same {@link LookPick} from the
+ * view it sends and its table. What first person drew is read as the drawing noted it (the holder the hook entered the
+ * gun for, its finish, whether a texture was made for it), not worked out again here. The record and the hand are put
+ * back afterwards. Not part of the mod's behaviour.
  */
 final class LayerCheck {
     private static final String GUN = "tacz:ak47";
     /** Ticks after a change before the client is asked: the change goes out at the end of the tick. */
     private static final int SETTLE = 10;
-    /** Ticks the client may take to hold what was sent, and the gun, before the case is judged anyway. */
-    private static final int PATIENCE = 200;
+    /**
+     * Ticks the client may take to hold what was sent and the gun, and to draw it so, before the case is judged anyway.
+     */
+    private static final int PATIENCE = 300;
 
     private record Case(String name, UnaryOperator<UnlockRecord> set, Predicate<String> from) {
+    }
+
+    /** How first person last drew the gun: for the player themselves, with which finish, with a texture made for it. */
+    private record Seen(boolean own, @javax.annotation.Nullable String finish, boolean drawn, String told) {
     }
 
     private final UUID player;
@@ -49,6 +57,8 @@ final class LayerCheck {
     private int at = -1;
     private int wait;
     private int waited;
+    /** Whether the client has been told to note its drawings afresh for this case. */
+    private boolean noted;
 
     LayerCheck(ServerPlayer player, Checks checks, Runnable then) {
         this.player = player.getUUID();
@@ -92,11 +102,23 @@ final class LayerCheck {
             waited++;
             return false;
         }
+        if (!noted) {
+            // what was drawn before the client held this case's view does not count
+            ClientSide.note(true);
+            noted = true;
+            return false;
+        }
         UnlockRecord r = UnlockStore.get(player);
         LookPick.Pick expect = LookPick.pick(UnlockSync.view(r), UnlockSync.facts().table(), player, GUN);
-        String drawn = ClientSide.firstPerson();
-        checks.check("[layers] " + c.name(), expect != null && c.from().test(expect.look())
-                && expect.id().equals(drawn), "server " + expect + ", first person " + drawn + ", waited " + waited);
+        Seen seen = ClientSide.seen(player);
+        boolean same = expect != null && c.from().test(expect.look()) && seen != null && seen.own()
+                && expect.id().equals(seen.finish()) && seen.drawn();
+        if (!same && waited < PATIENCE) {
+            waited++;
+            return false;
+        }
+        checks.check("[layers] " + c.name(), same, "server " + expect + ", first person "
+                + (seen == null ? "not drawn" : seen.told()) + ", waited " + waited);
         if (at + 1 < cases.size()) {
             start(at + 1);
             return false;
@@ -143,6 +165,7 @@ final class LayerCheck {
     private void start(int i) {
         at = i;
         waited = 0;
+        noted = false;
         UnlockStore.change(player, cases.get(i).set());
         wait = SETTLE;
     }
@@ -153,6 +176,11 @@ final class LayerCheck {
     }
 
     private void finish(MinecraftServer server) {
+        try {
+            ClientSide.note(false);
+        } catch (RuntimeException e) {
+            TaczSpray.LOG.warn("[layers] the client did not stop noting its drawings", e);
+        }
         if (before != null) {
             UnlockStore.change(player, r -> before);
             ServerPlayer p = server.getPlayerList().getPlayer(player);
@@ -185,17 +213,24 @@ final class LayerCheck {
             });
         }
 
-        /** The id of the finish the gun in the player's hand is given in first person, for the player; null for none. */
-        static String firstPerson() {
+        /** Notes how first person draws the gun from now on, forgetting what was before; or stops noting. */
+        static void note(boolean on) {
+            onClient(() -> {
+                io.github.ryukadev.taczspray.client.GunTextures.note(on);
+                return null;
+            });
+        }
+
+        /**
+         * How first person last drew the gun in the hand since {@link #note}, as the drawing noted it; null when it has
+         * not drawn it since.
+         */
+        static Seen seen(UUID player) {
             return onClient(() -> {
-                net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-                if (mc.player == null) {
-                    return null;
-                }
-                io.github.ryukadev.taczspray.Finish f = io.github.ryukadev.taczspray.client.FinishTextures.finishOf(
-                        mc.player.getMainHandItem(), io.github.ryukadev.taczspray.client.Holder.own(
-                                mc.player.getUUID()));
-                return f == null ? null : f.id();
+                io.github.ryukadev.taczspray.client.GunTextures.Seen s =
+                        io.github.ryukadev.taczspray.client.GunTextures.seen();
+                return s == null ? null : new Seen(s.holder().equals(
+                        io.github.ryukadev.taczspray.client.Holder.own(player)), s.finish(), s.drawn(), s.toString());
             });
         }
     }
