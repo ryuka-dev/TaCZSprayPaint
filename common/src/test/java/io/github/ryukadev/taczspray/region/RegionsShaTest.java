@@ -46,6 +46,14 @@ class RegionsShaTest {
     }
 
     @Test
+    void regionsJsonNamesEveryHashedDirectoryAndEachIsRecorded() throws IOException {
+        // written together by ./gradlew :common:regionFreeze -Pwrite (RegionVersionTest holds the records)
+        assertEquals(json("/regions-sha.json").keySet(), RegionVersionTest.rulesByDirectory().keySet());
+        JsonObject line = json("/region-version.json").getAsJsonObject(String.valueOf(RegionGenerator.VERSION));
+        assertEquals(json("/regions-sha.json").keySet(), line.getAsJsonObject("regions").keySet());
+    }
+
+    @Test
     void theExportIsTheFrozenHashes() throws IOException {
         Assumptions.assumeTrue(Files.isRegularFile(EXPORT.resolve("export.json")), "no region export");
         Assumptions.assumeFalse(json(EXPORT.resolve("export.json")).get("partial").getAsBoolean(), "a partial export");
