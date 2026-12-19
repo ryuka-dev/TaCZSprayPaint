@@ -36,11 +36,15 @@ public final class UnlockWire {
     /**
      * At most this many looks on guns (every look's guns, summed) in a table a client takes in: what a client holds of a
      * table grows with them, where the bytes do not (a look on every gun is a byte). A table of 2000 guns and 300 looks
-     * has at most 600 000 (the largest a client takes in holds about 50 MB for a moment); a server whose table has more sends none ({@code UnlockSync}).
+     * has at most 600 000 (the largest a client takes in holds about 50 MB for a moment); a server whose table has more
+     * sends none ({@code UnlockSync}).
      */
     public static final int MOST_TABLE_PAIRS = 1 << 20;
     private static final int VERSION = 1;
-    /** The table's version: also that of how clients pick from it ({@link LookPick}). */
+    /**
+     * The table's version: also that of how clients pick from it ({@link LookPick}), the hash and which looks are
+     * candidates in each layer alike. Once a release has it, a change to either is a new version.
+     */
     static final int TABLE_VERSION = 2;
     /** A finish id as the table may send it: anything else is refused before it is matched as a finish name. */
     private static final Pattern ODD_ID = Pattern.compile("[a-z0-9_]{1,64}");

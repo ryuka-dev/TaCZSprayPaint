@@ -49,6 +49,22 @@ class LookPicksTest {
     }
 
     @Test
+    void explainAnswersAsPickDoesAndKeepsNothing() {
+        UnlockProjection p = projection();
+        LookPicks picks = new LookPicks();
+        for (UUID who : new UUID[]{ME, YOU}) {
+            LookPick.Outcome o = picks.explain(p, who, AK);
+            assertEquals(picks.pick(p, who, AK), o.pick());
+        }
+        int kept = picks.size();
+        long worked = picks.worked();
+        picks.explain(p, ME, AK);
+        assertEquals(kept, picks.size());
+        assertEquals(worked, picks.worked());
+        assertEquals(LookPick.Outcome.NO_VIEW, picks.explain(p, java.util.UUID.randomUUID(), AK));
+    }
+
+    @Test
     void aPlayersNewViewCostsOnlyTheirPicks() {
         UnlockProjection p = projection();
         LookPicks picks = new LookPicks();
