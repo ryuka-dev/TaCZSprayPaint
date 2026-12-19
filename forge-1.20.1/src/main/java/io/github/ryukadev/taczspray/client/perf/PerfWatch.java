@@ -3,7 +3,10 @@ package io.github.ryukadev.taczspray.client.perf;
 import com.mojang.blaze3d.platform.GlUtil;
 import com.tacz.guns.api.TimelessAPI;
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.client.ClientCatalog;
 import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.GunTextures;
 import io.github.ryukadev.taczspray.client.Holder;
@@ -40,9 +43,11 @@ import java.util.Locale;
  * Feeds {@link Meter#RENDER} and {@link SwapLog#RENDER} on this loader: the boundary between frames, the gun in the
  * player's hand as each frame starts, and each first-person drawing of a gun while a change waits; and, for
  * {@link SwapLog.Kind#W4}, the gun in each other player's main hand and each drawing of a gun on them while one waits.
- * A gun's finish is the one it is drawn with ({@link FinishTextures#finishOf}): in unlock mode a holder's choice too. A frame in which the
- * hand did not change compares two values and reads nothing else; otherwise only plain reads of values already there:
- * nothing is copied or made.
+ * {@link SwapLog.Kind#W4} goes to a log of its own ({@link SwapLog#OTHERS}). A gun's finish is the one it is drawn
+ * with: the finish on the gun, read in place, or in unlock mode, for a gun without one, the holder's choice
+ * ({@link FinishTextures#finishOf}). A frame in which the hand did not change compares two values and reads nothing
+ * else; a change reads the finish on the gun in place, copying nothing, and only a choice worked out (unlock mode, a
+ * gun without a finish) makes anything.
  */
 @Mod.EventBusSubscriber(modid = TaczSpray.MOD_ID, value = Dist.CLIENT)
 public final class PerfWatch {
@@ -56,11 +61,22 @@ public final class PerfWatch {
 
         @Override
         public long finishKey(Object stack) {
+            long onGun = finishOnGun((ItemStack) stack);
             LocalPlayer player = Minecraft.getInstance().player;
-            return player == null ? 0 : PerfWatch.finishKey(FinishTextures.finishOf((ItemStack) stack,
-                    Holder.own(player.getUUID())));
+            if (onGun != 0 || player == null || ClientCatalog.mode() != Mode.UNLOCK) {
+                return onGun;
+            }
+            if (ownHolder == null || !ownHolder.chooser().equals(player.getUUID())) {
+                ownHolder = Holder.own(player.getUUID());
+            }
+            return PerfWatch.finishKey(FinishTextures.finishOf((ItemStack) stack, ownHolder));
         }
     };
+    /** The player's own holder, made once per player. */
+    @Nullable
+    private static Holder ownHolder;
+    /** Each other player's holder, made once per player. */
+    private static final java.util.Map<Player, Holder> OTHER_HOLDERS = new java.util.WeakHashMap<>();
 
     static {
         String file = System.getProperty("taczspray.dev.swaplog");
@@ -91,12 +107,17 @@ public final class PerfWatch {
 
         @Override
         public long finishKey(Object stack) {
+            long onGun = finishOnGun((ItemStack) stack);
             Player player = reading;
-            return player == null ? 0 : PerfWatch.finishKey(FinishTextures.finishOf((ItemStack) stack,
-                    new Holder(Holder.Hands.OTHER, player.getUUID())));
+            if (onGun != 0 || player == null || ClientCatalog.mode() != Mode.UNLOCK) {
+                return onGun;
+            }
+            Holder holder = OTHER_HOLDERS.computeIfAbsent(player,
+                    p -> new Holder(Holder.Hands.OTHER, p.getUUID()));
+            return PerfWatch.finishKey(FinishTextures.finishOf((ItemStack) stack, holder));
         }
     };
-    private static final OtherHands OTHERS = new OtherHands(SwapLog.RENDER, System::nanoTime);
+    private static final OtherHands OTHERS = new OtherHands(SwapLog.OTHERS, System::nanoTime);
 
     /** The player the hand was last read from, by identity. */
     private static LocalPlayer lastPlayer;
@@ -153,11 +174,11 @@ public final class PerfWatch {
 
     /**
      * A gun with a finish was drawn on another living thing ({@link GunTextures}): {@code painted} whether any of its
-     * models was given its paint.
+     * models was given its paint, {@code beyondLimit} whether it was beyond the player's limit of guns on others.
      */
-    public static void drawnOn(Object on, ItemStack gun, boolean painted) {
+    public static void drawnOn(Object on, ItemStack gun, boolean painted, boolean beyondLimit) {
         if (OTHERS.waiting()) {
-            OTHERS.drawn(on, gun, painted);
+            OTHERS.drawn(on, gun, painted, beyondLimit);
         }
     }
 
@@ -172,14 +193,25 @@ public final class PerfWatch {
         return tag != null && tag.get(GUN_ID) instanceof StringTag id ? id.getAsString() : null;
     }
 
+    /** The finish on the gun, read in place: 0 for none. */
+    private static long finishOnGun(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        if (tag == null || !(tag.get(FinishTag.TAG) instanceof CompoundTag f)) {
+            return 0;
+        }
+        return SwapLog.finishKey(f.getString("id"), f.getString("look"), f.getDouble("wear"), f.getInt("pattern_no"),
+                f.getInt("wear_no"));
+    }
+
     private static long finishKey(@Nullable Finish f) {
         return f == null ? 0 : SwapLog.finishKey(f.id(), f.look(), f.wear(), f.patternNo(), f.wearNo());
     }
 
     /** The lines of {@code /taczspray perf}. */
     static List<String> report() {
-        List<String> lines = new java.util.ArrayList<>(PerfText.lines(Meter.RENDER, SwapLog.RENDER, header(), machine(),
-                graphics(), FinishTextures.instance().textures(), PerfWatch::drawSeconds, System.nanoTime()));
+        List<String> lines = new java.util.ArrayList<>(PerfText.lines(Meter.RENDER, SwapLog.RENDER, SwapLog.OTHERS,
+                header(), machine(), graphics(), FinishTextures.instance().textures(), PerfWatch::drawSeconds,
+                System.nanoTime()));
         lines.add(PerfText.regions(io.github.ryukadev.taczspray.client.ClientRegions.stats()));
         return lines;
     }
@@ -218,15 +250,16 @@ public final class PerfWatch {
         return TimelessAPI.getCommonGunIndex(id).map(i -> (double) i.getGunData().getDrawTime()).orElse(Double.NaN);
     }
 
-    /** Development: every change kept, as a table, when the game ends. */
+    /** Development: every change kept, as a table, when the game ends: the player's own, then others' (W4). */
     private static void dump(Path file) {
-        SwapLog log = SwapLog.RENDER;
         try (PrintWriter out = new PrintWriter(Files.newBufferedWriter(file, StandardCharsets.UTF_8))) {
             out.println("kind\toutcome\tgun\tknown_ns\tshown_ns\tdone_ns\tplain_frames\tdraw_s");
-            for (int k = 0; k < log.size(); k++) {
-                out.println(log.kind(k) + "\t" + log.outcome(k) + "\t" + log.gun(k) + "\t" + log.knownAt(k) + "\t"
-                        + log.shownAt(k) + "\t" + log.doneAt(k) + "\t" + log.plainFrames(k) + "\t"
-                        + String.format(Locale.ROOT, "%.3f", safeDrawSeconds(log.gun(k))));
+            for (SwapLog log : new SwapLog[]{SwapLog.RENDER, SwapLog.OTHERS}) {
+                for (int k = 0; k < log.size(); k++) {
+                    out.println(log.kind(k) + "\t" + log.outcome(k) + "\t" + log.gun(k) + "\t" + log.knownAt(k)
+                            + "\t" + log.shownAt(k) + "\t" + log.doneAt(k) + "\t" + log.plainFrames(k) + "\t"
+                            + String.format(Locale.ROOT, "%.3f", safeDrawSeconds(log.gun(k))));
+                }
             }
         } catch (IOException | RuntimeException e) {
             TaczSpray.LOG.warn("Could not write the swap log to {}", file, e);

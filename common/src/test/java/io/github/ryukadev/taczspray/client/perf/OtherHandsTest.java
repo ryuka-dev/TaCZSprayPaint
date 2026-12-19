@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Changes of the gun in others' hands: W4 in the same log, by thing, by the same rules as the player's own. */
+/** Changes of the gun in others' hands: W4, by thing, by the same rules as the player's own. */
 class OtherHandsTest {
     private long now = 1_000_000_000L;
     private final SwapLog log = new SwapLog(16, () -> now);
@@ -56,13 +56,13 @@ class OtherHandsTest {
         hands.observe(who, ak, read);
         assertTrue(hands.waiting());
         now += 5_000_000L;
-        hands.drawn(who, ak, false);
+        hands.drawn(who, ak, false, false);
         // drawn again in the same frame: counted once
-        hands.drawn(who, ak, false);
+        hands.drawn(who, ak, false, false);
         hands.frame();
         hands.observe(who, ak, read);
         now += 5_000_000L;
-        hands.drawn(who, ak, true);
+        hands.drawn(who, ak, true, false);
         assertFalse(hands.waiting());
         assertEquals(1, log.size());
         assertEquals(SwapLog.Kind.W4, log.kind(0));
@@ -99,10 +99,10 @@ class OtherHandsTest {
         Object ak = stack("tacz:ak47", 7);
         hands.frame();
         hands.observe(who, ak, read);
-        hands.drawn(who, stack("tacz:ak47", 7), true);
-        hands.drawn(new Object(), ak, true);
+        hands.drawn(who, stack("tacz:ak47", 7), true, false);
+        hands.drawn(new Object(), ak, true, false);
         assertTrue(hands.waiting());
-        hands.drawn(who, ak, true);
+        hands.drawn(who, ak, true, false);
         assertEquals(SwapLog.Outcome.PAINTED_AT_ONCE, log.outcome(0));
     }
 
@@ -137,13 +137,42 @@ class OtherHandsTest {
 
     @Test
     void watchesAtMostSoMany() {
-        for (int i = 0; i < OtherHands.MOST + 5; i++) {
-            Object who = new Object();
+        Object[] who = new Object[OtherHands.MOST + 1];
+        for (int i = 0; i < who.length; i++) {
+            who[i] = new Object();
             hands.frame();
-            hands.observe(who, stack("tacz:glock_17", 0), read);
-            hands.observe(who, stack("tacz:ak47", 7), read);
+            hands.observe(who[i], stack("tacz:glock_17", 0), read);
         }
+        // the first MOST are watched: a change of theirs is known
+        hands.frame();
+        hands.observe(who[0], stack("tacz:ak47", 7), read);
+        assertTrue(hands.waiting());
         hands.forget();
+        // one past MOST was never watched: no change of its is known
+        for (int i = 0; i < OtherHands.MOST; i++) {
+            hands.frame();
+            hands.observe(who[i], stack("tacz:glock_17", 0), read);
+        }
+        hands.frame();
+        hands.observe(who[OtherHands.MOST], stack("tacz:glock_17", 0), read);
+        hands.frame();
+        hands.observe(who[OtherHands.MOST], stack("tacz:ak47", 7), read);
         assertFalse(hands.waiting());
+        assertEquals(0, log.written());
+    }
+
+    @Test
+    void drawnBeyondTheLimitEndsTheChangeUngraded() {
+        Object who = new Object();
+        hands.frame();
+        hands.observe(who, stack("tacz:glock_17", 0), read);
+        Object ak = stack("tacz:ak47", 7);
+        hands.frame();
+        hands.observe(who, ak, read);
+        hands.drawn(who, ak, false, true);
+        assertFalse(hands.waiting());
+        assertEquals(SwapLog.Outcome.BEYOND_LIMIT, log.outcome(0));
+        String part = PerfText.othersPart(log, gun -> 0.5);
+        assertTrue(part.contains("W4 0/0/0") && part.endsWith("beyond the limit 1"), part);
     }
 }

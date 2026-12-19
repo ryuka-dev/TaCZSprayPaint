@@ -106,4 +106,24 @@ class HolderScopesTest {
         assertNull(s.top());
         assertFalse(s.settle());
     }
+
+    @Test
+    void truncateCutsBackWhatAThingCutShortLeft() {
+        HolderScopes<Thing> s = new HolderScopes<>();
+        Thing outer = new Thing();
+        s.enter(outer);
+        int mark = s.depth();
+        // a thing whose drawing someone cut short: entered, never left
+        s.enter(new Thing());
+        s.enter(new Thing());
+        s.truncate(mark);
+        assertEquals(1, s.depth());
+        assertSame(outer, s.top());
+        // not below the present depth: nothing left
+        s.truncate(5);
+        assertEquals(1, s.depth());
+        s.truncate(-1);
+        assertEquals(0, s.depth());
+        assertNull(s.top());
+    }
 }

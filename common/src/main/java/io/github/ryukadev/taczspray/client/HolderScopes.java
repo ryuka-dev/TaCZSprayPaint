@@ -10,8 +10,8 @@ import java.util.Arrays;
  *
  * <p>A drawing that throws, and is caught by someone else, never reaches its end. So leaving goes by identity, not by
  * the top: a thing leaving takes with it whatever was left above it. More than {@value #DEEPEST} deep, what is there
- * was left behind, and is dropped before the next is entered. Between frames nothing is being drawn, and the caller
- * empties it then ({@link #settle}). Things are compared by identity, never {@code equals}. One thread only.
+ * was left behind, and is dropped before the next is entered. A drawing around it may cut it back to the depth it
+ * began at ({@link #truncate}). Between frames nothing is being drawn, and the caller empties it then ({@link #settle}). Things are compared by identity, never {@code equals}. One thread only.
  *
  * @param <E> a living thing being drawn
  */
@@ -49,6 +49,19 @@ public final class HolderScopes<E> {
                 depth = i;
                 return;
             }
+        }
+    }
+
+    /**
+     * Back to {@code depth} things being drawn: what was entered since is left. For the end of a drawing that began
+     * at that depth, which ends whatever it began even when a thing inside it never reached its own end (someone else
+     * cut its drawing short). A depth not below the present one leaves nothing.
+     */
+    public void truncate(int depth) {
+        int to = Math.max(0, depth);
+        if (to < this.depth) {
+            Arrays.fill(scopes, to, this.depth, null);
+            this.depth = to;
         }
     }
 

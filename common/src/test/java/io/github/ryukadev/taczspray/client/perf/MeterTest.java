@@ -70,7 +70,8 @@ class MeterTest {
     void atMostNineLines() {
         Meter m = new Meter();
         SwapLog s = new SwapLog(8, System::nanoTime);
-        List<String> lines = PerfText.lines(m, s, "h", "m", "g", "t", gun -> 0.5, System.nanoTime());
+        List<String> lines = PerfText.lines(m, s, new SwapLog(8, System::nanoTime), "h", "m", "g", "t", gun -> 0.5,
+                System.nanoTime());
         assertTrue(lines.size() <= 9, lines.toString());
     }
 
@@ -90,5 +91,22 @@ class MeterTest {
         String line = PerfText.swapLine(s, gun -> 0.5);
         assertTrue(line.contains("W1 0/1/0"), line);
         assertTrue(PerfText.swapLine(s, gun -> 0.1).contains("W1 0/0/1"));
+    }
+
+    @Test
+    void othersInTheLogDoNotChangeThePlayersOwnLine() {
+        SwapLogTest.Clocked c = new SwapLogTest.Clocked(8);
+        long f = SwapLog.finishKey("a", "a", 0, 0, 0);
+        c.frame(0, 0, new SwapLogTest.Stack("tacz:ak47", f));
+        SwapLogTest.Stack m4 = new SwapLogTest.Stack("tacz:m4a1", f);
+        c.frame(10, 1, m4);
+        c.frame(400, 1, m4);
+        c.drawn(400, "tacz:m4a1", f, true, false);
+        String alone = PerfText.swapLine(c.log, gun -> 0.5);
+        for (int i = 0; i < 5; i++) {
+            c.log.record(SwapLog.Kind.W4, 0, 1, 2, SwapLog.GIVE_UP, "tacz:ak47", SwapLog.Outcome.NEVER_PAINTED);
+        }
+        // the ring of 8 keeps the player's change, and the W4 beside it are not counted
+        assertEquals(alone, PerfText.swapLine(c.log, gun -> 0.5));
     }
 }

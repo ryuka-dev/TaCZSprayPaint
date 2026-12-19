@@ -32,6 +32,36 @@ class PerfAllocationTest {
         assertEquals(0, after - before);
     }
 
+    @Test
+    void watchingOthersAllocatesNothingOnceTheyAreKnown() {
+        SwapLog log = new SwapLog(256, System::nanoTime);
+        OtherHands hands = new OtherHands(log, System::nanoTime);
+        long f = SwapLog.finishKey("a", "b", 0.3, 1, 2);
+        Object[] refs = {new SwapLogTest.Stack("tacz:ak47", f), new SwapLogTest.Stack("tacz:m4a1", f),
+                new SwapLogTest.Stack(null, 0)};
+        Object[] who = {new Object(), new Object(), new Object()};
+        // warmed up first; each thing is met (and its record made) here
+        others(hands, who, refs, 200_000);
+        long before = THREADS.getCurrentThreadAllocatedBytes();
+        others(hands, who, refs, 1_000_000);
+        long after = THREADS.getCurrentThreadAllocatedBytes();
+        assertEquals(0, after - before);
+    }
+
+    private static void others(OtherHands hands, Object[] who, Object[] refs, int n) {
+        for (int i = 0; i < n; i++) {
+            hands.frame();
+            for (int w = 0; w < who.length; w++) {
+                // mostly steady; now and then another gun
+                Object ref = refs[((i / 11) + w) % 3];
+                hands.observe(who[w], ref, SwapLogTest.HAND);
+                if (hands.waiting()) {
+                    hands.drawn(who[w], ref, (i & 3) == 0, (i & 7) == 1);
+                }
+            }
+        }
+    }
+
     private static void run(Meter m, SwapLog log, Object[] refs, String[] guns, long f, long[] window, int n) {
         long t = 0;
         for (int i = 0; i < n; i++) {

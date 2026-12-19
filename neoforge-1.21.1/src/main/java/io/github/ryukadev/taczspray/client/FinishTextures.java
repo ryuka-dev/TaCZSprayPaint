@@ -478,15 +478,27 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     @Nullable
     @Override
     public GunTextures.Drawn drawn(Finish finish, Holder holder, ResourceLocation original, boolean lod) {
+        return drawnFor(finish, holder, original, lod, true);
+    }
+
+    @Override
+    public boolean readyAhead(Finish finish, Holder holder, ResourceLocation original, boolean lod) {
+        // the drawing asks again for the texture, and counts it served there
+        return drawnFor(finish, holder, original, lod, false) != null;
+    }
+
+    @Nullable
+    private GunTextures.Drawn drawnFor(Finish finish, Holder holder, ResourceLocation original, boolean lod,
+                                       boolean served) {
         if (holder.hands() != Holder.Hands.OTHER) {
-            return compose(finish, original, lod, true);
+            return compose(finish, original, lod, true, served);
         }
         // on someone else: less room, and a moving finish stays as it was last painted (it moves on only where it is
         // drawn for the player, or for nobody; the texture is shared, so it moves there too while it does)
         long before = ceiling;
         ceiling = Math.min(before, OTHERS_MB << 20);
         try {
-            return compose(finish, original, lod, false);
+            return compose(finish, original, lod, false, served);
         } finally {
             ceiling = before;
         }
@@ -495,10 +507,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /**
      * The texture of a gun of this finish for that model, composed now if it may be; null while it is not.
      *
-     * @param moves whether a moving finish moves on as it is drawn
+     * @param moves  whether a moving finish moves on as it is drawn
+     * @param served whether a texture given is counted as served ({@link Meter#served}); waits are counted always
      */
     @Nullable
-    private GunTextures.Drawn compose(Finish finish, ResourceLocation original, boolean lod, boolean moves) {
+    private GunTextures.Drawn compose(Finish finish, ResourceLocation original, boolean lod, boolean moves,
+                                      boolean served) {
         if (!Minecraft.getInstance().isSameThread()) {
             return null;
         }
@@ -552,7 +566,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
         if (found.drawn() == null) {
             Meter.RENDER.waited(Meter.Wait.FAILED);
-        } else {
+        } else if (served) {
             Meter.RENDER.served();
         }
         return found.drawn();
@@ -956,7 +970,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         ceiling = DISPLAYS_MB << 20;
         try {
             // a gun on a display block is on nobody
-            return compose(finish, original, lod, true) != null;
+            return compose(finish, original, lod, true, true) != null;
         } finally {
             ceiling = BUDGET_MB << 20;
         }

@@ -8,10 +8,11 @@ import java.util.function.LongSupplier;
 /**
  * Every time the gun in another's main hand (another player's, as this client draws them) changed to one with a
  * finish for them, how long until it was first drawn and how many of those drawings showed it without its paint:
- * {@link SwapLog.Kind#W4}, recorded in a {@link SwapLog}. The same rules as the player's own hand there, by thing
- * rather than by slot: a change is known the frame the hand holds another gun, the same gun handed back (on firing) is
- * no change, and it is shown the first frame the gun is drawn on them (any model, any way: a gun beyond the player's
- * limit of guns on others is drawn plain, and counts so). The first look at a thing is no change.
+ * {@link SwapLog.Kind#W4}, recorded in a {@link SwapLog} of its own ({@link SwapLog#OTHERS}). The same rules as the
+ * player's own hand there, by thing rather than by slot: a change is known the frame the hand holds another gun, the
+ * same gun handed back (on firing) is no change, and it is shown the first frame the gun is drawn on them (any model,
+ * any way). A gun drawn beyond the player's limit of guns on others is plain by the player's choice: the change ends
+ * there, {@link SwapLog.Outcome#BEYOND_LIMIT}, and is not graded. The first look at a thing is no change.
  *
  * <p>At most {@value #MOST} things are watched at once, held weakly; more are not watched. Render thread only; for
  * {@code /taczspray perf} and the measuring tools, nothing reads it to decide anything.
@@ -108,9 +109,10 @@ public final class OtherHands {
     /**
      * A gun was drawn on this thing; it counts when it is the stack last observed in its main hand.
      *
-     * @param painted with its paint
+     * @param painted     with its paint
+     * @param beyondLimit beyond the player's limit of guns on others (so plain)
      */
-    public void drawn(Object who, Object ref, boolean painted) {
+    public void drawn(Object who, Object ref, boolean painted, boolean beyondLimit) {
         Watched w = watched.get(who);
         if (w == null || !w.open || ref != w.lastRef || w.pLastDrawn == frame) {
             return;
@@ -121,7 +123,9 @@ public final class OtherHands {
             w.pShown = now;
             w.pShownFrame = frame;
         }
-        if (painted) {
+        if (beyondLimit) {
+            close(w, SwapLog.Outcome.BEYOND_LIMIT, now);
+        } else if (painted) {
             close(w, w.pPlain == 0 ? SwapLog.Outcome.PAINTED_AT_ONCE : SwapLog.Outcome.PAINTED_LATER, now);
         } else {
             w.pPlain++;

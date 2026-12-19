@@ -764,7 +764,7 @@ The picture shows one gun twice. On the left is the far model, which is what oth
 | Textures laid on parts (`tiles`) | Shown, moving | The first frame, carried over. None on a far model you painted yourself |
 | Shapes (`shapes`) | Shown | Not there |
 
-- A player who raises `GunLodRenderDistance` in `config/tacz-client.toml` (0 by default) sees the full model within that many blocks, with everything in the table except the inspection animation. What moves (`anim` effects, moving `tiles`) stays still on guns in other players' and mobs' hands: it moves on your own guns, in the reveal, in item frames and on the ground.
+- A player who raises `GunLodRenderDistance` in `config/tacz-client.toml` (0 by default) sees the full model within that many blocks, with everything in the table except the inspection animation. What moves (`anim` effects, moving `tiles`) is not moved on for guns in other players' and mobs' hands: it moves on your own guns, in the reveal, in item frames and on the ground. A gun in someone else's hand with the same finish as one moving there moves along with it.
 - With a shader pack on, items inside are still drawn, and glass is drawn as without one. Under a pack that draws glass opaque, or for a player who turned see-through glass off, an item behind glass is out of sight.
 - In the reveal and in the screen where you pick from a case, TaCZ 1.2.0 draws the full model and TaCZ 1.1.6 to 1.1.8 draw the far model.
 - The far model is a separate, simpler model. It often has parts the full model lacks (the stock on the left in the picture). It only ever has the standard magazine, and it has no cartridges. What you paint on an extended magazine does not reach it: its magazine follows the standard one.

@@ -65,9 +65,16 @@ public final class MeshPath {
             return false;
         }
         // as TaCZ's regular path chooses, reading the display's own textures
-        Pair<BedrockGunModel, ResourceLocation> lod = GunTextures.readingOwn(display::getLodModel);
-        boolean far = lod != null && outsideFullDetail;
-        ResourceLocation original = far ? lod.getRight() : GunTextures.readingOwn(display::getModelTexture);
+        boolean far;
+        ResourceLocation original;
+        boolean before = GunTextures.beginReadingOwn();
+        try {
+            Pair<BedrockGunModel, ResourceLocation> lod = display.getLodModel();
+            far = lod != null && outsideFullDetail;
+            original = far ? lod.getRight() : display.getModelTexture();
+        } finally {
+            GunTextures.endReadingOwn(before);
+        }
         return GunTextures.readyAsDrawn(original, far);
     }
 }

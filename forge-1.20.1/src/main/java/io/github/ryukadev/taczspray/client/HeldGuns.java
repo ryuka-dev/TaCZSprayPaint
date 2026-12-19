@@ -38,12 +38,18 @@ public final class HeldGuns {
     private static final int OFF = 1;
     private static final int HOTBAR = 2;
     private static final int ARMOR = 11;
-    private static final int ELSEWHERE = 15;
-    private static final int SLOTS = 16;
+    /** A player's own stack, in their inventory beyond the hotbar. */
+    private static final int INVENTORY = 15;
+    /** On them, but not known to be theirs (or on a mob, not in its equipment). */
+    private static final int ELSEWHERE = 16;
+    private static final int SLOTS = 17;
     private static final EquipmentSlot[] EQUIPMENT = EquipmentSlot.values();
     private static final BooleanSupplier ALWAYS = () -> true;
 
     private static final HolderScopes<LivingEntity> scopes = new HolderScopes<>();
+    /** How deep {@link #scopes} was as each entity being drawn now began, innermost last ({@link #beginEntity}). */
+    private static final int[] marks = new int[HolderScopes.DEEPEST];
+    private static int marked;
     private static final DisplayAdmission<Object> admission = new DisplayAdmission<>();
     /**
      * Each thing's slots, while it is there. Entities are equal by their id: one that takes the id of another gone
@@ -82,10 +88,31 @@ public final class HeldGuns {
     }
 
     /**
+     * Any entity begins to be drawn ({@code EntityRenderDispatcher.render}). With {@link #endEntity}, it bounds what
+     * is entered inside it: a living thing whose drawing someone else cut short at its start (its end never reached)
+     * is left as the entity's drawing ends, not carried on to what is drawn after it. Never throws.
+     */
+    public static void beginEntity() {
+        if (marked == marks.length) {
+            // ends that never came: forget them, the frame's start would anyway
+            marked = 0;
+        }
+        marks[marked++] = scopes.depth();
+    }
+
+    /** That entity is done being drawn: back to the living things being drawn as it began. */
+    public static void endEntity() {
+        if (marked > 0) {
+            scopes.truncate(marks[--marked]);
+        }
+    }
+
+    /**
      * As a frame starts, before anything is drawn: whatever was left being drawn (a drawing that threw) is not, and
      * the guns on others to be drawn with their finish are chosen by the last frame's order.
      */
     public static void frame() {
+        marked = 0;
         boolean left = scopes.settle();
         left |= GunTextures.settle();
         if (left) {
@@ -101,6 +128,7 @@ public final class HeldGuns {
 
     /** Between ticks: as at a frame's start, nothing is being drawn. */
     public static void settle() {
+        marked = 0;
         scopes.settle();
     }
 
@@ -111,7 +139,7 @@ public final class HeldGuns {
         seatContext = context;
         Holder holder = Holder.NONE;
         BooleanSupplier admitted = null;
-        LivingEntity on = null;
+        LivingEntity drawnOn = null;
         // TaCZ draws nothing of the model in these: no texture is asked for, so nobody is worked out
         if (context != ItemDisplayContext.FIRST_PERSON_LEFT_HAND && context != ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
                 && context != ItemDisplayContext.THIRD_PERSON_LEFT_HAND && context != ItemDisplayContext.GUI
@@ -119,31 +147,38 @@ public final class HeldGuns {
             try {
                 LivingEntity thing = scopes.top();
                 if (thing != null) {
-                    on = thing;
+                    drawnOn = thing;
                     holder = seat(thing, gun);
                     if (holder.hands() == Holder.Hands.OTHER) {
                         admitted = ADMITS;
                     }
                 }
             } catch (RuntimeException | LinkageError e) {
-                failed = true;
                 holder = Holder.NONE;
                 admitted = null;
-                on = null;
-                TaczSpray.LOG.error("Telling on whom a gun is drawn failed; until restart guns are drawn as on nobody", e);
+                drawnOn = null;
+                fail(e);
             }
         }
-        GunTextures.enter(gun, holder, admitted, on);
+        GunTextures.enter(gun, holder, admitted, drawnOn);
+    }
+
+    private static void fail(Throwable e) {
+        failed = true;
+        TaczSpray.LOG.error("Telling on whom a gun is drawn failed; until restart guns are drawn as on nobody", e);
     }
 
     /**
-     * For whom a gun on this living thing is drawn: as {@link #enterGun} works it out for a gun drawn on it. Notes
-     * where on it the gun is, for the next {@link #ADMITS}.
+     * For whom a gun on this living thing is drawn: as {@link #enterGun} works it out for a gun drawn on it (the same
+     * answer, for asking ahead). Notes nothing.
      */
     public static Holder holderOf(LivingEntity thing, ItemStack gun) {
-        return seat(thing, gun);
+        Holder.Hands hands = thing == Minecraft.getInstance().player ? Holder.Hands.OWN : Holder.Hands.OTHER;
+        return new Holder(hands, thing instanceof Player player && playerSlot(player, gun) >= 0 ? player.getUUID()
+                : null);
     }
 
+    /** {@link #holderOf}, noting where on the thing the gun is, for the next {@link #ADMITS}. */
     private static Holder seat(LivingEntity thing, ItemStack gun) {
         seatOn = thing;
         Holder.Hands hands = thing == Minecraft.getInstance().player ? Holder.Hands.OWN : Holder.Hands.OTHER;
@@ -168,7 +203,7 @@ public final class HeldGuns {
         Inventory inv = player.getInventory();
         for (int i = 0; i < inv.items.size(); i++) {
             if (inv.items.get(i) == gun) {
-                return i == inv.selected ? MAIN : i < Inventory.getSelectionSize() ? HOTBAR + i : ELSEWHERE;
+                return i == inv.selected ? MAIN : i < Inventory.getSelectionSize() ? HOTBAR + i : INVENTORY;
             }
         }
         for (int i = 0; i < inv.offhand.size(); i++) {
@@ -203,23 +238,31 @@ public final class HeldGuns {
         };
     }
 
-    /** Whether the gun asked about last ({@link #seat}) is among the nearest drawn with their finish this frame. */
+    /**
+     * Whether the gun asked about last ({@link #seat}) is among the nearest drawn with their finish this frame. Asked
+     * from inside the drawing: never throws; on a failure it is not, and from then on guns are on nobody.
+     */
     private static boolean admits() {
         LivingEntity thing = seatOn;
-        if (!on || thing == null) {
+        if (!on || thing == null || failed) {
             return false;
         }
-        Object slot = slots.computeIfAbsent(thing, t -> {
-            Object[] made = new Object[SLOTS];
-            for (int i = 0; i < SLOTS; i++) {
-                made[i] = new Object();
-            }
-            return made;
-        })[seatSlot];
-        Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        double distanceSq = thing.position().distanceToSqr(camera);
-        long order = (long) thing.getId() * SLOTS + seatSlot;
-        return admission.draws(slot, distanceSq, order, ALWAYS);
+        try {
+            Object slot = slots.computeIfAbsent(thing, t -> {
+                Object[] made = new Object[SLOTS];
+                for (int i = 0; i < SLOTS; i++) {
+                    made[i] = new Object();
+                }
+                return made;
+            })[seatSlot];
+            Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            double distanceSq = thing.position().distanceToSqr(camera);
+            long order = (long) thing.getId() * SLOTS + seatSlot;
+            return admission.draws(slot, distanceSq, order, ALWAYS);
+        } catch (RuntimeException | LinkageError e) {
+            fail(e);
+            return false;
+        }
     }
 
     /** How many guns on others the last frame drew with their finish. For a diagnostic. */
@@ -251,6 +294,7 @@ public final class HeldGuns {
     /** Development: a slot's name. */
     public static String slotName(int slot) {
         return slot == MAIN ? "main" : slot == OFF ? "off" : slot >= HOTBAR && slot < ARMOR ? "hotbar" + (slot - HOTBAR)
-                : slot >= ARMOR && slot < ELSEWHERE ? "armor" + (slot - ARMOR) : "elsewhere";
+                : slot >= ARMOR && slot < INVENTORY ? "armor" + (slot - ARMOR) : slot == INVENTORY ? "inventory"
+                : "elsewhere";
     }
 }

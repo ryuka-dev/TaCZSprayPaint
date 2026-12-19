@@ -10,6 +10,7 @@
     "BedrockModelAccess",
     "BedrockModelMixin",
     "ClientIndexManagerMixin",
+    "EntityRenderDispatcherMixin",
     "DisplayGunMeshGroupMixin",
     "ExternalGunItemVboRendererMixin",
     "GunDisplayInstanceMixin",

@@ -80,6 +80,14 @@ public final class GunTextures {
         default boolean ready(Finish finish, ResourceLocation original, boolean lod) {
             return drawn(finish, Holder.NONE, original, lod) != null;
         }
+
+        /**
+         * Whether {@link #drawn} would draw it now, for this holder, composing it if it may be: asked ahead of the
+         * drawing that then asks {@link #drawn}, so a texture given is not counted here, only a wait.
+         */
+        default boolean readyAhead(Finish finish, Holder holder, ResourceLocation original, boolean lod) {
+            return drawn(finish, holder, original, lod) != null;
+        }
     }
 
     private static final Source NONE = new Source() {
@@ -183,7 +191,7 @@ public final class GunTextures {
 
     private static Source source = NONE;
     private static final ArrayDeque<Frame> drawing = new ArrayDeque<>();
-    /** Whether a hook is reading a display's own textures ({@link #readingOwn}): they are TaCZ's, untouched. */
+    /** Whether a hook is reading a display's own textures ({@link #beginReadingOwn}): they are TaCZ's, untouched. */
     private static boolean readingOwn;
     /**
      * How many times TaCZ's cached-mesh path, while it had a gun, read a texture of this mod's from the gun's display.
@@ -207,25 +215,12 @@ public final class GunTextures {
     /**
      * A gun begins to be drawn, for {@code holder}: its finish is worked out for that holder before it is noted, and
      * whether it is drawn in layers, and everything asked while it is drawn, goes by that finish.
-     */
-    public static void enter(ItemStack gun, Holder holder) {
-        enter(gun, holder, null);
-    }
-
-    /**
-     * The same, for a gun on someone else, which is drawn with its finish only within the player's limit of such guns.
      *
-     * @param admitted asked only when the gun has a finish for its holder, before anything else is done for it:
+     * @param admitted for a gun on someone else, drawn with its finish only within the player's limit of such guns:
+     *                 asked only when the gun has a finish for its holder, before anything else is done for it,
      *                 whether it is within that limit. Null for a gun not counted against it
-     */
-    public static void enter(ItemStack gun, Holder holder, @Nullable BooleanSupplier admitted) {
-        push(gun, holder, admitted, false, null);
-    }
-
-    /**
-     * The same, for a gun drawn on a living thing.
-     *
-     * @param on the thing, kept only for the meter ({@link PerfWatch#drawnOn}): nothing drawn depends on it
+     * @param on       the living thing it is drawn on, kept only for the meter ({@link PerfWatch#drawnOn}): nothing
+     *                 drawn depends on it. Null for none
      */
     public static void enter(ItemStack gun, Holder holder, @Nullable BooleanSupplier admitted, @Nullable Object on) {
         push(gun, holder, admitted, false, on);
@@ -287,7 +282,7 @@ public final class GunTextures {
         }
         if (frame.on != null && frame.finish != null && frame.holder.hands() == Holder.Hands.OTHER) {
             // outside the drawing: whatever the meter does must never turn painting off
-            PerfWatch.drawnOn(frame.on, frame.gun, frame.ours > 0);
+            PerfWatch.drawnOn(frame.on, frame.gun, frame.ours > 0, frame.beyondLimit);
         }
         if (watch != null) {
             watch.exited(frame.finish != null, frame.beyondLimit, frame.mesh, frame.ours, frame.own);
@@ -395,7 +390,7 @@ public final class GunTextures {
             return false;
         }
         try {
-            return source.drawn(frame.finish, frame.holder, original, lod) != null;
+            return source.readyAhead(frame.finish, frame.holder, original, lod);
         } catch (RuntimeException e) {
             disable(e);
             return false;
@@ -435,17 +430,20 @@ public final class GunTextures {
     }
 
     /**
-     * Reads a gun display's own textures ({@code read}) with the texture hooks giving TaCZ's own, composing nothing
-     * and noting nothing: for a hook that needs to know which texture TaCZ would draw.
+     * From now until {@link #endReadingOwn}, the texture hooks give a gun display's own textures, composing nothing
+     * and noting nothing: for a hook that needs to know which texture TaCZ would draw. Called in a try, the end in its
+     * finally.
+     *
+     * @return what to give {@link #endReadingOwn}
      */
-    public static <T> T readingOwn(java.util.function.Supplier<T> read) {
+    public static boolean beginReadingOwn() {
         boolean before = readingOwn;
         readingOwn = true;
-        try {
-            return read.get();
-        } finally {
-            readingOwn = before;
-        }
+        return before;
+    }
+
+    public static void endReadingOwn(boolean before) {
+        readingOwn = before;
     }
 
     /** How many times a texture of this mod's was read into TaCZ's cached-mesh path ({@link #meshLeaks}). */
