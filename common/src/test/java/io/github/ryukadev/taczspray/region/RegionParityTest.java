@@ -7,7 +7,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -42,15 +42,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * to generate it again from the start; meanwhile another thread generates the made-up guns over and over. Every
  * region must still come out byte for byte, and every made-up gun as it does alone.
  *
- * <p>Nothing passes by being left out: with none of the four releases unpacked the gate is skipped, with only some it
+ * <p>Nothing passes by being left out: with none of the release families ({@link Releases}) unpacked the gate is skipped, with only some it
  * fails, and a whole run must have checked every directory the hashes name. A gun regions.json gives a directory for
  * this release whose pack lacks it fails too.
  */
 @Tag("parity")
 class RegionParityTest {
-    /** Release (as guns.json and build/tacz-pack name it) to family (as regions.json names it). */
-    private static final Map<String, String> FAMILY = Map.of("1.1.6", "1.1.6", "1.1.7", "1.1.7", "1.1.8", "1.1.8",
-            "1.2.0", "1.2");
     private static final String[] FILES = {"main.bin", "lod.bin", "mags.bin"};
     private static final Set<String> RUN = new TreeSet<>();
     private static final Set<String> MISSING = new TreeSet<>();
@@ -150,7 +147,7 @@ class RegionParityTest {
         return System.getProperty("taczspray.parity.guns", "");
     }
 
-    /** After the four releases: all or none unpacked, and on a whole run every directory hashed was checked. */
+    /** After every family: all or none unpacked, and on a whole run every directory hashed was checked. */
     @AfterAll
     static void everyDirectory() throws IOException, InterruptedException {
         System.out.println("java " + System.getProperty("java.version") + " " + System.getProperty("java.vm.info")
@@ -175,7 +172,7 @@ class RegionParityTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"1.1.6", "1.1.7", "1.1.8", "1.2.0"})
+    @MethodSource("io.github.ryukadev.taczspray.region.Releases#families")
     void everyRegion(String release) throws IOException {
         Path pack = PaintRegionParityTest.root().resolve("build/tacz-pack").resolve(release);
         if (!Files.isDirectory(pack.resolve("pack"))) {
@@ -189,7 +186,7 @@ class RegionParityTest {
         JsonObject sha = json("/regions-sha.json");
         JsonObject dirs = json("/assets/taczspray/finishes/regions.json");
         JsonObject layouts = json("/assets/taczspray/finishes/layouts.json").getAsJsonObject("layouts");
-        String family = FAMILY.get(release);
+        String family = Releases.regionsKey(release);
 
         List<String> wrong = new ArrayList<>();
         List<String> lines = new ArrayList<>();

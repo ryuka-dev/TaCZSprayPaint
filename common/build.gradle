@@ -178,6 +178,11 @@ tasks.register('finishCorpus', JavaExec) {
     }
 }
 
+// the tools/tacz-releases.json the tests that read default gun packs go by (Releases)
+tasks.withType(Test).configureEach {
+    systemProperty 'taczspray.repo', rootProject.projectDir.path
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }

@@ -3,7 +3,7 @@ package io.github.ryukadev.taczspray.region;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -70,7 +70,7 @@ class ModelFacesParityTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"1.1.6", "1.1.7", "1.1.8", "1.2.0"})
+    @MethodSource("io.github.ryukadev.taczspray.region.Releases#families")
     void everyFace(String release) throws IOException {
         List<String> lines = Files.readAllLines(data(release).resolve("faces.txt"), StandardCharsets.UTF_8);
         GunInputs.Files files = files(release);
@@ -145,7 +145,7 @@ class ModelFacesParityTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"1.1.6", "1.1.7", "1.1.8", "1.2.0"})
+    @MethodSource("io.github.ryukadev.taczspray.region.Releases#families")
     void bonesAndAnimationsAndAlpha(String release) throws IOException {
         GunInputs.Files files = files(release);
         Map<String, GunInputs> guns = new HashMap<>();
@@ -204,7 +204,7 @@ class ModelFacesParityTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"1.1.6", "1.1.7", "1.1.8", "1.2.0"})
+    @MethodSource("io.github.ryukadev.taczspray.region.Releases#families")
     void leastSquares(String release) throws IOException {
         ByteBuffer b = ByteBuffer.wrap(Files.readAllBytes(data(release).resolve("gelsd.bin")))
                 .order(ByteOrder.LITTLE_ENDIAN);

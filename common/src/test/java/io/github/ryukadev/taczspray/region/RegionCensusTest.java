@@ -125,7 +125,7 @@ class RegionCensusTest {
         List<Job> jobs = new ArrayList<>();
         GunSpec shipped = GunSpec.shipped();
         JsonObject dirs = json("/assets/taczspray/finishes/regions.json");
-        for (String release : List.of("1.1.6", "1.1.7", "1.1.8", "1.2.0")) {
+        for (String release : Releases.families()) {
             Path pack = root.resolve("build/tacz-pack").resolve(release);
             if (!Files.isDirectory(pack.resolve("pack"))) {
                 continue;
