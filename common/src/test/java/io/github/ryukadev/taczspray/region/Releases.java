@@ -34,10 +34,12 @@ final class Releases {
      * @param release TaCZ's version ("1.2.0-hotfix")
      * @param loader  "forge" or "neoforge"
      * @param jar     its file name in {@code libs/}
+     * @param sha256  the jar's SHA-256, as downloaded from Modrinth and checked there by its SHA-512
      * @param family  the release family whose default gun pack it ships ({@link GunSpec#RELEASES})
-     * @param unpack  whether {@code tools/extract.py} unpacks this one for its family (one per family)
+     * @param unpack  whether {@code tools/extract.py} unpacks this one for its family (one per family: the release
+     *                with every gun any of the family has, which {@link RegionFreeze} checks)
      */
-    record Release(String release, String loader, String jar, String family, boolean unpack) {
+    record Release(String release, String loader, String jar, String sha256, String family, boolean unpack) {
     }
 
     private static final Set<String> LOADERS = Set.of("forge", "neoforge");
@@ -72,11 +74,12 @@ final class Releases {
         List<Release> out = new ArrayList<>();
         for (JsonElement e : JsonParser.parseString(text).getAsJsonArray()) {
             JsonObject o = e.getAsJsonObject();
-            if (!o.keySet().equals(Set.of("release", "loader", "jar", "family", "unpack"))) {
-                throw new IllegalStateException(file + ": want release, loader, jar, family, unpack: " + o);
+            if (!o.keySet().equals(Set.of("release", "loader", "jar", "sha256", "family", "unpack"))) {
+                throw new IllegalStateException(file + ": want release, loader, jar, sha256, family, unpack: " + o);
             }
             out.add(new Release(o.get("release").getAsString(), o.get("loader").getAsString(),
-                    o.get("jar").getAsString(), o.get("family").getAsString(), o.get("unpack").getAsBoolean()));
+                    o.get("jar").getAsString(), o.get("sha256").getAsString(), o.get("family").getAsString(),
+                    o.get("unpack").getAsBoolean()));
         }
         check(out, file.toString());
         return List.copyOf(out);
@@ -104,6 +107,27 @@ final class Releases {
                         + " releases to unpack, not one");
             }
         });
+    }
+
+    /** Why the release's jar in {@code root}'s {@code libs/} is not the one listed; null when it is. */
+    static String verify(Path root, Release r) throws IOException {
+        Path jar = root.resolve("libs").resolve(r.jar());
+        if (!Files.isRegularFile(jar)) {
+            return "missing " + jar + " (the unmodified release, from Modrinth)";
+        }
+        String got;
+        try (java.io.InputStream in = Files.newInputStream(jar)) {
+            java.security.MessageDigest d = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[1 << 16];
+            for (int n; (n = in.read(buf)) > 0; ) {
+                d.update(buf, 0, n);
+            }
+            got = java.util.HexFormat.of().formatHex(d.digest());
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        return got.equals(r.sha256()) ? null : jar + " is not the release tools/tacz-releases.json lists (SHA-256 "
+                + got + ", listed " + r.sha256() + "): download it again from Modrinth";
     }
 
     /** The families, oldest first. */

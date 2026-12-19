@@ -37,9 +37,9 @@ class ReleasesTest {
     @Test
     void aReleaseOnTwoLoadersIsLabelledByLoader() {
         List<Releases.Release> rows = List.of(
-                new Releases.Release("1.1.6-hotfix", "forge", "a.jar", "1.1.6", true),
-                new Releases.Release("1.2.0-hotfix", "forge", "b.jar", "1.2.0", true),
-                new Releases.Release("1.2.0-hotfix", "neoforge", "c.jar", "1.2.0", false));
+                new Releases.Release("1.1.6-hotfix", "forge", "a.jar", "", "1.1.6", true),
+                new Releases.Release("1.2.0-hotfix", "forge", "b.jar", "", "1.2.0", true),
+                new Releases.Release("1.2.0-hotfix", "neoforge", "c.jar", "", "1.2.0", false));
         assertEquals("1.1.6-hotfix", Releases.label(rows.get(0), rows));
         assertEquals("1.2.0-hotfix neoforge", Releases.label(rows.get(2), rows));
         assertEquals(List.of("1.1.6", "1.2.0"), Releases.families(rows));
@@ -47,16 +47,16 @@ class ReleasesTest {
 
     @Test
     void eachFamilyUnpacksExactlyOneRelease() {
-        Releases.check(List.of(new Releases.Release("1.2.0-hotfix", "forge", "b.jar", "1.2.0", true)), "x");
+        Releases.check(List.of(new Releases.Release("1.2.0-hotfix", "forge", "b.jar", "", "1.2.0", true)), "x");
         assertThrows(IllegalStateException.class, () -> Releases.check(List.of(
-                new Releases.Release("1.2.0-hotfix", "forge", "b.jar", "1.2.0", true),
-                new Releases.Release("1.2.0-hotfix2", "forge", "d.jar", "1.2.0", true)), "x"));
+                new Releases.Release("1.2.0-hotfix", "forge", "b.jar", "", "1.2.0", true),
+                new Releases.Release("1.2.0-hotfix2", "forge", "d.jar", "", "1.2.0", true)), "x"));
         assertThrows(IllegalStateException.class, () -> Releases.check(List.of(
-                new Releases.Release("1.2.0-hotfix", "forge", "b.jar", "1.2.0", false)), "x"));
+                new Releases.Release("1.2.0-hotfix", "forge", "b.jar", "", "1.2.0", false)), "x"));
         assertThrows(IllegalStateException.class, () -> Releases.check(List.of(
-                new Releases.Release("1.2.0-hotfix", "forge", "b.jar", "1.2.0", true),
-                new Releases.Release("1.2.0-hotfix2", "forge", "b.jar", "1.2.0", false)), "x"));
+                new Releases.Release("1.2.0-hotfix", "forge", "b.jar", "", "1.2.0", true),
+                new Releases.Release("1.2.0-hotfix2", "forge", "b.jar", "", "1.2.0", false)), "x"));
         assertThrows(IllegalStateException.class, () -> Releases.check(List.of(
-                new Releases.Release("1.2.0-hotfix", "fabric", "b.jar", "1.2.0", true)), "x"));
+                new Releases.Release("1.2.0-hotfix", "fabric", "b.jar", "", "1.2.0", true)), "x"));
     }
 }
