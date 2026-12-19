@@ -158,7 +158,9 @@ tasks.register('regionFreeze', JavaExec) {
 
 // Every region of the default gun packs in build/tacz-pack/, worked out by the generator and held to the frozen hashes,
 // written to build/regions-java/<directory>/{main,lod,mags}.bin for the offline painting and preview tools (the jar does
-// not carry them); -Pguns=a,b for only those guns, -PexportOut=<folder> to write elsewhere
+// not carry them); -Pguns=a,b for only those guns, -PexportOut=<folder> to write elsewhere. -PregionSpec=<guns.json> (a
+// path from the repository's root) instead works the regions of the guns that file has out by its rules, held to no
+// hashes, into build/regions-trial/: a trial of a shell before regionFreeze
 tasks.register('regionExport', JavaExec) {
     description = 'Writes every region of the default gun packs to build/regions-java for the offline tools'
     group = 'build'
@@ -166,9 +168,12 @@ tasks.register('regionExport', JavaExec) {
     mainClass = 'io.github.ryukadev.taczspray.region.RegionExport'
     maxHeapSize = '4g'
     doFirst {
+        def spec = project.findProperty('regionSpec')
+        def dflt = spec ? "${rootProject.projectDir}/build/regions-trial" : "${rootProject.projectDir}/build/regions-java"
         args = [rootProject.projectDir.absolutePath,
-                file(project.findProperty('exportOut') ?: "${rootProject.projectDir}/build/regions-java").absolutePath,
-                (project.findProperty('guns') ?: '').toString()]
+                file(project.findProperty('exportOut') ?: dflt).absolutePath,
+                (project.findProperty('guns') ?: '').toString(),
+                spec ? rootProject.file(spec).absolutePath : '']
     }
 }
 
