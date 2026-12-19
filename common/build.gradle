@@ -134,19 +134,37 @@ tasks.register('regionCensus', Test) {
     outputs.upToDateWhen { false }
 }
 
-// Every region of the default gun packs in build/tacz-pack/, worked out by the generator and held to the frozen hashes,
-// written to build/regions-java/<directory>/{main,lod,mags}.bin for the offline painting and preview tools (the jar does
-// not carry them); -Pguns=a,b for only those guns, -PexportOut=<folder> to write elsewhere
-tasks.register('freezeLayouts', JavaExec) {
-    description = 'Writes finishes/layouts.json: each layout\'s texture sizes and the layout keys of the default gun packs'
+// The region tables: regions.json, layouts.json, the frozen hashes (regions-sha.json) and the generator version's record
+// (region-version.json), from every region of every release jar tools/tacz-releases.json lists (RegionFreeze, FreezePlan).
+// Only checks and prints the changes, or "no changes"; -Pwrite writes them (then ./gradlew build), -Paccept=<gun>,...
+// takes a change to those guns' regions (* for every gun), -PnewFamily=<family> a family new to the tables once the
+// owner has decided on it
+tasks.register('regionFreeze', JavaExec) {
+    description = 'Checks, and with -Pwrite writes, the region tables against every supported TaCZ release'
     group = 'build'
     classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'io.github.ryukadev.taczspray.region.FreezeLayouts'
-    maxHeapSize = '2g'
-    args = [rootProject.projectDir.absolutePath,
-            file('src/main/resources/assets/taczspray/finishes/layouts.json').absolutePath]
+    mainClass = 'io.github.ryukadev.taczspray.region.RegionFreeze'
+    maxHeapSize = '4g'
+    doFirst {
+        def a = [rootProject.projectDir.absolutePath]
+        if (project.hasProperty('write')) {
+            a << '--write'
+        }
+        if (project.findProperty('accept')) {
+            a << "--accept=${project.findProperty('accept')}"
+        }
+        if (project.findProperty('newFamily')) {
+            a << "--new-family=${project.findProperty('newFamily')}"
+        }
+        args = a
+    }
 }
 
+// Every region of the default gun packs in build/tacz-pack/, worked out by the generator and held to the frozen hashes,
+// written to build/regions-java/<directory>/{main,lod,mags}.bin for the offline painting and preview tools (the jar does
+// not carry them); -Pguns=a,b for only those guns, -PexportOut=<folder> to write elsewhere. -PregionSpec=<guns.json> (a
+// path from the repository's root) instead works the regions of the guns that file has out by its rules, held to no
+// hashes, into build/regions-trial/: a trial of a shell before regionFreeze
 tasks.register('regionExport', JavaExec) {
     description = 'Writes every region of the default gun packs to build/regions-java for the offline tools'
     group = 'build'
@@ -154,9 +172,12 @@ tasks.register('regionExport', JavaExec) {
     mainClass = 'io.github.ryukadev.taczspray.region.RegionExport'
     maxHeapSize = '4g'
     doFirst {
+        def spec = project.findProperty('regionSpec')
+        def dflt = spec ? "${rootProject.projectDir}/build/regions-trial" : "${rootProject.projectDir}/build/regions-java"
         args = [rootProject.projectDir.absolutePath,
-                file(project.findProperty('exportOut') ?: "${rootProject.projectDir}/build/regions-java").absolutePath,
-                (project.findProperty('guns') ?: '').toString()]
+                file(project.findProperty('exportOut') ?: dflt).absolutePath,
+                (project.findProperty('guns') ?: '').toString(),
+                spec ? rootProject.file(spec).absolutePath : '']
     }
 }
 
@@ -176,6 +197,11 @@ tasks.register('finishCorpus', JavaExec) {
                 (project.findProperty('finishSeed') ?: '1').toString(),
                 (project.findProperty('finishTacz') ?: '1.2.0').toString()]
     }
+}
+
+// the tools/tacz-releases.json the tests that read default gun packs go by (Releases)
+tasks.withType(Test).configureEach {
+    systemProperty 'taczspray.repo', rootProject.projectDir.path
 }
 
 tasks.withType(JavaCompile).configureEach {

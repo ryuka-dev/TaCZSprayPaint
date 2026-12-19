@@ -22,7 +22,7 @@ import java.util.TreeSet;
  *
  * <p>The names are frozen in {@code layouts.json}, with the size of each layout's texture and far texture and the
  * {@link LayoutKey}s of the default gun packs' guns laid out that way, near and far apart (written by {@code ./gradlew
- * :common:freezeLayouts}). A server reads sizes from it and never a gun pack; a client checks that a gun's models in
+ * :common:regionFreeze -Pwrite}). A server reads sizes from it and never a gun pack; a client checks that a gun's models in
  * the gun packs it has are laid out as a picture would be drawn on ({@link #fit}: as one of those, or only as the
  * paper the picture says it was painted on where that is none of them) before it paints a picture on them. A name says
  * where to find the papers a picture painted for it fits; whether it fits a gun is the keys' to say, so two names with

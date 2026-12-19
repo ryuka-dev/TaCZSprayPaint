@@ -16,11 +16,12 @@ The regions themselves (which texels of a gun a finish paints) are worked out by
 gun's model (RegionGenerator in common/); nothing here computes them or reads a gun pack. Their directory names
 are frozen in assets/taczspray/finishes/regions.json ({gun: {"shell": texels, "full": texels}}), which this reads
 and never writes: a painted finish names its gun's "full" directory as its layout. A gun new to finishes.tsv, or a
-change to a gun's shell, needs its directory names there first, with layouts.json (./gradlew :common:freezeLayouts)
-and the regions' hashes in common/src/test/resources/regions-sha.json, which ./gradlew :common:regionParity and
-:common:regionExport hold the generator to. No tool writes those two yet: the names (one directory for a region alike
-on every release, one a family where they differ) and the hashes are frozen as they were when regions stopped
-shipping, and freezing a new gun's needs one.
+change to a gun's shell, needs its directory names there first: add or change the gun in
+common/src/main/resources/taczspray-region/guns.json, run ./gradlew :common:regionFreeze to see what changes in
+regions.json, layouts.json and the regions' hashes (common/src/test/resources/regions-sha.json, which
+./gradlew :common:regionParity and :common:regionExport hold the generator to), and -Pwrite to write them; a changed
+shell also needs -Paccept=<gun>. Names only grow: one directory for a region alike on every release family, one per
+family where they differ, and a directory once named keeps its name.
 
 Only our own data: the default gun pack's textures are never copied (CC BY-NC-ND).
 """
@@ -83,7 +84,8 @@ def texels_of(mapping, region):
     if region not in mapping:
         gun, cover = region.rsplit("_", 1)
         raise SystemExit(f"no {cover} region for {gun} in regions.json: a gun new to finishes.tsv needs its region "
-                         "directory names there first (see this script's notes)")
+                         "directory names there first: add it to taczspray-region/guns.json and run "
+                         "./gradlew :common:regionFreeze -Pwrite (see this script's notes)")
     texels = mapping[region]
     return dict(sorted(texels.items())) if isinstance(texels, dict) else texels
 
@@ -145,7 +147,8 @@ def write(mapping):
         short = gun.split(":")[1]
         missing = [c for c in ("shell", "full") if f"{short}_{c}" not in mapping]
         if missing:
-            raise SystemExit(f"{gun} has no {missing} region in regions.json")
+            raise SystemExit(f"{gun} has no {missing} region in regions.json (./gradlew :common:regionFreeze -Pwrite "
+                             "writes it once the gun is in taczspray-region/guns.json)")
     extra = sorted(named - {g.split(":")[1] for g in guns})
     if extra:
         raise SystemExit(f"regions.json has regions for {extra}, which finishes.tsv gives no finish")

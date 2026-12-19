@@ -5,7 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -34,7 +34,7 @@ class ExposureParityTest {
     private static final int SHOWN = 8;
 
     @ParameterizedTest
-    @ValueSource(strings = {"1.1.6", "1.1.7", "1.1.8", "1.2.0"})
+    @MethodSource("io.github.ryukadev.taczspray.region.Releases#families")
     void everyRegion(String release) throws IOException {
         Path root = PaintRegionParityTest.root();
         Path marked = root.resolve("build/v14/g2").resolve(release).resolve("regions.txt.gz");
