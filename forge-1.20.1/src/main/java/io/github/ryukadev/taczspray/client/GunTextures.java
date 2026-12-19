@@ -120,7 +120,8 @@ public final class GunTextures {
      * Development ({@link #watch}): told of every gun drawn, as it begins and as it ends. Nothing drawn depends on it.
      */
     public interface Watch {
-        void entered(ItemStack gun, Holder holder, boolean firstPerson);
+        /** @param finish the finish it is drawn with for that holder; null for none */
+        void entered(ItemStack gun, Holder holder, @Nullable Finish finish, boolean firstPerson);
 
         /**
          * @param finish      whether it had a finish for its holder
@@ -253,7 +254,7 @@ public final class GunTextures {
         ItemStack stack = gun == null ? ItemStack.EMPTY : gun;
         drawing.push(new Frame(stack, plain, holder, finish, firstPerson, beyond, on));
         if (watch != null) {
-            watch.entered(stack, holder, firstPerson);
+            watch.entered(stack, holder, finish, firstPerson);
         }
     }
 

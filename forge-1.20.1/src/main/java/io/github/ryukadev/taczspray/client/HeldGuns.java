@@ -60,6 +60,8 @@ public final class HeldGuns {
     @Nullable
     private static LivingEntity seatOn;
     private static int seatSlot = ELSEWHERE;
+    @Nullable
+    private static ItemDisplayContext seatContext;
     private static final BooleanSupplier ADMITS = HeldGuns::admits;
 
     private HeldGuns() {
@@ -106,6 +108,7 @@ public final class HeldGuns {
     public static void enterGun(ItemStack gun, ItemDisplayContext context) {
         seatOn = null;
         seatSlot = ELSEWHERE;
+        seatContext = context;
         Holder holder = Holder.NONE;
         BooleanSupplier admitted = null;
         LivingEntity on = null;
@@ -237,5 +240,17 @@ public final class HeldGuns {
 
     public static int seatSlot() {
         return seatSlot;
+    }
+
+    /** Development: the way TaCZ was asked to draw the gun entered last ({@link #enterGun}). */
+    @Nullable
+    public static ItemDisplayContext seatContext() {
+        return seatContext;
+    }
+
+    /** Development: a slot's name. */
+    public static String slotName(int slot) {
+        return slot == MAIN ? "main" : slot == OFF ? "off" : slot >= HOTBAR && slot < ARMOR ? "hotbar" + (slot - HOTBAR)
+                : slot >= ARMOR && slot < ELSEWHERE ? "armor" + (slot - ARMOR) : "elsewhere";
     }
 }

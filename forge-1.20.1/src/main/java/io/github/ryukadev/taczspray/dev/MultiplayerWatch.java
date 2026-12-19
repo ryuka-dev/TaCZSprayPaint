@@ -24,7 +24,8 @@ import java.util.zip.CRC32;
  * Development check for a client on a server running {@link MultiplayerCheck}, off unless the client is started with
  * {@code -Dtaczspray.mpwatch=true}. Logs every change it sees in what the players near it hold in the main hand (the
  * finish as this client reads it from the gun) and when the reveal opens, screenshots each a moment later, and quits
- * when the server says the check is done (or after five minutes). Not part of the mod's behaviour.
+ * when the server says the check is done (or after five minutes). In the unlock check it also notes, for each gun it
+ * draws on a player (or on the ground), the finish it drew, and logs them when asked. Not part of the mod's behaviour.
  */
 public final class MultiplayerWatch {
     public static final String PROPERTY = "taczspray.mpwatch";
@@ -43,6 +44,8 @@ public final class MultiplayerWatch {
     private int quitAt = -1;
     /** Asked to choose in the unlock check: this is the player the server sends away, so quit once away. */
     private boolean unlockAsked;
+    /** The finish last drawn on each player (by name, or the ground), by gun. */
+    private final Map<String, Map<String, String>> drew = new HashMap<>();
 
     private MultiplayerWatch() {
     }
@@ -55,6 +58,36 @@ public final class MultiplayerWatch {
         MultiplayerWatch watch = new MultiplayerWatch();
         MinecraftForge.EVENT_BUS.addListener(watch::tick);
         MinecraftForge.EVENT_BUS.addListener(watch::chat);
+        io.github.ryukadev.taczspray.client.GunTextures.watch(watch.new Drew());
+    }
+
+    /** Notes the finish each gun drawn on a player, or on the ground, was drawn with. */
+    private final class Drew implements io.github.ryukadev.taczspray.client.GunTextures.Watch {
+        @Override
+        public void entered(net.minecraft.world.item.ItemStack gun, io.github.ryukadev.taczspray.client.Holder holder,
+                            @javax.annotation.Nullable Finish finish, boolean firstPerson) {
+            Minecraft mc = Minecraft.getInstance();
+            String who = null;
+            if (firstPerson) {
+                who = mc.player == null ? null : mc.player.getGameProfile().getName();
+            } else if (io.github.ryukadev.taczspray.client.HeldGuns.seatOn() instanceof Player p) {
+                who = p.getGameProfile().getName();
+            } else if (io.github.ryukadev.taczspray.client.HeldGuns.seatOn() == null
+                    && io.github.ryukadev.taczspray.client.HeldGuns.seatContext()
+                    == net.minecraft.world.item.ItemDisplayContext.GROUND) {
+                who = MultiplayerUnlockCheck.GROUND;
+            }
+            String id = who == null ? null : io.github.ryukadev.taczspray.FinishTables.gunId(gun);
+            if (id != null) {
+                drew.computeIfAbsent(who, k -> new java.util.TreeMap<>()).put(id, finish == null ? "none"
+                        : finish.id());
+            }
+        }
+
+        @Override
+        public void exited(boolean finish, boolean beyondLimit, io.github.ryukadev.taczspray.client.GunTextures.Mesh mesh,
+                           int ours, int own) {
+        }
     }
 
     private void chat(ClientChatReceivedEvent event) {
@@ -68,6 +101,16 @@ public final class MultiplayerWatch {
                     new io.github.ryukadev.taczspray.UnlockRecord.Look(look)));
             TaczSpray.LOG.info("[mp] client: asked for {} for every gun", look);
             unlockAsked = true;
+            return;
+        }
+        if (said.startsWith(MultiplayerUnlockCheck.HOLDERS)) {
+            // what this client drew on that player (or the ground) since it was last asked
+            String[] asked = said.substring(MultiplayerUnlockCheck.HOLDERS.length()).trim().split(" ");
+            Map<String, String> seen = drew.getOrDefault(asked[1], Map.of());
+            TaczSpray.LOG.info("[mp] client: holders {} {} {}", asked[0], asked[1], seen.isEmpty() ? "-"
+                    : seen.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue())
+                    .collect(java.util.stream.Collectors.joining(";")));
+            drew.clear();
             return;
         }
         if (said.startsWith(MultiplayerUnlockCheck.DIGEST)) {
