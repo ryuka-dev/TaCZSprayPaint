@@ -47,7 +47,7 @@ import java.util.Optional;
  * <p>A finish is read in two steps, as it always was: its {@link Head} (which region it paints) first, so that while
  * the region is being worked out no more than that is read; the rest when the region is ready.
  *
- * <p>One thread at a time for one {@link ComposeCaches} (the render thread, today).
+ * <p>One thread at a time for one {@link ComposeCaches}, and the same one throughout ({@link ComposeWorker}).
  */
 final class Composer {
     private static final String DATA = "finishes/";
@@ -150,9 +150,21 @@ final class Composer {
                     @Nullable int[] looseTiles, int[] solid, @Nullable int[] over) {
     }
 
-    /** Where a timed piece of composing has got to ({@link Meter#part}): the caller's meter, the caller's clock. */
+    /**
+     * Where a timed piece of composing has got to ({@link Meter#part}): the caller's meter, the caller's clock. Between
+     * parts is where composing may be stopped: a lap may throw {@link Stop}, which goes through all the way out.
+     */
     interface Laps {
         void lap(Meter.Seg seg);
+    }
+
+    /** Thrown by a lap to stop composing: nothing of it is used, nor said. */
+    static final class Stop extends RuntimeException {
+        static final Stop NOW = new Stop();
+
+        private Stop() {
+            super("stopped", null, false, false);
+        }
     }
 
     /**
@@ -478,7 +490,7 @@ final class Composer {
             return d.picture() != null
                     ? painted(job, far, caches, laps, texels, base.get()[0], width, height)
                     : pattern(job, caches.work, laps, texels, base.get()[0], width, height);
-        } catch (ResourceUnavailable | ComposeFiles.Swapping e) {
+        } catch (ResourceUnavailable | ComposeFiles.Swapping | Stop e) {
             // not read just now: read again later, nothing said or kept
             throw e;
         } catch (RuntimeException e) {
@@ -684,6 +696,27 @@ final class Composer {
     }
 
     // ---- how large
+
+    /**
+     * How many pixels the texture a key of this finish composes has, at most, before composing it and without
+     * reading or unpacking anything: drawn up as finely as composing may draw it. 0 where nothing would be composed.
+     */
+    static long pixels(Key key, Description d, RegionSource.Models region) {
+        SkinTexels texels = key.lod() ? region.lod() : d.picture() != null ? region.painted() : region.main();
+        if (texels == null) {
+            return 0;
+        }
+        long n = texels.scale;
+        try {
+            Picture of = !key.lod() ? d.picture() : d.far();
+            if (of != null) {
+                n = Math.max(n, Picture.times(of.width(), of.height(), texels.width, texels.height));
+            }
+        } catch (IllegalArgumentException e) {
+            // composing says why it does not fit
+        }
+        return (long) texels.width * texels.height * n * n;
+    }
 
     /**
      * About how many bytes a composed texture takes: the image kept in memory and its copy on the graphics card, as

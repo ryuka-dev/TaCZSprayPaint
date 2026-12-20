@@ -23,6 +23,11 @@ import java.util.Optional;
  */
 final class ComposeWorker {
     private final ComposeCaches caches = new ComposeCaches();
+    /** The one thread that works here, from its first call. */
+    @Nullable
+    private Thread owner;
+    /** The resource epoch the last call read in. */
+    private long epoch = -1;
 
     /**
      * A finish read, whether it lands on the gun as its region is now, and the resource epoch it was read in.
@@ -86,6 +91,11 @@ final class ComposeWorker {
         return sound(e, caches.tilingTextures.of(texture, colours));
     }
 
+    /** The resource epoch the last call read in, for whoever takes what it worked out to check it still holds. */
+    long epoch() {
+        return epoch;
+    }
+
     /** Everything was forgotten: what is kept goes now rather than with the next job, which may be long in coming. */
     void forgotten(long generation) {
         caches.at(generation);
@@ -97,11 +107,21 @@ final class ComposeWorker {
      * @throws Stale for a job of a generation forgotten since
      */
     private long begin(long generation) {
+        Thread current = Thread.currentThread();
+        if (owner == null) {
+            owner = current;
+        } else if (owner != current) {
+            // its caches and work arrays are one thread's: another here would race them. A fault of this mod's,
+            // not of any finish: an error, so that composing stops and says so
+            throw new AssertionError("composing's worker is " + owner.getName() + "'s, not "
+                    + current.getName() + "'s");
+        }
         if (!caches.at(generation)) {
             throw Stale.NOW;
         }
         long e = ComposeFiles.epoch().now();
         caches.readIn(e);
+        epoch = e;
         return e;
     }
 

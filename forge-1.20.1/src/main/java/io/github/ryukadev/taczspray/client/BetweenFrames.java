@@ -5,8 +5,9 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.event.GameShuttingDownEvent;
 
-/** What is put right once a tick, when no gun is being drawn. */
+/** What is put right once a tick, when no gun is being drawn; and what stops when the game shuts down. */
 @Mod.EventBusSubscriber(modid = TaczSpray.MOD_ID, value = Dist.CLIENT)
 public final class BetweenFrames {
     private BetweenFrames() {
@@ -20,5 +21,10 @@ public final class BetweenFrames {
             FinishTextures.instance().tidy();
             LaterReleases.settle();
         }
+    }
+
+    @SubscribeEvent
+    public static void shuttingDown(GameShuttingDownEvent event) {
+        FinishTextures.instance().shutDown();
     }
 }

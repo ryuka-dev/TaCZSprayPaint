@@ -62,7 +62,9 @@ public final class Meter {
          */
         NONE,
         /** The gun's region is being worked out (or its files read); the gun is drawn as it is meanwhile. */
-        PENDING
+        PENDING,
+        /** Its texture is being composed elsewhere, or waits its turn to be; the gun is drawn as it is meanwhile. */
+        COMPOSING
     }
 
     private static final int SEGS = Seg.values().length;
@@ -71,8 +73,14 @@ public final class Meter {
     private static final Seg[] SEG_VALUES = Seg.values();
     private static final long MS = 1_000_000L;
 
-    /** The render thread's: the only one this mod does such work on today. */
+    /** The render thread's. */
     public static final Meter RENDER = new Meter();
+    /**
+     * Composing done off the render thread, each texture's parts and whole counted by the render thread as it comes
+     * back ({@link #composedElsewhere}); {@link #RENDER}'s table lists it after its own rows, and its reset starts it
+     * afresh. Its frames are never counted: none of it is in a frame.
+     */
+    public static final Meter ELSEWHERE = new Meter();
 
     private final long[] count = new long[SEGS];
     private final long[] total = new long[SEGS];
@@ -158,6 +166,19 @@ public final class Meter {
         add(Seg.COMPOSE, now - start);
     }
 
+    /**
+     * A texture composed elsewhere came back: its parts as they were timed there ({@code parts} in nanoseconds, where
+     * {@code timed}), and the whole.
+     */
+    public void composedElsewhere(long[] parts, boolean[] timed, long nanos) {
+        for (int s = 0; s < SEGS; s++) {
+            if (timed[s]) {
+                add(SEG_VALUES[s], parts[s]);
+            }
+        }
+        add(Seg.COMPOSE, nanos);
+    }
+
     /** A gun with a finish was drawn with its own texture, for this reason. */
     public void waited(Wait why) {
         waits[why.ordinal()]++;
@@ -227,6 +248,9 @@ public final class Meter {
         over5 = 0;
         over16 = 0;
         since = System.nanoTime();
+        if (this == RENDER) {
+            ELSEWHERE.reset();
+        }
     }
 
     public long count(Seg seg) {
@@ -297,6 +321,16 @@ public final class Meter {
             out.append("wait_").append(why).append('\t').append(waits[why.ordinal()]).append("\t0\t0\n");
         }
         out.append("served\t").append(served).append("\t0\t0\n");
+        if (this == RENDER) {
+            // composing done elsewhere, after everything of the render thread's
+            for (Seg seg : SEG_VALUES) {
+                if (ELSEWHERE.count(seg) > 0) {
+                    out.append("elsewhere_").append(seg).append('\t').append(ELSEWHERE.count(seg)).append('\t')
+                            .append(ELSEWHERE.totalNanos(seg)).append('\t').append(ELSEWHERE.mostNanos(seg))
+                            .append('\n');
+                }
+            }
+        }
         return out.toString();
     }
 

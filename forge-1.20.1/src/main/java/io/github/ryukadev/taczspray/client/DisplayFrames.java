@@ -28,6 +28,8 @@ public final class DisplayFrames {
         if (event.phase != TickEvent.Phase.START) {
             return;
         }
+        // what composing handed back first, and at most one texture made a texture of the game's
+        FinishTextures.instance().frame();
         // guns on living things first: what was left being drawn goes, and the guns on others are chosen
         HeldGuns.frame();
         int limit = PlayerSettings.paintedDisplayGuns();

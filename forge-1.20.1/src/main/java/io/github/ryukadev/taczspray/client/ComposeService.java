@@ -1,0 +1,262 @@
+package io.github.ryukadev.taczspray.client;
+
+import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.client.perf.Meter;
+import io.github.ryukadev.taczspray.client.region.ResourceUnavailable;
+
+import javax.annotation.Nullable;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.locks.LockSupport;
+
+/**
+ * Where composing is done: on a thread of its own ({@code taczspray-compose}), or, with {@link #INLINE}, on the
+ * render thread at the moment a task is handed over. Either way the same {@link ComposeWorker} does the same work on
+ * the same inputs, so that the pixels are the same.
+ *
+ * <p>The render thread hands over {@link Task}s and takes back the done ones; it never waits for the thread. The
+ * thread takes the tasks in turn, does each, writes all it has to say into the task and then puts it among the done
+ * ({@link ConcurrentLinkedQueue}: what the thread wrote before is seen by whoever takes it). Nothing else passes
+ * between them but each task's {@link Task#cancel} and the generation forgotten ({@link #forgotten}).
+ *
+ * <p>Like the region service's threads: a daemon, never interrupted (an interrupt closes a zipped pack's channel for
+ * every reader); stopped by a flag when the game shuts down, the task under way stopping at its next checkpoint.
+ */
+final class ComposeService {
+    /**
+     * Development: no thread; each task is done on the render thread as it is handed over (at most one texture a
+     * frame), with the same work on the same inputs. For comparing what the thread composes with what is composed in
+     * line, and for the composing stub.
+     */
+    static final boolean INLINE = Boolean.getBoolean("taczspray.dev.composeInline") || FinishTextures.COMPOSE_STUB;
+    /** How long a checkpoint waits between looks while the resources are being reloaded. */
+    private static final long RELOAD_POLL_NANOS = 20_000_000L;
+    /** How long the thread rests between looks when it has nothing to do. */
+    private static final long IDLE_NANOS = 250_000_000L;
+
+    /** What a task came to. */
+    enum Outcome {
+        /** Done: what it is of is in the task. */
+        DONE,
+        /** The resources would not give a file just now: done again later, nothing kept. */
+        UNAVAILABLE,
+        /**
+         * The packs were swapped while it was done, or since what it was given was read: done again (what it was
+         * given read again), not counted as a try.
+         */
+        SWAPPED,
+        /** There was not memory enough: done again later, nothing kept. */
+        MEMORY,
+        /** Stopped (cancelled, of a generation forgotten since, or the game shuts down): nothing of it is used. */
+        STOPPED,
+        /** What it was given made it fail ({@link Task#cause}): not done again until it is forgotten. */
+        FAILED
+    }
+
+    /** A piece of composing's work, and what it came to. Written by the thread until it is done, then never again. */
+    abstract static class Task {
+        /** The render thread no longer wants it: stopped at the next checkpoint, and dropped when it comes back. */
+        volatile boolean cancel;
+        /** Written by the thread before the task is put among the done. */
+        Outcome outcome;
+        @Nullable
+        Throwable cause;
+        /** What composing had to say, in order. */
+        final Composer.Warnings said = new Composer.Warnings();
+        /** Each part's time ({@link Meter.Seg}), in nanoseconds, and whether it was timed; the whole too. */
+        final long[] parts = new long[Meter.Seg.values().length];
+        final boolean[] timed = new boolean[parts.length];
+        long nanos;
+        /** The resource epoch it read in ({@link ComposeWorker#epoch}); -1 when it read nothing. */
+        long epoch = -1;
+
+        /** The work itself, on the thread (or in line). */
+        abstract void run(ComposeWorker worker, Composer.Laps laps);
+
+        /** What it takes up to the moment it is put among the done, off the heap, given back when it is dropped. */
+        void close() {
+        }
+    }
+
+    private final ComposeWorker worker = new ComposeWorker();
+    private final Queue<Task> inbox = new ConcurrentLinkedQueue<>();
+    private final Queue<Task> done = new ConcurrentLinkedQueue<>();
+    /** The latest generation forgotten, for the thread to drop what it keeps of earlier ones while it rests. */
+    private volatile long forgotten;
+    private long forgottenSeen;
+    private volatile boolean stopped;
+    @Nullable
+    private Thread thread;
+
+    /** Starts the thread, the first time a task is handed over (never with {@link #INLINE}). */
+    private void start() {
+        if (thread != null || INLINE || stopped) {
+            return;
+        }
+        Thread t = new Thread(this::loop, "taczspray-compose");
+        t.setDaemon(true);
+        // below the render thread's, above the region threads'
+        t.setPriority(Thread.NORM_PRIORITY - 1);
+        thread = t;
+        t.start();
+    }
+
+    /** Hands a task over: done on the thread, or now with {@link #INLINE}. Render thread. */
+    void hand(Task task) {
+        if (stopped) {
+            task.outcome = Outcome.STOPPED;
+            done.add(task);
+            return;
+        }
+        if (INLINE) {
+            doTask(task);
+            return;
+        }
+        start();
+        inbox.add(task);
+        LockSupport.unpark(thread);
+    }
+
+    /**
+     * The worker itself, for work done in line on the render thread outside a task (the composing stub's estimates):
+     * only with {@link #INLINE}, where the render thread is the worker's one thread.
+     */
+    ComposeWorker inLine() {
+        if (!INLINE) {
+            throw new IllegalStateException("composing is done on its own thread");
+        }
+        return worker;
+    }
+
+    /** The next task done, or null. Render thread. */
+    @Nullable
+    Task take() {
+        return done.poll();
+    }
+
+    /** Everything up to this generation was forgotten: what the worker keeps goes, when it next rests. */
+    void forgotten(long generation) {
+        forgotten = generation;
+        if (INLINE) {
+            worker.forgotten(generation);
+            forgottenSeen = generation;
+        } else if (thread != null) {
+            LockSupport.unpark(thread);
+        }
+    }
+
+    /**
+     * Stops for good: the task under way stops at its next checkpoint, those not begun are never done. Never waits,
+     * never interrupts. Render thread, as the game shuts down.
+     */
+    void stop() {
+        stopped = true;
+        Thread t = thread;
+        if (t != null) {
+            LockSupport.unpark(t);
+        }
+    }
+
+    boolean stopped() {
+        return stopped;
+    }
+
+    private void loop() {
+        try {
+            while (!stopped) {
+                Task task = inbox.poll();
+                if (task == null) {
+                    long f = forgotten;
+                    if (f != forgottenSeen) {
+                        worker.forgotten(f);
+                        forgottenSeen = f;
+                    }
+                    LockSupport.parkNanos(this, IDLE_NANOS);
+                    continue;
+                }
+                doTask(task);
+            }
+        } catch (Throwable t) {
+            // whatever escaped a task's own handling: composing stops for the rest of the game, said once
+            TaczSpray.LOG.error("Painted guns are no longer composed: the composing thread stopped", t);
+            stopped = true;
+        }
+        // what was handed over and never begun is given back as stopped, for the render thread to drop
+        for (Task left; (left = inbox.poll()) != null; ) {
+            left.outcome = Outcome.STOPPED;
+            done.add(left);
+        }
+    }
+
+    private void doTask(Task task) {
+        long start = System.nanoTime();
+        Laps laps = new Laps(task, start);
+        try {
+            laps.checkpoint();
+            task.run(worker, laps);
+            task.epoch = worker.epoch();
+            task.outcome = Outcome.DONE;
+        } catch (Composer.Stop | ComposeWorker.Stale e) {
+            task.outcome = Outcome.STOPPED;
+        } catch (ResourceUnavailable e) {
+            task.outcome = Outcome.UNAVAILABLE;
+            task.cause = e;
+        } catch (ComposeFiles.Swapping e) {
+            task.outcome = Outcome.SWAPPED;
+            task.cause = e;
+        } catch (OutOfMemoryError | IllegalStateException e) {
+            // the heap, or the memory images are made in, ran out (the game's images say so with an
+            // IllegalStateException): says nothing of the finish, so it is tried again later
+            task.outcome = Outcome.MEMORY;
+            task.cause = e;
+        } catch (RuntimeException e) {
+            task.outcome = Outcome.FAILED;
+            task.cause = e;
+        }
+        if (task.outcome != Outcome.DONE) {
+            task.close();
+        }
+        task.nanos = System.nanoTime() - start;
+        done.add(task);
+    }
+
+    /**
+     * Times a task's parts into the task, and between parts is where it stops (cancelled, the game shutting down) and
+     * waits out a resource reload. Never touches what is being composed.
+     */
+    private final class Laps implements Composer.Laps {
+        private final Task task;
+        private long at;
+
+        Laps(Task task, long start) {
+            this.task = task;
+            this.at = start;
+        }
+
+        @Override
+        public void lap(Meter.Seg seg) {
+            long now = System.nanoTime();
+            task.parts[seg.ordinal()] += now - at;
+            task.timed[seg.ordinal()] = true;
+            checkpoint();
+            at = System.nanoTime();
+        }
+
+        void checkpoint() {
+            if (task.cancel || stopped) {
+                throw Composer.Stop.NOW;
+            }
+            if (INLINE) {
+                return;
+            }
+            // a reload takes memory of its own, and swaps the packs being read: what composes waits it out
+            while (ComposeFiles.epoch().reloading()) {
+                Thread.interrupted();
+                LockSupport.parkNanos(RELOAD_POLL_NANOS);
+                if (task.cancel || stopped) {
+                    throw Composer.Stop.NOW;
+                }
+            }
+        }
+    }
+}

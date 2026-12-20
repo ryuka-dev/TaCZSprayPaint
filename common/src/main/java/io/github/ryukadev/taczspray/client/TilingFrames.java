@@ -35,6 +35,11 @@ public final class TilingFrames {
     /** All the steps' ticks together: at most {@link Tiling.Strip#MAX_STEPS} of {@link Tiling.Strip#MAX_TICKS}. */
     private final long total;
     private final boolean interpolate;
+    /**
+     * The frame {@link #at} gave last, and its tick: the render thread's alone, which alone asks {@link #at}.
+     * Composing, on its own thread, takes only {@link #first} and what never changes, so that one set of frames may
+     * be composed with there and shown moving here at once.
+     */
     @Nullable
     private int[] shown;
     private long shownAt = Long.MIN_VALUE;
