@@ -165,10 +165,14 @@ class RegionServiceTest {
         RegionSource.Ready ready = (RegionSource.Ready) await(a, AK, RegionSource.Ready.class);
         assertEquals(1, count.get());
         assertTrue(ready.models().painted() != ready.models().main(), "the longer magazines are joined on");
+        assertEquals("tacz:textures/gun/uv/ak47.png", ready.models().texture(false),
+                "the texture where TaCZ binds it, as the display names it");
         a.stop();
         RegionService b = service(counting(count));
-        await(b, AK, RegionSource.Ready.class);
+        RegionSource.Ready cached = (RegionSource.Ready) await(b, AK, RegionSource.Ready.class);
         assertEquals(1, count.get(), "the second game takes it from the cache");
+        assertEquals("tacz:textures/gun/uv/ak47.png", cached.models().texture(false),
+                "named the same when taken from the cache");
         assertEquals(1, b.stats().cached());
     }
 

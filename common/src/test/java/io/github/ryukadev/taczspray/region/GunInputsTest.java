@@ -104,8 +104,11 @@ class GunInputsTest {
         GunInputs in = GunInputs.read("g", files);
         assertNotNull(in.farGeometry());
         assertNotNull(in.farTexture());
+        assertEquals("tacz:textures/gun/g.png", in.textureName(), "where TaCZ binds the texture read");
+        assertEquals("tacz:textures/gun/g_lod.png", in.farTextureName(), "and the far one");
         gun("{\"model\": \"tacz:gun/g\", \"texture\": \"tacz:gun/g\", \"lod\": {\"model\": \"tacz:gun/g_lod\"}}");
         assertNull(GunInputs.read("g", files).farModel());
+        assertNull(GunInputs.read("g", files).farTextureName(), "no far texture where the generator reads none");
     }
 
     @Test

@@ -378,10 +378,13 @@ public final class RegionService implements RegionSource {
             return;
         }
         RegionGenerator.Bins bins = rekeyed(s.cache().get(key), key, in);
+        // where TaCZ binds the textures: a function of the display, which the key covers, so the same for every region
+        // of these files
+        Textures textures = Textures.of(in);
         in = null;   // the bytes are not kept while the region waits its turn: they are read again to generate it
         if (bins != null) {
             try {
-                Models models = models(bins, en.target.cover());
+                Models models = models(bins, en.target.cover(), textures);
                 cached.incrementAndGet();
                 publish(en, e, key, models, null);
                 s.events().found(en.region, key, bins, true);
@@ -393,7 +396,7 @@ public final class RegionService implements RegionSource {
                         + "); generating it again");
             }
         }
-        generateFor(en, key, e);
+        generateFor(en, key, e, textures);
     }
 
     /** No longer waits for a region being generated for it (guarded by {@link #lock}). */
@@ -448,13 +451,13 @@ public final class RegionService implements RegionSource {
 
     // ---- generating (region-0, region-1)
 
-    private void generateFor(Entry en, String key, long e) {
+    private void generateFor(Entry en, String key, long e, Textures textures) {
         synchronized (lock) {
             if (!key.equals(en.pendingKey)) {
                 detach(en);
             }
             en.pendingKey = key;
-            Job job = jobs.computeIfAbsent(key, k -> new Job(k, en.target));
+            Job job = jobs.computeIfAbsent(key, k -> new Job(k, en.target, textures));
             job.wanters.add(en);
             if (!alive.contains(job)) {
                 toGenerate.add(job);
@@ -532,7 +535,7 @@ public final class RegionService implements RegionSource {
             RegionGenerator.Bins stale = kept != null && kept.layout() == null ? kept : null;
             if (kept != null && stale == null) {
                 try {
-                    Models models = models(kept, job.target.cover());
+                    Models models = models(kept, job.target.cover(), job.textures);
                     cached.incrementAndGet();
                     for (Entry en : job.wantersNow()) {
                         if (publish(en, e, job.key, models, job.key)) {
@@ -562,7 +565,7 @@ public final class RegionService implements RegionSource {
             if (rekeyedNow != null) {
                 Models models = null;
                 try {
-                    models = models(rekeyedNow, job.target.cover());
+                    models = models(rekeyedNow, job.target.cover(), job.textures);
                 } catch (IOException | RuntimeException bad) {
                     // not what it says it is: dropped, and generated below from the files read
                     s.cache().drop(job.key);
@@ -596,7 +599,7 @@ public final class RegionService implements RegionSource {
             s.cache().put(job.key, bins);
             Models models;
             try {
-                models = models(bins, job.target.cover());
+                models = models(bins, job.target.cover(), job.textures);
             } catch (IOException bad) {
                 // the generator wrote what does not read: ours to fix, not the gun's
                 s.events().warn("region " + job.target.gun() + " " + job.target.cover().key() + ": " + bad);
@@ -898,8 +901,18 @@ public final class RegionService implements RegionSource {
         s.events().failed(en.region, why);
     }
 
+    /**
+     * Where TaCZ binds a gun's textures, as its files name them ({@link GunInputs#textureName}): the full-detail
+     * model's, and the far model's where the generator reads one.
+     */
+    record Textures(String near, @Nullable String far) {
+        static Textures of(GunInputs in) {
+            return new Textures(in.textureName(), in.farTextureName());
+        }
+    }
+
     /** A region's texels as the textures index them, from what the generator wrote. */
-    static Models models(RegionGenerator.Bins bins, GunSpec.Cover cover) throws IOException {
+    static Models models(RegionGenerator.Bins bins, GunSpec.Cover cover, Textures textures) throws IOException {
         SkinTexels main = read(bins.main());
         SkinTexels lod = bins.lod() == null ? null : read(bins.lod());
         SkinTexels painted = main;
@@ -910,7 +923,7 @@ public final class RegionService implements RegionSource {
                 throw new IOException("the longer magazines' texels do not fit: " + e.getMessage());
             }
         }
-        return new Models(main, lod, painted, bins.layout());
+        return new Models(main, lod, painted, bins.layout(), textures.near(), lod == null ? null : textures.far());
     }
 
     private static SkinTexels read(byte[] bytes) throws IOException {
@@ -976,15 +989,18 @@ public final class RegionService implements RegionSource {
     private final class Job {
         final String key;
         final RegionNames.Target target;
+        /** Where TaCZ binds the textures of the files the key is of. */
+        final Textures textures;
         final Set<Entry> wanters = ConcurrentHashMap.newKeySet();
         volatile boolean stop;
         /** Given up to leave memory to another: not taken up while another region is generated. Under the lock. */
         boolean forMemory;
         long reserved;
 
-        Job(String key, RegionNames.Target target) {
+        Job(String key, RegionNames.Target target, Textures textures) {
             this.key = key;
             this.target = target;
+            this.textures = textures;
         }
 
         List<Entry> wantersNow() {
