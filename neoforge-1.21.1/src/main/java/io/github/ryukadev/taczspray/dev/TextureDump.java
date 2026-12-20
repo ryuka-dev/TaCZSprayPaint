@@ -11,6 +11,7 @@ import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.FinishTexture;
 import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.Holder;
+import io.github.ryukadev.taczspray.client.NativeImages;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -236,6 +237,11 @@ public final class TextureDump {
             Files.write(out.resolve("dump.tsv"), lines, StandardCharsets.UTF_8);
             TaczSpray.LOG.info("[texdump] done: {} textures, {} not composed, written to {}", lines.size(), failed,
                     out.resolve("dump.tsv"));
+            // where TaCZ draws each gun from, against where its region's files name it (composing ahead of drawing
+            // could take it from the region only where they are the same), and the images open
+            long[] places = FinishTextures.instance().places();
+            TaczSpray.LOG.info("[texdump] texture places: {} composed, {} drawn from elsewhere than the region names; "
+                    + "{} images open", places[0], places[1], NativeImages.live());
         } catch (IOException e) {
             TaczSpray.LOG.error("[texdump] could not write the dump", e);
         }

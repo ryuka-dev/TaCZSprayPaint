@@ -54,6 +54,30 @@ public final class FinishTexture extends DynamicTexture {
         this.material = material;
     }
 
+    /** Its image, made for it ({@link NativeImages#opened}), is closed with it. */
+    @Override
+    public void close() {
+        if (getPixels() != null) {
+            NativeImages.closed();
+        }
+        super.close();
+    }
+
+    /** A painted gun's glass alone: its image, made for it ({@link NativeImages#opened}), is closed with it. */
+    static final class Glass extends DynamicTexture {
+        Glass(NativeImage image) {
+            super(image);
+        }
+
+        @Override
+        public void close() {
+            if (getPixels() != null) {
+                NativeImages.closed();
+            }
+            super.close();
+        }
+    }
+
     /** The gun pack's {@code <texture>_s.png} drawn up with the paint's material on it, or null when it has none. */
     @Nullable
     public NativeImage specular(ResourceManager rm) throws IOException {
