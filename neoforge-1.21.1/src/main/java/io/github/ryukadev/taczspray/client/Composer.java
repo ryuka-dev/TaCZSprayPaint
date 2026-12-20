@@ -15,12 +15,13 @@ import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.Tiling;
 import io.github.ryukadev.taczspray.client.perf.Meter;
-import net.minecraft.client.Minecraft;
+import io.github.ryukadev.taczspray.client.region.ResourceUnavailable;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 import javax.annotation.Nullable;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -215,18 +216,14 @@ final class Composer {
 
     private static Optional<Head> patternHead(Source source, Warnings said) {
         String finish = source.finish();
-        ResourceManager rm = Minecraft.getInstance().getResourceManager();
         String dir = DATA + finish + "/";
         try {
-            Optional<Resource> meta = rm.getResource(TaczSpray.id(dir + "finish.json"));
-            if (meta.isEmpty()) {
+            byte[] meta = ComposeFiles.read(TaczSpray.id(dir + "finish.json"));
+            if (meta == null) {
                 said.report(finish, "no " + TaczSpray.MOD_ID + ":" + dir + "finish.json");
                 return Optional.empty();
             }
-            JsonObject json;
-            try (InputStream in = meta.get().open()) {
-                json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
-            }
+            JsonObject json = json(meta);
             if (json.get("v").getAsInt() != 1) {
                 said.report(finish, "finish.json version " + json.get("v") + " is newer than this mod reads");
                 return Optional.empty();
@@ -243,6 +240,9 @@ final class Composer {
                 throw new IOException("bad texels directory " + from);
             }
             return Optional.of(new Head(source, from, json, null));
+        } catch (ResourceUnavailable e) {
+            // not read just now: read again later, nothing said or kept
+            throw e;
         } catch (IOException | RuntimeException e) {
             said.report(finish, e.toString());
             return Optional.empty();
@@ -251,16 +251,18 @@ final class Composer {
 
     private static Optional<Description> patternDescription(Head head, Warnings said) {
         String finish = head.source().finish();
-        ResourceManager rm = Minecraft.getInstance().getResourceManager();
         String dir = DATA + finish + "/";
         JsonObject json = head.json();
         try {
-            int[][] tile = readImage(rm, TaczSpray.id(dir + "pattern.png"))
+            int[][] tile = readImage(TaczSpray.id(dir + "pattern.png"))
                     .orElseThrow(() -> new IOException("no pattern.png"));
             return Optional.of(new Description(head, tile[0], tile[1][0], json.get("pixel").getAsDouble(),
                     json.get("lod_pixel").getAsDouble(), anim(json),
                     json.has("projection") && "side".equals(json.get("projection").getAsString()), material(json),
                     null, null, CustomFinish.glass(json), List.of(), Reactions.NONE, List.of(), null, List.of()));
+        } catch (ResourceUnavailable e) {
+            // not read just now: read again later, nothing said or kept
+            throw e;
         } catch (IOException | RuntimeException e) {
             said.report(finish, e.toString());
             return Optional.empty();
@@ -281,15 +283,13 @@ final class Composer {
             return Optional.empty();
         }
         String gun = finish.substring(0, finish.length() - suffix.length());
-        ResourceManager rm = Minecraft.getInstance().getResourceManager();
         try {
             if (caches.regions == null) {
-                Resource r = rm.getResource(TaczSpray.id(DATA + "regions.json"))
-                        .orElseThrow(() -> new IOException("no " + DATA + "regions.json"));
-                try (InputStream in = r.open()) {
-                    caches.regions = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
-                            .getAsJsonObject();
+                byte[] r = ComposeFiles.read(TaczSpray.id(DATA + "regions.json"));
+                if (r == null) {
+                    throw new IOException("no " + DATA + "regions.json");
                 }
+                caches.regions = json(r);
             }
             JsonObject of = caches.regions.getAsJsonObject(gun);
             if (of == null) {
@@ -301,6 +301,9 @@ final class Composer {
                 throw new IOException("bad texels directory " + from);
             }
             return Optional.of(new Head(source, from, null, gun));
+        } catch (ResourceUnavailable e) {
+            // not read just now: read again later, nothing said or kept
+            throw e;
         } catch (IOException | RuntimeException e) {
             said.report(finish, e.toString());
             return Optional.empty();
@@ -466,6 +469,9 @@ final class Composer {
             return d.picture() != null
                     ? painted(job, far, caches, laps, texels, base.get()[0], width, height)
                     : pattern(job, caches.work, laps, texels, base.get()[0], width, height);
+        } catch (ResourceUnavailable e) {
+            // not read just now: read again later, nothing said or kept
+            throw e;
         } catch (RuntimeException e) {
             // whatever a picture a server sent does to the composing, or texels a resource pack or the region cache
             // gave that do not fit: it costs that one finish and no more
@@ -711,6 +717,8 @@ final class Composer {
                 } else if (d.far() != null) {
                     n = Math.max(n, Picture.times(d.far().width(), d.far().height(), width, height));
                 }
+            } catch (ResourceUnavailable e) {
+                throw e;
             } catch (RuntimeException e) {
                 // one that does not unpack or fit is not composed either
                 return 0;
@@ -879,15 +887,28 @@ final class Composer {
      */
     private static Optional<int[][]> readTexture(ResourceLocation texture, Warnings said) {
         try {
-            Optional<int[][]> image = readImage(Minecraft.getInstance().getResourceManager(), texture);
+            Optional<int[][]> image = readImage(texture);
             if (image.isEmpty()) {
                 said.report(texture.toString(), "no such texture among the resources");
             }
             return image;
-        } catch (IOException e) {
+        } catch (IOException | ComposeFiles.TooLong e) {
+            // the file's own: kept as such until the resources change (one that could not be read just now is not)
             said.report(texture.toString(), e.toString());
             return Optional.empty();
         }
+    }
+
+    /**
+     * {pixels as ARGB row by row, {width, height}}, or empty when there is no such resource; read as composing reads
+     * ({@link ComposeFiles}).
+     */
+    private static Optional<int[][]> readImage(ResourceLocation location) throws IOException {
+        byte[] bytes = ComposeFiles.read(location);
+        if (bytes == null) {
+            return Optional.empty();
+        }
+        return Optional.of(decode(new ByteArrayInputStream(bytes)));
     }
 
     /** {pixels as ARGB row by row, {width, height}}, or empty when there is no such resource. */
@@ -896,7 +917,14 @@ final class Composer {
         if (r.isEmpty()) {
             return Optional.empty();
         }
-        try (InputStream in = r.get().open(); NativeImage img = NativeImage.read(NativeImage.Format.RGBA, in)) {
+        try (InputStream in = r.get().open()) {
+            return Optional.of(decode(in));
+        }
+    }
+
+    /** An image's pixels as ARGB row by row, and {width, height}. */
+    private static int[][] decode(InputStream in) throws IOException {
+        try (NativeImage img = NativeImage.read(NativeImage.Format.RGBA, in)) {
             int w = img.getWidth();
             int h = img.getHeight();
             int[] argb = new int[w * h];
@@ -906,7 +934,12 @@ final class Composer {
                     argb[y * w + x] = (c & 0xFF00FF00) | ((c >> 16) & 0xFF) | ((c & 0xFF) << 16);
                 }
             }
-            return Optional.of(new int[][]{argb, {w, h}});
+            return new int[][]{argb, {w, h}};
         }
+    }
+
+    private static JsonObject json(byte[] bytes) {
+        return JsonParser.parseReader(new InputStreamReader(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8))
+                .getAsJsonObject();
     }
 }

@@ -3,11 +3,10 @@ package io.github.ryukadev.taczspray.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import io.github.ryukadev.taczspray.Tiling;
 import io.github.ryukadev.taczspray.TaczSpray;
-import net.minecraft.client.Minecraft;
+import io.github.ryukadev.taczspray.client.region.ResourceUnavailable;
 import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
 import net.minecraft.client.resources.metadata.animation.FrameSize;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.Resource;
 
 import javax.annotation.Nullable;
 import java.io.ByteArrayInputStream;
@@ -27,7 +26,12 @@ import java.util.Set;
  * The textures of the game's that painted finishes' tiles take, read from the game's resources as they are now (a
  * resource pack's lava is the tile's too), each the first time a finish needs it. Kept twice over: as the texture has
  * them, by name, and laid on a tile's colours, by name and colours; of each, those used last, up to about
- * {@value #KEPT_BYTES} bytes. Render thread only.
+ * {@value #KEPT_BYTES} bytes. One thread only: composing has one of its own ({@link ComposeCaches}), and the shapes
+ * and the studio another, on the render thread.
+ *
+ * <p>Read as composing reads ({@link ComposeFiles}). A texture that could not be read just now is not kept as one
+ * that cannot be read: for composing it is thrown on ({@link ResourceUnavailable}) and read again later; for the
+ * others it is as one that did not read, until the resources change, as it always was.
  */
 final class TilingTextures {
     /** A frame larger than this a side is not taken. */
@@ -48,6 +52,16 @@ final class TilingTextures {
     private long plainBytes;
     private long colouredBytes;
     private final Set<String> reported = new HashSet<>();
+    /** Whether a texture that could not be read just now is thrown on rather than kept as not read. */
+    private final boolean throwUnavailable;
+
+    /**
+     * @param throwUnavailable whether a texture that could not be read just now is thrown on ({@link
+     *                         ResourceUnavailable}), nothing kept of it, rather than kept as one that does not read
+     */
+    TilingTextures(boolean throwUnavailable) {
+        this.throwUnavailable = throwUnavailable;
+    }
 
     /**
      * The frames a texture of the game's has, laid on these colours (null for its own); null when it cannot be read
@@ -80,6 +94,15 @@ final class TilingTextures {
         if (found == null) {
             try {
                 found = Optional.of(load(texture));
+            } catch (ResourceUnavailable e) {
+                if (throwUnavailable) {
+                    throw e;
+                }
+                if (reported.add(texture)) {
+                    TaczSpray.LOG.warn("A finish's tile shows as painted: the texture {} could not be read ({})",
+                            texture, e.toString());
+                }
+                found = Optional.empty();
             } catch (IOException | RuntimeException e) {
                 if (reported.add(texture)) {
                     TaczSpray.LOG.warn("A finish's tile shows as painted: the texture {} did not read ({})", texture,
@@ -125,13 +148,14 @@ final class TilingTextures {
         if (id == null) {
             throw new IOException("\"" + texture + "\" is not a texture's name");
         }
-        Resource resource = Minecraft.getInstance().getResourceManager().getResource(id)
-                .orElseThrow(() -> new IOException("there is no " + id));
-        AnimationMetadataSection animation = resource.metadata().getSection(AnimationMetadataSection.SERIALIZER)
-                .orElse(AnimationMetadataSection.EMPTY);
+        ComposeFiles.Read read = ComposeFiles.readAnimated(id);
+        if (read == null) {
+            throw new IOException("there is no " + id);
+        }
+        AnimationMetadataSection animation = read.animation();
         int[] argb;
         int width;
-        try (InputStream in = resource.open()) {
+        try (InputStream in = new ByteArrayInputStream(read.bytes())) {
             // the size first, from the file's header: a texture too large, or of too many or too large frames once
             // made 16 wide, is refused before any of it is decoded
             byte[] head = in.readNBytes(24);

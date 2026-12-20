@@ -20,14 +20,16 @@ import java.util.Optional;
  *
  * <ul>
  * <li>the game's resources as they were (the gun's own textures, the mod's {@code finishes/regions.json}, the textures
- * tiles take, the finishes read): everything is dropped when a job of another generation comes ({@link #at});</li>
+ * tiles take, the finishes read): dropped when they are read in another resource epoch ({@link #readIn}), and
+ * everything is when a job of a later generation comes ({@link #at});</li>
  * <li>a finish read: under its look, that look's generation and the look's content itself;</li>
  * <li>a picture unpacked: under the picture itself; what it carries to the low-detail model under the region's
  * texels it was carried between, the finish read, and the fineness;</li>
  * <li>the mod's list of layouts: it comes with the mod and does not change while the game runs.</li>
  * </ul>
  *
- * Whoever composes owns it whole, and no other: one thread at a time (the render thread, today).
+ * Whoever composes owns it whole, and no other ({@link ComposeWorker}): one thread at a time, and the same one
+ * throughout.
  */
 final class ComposeCaches {
     /** How many of the guns' own textures are kept. */
@@ -37,13 +39,15 @@ final class ComposeCaches {
 
     /** The generation of what is kept. */
     private long generation;
+    /** The resource epoch what is kept of the resources was read in; -1 for none. */
+    private long epoch = -1;
     /** The guns' own textures, by where they are, used last kept. */
     final Map<ResourceLocation, Optional<int[][]>> bases = new LinkedHashMap<>(16, 0.75f, true);
     /** {@code finishes/regions.json}: each gun's shell and full regions, read when a look first needs it. */
     @Nullable
     JsonObject regions;
     /** The textures of the game's that painted finishes' tiles take. */
-    final TilingTextures tilingTextures = new TilingTextures();
+    final TilingTextures tilingTextures = new TilingTextures(true);
     /**
      * The arrays a composition works in and drops, kept for the next: as large as the largest composed yet, up to
      * {@link SkinAlgo.Work#KEPT} samples. Nothing in them outlives a composition; a new generation lets them go all
@@ -58,20 +62,43 @@ final class ComposeCaches {
     private Layouts layouts;
 
     /**
-     * Before anything of a job of this generation: whatever was kept of another is dropped (the resources it was read
-     * from may be others now).
+     * Before anything of a job of this generation: whatever was kept of an earlier one is dropped (the resources it
+     * was read from may be others now). Generations only go on: a job of an earlier generation than what is kept is
+     * of what was forgotten since, and nothing of it is done.
+     *
+     * @return whether a job of this generation may be done: false for one of an earlier generation
      */
-    void at(long generation) {
+    boolean at(long generation) {
+        if (generation < this.generation) {
+            return false;
+        }
         if (generation == this.generation) {
-            return;
+            return true;
         }
         this.generation = generation;
+        dropResources();
+        unpacked.clear();
+        work.clear();
+        return true;
+    }
+
+    /**
+     * Before reading the resources in this epoch ({@link io.github.ryukadev.taczspray.client.region.ResourceEpoch}):
+     * what was read of them in another is dropped, the packs it came from may have been swapped since.
+     */
+    void readIn(long epoch) {
+        if (epoch != this.epoch) {
+            this.epoch = epoch;
+            dropResources();
+        }
+    }
+
+    /** Drops what was read of the resources, and the finishes read (some of them from the resources). */
+    private void dropResources() {
         bases.clear();
         regions = null;
         tilingTextures.forget();
         reads.clear();
-        unpacked.clear();
-        work.clear();
     }
 
     /** A finish as it was read so far ({@link Composer#head}, {@link Composer#describe}). */

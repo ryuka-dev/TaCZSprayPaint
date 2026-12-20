@@ -14,6 +14,7 @@ import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.compat.Shaders;
 import io.github.ryukadev.taczspray.client.perf.Meter;
 import io.github.ryukadev.taczspray.client.region.RegionService;
+import io.github.ryukadev.taczspray.client.region.ResourceUnavailable;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -323,8 +324,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private RegionService.Priority asking = RegionService.Priority.DRAWN;
     /** How many more finishes {@link #want} may read for guns not in a hand, until {@link #allowReads}. */
     private int readsLeft = Integer.MAX_VALUE;
-    /** What composing keeps of what it read; the composer's alone ({@link Composer}). */
-    private final ComposeCaches caches = new ComposeCaches();
+    /** Composing's side, which alone keeps what composing read ({@link ComposeWorker}). */
+    private final ComposeWorker worker = new ComposeWorker();
+    /** Finishes whose files could not be read just now, and when to read them again. */
+    private final Backoff<String> readsPutOff = new Backoff<>();
+    /** Textures that could not be composed just now (the resources could not be read), and when to try again. */
+    private final Backoff<Composer.Key> composingPutOff = new Backoff<>();
     /** What composing has to say, logged once each here. */
     private final Composer.Warnings said = new Composer.Warnings();
     private final Composer.Laps laps = this::lap;
@@ -337,7 +342,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * The textures of the game's that painted finishes' shapes take, and the studio asks about; composing has its
      * own ({@link ComposeCaches}).
      */
-    private final TilingTextures tilingTextures = new TilingTextures();
+    private final TilingTextures tilingTextures = new TilingTextures(false);
     /** Development: the textures composed, and of them those TaCZ draws from elsewhere than the region's files say. */
     private long placesChecked;
     private long placesMissed;
@@ -595,8 +600,19 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return NOTHING;
         }
         // about what the composed one would take, as composing would draw it up
-        long bytes = Composer.estimate(key, finish.get().description(), finish.get().models(), caches,
-                Shaders.inUse());
+        long now = Util.getMillis();
+        if (composingPutOff.waiting(key, now)) {
+            return PENDING;
+        }
+        long bytes;
+        try {
+            bytes = worker.estimate(key, finish.get().description(), finish.get().models(), generation,
+                    Shaders.inUse());
+        } catch (ResourceUnavailable e) {
+            composingPutOff.failed(key, now);
+            return PENDING;
+        }
+        composingPutOff.done(key);
         if (bytes == 0) {
             return NOTHING;
         }
@@ -670,9 +686,22 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (!read.lands()) {
             return NOTHING;
         }
+        long now = Util.getMillis();
+        if (composingPutOff.waiting(key, now)) {
+            return PENDING;
+        }
         checkPlace(key, read.models());
-        Composer.Composed composed = Composer.compose(new Composer.Job(key, wear, read.description(), read.models(),
-                generation), caches, said, laps);
+        Composer.Composed composed;
+        try {
+            composed = worker.compose(new Composer.Job(key, wear, read.description(), read.models(), generation), said,
+                    laps);
+        } catch (ResourceUnavailable e) {
+            // the resources could not be read just now: drawn as it is, and tried again later; nothing kept
+            said.take();
+            composingPutOff.failed(key, now);
+            return PENDING;
+        }
+        composingPutOff.done(key);
         sayWhatWasSaid();
         if (composed == null) {
             return NOTHING;
@@ -975,12 +1004,22 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (region != null && ClientRegions.get(region, asking) instanceof RegionSource.Pending) {
             throw RegionPending.NOW;
         }
+        long now = Util.getMillis();
+        if (readsPutOff.waiting(finish, now)) {
+            throw RegionPending.NOW;
+        }
         Optional<Read> read;
         try {
             read = read(finish, look);
+        } catch (ResourceUnavailable e) {
+            // its files could not be read just now: drawn as it is, and read again later; nothing kept or said
+            said.take();
+            readsPutOff.failed(finish, now);
+            throw RegionPending.NOW;
         } finally {
             sayWhatWasSaid();
         }
+        readsPutOff.done(finish);
         data.put(finish, read);
         return read;
     }
@@ -996,7 +1035,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (source == null) {
             return Optional.empty();
         }
-        Optional<Composer.Head> head = Composer.head(source, caches, said);
+        Optional<Composer.Head> head = worker.head(source, said);
         if (head.isEmpty()) {
             return Optional.empty();
         }
@@ -1009,8 +1048,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (!(result instanceof RegionSource.Ready ready)) {
             throw RegionPending.NOW;
         }
-        return Composer.describe(head.get(), caches, said)
-                .map(d -> new Read(d, ready.models(), Composer.lands(d, ready.models(), caches, said)));
+        return worker.describe(head.get(), ready.models(), said)
+                .map(d -> new Read(d.description(), ready.models(), d.lands()));
     }
 
     /**
@@ -1173,6 +1212,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         data.keySet().removeAll(finishes);
         regionOf.keySet().removeAll(finishes);
         looseTiles.keySet().removeAll(finishes);
+        readsPutOff.removeIf(finishes::contains);
+        composingPutOff.removeIf(key -> finishes.contains(key.finish()));
         reported.removeIf(r -> finishes.stream().anyMatch(f -> r.equals(f) || r.startsWith(f + " (")));
     }
 
@@ -1209,6 +1250,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         data.keySet().removeIf(finish -> finish.endsWith(suffix));
         regionOf.keySet().removeIf(finish -> finish.endsWith(suffix));
         looseTiles.keySet().removeIf(finish -> finish.endsWith(suffix));
+        readsPutOff.removeIf(finish -> finish.endsWith(suffix));
+        composingPutOff.removeIf(key -> key.look().equals(look));
         // what was said of it, of its low-detail model ("<finish> (lod)") and of its parts ("<finish> (flow.png)")
         reported.removeIf(finish -> finish.endsWith(suffix) || finish.contains(suffix + " ("));
     }
@@ -1219,7 +1262,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         // what composing kept is kept under the generation, and is not used again; dropped now rather than at the
         // next composing, which may be long in coming
         generation++;
-        caches.at(generation);
+        worker.forgotten(generation);
+        readsPutOff.clear();
+        composingPutOff.clear();
         made.values().forEach(FinishTextures::release);
         made.clear();
         budget.clear();
