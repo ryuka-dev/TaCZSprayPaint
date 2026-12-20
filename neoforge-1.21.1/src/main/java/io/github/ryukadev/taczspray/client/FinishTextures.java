@@ -575,6 +575,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 return null;
             }
         } else if (found == null) {
+            if (composing(key)) {
+                // being read and composed, composed, or made the game's: not asked again, nor handed over again
+                Meter.RENDER.waited(Meter.Wait.COMPOSING);
+                return null;
+            }
             Optional<Read> read;
             try {
                 read = data(key.finish(), key.look());
@@ -591,11 +596,6 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 // and take all the bytes there are, a gun is drawn with its own texture
                 if (composingPutOff.waiting(key, now)) {
                     Meter.RENDER.waited(Meter.Wait.PENDING);
-                    return null;
-                }
-                if (composing(key)) {
-                    // being composed or made the game's: not asked again, nor handed over again from here
-                    Meter.RENDER.waited(Meter.Wait.COMPOSING);
                     return null;
                 }
                 if (!budget.roomFor(now, ceiling)) {
@@ -1272,6 +1272,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 evict(now);
             } else if (made.containsKey(key)) {
                 // made meanwhile from another: the first one stays
+                dropped(c);
                 c.close();
             } else {
                 toUpload.add(c);
@@ -1502,12 +1503,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             if (current(t)) {
                 data.remove(key.finish());
             }
-            droppedInLine(t);
+            dropped(t);
             t.close();
             return;
         }
         if (!current(t) || made.containsKey(key)) {
-            droppedInLine(t);
+            dropped(t);
             t.close();
             return;
         }
@@ -1547,11 +1548,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         evict(now);
     }
 
-    /** In line, a texture composed and not made the game's after all is counted as worked for nothing. */
-    private static void droppedInLine(ComposeTask t) {
-        if (ComposeService.INLINE) {
-            Meter.RENDER.add(Meter.Seg.DROPPED, t.nanos);
-        }
+    /**
+     * A texture composed and not made the game's after all: its composing is counted as worked for nothing too,
+     * where it was counted.
+     */
+    private static void dropped(ComposeTask t) {
+        (ComposeService.INLINE ? Meter.RENDER : Meter.ELSEWHERE).add(Meter.Seg.DROPPED, t.nanos);
     }
 
     /**
@@ -1740,6 +1742,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** Gives back a texture being made the game's, and the bytes held for it, unless it was made meanwhile. */
     private void abandon(Bands b) {
         bands = null;
+        dropped(b.task);
         b.close();
         Composer.Key key = b.task.job.key();
         if (!made.containsKey(key)) {
