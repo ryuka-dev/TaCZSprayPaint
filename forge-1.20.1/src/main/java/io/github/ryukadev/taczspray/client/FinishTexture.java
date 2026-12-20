@@ -54,6 +54,40 @@ public final class FinishTexture extends DynamicTexture {
         this.material = material;
     }
 
+    /**
+     * The texture number the last texture of this mod's made took while {@link #noteNumbers noting}, -1 for none; so
+     * that one whose making fails after it took a number gives it back. Render thread.
+     */
+    private static int noted = -1;
+    private static boolean noting;
+
+    /** From now on until {@link #stopNoting}, note the number a texture of this mod's takes. */
+    static void noteNumbers() {
+        noted = -1;
+        noting = true;
+    }
+
+    static int notedNumber() {
+        return noted;
+    }
+
+    static void stopNoting() {
+        noting = false;
+        noted = -1;
+    }
+
+    private static int note(int id) {
+        if (noting) {
+            noted = id;
+        }
+        return id;
+    }
+
+    @Override
+    public int getId() {
+        return note(super.getId());
+    }
+
     /** Its image, made for it ({@link NativeImages#opened}), is closed with it. */
     @Override
     public void close() {
@@ -67,6 +101,11 @@ public final class FinishTexture extends DynamicTexture {
     static final class Glass extends DynamicTexture {
         Glass(NativeImage image) {
             super(image);
+        }
+
+        @Override
+        public int getId() {
+            return note(super.getId());
         }
 
         @Override

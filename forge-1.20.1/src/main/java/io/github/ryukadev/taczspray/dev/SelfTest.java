@@ -16,6 +16,7 @@ import io.github.ryukadev.taczspray.ShippedPaintings;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.TenPull;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
+import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.PickScreen;
 import io.github.ryukadev.taczspray.client.RevealScreen;
 import io.github.ryukadev.taczspray.item.CanLabel;
@@ -322,6 +323,15 @@ public final class SelfTest {
             case 895 -> pickWithPaintings(mc);
             case 915 -> shot(mc, "pick-painted");
             case 920 -> {
+                // every image made for a texture is one kept or one let go of, also when a registration failed
+                String leaks = FinishTextures.instance().leaks();
+                TaczSpray.LOG.info("[selftest] composed textures add up: {} (expect null)", leaks);
+                CHECKS.check("composed textures add up", leaks == null, leaks);
+                if (Boolean.getBoolean("taczspray.dev.failGlassRegister")) {
+                    int failed = FinishTextures.instance().glassFailed();
+                    TaczSpray.LOG.info("[selftest] glass registrations made to fail: {} (expect more than 0)", failed);
+                    CHECKS.check("glass registrations made to fail", failed > 0, failed);
+                }
                 TaczSpray.LOG.info("[selftest] done");
                 CHECKS.summary();
                 mc.stop();

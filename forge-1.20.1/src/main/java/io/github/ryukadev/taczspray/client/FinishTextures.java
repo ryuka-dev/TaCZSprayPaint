@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.TextureUtil;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.Inside;
@@ -105,6 +106,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * gun from elsewhere than its region's files name. They are counted either way ({@link #places}).
      */
     private static final boolean SAY_PLACES = Boolean.getBoolean("taczspray.dev.texturePlaces");
+    /**
+     * Development ({@code -Dtaczspray.dev.failGlassRegister=true}): registering a glass texture fails, to check that
+     * what was made of that texture is given back ({@link #leaks}). It decides only whether that step throws. Read
+     * once, at start.
+     */
+    static final boolean FAIL_GLASS = Boolean.getBoolean("taczspray.dev.failGlassRegister");
 
     /**
      * A finish read, and the region it paints as it was when its region was ready: what each of its textures is
@@ -335,6 +342,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private long placesChecked;
     private long placesMissed;
     private final Set<String> placesSaid = new HashSet<>();
+    /** {@link #FAIL_GLASS}: how many times registering a glass texture was made to fail. */
+    private int glassFailed;
     /** {@link #COMPOSE_STUB}: what each gun texture is drawn with, by itself. */
     private final Map<ResourceLocation, GunTextures.Drawn> stubs = new HashMap<>();
     /**
@@ -585,19 +594,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (finish.isEmpty() || !finish.get().lands()) {
             return NOTHING;
         }
-        Composer.Description d = finish.get().description();
-        RegionSource.Models models = finish.get().models();
-        SkinTexels texels = key.lod() ? models.lod() : d.picture() != null ? models.painted() : models.main();
-        if (texels == null) {
+        // about what the composed one would take, as composing would draw it up
+        long bytes = Composer.estimate(key, finish.get().description(), finish.get().models(), caches,
+                Shaders.inUse());
+        if (bytes == 0) {
             return NOTHING;
         }
         GunTextures.Drawn drawn = stubs.computeIfAbsent(key.original(), o -> new GunTextures.Drawn(o, null, List.of(),
                 Reactions.NONE, null));
-        // about what the composed one would take: drawn up as its region is, glass where it has some
-        boolean glass = d.glass() != Layers.SOLID && !key.lod() && !key.solid();
-        boolean moving = !d.anim().isEmpty() || d.reactions().lights();
-        return new Made(key.original(), null, drawn, bytes(texels.width * texels.scale,
-                texels.height * texels.scale, glass, moving));
+        return new Made(key.original(), null, drawn, bytes);
     }
 
     private static Composer.Key keyOf(Finish finish, ResourceLocation original, boolean lod) {
@@ -710,6 +715,52 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return new long[]{placesChecked, placesMissed};
     }
 
+    /**
+     * Development: what does not add up between the images made for textures and those this keeps, or between the
+     * textures registered and those it keeps; null when nothing. Every image open is one of a texture kept (its solid
+     * or its glass) or one let go of and not yet given back; every texture of {@code finish/<n>} registered is one
+     * kept or let go of. Render thread.
+     */
+    @Nullable
+    public String leaks() {
+        Set<ResourceLocation> kept = new HashSet<>();
+        for (Made m : made.values()) {
+            if (m.drawn() != null && !COMPOSE_STUB) {
+                kept.add(m.drawn().texture());
+                if (m.drawn().glass() != null) {
+                    kept.add(m.drawn().glass().texture());
+                }
+            }
+        }
+        long going = LaterReleases.waiting(id -> id.getNamespace().equals(TaczSpray.MOD_ID)
+                && id.getPath().startsWith("finish/"));
+        long open = NativeImages.live();
+        StringBuilder out = new StringBuilder();
+        if (open != kept.size() + going) {
+            out.append(open).append(" images open, ").append(kept.size()).append(" kept, ").append(going)
+                    .append(" let go of; ");
+        }
+        var textures = Minecraft.getInstance().getTextureManager();
+        int stray = 0;
+        for (int n = 0; n < next; n++) {
+            for (ResourceLocation id : new ResourceLocation[]{TaczSpray.id("finish/" + n),
+                    TaczSpray.id("finish/" + n + "_glass")}) {
+                if (!kept.contains(id) && !LaterReleases.waiting(id) && textures.getTexture(id, null) != null) {
+                    stray++;
+                }
+            }
+        }
+        if (stray > 0) {
+            out.append(stray).append(" textures registered and neither kept nor let go of; ");
+        }
+        return out.isEmpty() ? null : out.toString();
+    }
+
+    /** Development: how many times {@link #FAIL_GLASS} made registering a glass texture fail. */
+    public int glassFailed() {
+        return glassFailed;
+    }
+
     /** Logs what composing said, once each. */
     private void sayWhatWasSaid() {
         for (Composer.Warnings.Said s : said.take()) {
@@ -748,6 +799,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 NativeImage glassImage = image(over, width, height);
                 lap(Meter.Seg.IMAGE);
                 glassTexture = texture(glassImage, () -> new FinishTexture.Glass(glassImage));
+                if (FAIL_GLASS) {
+                    glassFailed++;
+                    throw new IllegalStateException("development: registering the glass fails "
+                            + "(taczspray.dev.failGlassRegister)");
+                }
                 Minecraft.getInstance().getTextureManager().register(glassId, glassTexture);
                 lap(Meter.Seg.UPLOAD);
                 glass = new GunTextures.Glass(glassId, new GlassMap(over, width / c.times(), c.times()));
@@ -763,14 +819,24 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
     }
 
-    /** A texture made of an image made for it; the image is closed when the texture cannot be made. */
+    /**
+     * A texture made of an image made for it; when the texture cannot be made the image is closed, and the texture
+     * number it took (making it uploads the image) is given back.
+     */
     private static DynamicTexture texture(NativeImage image, Supplier<DynamicTexture> make) {
+        FinishTexture.noteNumbers();
         try {
             return make.get();
         } catch (RuntimeException e) {
             image.close();
             NativeImages.closed();
+            int number = FinishTexture.notedNumber();
+            if (number != -1) {
+                TextureUtil.releaseTextureId(number);
+            }
             throw e;
+        } finally {
+            FinishTexture.stopNoting();
         }
     }
 
@@ -850,14 +916,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return image;
     }
 
-    /**
-     * About how much a composed texture takes: the image kept in memory and its copy on the graphics card, as much
-     * again for the glass, under a shader pack the specular and normal maps made for it, and a moving one's colours.
-     */
+    /** About how much a composed texture takes ({@link Composer#bytes}). */
     private static long bytes(int width, int height, boolean glass, boolean moving) {
-        long one = 4L * width * height;
-        long copies = 2 + (glass ? 2 : 0) + (Shaders.inUse() ? 3 : 0) + (moving ? 1 : 0);
-        return one * copies;
+        return Composer.bytes(width, height, glass, moving, Shaders.inUse());
     }
 
     /** Gives a composed texture's textures back to the game, once this frame is drawn. */

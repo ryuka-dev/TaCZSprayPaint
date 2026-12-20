@@ -16,6 +16,7 @@ import java.util.SplittableRandom;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -125,6 +126,105 @@ class RanksParityTest {
             SkinAlgo.ranks(raw, raw.length, standing, work);
             assertArrayEquals(want, Arrays.copyOf(work.ranks(), raw.length), "standing " + standing);
         }
+    }
+
+    /** Fewer values than standing: the rank step counts the missing ones as zeros, as Arrays.copyOf pads them. */
+    @Test
+    void ranksWithMoreStandingThanValues() {
+        SplittableRandom random = new SplittableRandom(3);
+        SkinAlgo.Work work = used();
+        for (int[] size : new int[][]{{0, 1}, {1, 2}, {3, 10}, {5, 300}, {100, 1000}}) {
+            double[] raw = new double[size[0]];
+            for (int k = 0; k < raw.length; k++) {
+                raw[k] = random.nextInt(3) == 0 ? 0.0 : random.nextDouble() * 2 - 1;
+            }
+            int[] want = RanksReference.ranks(raw, size[1]);
+            SkinAlgo.ranks(raw, raw.length, size[1], work);
+            assertArrayEquals(want, Arrays.copyOf(work.ranks(), raw.length), size[0] + "/" + size[1]);
+        }
+    }
+
+    /** The fixed-length hashes against the one over an array, which the others were before. */
+    @Test
+    void fixedHashes() {
+        SplittableRandom random = new SplittableRandom(11);
+        for (int round = 0; round < 10_000; round++) {
+            int a = random.nextInt(), b = random.nextInt(), c = random.nextInt(), d = random.nextInt();
+            int e = random.nextInt(), f = random.nextInt();
+            assertEquals(SkinAlgo.h32(new int[]{a, b, c}), SkinAlgo.h32(a, b, c));
+            assertEquals(SkinAlgo.h32(new int[]{a, b, c, d}), SkinAlgo.h32(a, b, c, d));
+            assertEquals(SkinAlgo.h32(new int[]{a, b, c, d, e, f}), SkinAlgo.h32(a, b, c, d, e, f));
+        }
+    }
+
+    /** What prepare and preparePicture give in a work a larger composition left, against a fresh one. */
+    @Test
+    void prepareInAUsedWork() {
+        SplittableRandom random = new SplittableRandom(5);
+        int side = 64;
+        int[] base = new int[side * side];
+        for (int k = 0; k < base.length; k++) {
+            base[k] = 0xFF000000 | random.nextInt(1 << 24);
+        }
+        int[] picture = new int[side * side];
+        byte[] readiness = new byte[side * side];
+        for (int k = 0; k < picture.length; k++) {
+            picture[k] = random.nextInt(4) == 0 ? 0 : 0xFF000000 | random.nextInt(1 << 24);
+            readiness[k] = picture[k] == 0 ? 0 : (byte) random.nextInt(256);
+        }
+        // one work through them all, largest first, so that each after the first is longer than it needs and full
+        SkinAlgo.Work work = used();
+        for (int count : new int[]{3000, 500, 17, 1, 0}) {
+            SkinTexels.Samples t = samples(random, count, count);
+            for (int k = 0; k < count; k++) {
+                t.texel[k] = random.nextInt(base.length);
+                t.at[k] = random.nextInt(side * side);
+                t.from[k] = random.nextInt(4) == 0 ? random.nextInt(side * side) : t.at[k];
+                t.hidden[k] = random.nextInt(5) == 0;
+                t.shared[k] = random.nextInt(7) == 0;
+            }
+            SkinAlgo.Prepared want = SkinAlgo.prepare(base, side, t, 0.3, 16, 0.25, 77, 0.6, 3, 9, false);
+            SkinAlgo.Prepared got = SkinAlgo.prepare(base, side, t, 0.3, 16, 0.25, 77, 0.6, 3, 9, false, work);
+            same(want, got, "pattern " + count);
+            want = SkinAlgo.preparePicture(base, t, 0.3, picture, side, readiness, null, null, null, 77, 0.6, 9);
+            got = SkinAlgo.preparePicture(base, t, 0.3, picture, side, readiness, null, null, null, 77, 0.6, 9,
+                    work);
+            same(want, got, "picture " + count);
+        }
+    }
+
+    private static void same(SkinAlgo.Prepared want, SkinAlgo.Prepared got, String what) {
+        assertEquals(want.n, got.n, what);
+        assertArrayEquals(want.at, got.at, what);
+        assertArrayEquals(want.base, got.base, what);
+        assertArrayEquals(want.hidden, got.hidden, what);
+        assertArrayEquals(want.chipped, got.chipped, what);
+        assertArrayEquals(want.shade, got.shade, what);
+        assertArrayEquals(want.grime, got.grime, what);
+        assertArrayEquals(want.i, got.i, what);
+        assertArrayEquals(want.j, got.j, what);
+        assertArrayEquals(want.z, got.z, what);
+        assertEquals(want.zmin, got.zmin, what);
+        assertEquals(want.zmax, got.zmax, what);
+        assertEquals(want.turns, got.turns, what);
+        assertArrayEquals(want.colour, got.colour, what);
+    }
+
+    /** A work keeps what a composition grew it to, up to its limit; past that, and when cleared, nothing. */
+    @Test
+    void workKeepsUpToItsLimit() {
+        SkinAlgo.Work work = new SkinAlgo.Work();
+        double[] raw = new double[1000];
+        SkinAlgo.ranks(raw, raw.length, raw.length, work);
+        work.settle();
+        assertEquals(1000, work.capacity());
+        work.clear();
+        assertEquals(0, work.capacity());
+        double[] large = new double[SkinAlgo.Work.KEPT + 1];
+        SkinAlgo.ranks(large, large.length, large.length, work);
+        assertEquals(SkinAlgo.Work.KEPT + 1, work.capacity());
+        work.settle();
+        assertEquals(0, work.capacity());
     }
 
     /** The default gun packs' own regions, as the region export has them (skipped without one): every 16th. */

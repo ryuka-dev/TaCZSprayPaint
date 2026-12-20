@@ -45,8 +45,9 @@ final class ComposeCaches {
     /** The textures of the game's that painted finishes' tiles take. */
     final TilingTextures tilingTextures = new TilingTextures();
     /**
-     * The arrays a composition works in and drops, kept for the next: as large as the largest composed yet. Nothing
-     * in them outlives a composition, so a new generation keeps them.
+     * The arrays a composition works in and drops, kept for the next: as large as the largest composed yet, up to
+     * {@link SkinAlgo.Work#KEPT} samples. Nothing in them outlives a composition; a new generation lets them go all
+     * the same, so that new resources or another world give back what a large gun took.
      */
     final SkinAlgo.Work work = new SkinAlgo.Work();
     /** Each finish read, by finish. */
@@ -70,6 +71,7 @@ final class ComposeCaches {
         tilingTextures.forget();
         reads.clear();
         unpacked.clear();
+        work.clear();
     }
 
     /** A finish as it was read so far ({@link Composer#head}, {@link Composer#describe}). */

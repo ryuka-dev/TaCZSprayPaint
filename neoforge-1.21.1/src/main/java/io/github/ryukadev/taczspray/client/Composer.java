@@ -471,6 +471,8 @@ final class Composer {
             // gave that do not fit: it costs that one finish and no more
             said.report(finish + (key.lod() ? " (lod)" : ""), String.valueOf(e));
             return null;
+        } finally {
+            caches.work.settle();
         }
     }
 
@@ -666,11 +668,76 @@ final class Composer {
         return out;
     }
 
+    // ---- how large
+
+    /**
+     * About how many bytes a composed texture takes: the image kept in memory and its copy on the graphics card, as
+     * much again for the glass, under a shader pack the specular and normal maps made for it, and a moving one's
+     * colours.
+     */
+    static long bytes(int width, int height, boolean glass, boolean moving, boolean shaders) {
+        long one = 4L * width * height;
+        long copies = 2 + (glass ? 2 : 0) + (shaders ? 3 : 0) + (moving ? 1 : 0);
+        return one * copies;
+    }
+
+    /**
+     * About what the texture a key of this finish composes will take ({@link #bytes}), before composing it: drawn up
+     * as finely as composing would draw it, with glass and moving as it would have them. To hold room for it. Reads
+     * the picture and the tiles' textures it needs (kept, as composing would); 0 where nothing would be composed.
+     */
+    static long estimate(Key key, Description d, RegionSource.Models region, ComposeCaches caches, boolean shaders) {
+        SkinTexels texels = key.lod() ? region.lod() : d.picture() != null ? region.painted() : region.main();
+        if (texels == null) {
+            return 0;
+        }
+        int width = texels.width;
+        int height = texels.height;
+        int n = texels.scale;
+        boolean glass;
+        boolean tilesMove = false;
+        Reactions reactions = key.lod() ? new Reactions(d.reactions().lit(), Map.of()) : d.reactions();
+        Picture of = d.picture();
+        if (of == null) {
+            glass = d.glass() != Layers.SOLID && !key.lod() && !key.solid();
+        } else {
+            glass = false;
+            try {
+                if (!key.lod()) {
+                    n = Math.max(n, Picture.times(of.width(), of.height(), width, height));
+                    Picture.Pixels near = caches.unpacked(key.finish(), of).near;
+                    glass = near.see() != null;
+                    tilesMove = near.tiling() != null && tilesMove(caches, d);
+                } else if (d.far() != null) {
+                    n = Math.max(n, Picture.times(d.far().width(), d.far().height(), width, height));
+                }
+            } catch (RuntimeException e) {
+                // one that does not unpack or fit is not composed either
+                return 0;
+            }
+        }
+        boolean moving = !d.anim().isEmpty() || reactions.lights() || tilesMove;
+        return bytes(width * n, height * n, glass, moving, shaders);
+    }
+
+    /** Whether any of a finish's tiles has more than one frame. */
+    private static boolean tilesMove(ComposeCaches caches, Description d) {
+        for (int t = 0; t < d.tilings().size(); t++) {
+            Tiling tiling = d.tilings().get(t);
+            TilingFrames frames = !tiling.game() ? d.own()[t]
+                    : caches.tilingTextures.of(tiling.texture(), tiling.colours());
+            if (frames != null && frames.moves()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ---- where a picture lands
 
     /**
      * Whether a finish lands on the gun here: a pattern does anywhere, a picture where {@link #laidOut} says (said
-     * why not). Anything this throws costs that one finish and no more.
+     * why not). Anything this or {@link #farLaidOut} throws costs that one finish and no more.
      */
     static boolean lands(Description d, RegionSource.Models region, ComposeCaches caches, Warnings said) {
         if (d.picture() == null) {
@@ -678,8 +745,14 @@ final class Composer {
         }
         String finish = d.head().source().finish();
         try {
-            return laidOut(caches, said, finish, d.head().gun(), d.picture(), region.layout().near(),
-                    d.head().region(), region.main());
+            if (!laidOut(caches, said, finish, d.head().gun(), d.picture(), region.layout().near(),
+                    d.head().region(), region.main())) {
+                return false;
+            }
+            // whether its own far picture lands is the far model's alone, but a failure to say costs the finish
+            farLaidOut(caches, said, finish, d.head().gun(), d.picture().layout(), d.far(), region.layout().far(),
+                    d.head().region(), region.lod());
+            return true;
         } catch (RuntimeException e) {
             said.report(finish, String.valueOf(e));
             return false;

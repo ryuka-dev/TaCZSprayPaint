@@ -42,9 +42,26 @@ public final class SkinAlgo {
     static int h32(int... xs) {
         int h = 0x811C9DC5;
         for (int x : xs) {
-            h = fmix(h ^ fmix(x + 0x9E3779B9));
+            h = fold(h, x);
         }
         return h;
+    }
+
+    // the same for three, four and six numbers, without an array for them each time (the noise takes eight a sample)
+    static int h32(int a, int b, int c) {
+        return fold(fold(fold(0x811C9DC5, a), b), c);
+    }
+
+    static int h32(int a, int b, int c, int d) {
+        return fold(h32(a, b, c), d);
+    }
+
+    static int h32(int a, int b, int c, int d, int e, int f) {
+        return fold(fold(fold(h32(a, b, c), d), e), f);
+    }
+
+    private static int fold(int h, int x) {
+        return fmix(h ^ fmix(x + 0x9E3779B9));
     }
 
     static double unit(int h) {
@@ -109,8 +126,9 @@ public final class SkinAlgo {
 
     /**
      * The arrays a composition works in and drops before it returns, kept for the next one on the same thread: each
-     * grows to the largest asked for and never shrinks, so it may be longer than what is in it, and none of them is
-     * ever handed out of this class. One belongs to one thread; a fresh one costs what the arrays cost before.
+     * grows to the largest asked for, so it may be longer than what is in it, and none of them is ever handed out of
+     * this class; past {@link #KEPT} samples they go after the composition ({@link #settle}), and all go with new
+     * resources ({@link #clear}). One belongs to one thread; a fresh one costs what the arrays cost before.
      */
     public static final class Work {
         private double[] lums = new double[0];
@@ -121,6 +139,46 @@ public final class SkinAlgo {
         private int[] colours = new int[0];
         /** The standing sample a rank starts at, for each rank from 1 to 255 that any sample reaches. */
         final double[] thresholds = new double[255];
+        /** Above how many samples the arrays are not kept past the composition that needed them. */
+        static final int KEPT = 1 << 20;
+
+        /** After a composition: lets go of any array grown past {@link #KEPT} (a rare large gun keeps nothing). */
+        public void settle() {
+            if (lums.length > KEPT) {
+                lums = new double[0];
+            }
+            if (raw.length > KEPT) {
+                raw = new double[0];
+            }
+            if (ordered.length > KEPT) {
+                ordered = new double[0];
+            }
+            if (ranks.length > KEPT) {
+                ranks = new int[0];
+            }
+            if (dirt.length > KEPT) {
+                dirt = new int[0];
+            }
+            if (colours.length > KEPT) {
+                colours = new int[0];
+            }
+        }
+
+        /** Lets go of every array (new resources, another world). */
+        public void clear() {
+            lums = new double[0];
+            raw = new double[0];
+            ordered = new double[0];
+            ranks = new int[0];
+            dirt = new int[0];
+            colours = new int[0];
+        }
+
+        /** How many samples each kept array holds at most, for a test. */
+        int capacity() {
+            return Math.max(Math.max(Math.max(lums.length, raw.length), Math.max(ordered.length, ranks.length)),
+                    Math.max(dirt.length, colours.length));
+        }
 
         double[] lums(int n) {
             return lums.length >= n ? lums : (lums = new double[n]);

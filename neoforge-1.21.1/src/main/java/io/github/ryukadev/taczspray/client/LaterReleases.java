@@ -22,6 +22,16 @@ public final class LaterReleases {
         pending.add(id);
     }
 
+    /** Whether this texture was let go of and is not given back yet. */
+    public static boolean waiting(ResourceLocation id) {
+        return pending.contains(id);
+    }
+
+    /** How many of the textures let go of and not given back yet are of these. */
+    public static long waiting(java.util.function.Predicate<ResourceLocation> of) {
+        return pending.stream().filter(of).count();
+    }
+
     /** Between frames: gives back what was let go of. */
     static void settle() {
         if (pending.isEmpty()) {
