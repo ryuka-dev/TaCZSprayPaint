@@ -81,7 +81,8 @@ public final class PerfText {
                 + mean(m, Meter.Seg.PREPARE) + ", draw up " + mean(m, Meter.Seg.DRAW_UP) + ", paint "
                 + mean(m, Meter.Seg.PAINT) + ", image " + mean(m, Meter.Seg.IMAGE) + ", upload "
                 + mean(m, Meter.Seg.UPLOAD) + ", extras " + mean(m, Meter.Seg.EXTRAS) + "; dropped "
-                + m.count(Meter.Seg.DROPPED));
+                + m.count(Meter.Seg.DROPPED) + "; units before the last " + m.count(Meter.Seg.UNIT) + ", mean "
+                + mean(m, Meter.Seg.UNIT) + " ms, max " + ms(m.mostNanos(Meter.Seg.UNIT)) + " ms");
         if (m == Meter.RENDER) {
             Meter e = Meter.ELSEWHERE;
             out.add("composing thread: composed " + e.count(Meter.Seg.COMPOSE) + ", mean " + mean(e, Meter.Seg.COMPOSE)

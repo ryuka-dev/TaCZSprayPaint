@@ -1183,7 +1183,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 || h instanceof DescribeTask d && d.follow != null
                 && d.follow.outcome == ComposeService.Outcome.DONE);
         if (timed && used && composedOne) {
-            meter.composedElsewhere(h.parts, h.timed, h.nanos);
+            if (!(ComposeService.INLINE && h instanceof ComposeTask c && c.composed != null)) {
+                meter.composedElsewhere(h.parts, h.timed, h.nanos);
+            }
+            // in line, a texture composed is counted once, with its making the game's (uploadOne)
         } else if (timed && (!used || o == ComposeService.Outcome.UNAVAILABLE
                 || o == ComposeService.Outcome.MEMORY)) {
             // worked or read for nothing: tried again later
@@ -1499,10 +1502,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             if (current(t)) {
                 data.remove(key.finish());
             }
+            droppedInLine(t);
             t.close();
             return;
         }
         if (!current(t) || made.containsKey(key)) {
+            droppedInLine(t);
             t.close();
             return;
         }
@@ -1536,10 +1541,17 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         } finally {
             shapeFrames = Map.of();
         }
-        Meter.RENDER.composed(started);
+        Meter.RENDER.composed(started, t.parts, t.timed, t.nanos);
         made.put(key, found);
         budget.add(key, found.bytes(), now);
         evict(now);
+    }
+
+    /** In line, a texture composed and not made the game's after all is counted as worked for nothing. */
+    private static void droppedInLine(ComposeTask t) {
+        if (ComposeService.INLINE) {
+            Meter.RENDER.add(Meter.Seg.DROPPED, t.nanos);
+        }
     }
 
     /**

@@ -188,6 +188,29 @@ public final class Meter {
         add(Seg.COMPOSE, nanos);
     }
 
+    /**
+     * The composition that began at {@code start} is over, and was composed earlier on this thread as one task
+     * ({@code parts}, {@code timed}, {@code nanos} as for {@link #composedElsewhere}): counted as one composition, its
+     * parts with this one's.
+     */
+    public void composed(long start, long[] parts, boolean[] timed, long nanos) {
+        for (int s = 0; s < SEGS; s++) {
+            if (timed[s]) {
+                pending[s] += parts[s];
+                touched[s] = true;
+            }
+        }
+        long now = System.nanoTime();
+        for (int s = 0; s < SEGS; s++) {
+            if (touched[s]) {
+                add(SEG_VALUES[s], pending[s]);
+                touched[s] = false;
+                pending[s] = 0;
+            }
+        }
+        add(Seg.COMPOSE, nanos + now - start);
+    }
+
     /** A gun with a finish was drawn with its own texture, for this reason. */
     public void waited(Wait why) {
         waits[why.ordinal()]++;
