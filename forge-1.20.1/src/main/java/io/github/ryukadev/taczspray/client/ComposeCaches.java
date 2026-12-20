@@ -44,6 +44,11 @@ final class ComposeCaches {
     JsonObject regions;
     /** The textures of the game's that painted finishes' tiles take. */
     final TilingTextures tilingTextures = new TilingTextures();
+    /**
+     * The arrays a composition works in and drops, kept for the next: as large as the largest composed yet. Nothing
+     * in them outlives a composition, so a new generation keeps them.
+     */
+    final SkinAlgo.Work work = new SkinAlgo.Work();
     /** Each finish read, by finish. */
     private final Map<String, Read> reads = new HashMap<>();
     /** The pictures composed with last, unpacked, by finish: only needed while a texture is made. */

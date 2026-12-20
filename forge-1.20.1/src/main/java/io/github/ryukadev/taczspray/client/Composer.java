@@ -465,7 +465,7 @@ final class Composer {
         try {
             return d.picture() != null
                     ? painted(job, far, caches, laps, texels, base.get()[0], width, height)
-                    : pattern(job, laps, texels, base.get()[0], width, height);
+                    : pattern(job, caches.work, laps, texels, base.get()[0], width, height);
         } catch (RuntimeException e) {
             // whatever a picture a server sent does to the composing, or texels a resource pack or the region cache
             // gave that do not fit: it costs that one finish and no more
@@ -474,7 +474,8 @@ final class Composer {
         }
     }
 
-    private static Composed pattern(Job job, Laps laps, SkinTexels texels, int[] base, int width, int height) {
+    private static Composed pattern(Job job, SkinAlgo.Work work, Laps laps, SkinTexels texels, int[] base, int width,
+                                    int height) {
         Key key = job.key();
         Description d = job.description();
         // the gun's texture drawn up n times: the paint in samples of about a quarter of a model unit, the rest of
@@ -482,7 +483,7 @@ final class Composer {
         int n = texels.scale;
         SkinAlgo.Prepared prepared = SkinAlgo.prepare(base, width, texels.expand(), texels.texelSize / n,
                 d.tileSize(), key.lod() ? d.lodPixel() : d.pixel(), SkinAlgo.strHash(key.finish()), job.wear(),
-                key.pattern(), key.wearNo(), d.side());
+                key.pattern(), key.wearNo(), d.side(), work);
         laps.lap(Meter.Seg.PREPARE);
         int[] argb = SkinAlgo.drawUp(base, width, height, n);
         laps.lap(Meter.Seg.DRAW_UP);
@@ -562,7 +563,7 @@ final class Composer {
         // worn as a pattern on this gun is, however finely the picture is drawn
         SkinAlgo.Prepared prepared = SkinAlgo.preparePicture(base, samples, texels.texelSize / texels.scale, picture,
                 pictureWidth, readiness, lit, tiling, tilingShade, SkinAlgo.strHash(key.finish()), job.wear(),
-                key.wearNo());
+                key.wearNo(), caches.work);
         laps.lap(Meter.Seg.PREPARE);
         int[] argb = SkinAlgo.drawUp(base, width, height, n);
         laps.lap(Meter.Seg.DRAW_UP);
