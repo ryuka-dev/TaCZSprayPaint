@@ -119,7 +119,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * composed from ({@link Composer.Job}); and whether it lands on the gun here ({@link Composer#lands}): one that
      * does not is drawn as the gun is, and does nothing of its own.
      */
-    private record Read(Composer.Description description, RegionSource.Models models, boolean lands) {
+    private record Read(Composer.Description description, RegionSource.Models models, boolean lands, long epoch) {
     }
 
     /**
@@ -327,9 +327,14 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** Composing's side, which alone keeps what composing read ({@link ComposeWorker}). */
     private final ComposeWorker worker = new ComposeWorker();
     /** Finishes whose files could not be read just now, and when to read them again. */
-    private final Backoff<String> readsPutOff = new Backoff<>();
+    private final Backoff<String> readsPutOff = new Backoff<>(true);
     /** Textures that could not be composed just now (the resources could not be read), and when to try again. */
-    private final Backoff<Composer.Key> composingPutOff = new Backoff<>();
+    private final Backoff<Composer.Key> composingPutOff = new Backoff<>(false);
+    /**
+     * Whether the composing just tried worked or read a file before it could not be used: it then took this frame's
+     * turn, as one composed would.
+     */
+    private boolean tookTurn;
     /** What composing has to say, logged once each here. */
     private final Composer.Warnings said = new Composer.Warnings();
     private final Composer.Laps laps = this::lap;
@@ -339,10 +344,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private final Map<String, Long> lookGenerations = new HashMap<>();
     private final Set<String> reported = new HashSet<>();
     /**
-     * The textures of the game's that painted finishes' shapes take, and the studio asks about; composing has its
-     * own ({@link ComposeCaches}).
+     * How many frames each texture of the game's the studio asked about has, and how large they are made, {count,
+     * width, height}; empty for one that does not read. From each file's first bytes and {@code .mcmeta} alone.
      */
-    private final TilingTextures tilingTextures = new TilingTextures(false);
+    private final Map<String, Optional<int[]>> tileSizes = new HashMap<>();
     /** Development: the textures composed, and of them those TaCZ draws from elsewhere than the region's files say. */
     private long placesChecked;
     private long placesMissed;
@@ -517,9 +522,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             }
             long started = Meter.RENDER.begin();
             lapAt = started;
+            long opened = ComposeFiles.opened();
+            tookTurn = false;
             found = make(key, finish.wear());
             if (found == PENDING) {
-                // drawn as it is until its region is ready; nothing composed, so no turn taken
+                // drawn as it is until its region is ready, its files can be read or what was read holds; when a
+                // file was read or anything composed for it, that was this frame's turn all the same
+                if (tookTurn || ComposeFiles.opened() != opened) {
+                    Meter.RENDER.add(Meter.Seg.DROPPED, System.nanoTime() - started);
+                    composedAt = Util.getMillis();
+                }
                 Meter.RENDER.waited(Meter.Wait.PENDING);
                 return null;
             }
@@ -611,6 +623,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         } catch (ResourceUnavailable e) {
             composingPutOff.failed(key, now);
             return PENDING;
+        } catch (ComposeFiles.Swapping | ComposeWorker.Stale e) {
+            return PENDING;
         }
         composingPutOff.done(key);
         if (bytes == 0) {
@@ -690,15 +704,30 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (composingPutOff.waiting(key, now)) {
             return PENDING;
         }
+        if (read.epoch() != ComposeFiles.epoch().now()) {
+            // read from packs since swapped: read again before anything is composed of it
+            data.remove(key.finish());
+            return PENDING;
+        }
         checkPlace(key, read.models());
         Composer.Composed composed;
         try {
-            composed = worker.compose(new Composer.Job(key, wear, read.description(), read.models(), generation), said,
-                    laps);
+            composed = worker.compose(new Composer.Job(key, wear, read.description(), read.models(), generation,
+                    read.epoch()), said, laps);
         } catch (ResourceUnavailable e) {
-            // the resources could not be read just now: drawn as it is, and tried again later; nothing kept
+            // the resources would not give a file just now: drawn as it is, and tried again later; nothing kept
             said.take();
             composingPutOff.failed(key, now);
+            return PENDING;
+        } catch (ComposeFiles.Swapping e) {
+            // the packs were swapped as it was composed, or since its finish was read: read and composed again, not
+            // counted as a try
+            said.take();
+            tookTurn = true;
+            data.remove(key.finish());
+            return PENDING;
+        } catch (ComposeWorker.Stale e) {
+            said.take();
             return PENDING;
         }
         composingPutOff.done(key);
@@ -911,7 +940,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         Optional<GunShapes> found = ready == null ? null : ready.shapes();
         if (found == null) {
             Map<String, TilingFrames> plain = new HashMap<>();
-            found = Optional.ofNullable(GunShapes.of(of, tilingTextures::of, shape -> {
+            found = Optional.ofNullable(GunShapes.of(of, this::shapeTexture, shape -> {
                 try {
                     TilingFrames frames = plain.computeIfAbsent(shape.texture(),
                             t -> TilingFrames.of(shape.strip(), null));
@@ -924,6 +953,19 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             shapes.put(finish, new Ready(look, found));
         }
         return found;
+    }
+
+    /**
+     * The frames of a texture of the game's a shape takes, as composing reads them; null when it does not read, or
+     * could not be read just now (the shape is then drawn without it until its finish is composed again).
+     */
+    @Nullable
+    private TilingFrames shapeTexture(String texture, @Nullable int[] colours) {
+        try {
+            return worker.tiling(texture, colours, generation);
+        } catch (ResourceUnavailable | ComposeFiles.Swapping | ComposeWorker.Stale e) {
+            return null;
+        }
     }
 
     /** The game's image of composed pixels, made for a texture ({@link NativeImages}). */
@@ -977,7 +1019,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     /** Between frames: lets go of the textures over what is kept that have gone idle since one was last composed. */
     public void tidy() {
-        evict(Util.getMillis());
+        long now = Util.getMillis();
+        evict(now);
+        readsPutOff.tidy(now);
+        composingPutOff.tidy(now);
     }
 
     private void evict(long now) {
@@ -1012,9 +1057,17 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         try {
             read = read(finish, look);
         } catch (ResourceUnavailable e) {
-            // its files could not be read just now: drawn as it is, and read again later; nothing kept or said
+            // the resources would not give its files just now: drawn as it is, and read again later; after three
+            // tries, it is not drawn until the resources change, said once
             said.take();
-            readsPutOff.failed(finish, now);
+            if (readsPutOff.failed(finish, now) >= 0) {
+                throw RegionPending.NOW;
+            }
+            report(finish, "the game's resources would not give its files: " + e.getMessage());
+            read = Optional.empty();
+        } catch (ComposeFiles.Swapping | ComposeWorker.Stale e) {
+            // read while the packs were swapped: read again, not counted as a try
+            said.take();
             throw RegionPending.NOW;
         } finally {
             sayWhatWasSaid();
@@ -1049,7 +1102,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             throw RegionPending.NOW;
         }
         return worker.describe(head.get(), ready.models(), said)
-                .map(d -> new Read(d.description(), ready.models(), d.lands()));
+                .map(d -> new Read(d.description(), ready.models(), d.lands(), d.epoch()));
     }
 
     /**
@@ -1136,7 +1189,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * How many frames a texture of the game's that a tile names has; -1 when it cannot be read.
      */
     public int framesOf(String texture) {
-        return tilingTextures.framesOf(texture);
+        return tileSize(texture).map(s -> s[0]).orElse(-1);
     }
 
     /**
@@ -1145,7 +1198,42 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      */
     @Nullable
     public int[] frameSizeOf(String texture) {
-        return tilingTextures.frameSizeOf(texture);
+        return tileSize(texture).map(s -> new int[]{s[1], s[2]}).orElse(null);
+    }
+
+    /**
+     * {count, width, height} of a texture of the game's as a tile takes it, from its first bytes and {@code .mcmeta};
+     * empty when it does not read. Kept until the resources change; one the resources would not give just now is not
+     * kept, and is read again when next asked.
+     */
+    private Optional<int[]> tileSize(String texture) {
+        Optional<int[]> found = tileSizes.get(texture);
+        if (found != null) {
+            return found;
+        }
+        ResourceLocation id = TilingTextures.resource(texture);
+        int[][] size = new int[1][];
+        try {
+            ComposeFiles.Read read = id == null ? null : ComposeFiles.readAnimated(id, ComposeFiles.TILE_BYTES,
+                    (head, animation) -> {
+                        try {
+                            size[0] = TilingTextures.sizeOf(TilingFrames.pngSize(head), animation);
+                        } catch (java.io.IOException | RuntimeException e) {
+                            throw new ComposeFiles.BadFile(String.valueOf(e.getMessage()));
+                        }
+                        return false;
+                    });
+            found = read == null ? Optional.empty() : Optional.of(size[0]);
+        } catch (ResourceUnavailable | ComposeFiles.Swapping e) {
+            return Optional.empty();
+        } catch (RuntimeException e) {
+            found = Optional.empty();
+        }
+        if (tileSizes.size() >= TilingTextures.KEPT) {
+            tileSizes.clear();
+        }
+        tileSizes.put(texture, found);
+        return found;
     }
 
     /**
@@ -1278,6 +1366,6 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         reported.clear();
         placesSaid.clear();
         looseTiles.clear();
-        tilingTextures.forget();
+        tileSizes.clear();
     }
 }

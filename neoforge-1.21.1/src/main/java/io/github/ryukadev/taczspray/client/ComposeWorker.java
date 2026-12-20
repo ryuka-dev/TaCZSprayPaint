@@ -7,22 +7,27 @@ import javax.annotation.Nullable;
 import java.util.Optional;
 
 /**
- * Composing's side: reads the finishes ({@link Composer#head}, {@link Composer#describe}), composes their textures
- * and says how large one will be, from what it is handed alone, and owns the {@link ComposeCaches} it keeps between
- * them; nothing else touches those. It touches nothing the rest of the mod or the game owns but the resources, read
- * as {@link ComposeFiles} reads them, and hands back what it has to say.
+ * Composing's side: reads the finishes ({@link Composer#head}, {@link Composer#describe}), composes their textures,
+ * says how large one will be and gives the textures of the game's a finish's shapes take, from what it is handed
+ * alone, and owns the {@link ComposeCaches} it keeps between them; nothing else touches those. It touches nothing the
+ * rest of the mod or the game owns but the resources, read as {@link ComposeFiles} reads them, and hands back what it
+ * has to say.
  *
- * <p>Each answer is of the resources as one epoch holds them ({@link ResourceEpoch}): when they were swapped while
- * it was worked out, it is not given ({@link ResourceUnavailable}, as for a file that could not be read just now)
- * and what was kept of the old ones is dropped before the next.
+ * <p>Each answer is of the resources as one epoch holds them ({@link ResourceEpoch}): when they were swapped while it
+ * was worked out, it is not given ({@link ComposeFiles.Swapping}: asked again, not counted as a try) and what was
+ * kept of the old ones is dropped before the next. A finish read is of the epoch it was read in ({@link
+ * Described#epoch}), and a job is composed only in that epoch ({@link Composer.Job#epoch}): otherwise the finish is
+ * to be read again. A job of a generation forgotten since is refused ({@link Stale}), not done.
  *
  * <p>One thread at a time, and the same one throughout.
  */
 final class ComposeWorker {
     private final ComposeCaches caches = new ComposeCaches();
 
-    /** A finish read, and whether it lands on the gun as its region is now. */
-    record Described(Composer.Description description, boolean lands) {
+    /**
+     * A finish read, whether it lands on the gun as its region is now, and the resource epoch it was read in.
+     */
+    record Described(Composer.Description description, boolean lands, long epoch) {
     }
 
     /** What a finish's files say of the region it paints; empty when it cannot be read (said why). */
@@ -33,19 +38,31 @@ final class ComposeWorker {
 
     /**
      * The rest of a finish, and whether it lands on the gun as the region's {@code models} are; empty when it cannot
-     * be read (said why).
+     * be read (said why). The head given must be as its files say in this epoch: when they say otherwise now (read
+     * in another), it is not given.
      */
     Optional<Described> describe(Composer.Head head, RegionSource.Models models, Composer.Warnings said) {
         long e = begin(head.source().generation());
-        Optional<Described> out = Composer.describe(head, caches, said)
-                .map(d -> new Described(d, Composer.lands(d, models, caches, said)));
+        // read in this epoch as it was given, or the head given is of other packs than these
+        Optional<Composer.Head> now = Composer.head(head.source(), caches, said);
+        if (now.isEmpty() || !now.get().region().equals(head.region())) {
+            throw new ComposeFiles.Swapping(head.source().finish());
+        }
+        Optional<Described> out = Composer.describe(now.get(), caches, said)
+                .map(d -> new Described(d, Composer.lands(d, models, caches, said), e));
         return sound(e, out);
     }
 
-    /** The texture of a job ({@link Composer#compose}); null when it cannot be composed (said why). */
+    /**
+     * The texture of a job ({@link Composer#compose}); null when it cannot be composed (said why). Not composed in
+     * another epoch than its finish was read in ({@link ComposeFiles.Swapping}): the finish is to be read again.
+     */
     @Nullable
     Composer.Composed compose(Composer.Job job, Composer.Warnings said, Composer.Laps laps) {
         long e = begin(job.generation());
+        if (job.epoch() != e) {
+            throw new ComposeFiles.Swapping(job.key().finish());
+        }
         return sound(e, Composer.compose(job, caches, said, laps));
     }
 
@@ -54,6 +71,19 @@ final class ComposeWorker {
                   boolean shaders) {
         long e = begin(generation);
         return sound(e, Composer.estimate(key, d, models, caches, shaders));
+    }
+
+    /**
+     * The frames of a texture of the game's a finish's shape takes, laid on these colours (null for its own); null
+     * when it does not read ({@link TilingTextures#of}).
+     *
+     * @throws ResourceUnavailable          when it could not be read just now
+     * @throws ComposeFiles.Swapping when the resources were being swapped
+     */
+    @Nullable
+    TilingFrames tiling(String texture, @Nullable int[] colours, long generation) {
+        long e = begin(generation);
+        return sound(e, caches.tilingTextures.of(texture, colours));
     }
 
     /** Everything was forgotten: what is kept goes now rather than with the next job, which may be long in coming. */
@@ -78,7 +108,7 @@ final class ComposeWorker {
     /** What was worked out in epoch {@code e}, when the resources were not swapped meanwhile. */
     private static <T> T sound(long e, T out) {
         if (!ComposeFiles.epoch().sound(e)) {
-            throw new ResourceUnavailable("the resources", new IllegalStateException("reloaded while being read"));
+            throw new ComposeFiles.Swapping("what was read");
         }
         return out;
     }

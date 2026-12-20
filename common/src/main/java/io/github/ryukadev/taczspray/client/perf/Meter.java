@@ -34,7 +34,12 @@ public final class Meter {
         /** A moving finish's painted box given to the graphics card again. */
         REPAINT_UPLOAD(true),
         /** A shader pack's maps for a painted gun made the first time it is drawn under one. */
-        PBR(true);
+        PBR(true),
+        /**
+         * Reading or composing whose result could not be used: the resources would not give a file, or were swapped
+         * meanwhile. Tried again later.
+         */
+        DROPPED(true);
 
         final boolean inFrame;
 

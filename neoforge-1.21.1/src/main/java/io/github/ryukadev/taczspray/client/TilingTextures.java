@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import io.github.ryukadev.taczspray.Tiling;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.region.ResourceUnavailable;
+import net.minecraft.Util;
 import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
 import net.minecraft.client.resources.metadata.animation.FrameSize;
 import net.minecraft.resources.ResourceLocation;
@@ -12,7 +13,6 @@ import javax.annotation.Nullable;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.SequenceInputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -26,12 +26,13 @@ import java.util.Set;
  * The textures of the game's that painted finishes' tiles take, read from the game's resources as they are now (a
  * resource pack's lava is the tile's too), each the first time a finish needs it. Kept twice over: as the texture has
  * them, by name, and laid on a tile's colours, by name and colours; of each, those used last, up to about
- * {@value #KEPT_BYTES} bytes. One thread only: composing has one of its own ({@link ComposeCaches}), and the shapes
- * and the studio another, on the render thread.
+ * {@value #KEPT_BYTES} bytes. Composing's alone ({@link ComposeCaches}), on its one thread; the studio asks only how
+ * many frames a texture has and how large they are, which {@link #sizeOf} works out from the file's first bytes.
  *
- * <p>Read as composing reads ({@link ComposeFiles}). A texture that could not be read just now is not kept as one
- * that cannot be read: for composing it is thrown on ({@link ResourceUnavailable}) and read again later; for the
- * others it is as one that did not read, until the resources change, as it always was.
+ * <p>Read as composing reads ({@link ComposeFiles}). A texture that could not be read just now ({@link
+ * ResourceUnavailable}) is thrown on, nothing kept of it, and read again after a while ({@link Backoff}); after three
+ * tries it is kept as one that does not read, until the resources change. One that is no good (its {@code .mcmeta},
+ * its size, its pixels) is kept so at once, and shows as painted, said once.
  */
 final class TilingTextures {
     /** A frame larger than this a side is not taken. */
@@ -52,16 +53,8 @@ final class TilingTextures {
     private long plainBytes;
     private long colouredBytes;
     private final Set<String> reported = new HashSet<>();
-    /** Whether a texture that could not be read just now is thrown on rather than kept as not read. */
-    private final boolean throwUnavailable;
-
-    /**
-     * @param throwUnavailable whether a texture that could not be read just now is thrown on ({@link
-     *                         ResourceUnavailable}), nothing kept of it, rather than kept as one that does not read
-     */
-    TilingTextures(boolean throwUnavailable) {
-        this.throwUnavailable = throwUnavailable;
-    }
+    /** Textures that could not be read just now, and when to read them again. */
+    private final Backoff<String> putOff = new Backoff<>(true);
 
     /**
      * The frames a texture of the game's has, laid on these colours (null for its own); null when it cannot be read
@@ -92,15 +85,22 @@ final class TilingTextures {
     private TilingFrames plain(String texture) {
         Optional<TilingFrames> found = plain.get(texture);
         if (found == null) {
+            long now = Util.getMillis();
+            if (putOff.waiting(texture, now)) {
+                throw new ResourceUnavailable(texture, new IllegalStateException("could not be read a while ago"));
+            }
             try {
                 found = Optional.of(load(texture));
+                putOff.done(texture);
+            } catch (ComposeFiles.Swapping e) {
+                throw e;
             } catch (ResourceUnavailable e) {
-                if (throwUnavailable) {
+                if (putOff.failed(texture, now) >= 0) {
                     throw e;
                 }
                 if (reported.add(texture)) {
-                    TaczSpray.LOG.warn("A finish's tile shows as painted: the texture {} could not be read ({})",
-                            texture, e.toString());
+                    TaczSpray.LOG.warn("A finish's tile shows as painted: the game's resources would not give the "
+                            + "texture {} ({})", texture, e.toString());
                 }
                 found = Optional.empty();
             } catch (IOException | RuntimeException e) {
@@ -121,17 +121,31 @@ final class TilingTextures {
         return found.orElse(null);
     }
 
-    /** How many frames a texture of the game's has; -1 when it cannot be read. */
-    int framesOf(String texture) {
-        TilingFrames frames = plain(texture);
-        return frames == null ? -1 : frames.count();
+    /**
+     * How many frames a texture of the game's has once a tile takes it, and how large each is made, {count, width,
+     * height}, from the file's size and its {@code .mcmeta} alone.
+     *
+     * @throws IOException when a tile does not take it (too large, of frames that do not fill it, too many)
+     */
+    static int[] sizeOf(int[] size, AnimationMetadataSection animation) throws IOException {
+        FrameSize frame = animation.calculateFrameSize(size[0], size[1]);
+        if ((long) size[0] * size[1] > MAX_PIXELS || frame.width() > MAX_FRAME_SIDE
+                || frame.height() > MAX_FRAME_SIDE) {
+            throw new IOException(size[0] + "x" + size[1] + " in frames of " + frame.width() + "x"
+                    + frame.height() + " is too large for a tile");
+        }
+        try {
+            int[] game = TilingFrames.gameSize(size[0], size[1], frame.width(), frame.height());
+            return new int[]{game[0], TilingFrames.GAME_WIDTH, game[1]};
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage());
+        }
     }
 
-    /** How large a frame of a texture of the game's is, made as wide as it is taken; null when it cannot be read. */
+    /** The resource a tile's texture names; null when it names none. */
     @Nullable
-    int[] frameSizeOf(String texture) {
-        TilingFrames frames = plain(texture);
-        return frames == null ? null : new int[]{frames.width(), frames.height()};
+    static ResourceLocation resource(String texture) {
+        return ResourceLocation.tryParse(Tiling.resource(texture));
     }
 
     /** New resources, or new finishes: every texture is read again. */
@@ -141,34 +155,36 @@ final class TilingTextures {
         plainBytes = 0;
         colouredBytes = 0;
         reported.clear();
+        putOff.clear();
     }
 
     private TilingFrames load(String texture) throws IOException {
-        ResourceLocation id = ResourceLocation.tryParse(Tiling.resource(texture));
+        ResourceLocation id = resource(texture);
         if (id == null) {
             throw new IOException("\"" + texture + "\" is not a texture's name");
         }
-        ComposeFiles.Read read = ComposeFiles.readAnimated(id);
+        // the size first, from the file's header: a texture too large, or of too many or too large frames once made
+        // 16 wide, is refused before the rest of it is read, or any of it decoded
+        int[][] checked = new int[1][];
+        ComposeFiles.Read read = ComposeFiles.readAnimated(id, ComposeFiles.TILE_BYTES, (head, animation) -> {
+            try {
+                checked[0] = TilingFrames.pngSize(head);
+                sizeOf(checked[0], animation);
+            } catch (IOException | RuntimeException e) {
+                throw new ComposeFiles.BadFile(String.valueOf(e.getMessage()));
+            }
+            return true;
+        });
         if (read == null) {
             throw new IOException("there is no " + id);
         }
         AnimationMetadataSection animation = read.animation();
+        int[] size = checked[0];
+        FrameSize frame = animation.calculateFrameSize(size[0], size[1]);
         int[] argb;
         int width;
         try (InputStream in = new ByteArrayInputStream(read.bytes())) {
-            // the size first, from the file's header: a texture too large, or of too many or too large frames once
-            // made 16 wide, is refused before any of it is decoded
-            byte[] head = in.readNBytes(24);
-            int[] size = TilingFrames.pngSize(head);
-            FrameSize frame = animation.calculateFrameSize(size[0], size[1]);
-            if ((long) size[0] * size[1] > MAX_PIXELS || frame.width() > MAX_FRAME_SIDE
-                    || frame.height() > MAX_FRAME_SIDE) {
-                throw new IOException(size[0] + "x" + size[1] + " in frames of " + frame.width() + "x"
-                        + frame.height() + " is too large for a tile");
-            }
-            TilingFrames.gameSize(size[0], size[1], frame.width(), frame.height());
-            try (NativeImage image = NativeImage.read(NativeImage.Format.RGBA,
-                    new SequenceInputStream(new ByteArrayInputStream(head), in))) {
+            try (NativeImage image = NativeImage.read(NativeImage.Format.RGBA, in)) {
                 width = image.getWidth();
                 int height = image.getHeight();
                 if (width != size[0] || height != size[1]) {

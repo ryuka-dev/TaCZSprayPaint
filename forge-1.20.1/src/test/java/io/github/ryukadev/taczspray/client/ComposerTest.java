@@ -88,7 +88,7 @@ class ComposerTest {
     private static Composer.Job job(Composer.Description d, RegionSource.Models models, double wear, boolean lod) {
         Composer.Key key = new Composer.Key("g_stripes", "stripes", GUN, lod, Double.doubleToLongBits(wear), 3, 7,
                 false);
-        return new Composer.Job(key, wear, d, models, 1);
+        return new Composer.Job(key, wear, d, models, 1, 0);
     }
 
     private static RegionSource.Models models(SkinTexels main, SkinTexels lod) {

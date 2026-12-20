@@ -16,6 +16,7 @@ import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.Tiling;
 import io.github.ryukadev.taczspray.client.perf.Meter;
 import io.github.ryukadev.taczspray.client.region.ResourceUnavailable;
+import net.minecraft.Util;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -124,8 +125,10 @@ final class Composer {
      * @param wear       how worn the gun is ({@code key.wear} as a number)
      * @param models     the region the finish paints, as it was when the job was made
      * @param generation as {@link Source#generation}: what the caches kept of another is not used
+     * @param epoch      the resource epoch the description was read in: composed only in that one
      */
-    record Job(Key key, double wear, Description description, RegionSource.Models models, long generation) {
+    record Job(Key key, double wear, Description description, RegionSource.Models models, long generation,
+               long epoch) {
     }
 
     /**
@@ -191,7 +194,9 @@ final class Composer {
      * the finish cannot be read (said why).
      */
     static Optional<Head> head(Source source, ComposeCaches caches, Warnings said) {
-        caches.at(source.generation());
+        if (!caches.at(source.generation())) {
+            throw ComposeWorker.Stale.NOW;
+        }
         ComposeCaches.Read read = caches.read(source);
         if (read.head == null) {
             read.head = source.kind() == Kind.PATTERN ? patternHead(source, said) : lookHead(source, caches, said);
@@ -205,7 +210,9 @@ final class Composer {
      */
     static Optional<Description> describe(Head head, ComposeCaches caches, Warnings said) {
         Source source = head.source();
-        caches.at(source.generation());
+        if (!caches.at(source.generation())) {
+            throw ComposeWorker.Stale.NOW;
+        }
         ComposeCaches.Read read = caches.read(source);
         if (read.description == null) {
             read.description = source.kind() == Kind.PATTERN ? patternDescription(head, said)
@@ -218,7 +225,7 @@ final class Composer {
         String finish = source.finish();
         String dir = DATA + finish + "/";
         try {
-            byte[] meta = ComposeFiles.read(TaczSpray.id(dir + "finish.json"));
+            byte[] meta = ComposeFiles.read(TaczSpray.id(dir + "finish.json"), ComposeFiles.JSON_BYTES);
             if (meta == null) {
                 said.report(finish, "no " + TaczSpray.MOD_ID + ":" + dir + "finish.json");
                 return Optional.empty();
@@ -240,7 +247,7 @@ final class Composer {
                 throw new IOException("bad texels directory " + from);
             }
             return Optional.of(new Head(source, from, json, null));
-        } catch (ResourceUnavailable e) {
+        } catch (ResourceUnavailable | ComposeFiles.Swapping e) {
             // not read just now: read again later, nothing said or kept
             throw e;
         } catch (IOException | RuntimeException e) {
@@ -254,13 +261,13 @@ final class Composer {
         String dir = DATA + finish + "/";
         JsonObject json = head.json();
         try {
-            int[][] tile = readImage(TaczSpray.id(dir + "pattern.png"))
+            int[][] tile = readImage(TaczSpray.id(dir + "pattern.png"), ComposeFiles.PATTERN_BYTES)
                     .orElseThrow(() -> new IOException("no pattern.png"));
             return Optional.of(new Description(head, tile[0], tile[1][0], json.get("pixel").getAsDouble(),
                     json.get("lod_pixel").getAsDouble(), anim(json),
                     json.has("projection") && "side".equals(json.get("projection").getAsString()), material(json),
                     null, null, CustomFinish.glass(json), List.of(), Reactions.NONE, List.of(), null, List.of()));
-        } catch (ResourceUnavailable e) {
+        } catch (ResourceUnavailable | ComposeFiles.Swapping e) {
             // not read just now: read again later, nothing said or kept
             throw e;
         } catch (IOException | RuntimeException e) {
@@ -285,7 +292,7 @@ final class Composer {
         String gun = finish.substring(0, finish.length() - suffix.length());
         try {
             if (caches.regions == null) {
-                byte[] r = ComposeFiles.read(TaczSpray.id(DATA + "regions.json"));
+                byte[] r = ComposeFiles.read(TaczSpray.id(DATA + "regions.json"), ComposeFiles.JSON_BYTES);
                 if (r == null) {
                     throw new IOException("no " + DATA + "regions.json");
                 }
@@ -301,7 +308,7 @@ final class Composer {
                 throw new IOException("bad texels directory " + from);
             }
             return Optional.of(new Head(source, from, null, gun));
-        } catch (ResourceUnavailable e) {
+        } catch (ResourceUnavailable | ComposeFiles.Swapping e) {
             // not read just now: read again later, nothing said or kept
             throw e;
         } catch (IOException | RuntimeException e) {
@@ -422,7 +429,9 @@ final class Composer {
      */
     @Nullable
     static Composed compose(Job job, ComposeCaches caches, Warnings said, Laps laps) {
-        caches.at(job.generation());
+        if (!caches.at(job.generation())) {
+            throw ComposeWorker.Stale.NOW;
+        }
         Key key = job.key();
         Description d = job.description();
         RegionSource.Models region = job.models();
@@ -450,7 +459,7 @@ final class Composer {
             said.report(finish + (key.lod() ? " (lod)" : ""), "the finish has no texels for this model");
             return null;
         }
-        Optional<int[][]> base = caches.bases.computeIfAbsent(key.original(), o -> readTexture(o, said));
+        Optional<int[][]> base = base(key.original(), texels, caches, said);
         while (caches.bases.size() > ComposeCaches.BASES) {
             caches.bases.remove(caches.bases.keySet().iterator().next());
         }
@@ -469,7 +478,7 @@ final class Composer {
             return d.picture() != null
                     ? painted(job, far, caches, laps, texels, base.get()[0], width, height)
                     : pattern(job, caches.work, laps, texels, base.get()[0], width, height);
-        } catch (ResourceUnavailable e) {
+        } catch (ResourceUnavailable | ComposeFiles.Swapping e) {
             // not read just now: read again later, nothing said or kept
             throw e;
         } catch (RuntimeException e) {
@@ -717,7 +726,7 @@ final class Composer {
                 } else if (d.far() != null) {
                     n = Math.max(n, Picture.times(d.far().width(), d.far().height(), width, height));
                 }
-            } catch (ResourceUnavailable e) {
+            } catch (ResourceUnavailable | ComposeFiles.Swapping e) {
                 throw e;
             } catch (RuntimeException e) {
                 // one that does not unpack or fit is not composed either
@@ -882,17 +891,50 @@ final class Composer {
     // ---- the game's images
 
     /**
+     * A gun's own texture, read once and kept ({@link ComposeCaches#bases}). One the resources would not give just now
+     * is read again after a while, whichever key asks for it ({@link ComposeCaches#basesPutOff}); after three tries it
+     * is kept as not there until the resources change, said once.
+     *
+     * @throws ResourceUnavailable while it is not to be read yet, or could not be read just now
+     */
+    private static Optional<int[][]> base(ResourceLocation texture, SkinTexels texels, ComposeCaches caches,
+                                          Warnings said) {
+        Optional<int[][]> kept = caches.bases.get(texture);
+        if (kept != null) {
+            return kept;
+        }
+        long now = Util.getMillis();
+        if (caches.basesPutOff.waiting(texture, now)) {
+            throw new ResourceUnavailable(texture.toString(),
+                    new IllegalStateException("could not be read a while ago"));
+        }
+        Optional<int[][]> read;
+        try {
+            read = readTexture(texture, texels, said);
+            caches.basesPutOff.done(texture);
+        } catch (ResourceUnavailable e) {
+            if (caches.basesPutOff.failed(texture, now) >= 0) {
+                throw e;
+            }
+            said.report(texture.toString(), "the game's resources would not give it: " + e.getMessage());
+            read = Optional.empty();
+        }
+        caches.bases.put(texture, read);
+        return read;
+    }
+
+    /**
      * A gun's own texture, from the player's game. TaCZ binds the file's own location ("tacz:textures/gun/uv/x.png":
      * its display loader turns "tacz:gun/uv/x" into that), so it is read as it is.
      */
-    private static Optional<int[][]> readTexture(ResourceLocation texture, Warnings said) {
+    private static Optional<int[][]> readTexture(ResourceLocation texture, SkinTexels texels, Warnings said) {
         try {
-            Optional<int[][]> image = readImage(texture);
+            Optional<int[][]> image = readImage(texture, ComposeFiles.textureBytes(texels.width, texels.height));
             if (image.isEmpty()) {
                 said.report(texture.toString(), "no such texture among the resources");
             }
             return image;
-        } catch (IOException | ComposeFiles.TooLong e) {
+        } catch (IOException | ComposeFiles.BadFile e) {
             // the file's own: kept as such until the resources change (one that could not be read just now is not)
             said.report(texture.toString(), e.toString());
             return Optional.empty();
@@ -903,11 +945,13 @@ final class Composer {
      * {pixels as ARGB row by row, {width, height}}, or empty when there is no such resource; read as composing reads
      * ({@link ComposeFiles}).
      */
-    private static Optional<int[][]> readImage(ResourceLocation location) throws IOException {
-        byte[] bytes = ComposeFiles.read(location);
+    private static Optional<int[][]> readImage(ResourceLocation location, int maxBytes) throws IOException {
+        byte[] bytes = ComposeFiles.read(location, maxBytes);
         if (bytes == null) {
             return Optional.empty();
         }
+        // its size from its header: one of more pixels than any gun's texture is refused before it is decoded
+        ComposeFiles.imageSize(location, bytes);
         return Optional.of(decode(new ByteArrayInputStream(bytes)));
     }
 

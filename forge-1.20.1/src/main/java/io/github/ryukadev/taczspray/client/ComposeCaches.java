@@ -43,11 +43,16 @@ final class ComposeCaches {
     private long epoch = -1;
     /** The guns' own textures, by where they are, used last kept. */
     final Map<ResourceLocation, Optional<int[][]>> bases = new LinkedHashMap<>(16, 0.75f, true);
+    /**
+     * The guns' own textures the resources would not give just now, and when to read them again: shared by every key
+     * that asks for one, so that one bad file is read once a while, not once a key.
+     */
+    final Backoff<ResourceLocation> basesPutOff = new Backoff<>(true);
     /** {@code finishes/regions.json}: each gun's shell and full regions, read when a look first needs it. */
     @Nullable
     JsonObject regions;
     /** The textures of the game's that painted finishes' tiles take. */
-    final TilingTextures tilingTextures = new TilingTextures(true);
+    final TilingTextures tilingTextures = new TilingTextures();
     /**
      * The arrays a composition works in and drops, kept for the next: as large as the largest composed yet, up to
      * {@link SkinAlgo.Work#KEPT} samples. Nothing in them outlives a composition; a new generation lets them go all
@@ -96,6 +101,7 @@ final class ComposeCaches {
     /** Drops what was read of the resources, and the finishes read (some of them from the resources). */
     private void dropResources() {
         bases.clear();
+        basesPutOff.clear();
         regions = null;
         tilingTextures.forget();
         reads.clear();
