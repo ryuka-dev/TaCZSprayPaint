@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Draws each painted gun with its own texture: the gun's texture from the player's game, with the finish's pattern,
@@ -99,12 +100,18 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * costs by itself, to measure composing against. Read once, at start.
      */
     static final boolean COMPOSE_STUB = Boolean.getBoolean("taczspray.dev.composeStub");
+    /**
+     * Development ({@code -Dtaczspray.dev.texturePlaces=true}): say in the log, once each, where TaCZ draws a painted
+     * gun from elsewhere than its region's files name. They are counted either way ({@link #places}).
+     */
+    private static final boolean SAY_PLACES = Boolean.getBoolean("taczspray.dev.texturePlaces");
 
     /**
      * A finish read, and the region it paints as it was when its region was ready: what each of its textures is
-     * composed from ({@link Composer.Job}).
+     * composed from ({@link Composer.Job}); and whether it lands on the gun here ({@link Composer#lands}): one that
+     * does not is drawn as the gun is, and does nothing of its own.
      */
-    private record Read(Composer.Description description, RegionSource.Models models) {
+    private record Read(Composer.Description description, RegionSource.Models models, boolean lands) {
     }
 
     /**
@@ -398,7 +405,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** What a finish does of its own; nothing for one not drawn yet, which is then not in a hand. */
     Reactions reactions(Finish finish) {
         Optional<Read> known = data.get(finish.id());
-        return known == null || known.isEmpty() ? Reactions.NONE : known.get().description().reactions();
+        return known == null || known.isEmpty() || !known.get().lands() ? Reactions.NONE
+                : known.get().description().reactions();
     }
 
     /**
@@ -472,19 +480,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (!Minecraft.getInstance().isSameThread()) {
             return null;
         }
-        if (COMPOSE_STUB) {
-            if (served) {
-                Meter.RENDER.served();
-            }
-            return stubs.computeIfAbsent(original, o -> new GunTextures.Drawn(o, null, List.of(), Reactions.NONE,
-                    null));
-        }
         if (stale) {
             forget();
         }
         Composer.Key key = keyOf(finish, original, lod);
         Made found = made.get(key);
         long now = Util.getMillis();
+        if (COMPOSE_STUB) {
+            return stubbed(key, found, now, served);
+        }
         if (found == null) {
             // one new texture a frame at most: many guns seen at once are composed over the next frames instead of
             // all in one; until its turn, and while the textures kept are all being drawn and take all the bytes
@@ -537,6 +541,63 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     private void lap(Meter.Seg seg) {
         lapAt = Meter.RENDER.part(seg, lapAt);
+    }
+
+    /**
+     * {@link #COMPOSE_STUB}: the gun's own texture as the painted one, through the same gates as a composed texture
+     * but the turn (its region ready, its finish read and landing on the gun, room among the textures kept, where it
+     * takes what the composed texture would about), with nothing composed or uploaded.
+     */
+    @Nullable
+    private GunTextures.Drawn stubbed(Composer.Key key, @Nullable Made found, long now, boolean served) {
+        if (found == null) {
+            if (!budget.roomFor(now, ceiling)) {
+                Meter.RENDER.waited(Meter.Wait.BUDGET);
+                return null;
+            }
+            found = stub(key);
+            if (found == PENDING) {
+                Meter.RENDER.waited(Meter.Wait.PENDING);
+                return null;
+            }
+            made.put(key, found);
+            budget.add(key, found.bytes(), now);
+            evict(now);
+        } else {
+            budget.used(key, now);
+        }
+        if (found.drawn() == null) {
+            Meter.RENDER.waited(Meter.Wait.FAILED);
+        } else if (served) {
+            Meter.RENDER.served();
+        }
+        return found.drawn();
+    }
+
+    /** {@link #stubbed}: what stands for the composed texture; nothing is registered for it. */
+    private Made stub(Composer.Key key) {
+        Optional<Read> finish;
+        try {
+            finish = data(key.finish(), key.look());
+        } catch (RegionPending e) {
+            return PENDING;
+        }
+        if (finish.isEmpty() || !finish.get().lands()) {
+            return NOTHING;
+        }
+        Composer.Description d = finish.get().description();
+        RegionSource.Models models = finish.get().models();
+        SkinTexels texels = key.lod() ? models.lod() : d.picture() != null ? models.painted() : models.main();
+        if (texels == null) {
+            return NOTHING;
+        }
+        GunTextures.Drawn drawn = stubs.computeIfAbsent(key.original(), o -> new GunTextures.Drawn(o, null, List.of(),
+                Reactions.NONE, null));
+        // about what the composed one would take: drawn up as its region is, glass where it has some
+        boolean glass = d.glass() != Layers.SOLID && !key.lod() && !key.solid();
+        boolean moving = !d.anim().isEmpty() || d.reactions().lights();
+        return new Made(key.original(), null, drawn, bytes(texels.width * texels.scale,
+                texels.height * texels.scale, glass, moving));
     }
 
     private static Composer.Key keyOf(Finish finish, ResourceLocation original, boolean lod) {
@@ -601,6 +662,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return NOTHING;
         }
         Read read = finish.get();
+        if (!read.lands()) {
+            return NOTHING;
+        }
         checkPlace(key, read.models());
         Composer.Composed composed = Composer.compose(new Composer.Job(key, wear, read.description(), read.models(),
                 generation), caches, said, laps);
@@ -622,7 +686,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     /**
      * Development: whether TaCZ draws the gun from where the region's files name its texture (so that a texture
-     * could be composed before the gun is drawn, from the region alone). Said once for each place it does not.
+     * could be composed before the gun is drawn, from the region alone). Counted always; said once for each place
+     * it does not with {@link #SAY_PLACES}.
      */
     private void checkPlace(Composer.Key key, RegionSource.Models models) {
         placesChecked++;
@@ -630,7 +695,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         String drawn = key.original().toString();
         if (!drawn.equals(named)) {
             placesMissed++;
-            if (placesSaid.add(drawn + (key.lod() ? " lod" : ""))) {
+            if (SAY_PLACES && placesSaid.add(drawn + (key.lod() ? " lod" : ""))) {
                 TaczSpray.LOG.info("Painted {}{}: TaCZ draws it with {}, its region's files name {}", key.finish(),
                         key.lod() ? " (lod)" : "", drawn, named == null ? "none" : named);
             }
@@ -668,23 +733,61 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         int[] over = c.over();
         int number = next++;
         ResourceLocation id = TaczSpray.id("finish/" + number);
+        ResourceLocation glassId = TaczSpray.id("finish/" + number + "_glass");
         NativeImage solidImage = image(c.solid(), width, height);
         lap(Meter.Seg.IMAGE);
         // the image goes to the graphics card as the texture is made
-        DynamicTexture texture = new FinishTexture(solidImage, key.original(), c.showing(), d.material());
-        Minecraft.getInstance().getTextureManager().register(id, texture);
-        lap(Meter.Seg.UPLOAD);
-        GunTextures.Glass glass = null;
+        DynamicTexture texture = texture(solidImage, () -> new FinishTexture(solidImage, key.original(), c.showing(),
+                d.material()));
         DynamicTexture glassTexture = null;
-        if (over != null) {
-            ResourceLocation glassId = TaczSpray.id("finish/" + number + "_glass");
-            NativeImage glassImage = image(over, width, height);
-            lap(Meter.Seg.IMAGE);
-            glassTexture = new FinishTexture.Glass(glassImage);
-            Minecraft.getInstance().getTextureManager().register(glassId, glassTexture);
+        try {
+            Minecraft.getInstance().getTextureManager().register(id, texture);
             lap(Meter.Seg.UPLOAD);
-            glass = new GunTextures.Glass(glassId, new GlassMap(over, width / c.times(), c.times()));
+            GunTextures.Glass glass = null;
+            if (over != null) {
+                NativeImage glassImage = image(over, width, height);
+                lap(Meter.Seg.IMAGE);
+                glassTexture = texture(glassImage, () -> new FinishTexture.Glass(glassImage));
+                Minecraft.getInstance().getTextureManager().register(glassId, glassTexture);
+                lap(Meter.Seg.UPLOAD);
+                glass = new GunTextures.Glass(glassId, new GlassMap(over, width / c.times(), c.times()));
+            }
+            return registered(c, id, texture, glass, glassTexture);
+        } catch (RuntimeException e) {
+            // nothing of it was handed out or drawn yet: what was made of it is given back now
+            unregister(id, texture);
+            if (glassTexture != null) {
+                unregister(glassId, glassTexture);
+            }
+            throw e;
         }
+    }
+
+    /** A texture made of an image made for it; the image is closed when the texture cannot be made. */
+    private static DynamicTexture texture(NativeImage image, Supplier<DynamicTexture> make) {
+        try {
+            return make.get();
+        } catch (RuntimeException e) {
+            image.close();
+            NativeImages.closed();
+            throw e;
+        }
+    }
+
+    /** Gives back at once a texture never drawn, registered or not; its image closes with it. */
+    private static void unregister(ResourceLocation id, DynamicTexture texture) {
+        Minecraft.getInstance().getTextureManager().release(id);
+        // closing twice closes once: a texture released above is closed already
+        texture.close();
+    }
+
+    /** {@link #register}: the rest, once its textures are the game's. */
+    private Made registered(Composer.Composed c, ResourceLocation id, DynamicTexture texture,
+                            @Nullable GunTextures.Glass glass, @Nullable DynamicTexture glassTexture) {
+        Composer.Key key = c.job().key();
+        Composer.Description d = c.job().description();
+        int width = c.width();
+        int height = c.height();
         // the items are inside the gun as it is seen close up; the low-detail model has no inside, nor shapes
         List<Inside> inside = key.lod() ? List.of() : d.inside();
         GunShapes added = key.lod() || d.shapes().isEmpty() ? null
@@ -760,7 +863,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** Gives a composed texture's textures back to the game, once this frame is drawn. */
     private static void release(Made made) {
         GunTextures.Drawn drawn = made.drawn();
-        if (drawn == null) {
+        // a stub's texture is the gun's own, not this mod's to give back
+        if (drawn == null || COMPOSE_STUB) {
             return;
         }
         LaterReleases.release(drawn.texture());
@@ -844,7 +948,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (!(result instanceof RegionSource.Ready ready)) {
             throw RegionPending.NOW;
         }
-        return Composer.describe(head.get(), caches, said).map(d -> new Read(d, ready.models()));
+        return Composer.describe(head.get(), caches, said)
+                .map(d -> new Read(d, ready.models(), Composer.lands(d, ready.models(), caches, said)));
     }
 
     /**
@@ -1050,8 +1155,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** Drops every texture and all the data read, to be read and composed again: new resources, or new finishes. */
     public void forget() {
         stale = false;
-        // what composing kept is kept under the generation, and is not used again
+        // what composing kept is kept under the generation, and is not used again; dropped now rather than at the
+        // next composing, which may be long in coming
         generation++;
+        caches.at(generation);
         made.values().forEach(FinishTextures::release);
         made.clear();
         budget.clear();

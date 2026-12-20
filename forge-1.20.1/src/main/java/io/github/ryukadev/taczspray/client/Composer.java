@@ -430,11 +430,17 @@ final class Composer {
             // release's layout fits wherever the gun is laid out the same way
             String gun = d.head().gun();
             String from = d.head().region();
-            if (!laidOut(caches, said, finish, gun, d.picture(), region.layout().near(), from, region.main())) {
+            try {
+                if (!laidOut(caches, said, finish, gun, d.picture(), region.layout().near(), from, region.main())) {
+                    return null;
+                }
+                far = farLaidOut(caches, said, finish, gun, d.picture().layout(), d.far(), region.layout().far(),
+                        from, region.lod());
+            } catch (RuntimeException e) {
+                // whatever the list of layouts does: it costs that one finish and no more
+                said.report(finish + (key.lod() ? " (lod)" : ""), String.valueOf(e));
                 return null;
             }
-            far = farLaidOut(caches, said, finish, gun, d.picture().layout(), d.far(), region.layout().far(), from,
-                    region.lod());
         }
         SkinTexels texels = key.lod() ? region.lod() : d.picture() != null ? region.painted() : region.main();
         if (texels == null) {
@@ -660,6 +666,24 @@ final class Composer {
     }
 
     // ---- where a picture lands
+
+    /**
+     * Whether a finish lands on the gun here: a pattern does anywhere, a picture where {@link #laidOut} says (said
+     * why not). Anything this throws costs that one finish and no more.
+     */
+    static boolean lands(Description d, RegionSource.Models region, ComposeCaches caches, Warnings said) {
+        if (d.picture() == null) {
+            return true;
+        }
+        String finish = d.head().source().finish();
+        try {
+            return laidOut(caches, said, finish, d.head().gun(), d.picture(), region.layout().near(),
+                    d.head().region(), region.main());
+        } catch (RuntimeException e) {
+            said.report(finish, String.valueOf(e));
+            return false;
+        }
+    }
 
     /**
      * Whether a picture lands where it was painted on the gun here, as {@link Layouts#fit} rules on the gun's near

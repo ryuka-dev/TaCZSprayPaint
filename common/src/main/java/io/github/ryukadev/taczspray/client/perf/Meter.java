@@ -274,7 +274,10 @@ public final class Meter {
         };
     }
 
-    /** Every kind of work as a table (segment, count, total and most in ns), for the measuring tools. */
+    /**
+     * Every kind of work as a table (segment, count, total and most in ns), then the frames, each reason a gun waited
+     * ({@code wait_<reason>}) and the textures served, as counts; for the measuring tools.
+     */
     public String table() {
         StringBuilder out = new StringBuilder("segment\tcount\ttotal_ns\tmax_ns\n");
         for (Seg seg : SEG_VALUES) {
@@ -283,6 +286,12 @@ public final class Meter {
         }
         out.append("frames\t").append(frames).append("\t").append(busyNanos).append('\t').append(worstFrame)
                 .append('\n');
+        // after the segments, in the same four columns (readers that take every row as a segment read these too):
+        // how often a gun was drawn as it is and why, and how often it was given its texture
+        for (Wait why : WAITS) {
+            out.append("wait_").append(why).append('\t').append(waits[why.ordinal()]).append("\t0\t0\n");
+        }
+        out.append("served\t").append(served).append("\t0\t0\n");
         return out.toString();
     }
 
