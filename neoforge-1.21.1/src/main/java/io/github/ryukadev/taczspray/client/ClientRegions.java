@@ -55,7 +55,8 @@ public final class ClientRegions {
     static final String HASHES = "taczspray.dev.regionCheck.hashes";
     /** Development: makes the service fail as given ({@link #faults}). */
     static final String FAIL = "taczspray.dev.regionFail";
-    private static final int PREDICT_EVERY = 10;
+    /** Development: {@code taczspray.dev.predictEvery} ticks, to try reading ahead in every tick. */
+    private static final int PREDICT_EVERY = Math.max(1, Integer.getInteger("taczspray.dev.predictEvery", 10));
 
     private static final AtomicBoolean LOADED = new AtomicBoolean();
     /** How many times TaCZ has read its index of guns afresh: what a world wants is that world's. */

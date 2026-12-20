@@ -59,7 +59,11 @@ public final class FinishTexture extends DynamicTexture {
      * Made with {@code image} its pixels and room for them on the graphics card, nothing of them there yet: they are
      * uploaded a band of rows at a time ({@link #uploadRows}). The texture owns the image from here.
      */
-    FinishTexture(NativeImage image, ResourceLocation original, BitSet paint, Material material, boolean inBands) {
+    static FinishTexture inBands(NativeImage image, ResourceLocation original, BitSet paint, Material material) {
+        return new FinishTexture(original, paint, material, image);
+    }
+
+    private FinishTexture(ResourceLocation original, BitSet paint, Material material, NativeImage image) {
         super(1, 1, false);
         this.original = original;
         this.paint = paint;
@@ -132,10 +136,15 @@ public final class FinishTexture extends DynamicTexture {
             super(image);
         }
 
-        /** As {@link FinishTexture#FinishTexture(NativeImage, ResourceLocation, BitSet, Material, boolean)}. */
-        Glass(NativeImage image, boolean inBands) {
+        /** As {@link FinishTexture#inBands}. */
+        static Glass inBands(NativeImage image) {
+            Glass glass = new Glass();
+            roomFor(glass, image);
+            return glass;
+        }
+
+        private Glass() {
             super(1, 1, false);
-            roomFor(this, image);
         }
 
         @Override
