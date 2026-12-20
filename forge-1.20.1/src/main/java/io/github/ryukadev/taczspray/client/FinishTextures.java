@@ -116,6 +116,18 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     static final int AHEAD = 2;
     static final long AHEAD_BYTES = 64L << 20;
     /**
+     * Textures of at least this many pixels are uploaded a band of rows a frame, of at most {@link #BAND_PIXELS}
+     * pixels each; smaller ones whole. Lower only for development ({@code taczspray.dev.bandFrom}), to try bands on
+     * guns whose textures are all smaller.
+     */
+    static final long BAND_FROM = Long.getLong("taczspray.dev.bandFrom", 2048L * 2048);
+    static final int BAND_PIXELS = Math.max(1, Integer.getInteger("taczspray.dev.bandPixels", 1 << 20));
+    /**
+     * Development: {@link #snapshot} reads the textures back from the graphics card rather than from their pixels kept
+     * in memory, so that what was uploaded is what is compared.
+     */
+    static final boolean READ_BACK = Boolean.getBoolean("taczspray.dev.readBack");
+    /**
      * About how much of the heap composing takes for each pixel of the texture it composes: the painted samples worn,
      * the pixels and their two layers. Held for it while it is composed ({@link HeapWatch}).
      */
@@ -360,6 +372,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private final List<Handed> handed = new ArrayList<>();
     /** Textures composed, in the order they came back, to be made textures of the game's one a frame. */
     private final ArrayDeque<ComposeTask> toUpload = new ArrayDeque<>();
+    /** A texture too large to upload in one frame, being uploaded a band of rows a frame; null for none. */
+    @Nullable
+    private Bands bands;
     /** How many times each region was forgotten, by region. */
     private final Map<String, Long> regionGenerations = new HashMap<>();
     private final HeapWatch heap = new HeapWatch();
@@ -696,7 +711,24 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 || dynamic.getPixels() == null) {
             return null;
         }
-        NativeImage image = dynamic.getPixels();
+        NativeImage kept = dynamic.getPixels();
+        NativeImage image = kept;
+        if (READ_BACK) {
+            // what the graphics card holds, read back as the game would dump it
+            image = new NativeImage(kept.getWidth(), kept.getHeight(), false);
+            dynamic.bind();
+            image.downloadTexture(0, false);
+        }
+        try {
+            return pixels(image);
+        } finally {
+            if (image != kept) {
+                image.close();
+            }
+        }
+    }
+
+    private static int[] pixels(NativeImage image) {
         int[] out = new int[image.getWidth() * image.getHeight() + 2];
         out[0] = image.getWidth();
         out[1] = image.getHeight();
@@ -1113,12 +1145,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 return true;
             }
         }
-        return false;
+        return bands != null && bands.task.job.key().equals(key);
     }
 
     /** How many textures are being composed or wait to be made textures of the game's. */
     private int ahead() {
-        int n = toUpload.size();
+        int n = toUpload.size() + (bands == null ? 0 : 1);
         for (Handed h : handed) {
             if (h instanceof ComposeTask) {
                 n++;
@@ -1128,7 +1160,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     }
 
     private long aheadBytes() {
-        long n = 0;
+        long n = bands == null ? 0 : bands.task.bytes;
         for (ComposeTask c : toUpload) {
             n += c.bytes;
         }
@@ -1160,8 +1192,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return heapRoom;
     }
 
-    /** Makes the first texture composed a texture of the game's, unless what it was asked of was forgotten. */
+    /**
+     * Makes the first texture composed a texture of the game's, unless what it was asked of was forgotten: whole when
+     * it is smaller than {@link #BAND_FROM} pixels, otherwise a band of rows a frame ({@link Bands}).
+     */
     private void uploadOne(long now) {
+        if (bands != null) {
+            uploadBand(now);
+            return;
+        }
         ComposeTask t = toUpload.poll();
         if (t == null) {
             return;
@@ -1172,6 +1211,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return;
         }
         Composer.Composed c = t.composed;
+        if ((long) c.width() * c.height() >= BAND_FROM) {
+            startBands(t, now);
+            return;
+        }
         NativeImage solid = t.solid;
         NativeImage glass = t.glass;
         // the images are the textures' from here, given back with them
@@ -1199,9 +1242,178 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         evict(now);
     }
 
+    /**
+     * A texture being uploaded a band of rows a frame: made with room on the graphics card and its pixels, and
+     * registered, drawn or kept only once every band of it (and of its glass) is uploaded. Until then the gun is drawn
+     * with its own texture, as while it is composed.
+     */
+    private static final class Bands {
+        final ComposeTask task;
+        final DynamicTexture solid;
+        @Nullable
+        final DynamicTexture glass;
+        /** The next row to upload, of the glass once the solid one is done. */
+        int row;
+        boolean onGlass;
+
+        Bands(ComposeTask task, DynamicTexture solid, @Nullable DynamicTexture glass) {
+            this.task = task;
+            this.solid = solid;
+            this.glass = glass;
+        }
+
+        /** Gives back the textures, never registered: their images and numbers go with them. */
+        void close() {
+            solid.close();
+            if (glass != null) {
+                glass.close();
+            }
+        }
+
+        int images() {
+            return glass == null ? 1 : 2;
+        }
+    }
+
+    /** Makes a large texture's textures, their pixels not uploaded yet, and uploads its first band. */
+    private void startBands(ComposeTask t, long now) {
+        Composer.Composed c = t.composed;
+        Composer.Key key = t.job.key();
+        NativeImage solidImage = t.solid;
+        NativeImage glassImage = t.glass;
+        // the images are the textures' from here
+        t.solid = null;
+        t.glass = null;
+        long started = Meter.RENDER.begin();
+        lapAt = started;
+        DynamicTexture solid;
+        try {
+            solid = texture(solidImage, () -> new FinishTexture(solidImage, key.original(), c.showing(),
+                    c.job().description().material(), true));
+        } catch (RuntimeException e) {
+            closeImage(glassImage);
+            bandsFailed(key, e, now);
+            return;
+        }
+        DynamicTexture glass = null;
+        if (c.over() != null) {
+            try {
+                glass = texture(glassImage, () -> new FinishTexture.Glass(glassImage, true));
+            } catch (RuntimeException e) {
+                solid.close();
+                bandsFailed(key, e, now);
+                return;
+            }
+        } else {
+            closeImage(glassImage);
+        }
+        bands = new Bands(t, solid, glass);
+        lap(Meter.Seg.UPLOAD);
+        uploadBand(now, started);
+    }
+
+    private void uploadBand(long now) {
+        long started = Meter.RENDER.begin();
+        lapAt = started;
+        uploadBand(now, started);
+    }
+
+    /**
+     * One band of the texture being uploaded in bands; once the last is up, the texture is the game's and kept. When
+     * what it was asked of was forgotten meanwhile, it is given back instead.
+     */
+    private void uploadBand(long now, long started) {
+        Bands b = bands;
+        ComposeTask t = b.task;
+        Composer.Key key = t.job.key();
+        if (!current(t) || made.containsKey(key)) {
+            bands = null;
+            b.close();
+            return;
+        }
+        DynamicTexture on = b.onGlass ? b.glass : b.solid;
+        NativeImage image = on.getPixels();
+        int width = image.getWidth();
+        int height = image.getHeight();
+        int rows = Math.max(1, Math.min(height - b.row, BAND_PIXELS / width));
+        try {
+            FinishTexture.uploadRows(on, b.row, rows);
+        } catch (RuntimeException e) {
+            bands = null;
+            b.close();
+            bandsFailed(key, e, now);
+            return;
+        }
+        lap(Meter.Seg.UPLOAD);
+        b.row += rows;
+        if (b.row >= height) {
+            if (!b.onGlass && b.glass != null) {
+                b.onGlass = true;
+                b.row = 0;
+            } else {
+                bands = null;
+                Composer.Composed c = t.composed;
+                if (c.looseTiles() != null) {
+                    looseTiles.put(key.finish(), c.looseTiles());
+                }
+                Made found;
+                shapeFrames = t.shapes;
+                try {
+                    found = registerMade(c, b.solid, b.glass);
+                } catch (RuntimeException e) {
+                    report(key.finish() + (key.lod() ? " (lod)" : ""), String.valueOf(e));
+                    found = NOTHING;
+                } finally {
+                    shapeFrames = Map.of();
+                }
+                made.put(key, found);
+                budget.add(key, found.bytes(), now);
+                evict(now);
+            }
+        }
+        Meter.RENDER.composed(started);
+    }
+
+    /** Making or uploading a large texture failed: it costs that one finish and no more, as a whole one would. */
+    private void bandsFailed(Composer.Key key, RuntimeException e, long now) {
+        report(key.finish() + (key.lod() ? " (lod)" : ""), String.valueOf(e));
+        made.put(key, NOTHING);
+        budget.add(key, NOTHING.bytes(), now);
+        evict(now);
+    }
+
+    /**
+     * Registers the textures of a texture uploaded in bands ({@link #register} for one made whole); on failure they
+     * are given back.
+     */
+    private Made registerMade(Composer.Composed c, DynamicTexture texture, @Nullable DynamicTexture glassTexture) {
+        int number = next++;
+        ResourceLocation id = TaczSpray.id("finish/" + number);
+        ResourceLocation glassId = TaczSpray.id("finish/" + number + "_glass");
+        try {
+            Minecraft.getInstance().getTextureManager().register(id, texture);
+            GunTextures.Glass glass = null;
+            if (glassTexture != null) {
+                Minecraft.getInstance().getTextureManager().register(glassId, glassTexture);
+                glass = new GunTextures.Glass(glassId, new GlassMap(c.over(), c.width() / c.times(), c.times()));
+            }
+            return registered(c, id, texture, glass, glassTexture);
+        } catch (RuntimeException e) {
+            unregister(id, texture);
+            if (glassTexture != null) {
+                unregister(glassId, glassTexture);
+            }
+            throw e;
+        }
+    }
+
     /** The game shuts down: nothing more is composed, and what was composed and not made a texture goes. */
     public void shutDown() {
         service.stop();
+        if (bands != null) {
+            bands.close();
+            bands = null;
+        }
         for (ComposeTask t; (t = toUpload.poll()) != null; ) {
             t.close();
         }
@@ -1268,7 +1480,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         for (ComposeTask t : toUpload) {
             held += t.images();
         }
-        long composing = 2L * (ahead() - toUpload.size());
+        if (bands != null) {
+            held += bands.images();
+        }
+        long composing = 2L * (ahead() - toUpload.size() - (bands == null ? 0 : 1));
         StringBuilder out = new StringBuilder();
         long accounted = kept.size() + going + held;
         if (open < accounted || open > accounted + composing) {
@@ -1818,6 +2033,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             t.close();
             return true;
         });
+        if (bands != null && which.test(bands.task.finish, bands.task.look)) {
+            bands.close();
+            bands = null;
+        }
         toRead.entrySet().removeIf(e -> which.test(e.getKey(), e.getValue().look));
         asked.keySet().removeIf(k -> which.test(k.finish(), k.look()));
     }

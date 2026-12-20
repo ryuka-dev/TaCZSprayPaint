@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.TextureUtil;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
@@ -55,6 +56,34 @@ public final class FinishTexture extends DynamicTexture {
     }
 
     /**
+     * Made with {@code image} its pixels and room for them on the graphics card, nothing of them there yet: they are
+     * uploaded a band of rows at a time ({@link #uploadRows}). The texture owns the image from here.
+     */
+    FinishTexture(NativeImage image, ResourceLocation original, BitSet paint, Material material, boolean inBands) {
+        super(1, 1, false);
+        this.original = original;
+        this.paint = paint;
+        this.material = material;
+        roomFor(this, image);
+    }
+
+    /** {@code image} a texture's pixels (the one it was made with closed), and room for them on the graphics card. */
+    private static void roomFor(DynamicTexture texture, NativeImage image) {
+        texture.setPixels(image);
+        TextureUtil.prepareImage(texture.getId(), image.getWidth(), image.getHeight());
+    }
+
+    /**
+     * Uploads {@code rows} rows of a texture's pixels from row {@code from}, as uploading it whole would put them.
+     * Render thread.
+     */
+    static void uploadRows(DynamicTexture texture, int from, int rows) {
+        NativeImage image = texture.getPixels();
+        texture.bind();
+        image.upload(0, 0, from, 0, from, image.getWidth(), rows, false, false, false, false);
+    }
+
+    /**
      * The texture number the last texture of this mod's made took while {@link #noteNumbers noting}, -1 for none; so
      * that one whose making fails after it took a number gives it back. Render thread.
      */
@@ -101,6 +130,12 @@ public final class FinishTexture extends DynamicTexture {
     static final class Glass extends DynamicTexture {
         Glass(NativeImage image) {
             super(image);
+        }
+
+        /** As {@link FinishTexture#FinishTexture(NativeImage, ResourceLocation, BitSet, Material, boolean)}. */
+        Glass(NativeImage image, boolean inBands) {
+            super(1, 1, false);
+            roomFor(this, image);
         }
 
         @Override
