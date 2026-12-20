@@ -48,6 +48,11 @@ public final class EpochCheck {
     /** Regions were still being worked out for the first time when the step began. */
     private boolean firstTime;
     private int bad;
+    /** Painted guns composed through every step ({@code -Dtaczspray.epochcheck.compose=true}); null when off. */
+    private ComposeLife life;
+    private boolean lifeDone;
+    private boolean lifeLast;
+    private int lifeTicks;
     /** The world to join again once left (the leave-and-join step), until it is asked for. */
     private String rejoin;
 
@@ -88,6 +93,13 @@ public final class EpochCheck {
         if (event.phase != TickEvent.Phase.END || mc.player == null || ++ticks < 200) {
             return;
         }
+        if (ComposeLife.enabled() && life == null && !lifeDone) {
+            life = new ComposeLife();
+        }
+        if (life != null) {
+            // painted guns asked for all along, so that composing is under way through every step
+            life.tick();
+        }
         if (pending != null && !pending.isDone()) {
             // a reload asked for on two threads at once (step 5): the game puts the second one's
             // loading screen in place of the first's, and the first's future is never completed. Both reloads run
@@ -111,6 +123,10 @@ public final class EpochCheck {
         }
         switch (step++) {
             case 0 -> {
+                if (life != null && !life.ready()) {
+                    step--;   // the painted guns composed once before anything is reloaded
+                    return;
+                }
                 log("in the world: resource epoch {}, index epoch {} (expect the index above 0)",
                         ClientRegions.resources(), ClientRegions.index());
                 if (ClientRegions.index() <= 0) {
@@ -200,6 +216,19 @@ public final class EpochCheck {
                     step--;   // the regions asked for still being worked out: waited for
                     wait = 100;
                     return;
+                }
+                if (life != null) {
+                    if (!lifeLast) {
+                        life.startOver();
+                        lifeLast = true;
+                    }
+                    if (!life.allBack() && ++lifeTicks < ComposeLife.PATIENCE) {
+                        step--;   // the painted guns composed again after the last step: waited for
+                        return;
+                    }
+                    bad += life.report(!life.allBack());
+                    life = null;
+                    lifeDone = true;
                 }
                 RegionService.Stats s = ClientRegions.stats();
                 if (s != null && s.generated() > s.known()) {
