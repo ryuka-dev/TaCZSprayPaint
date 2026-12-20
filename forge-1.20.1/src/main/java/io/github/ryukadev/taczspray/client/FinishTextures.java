@@ -116,12 +116,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     static final int AHEAD = 2;
     static final long AHEAD_BYTES = 64L << 20;
     /**
-     * Textures of at least this many pixels are uploaded a band of rows a frame, of at most {@link #BAND_PIXELS}
-     * pixels each; smaller ones whole. Lower only for development ({@code taczspray.dev.bandFrom}), to try bands on
+     * Textures of at least this many pixels (more than a band) are uploaded a band of rows a frame, of at most
+     * {@link #BAND_PIXELS} pixels each; smaller ones whole. Lower only for development ({@code taczspray.dev.bandFrom}), to try bands on
      * guns whose textures are all smaller.
      */
-    static final long BAND_FROM = Long.getLong("taczspray.dev.bandFrom", 2048L * 2048);
     static final int BAND_PIXELS = Math.max(1, Integer.getInteger("taczspray.dev.bandPixels", 1 << 20));
+    static final long BAND_FROM = Long.getLong("taczspray.dev.bandFrom", BAND_PIXELS + 1L);
     /**
      * Development: {@link #snapshot} reads the textures back from the graphics card rather than from their pixels kept
      * in memory, so that what was uploaded is what is compared.
@@ -384,6 +384,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private Map<String, TilingFrames> shapeFrames = Map.of();
     /** Finishes whose files could not be read just now, and when to read them again. */
     private final Backoff<String> readsPutOff = new Backoff<>(true);
+    /** Finishes whose reading ran out of memory, and when to read them again: never given up on (memory comes back). */
+    private final Backoff<String> readsShort = new Backoff<>(false);
+    /** Frames begun ({@link #frame}), and in line the one whose turn was taken by a texture or a file read. */
+    private long frames;
+    private long turnTaken = -1;
+    /** Something new was asked for since the last hand-over: handed over as it is drawn, where there is room. */
+    private boolean newlyAsked;
+    /** That composing stopped for good was said. */
+    private boolean saidStopped;
     /** Textures that could not be composed just now (the resources could not be read), and when to try again. */
     private final Backoff<Composer.Key> composingPutOff = new Backoff<>(false);
     /** How many times everything was forgotten: what was read or composed before is not used after. */
@@ -445,11 +454,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * call and how long that took. For a diagnostic.
      */
     public String kept() {
-        Meter.RENDER.takeWindow(window);
+        // composed on its own thread, or in line on the render thread; made textures of the game's on the render
+        // thread
+        Meter.ELSEWHERE.takeWindow(window);
         long composed = window[0];
-        return textures() + "; composed " + composed
-                + (composed == 0 ? "" : String.format(", mean %.1f ms, max %.1f ms", window[1] / 1e6 / composed,
-                window[2] / 1e6));
+        String out = textures() + "; composed " + composed + (composed == 0 ? "" : String.format(
+                ", mean %.1f ms, max %.1f ms", window[1] / 1e6 / composed, window[2] / 1e6));
+        Meter.RENDER.takeWindow(window);
+        long made = window[0];
+        return out + "; on the render thread " + made + (made == 0 ? "" : String.format(", mean %.1f ms, max %.1f ms",
+                window[1] / 1e6 / made, window[2] / 1e6)) + (ComposeService.INLINE ? " (composed there, in line)" : "");
     }
 
     /** How many composed textures are kept and how many bytes they take. For a diagnostic. */
@@ -555,12 +569,20 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (COMPOSE_STUB) {
             return stubbed(key, found, now, served);
         }
-        if (found == null) {
+        if (found == null && ComposeService.INLINE) {
+            found = composeHere(key, now);
+            if (found == null) {
+                return null;
+            }
+        } else if (found == null) {
             Optional<Read> read;
             try {
                 read = data(key.finish(), key.look());
             } catch (RegionPending e) {
-                // drawn as it is until its region is ready and its finish read
+                // drawn as it is until its region is ready and its finish read; asked for all the same, so that it
+                // is composed as soon as its finish is read, with the reading where there is room
+                ask(key, now);
+                handNow(now);
                 Meter.RENDER.waited(Meter.Wait.PENDING);
                 return null;
             }
@@ -576,6 +598,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                     return null;
                 }
                 ask(key, now);
+                handNow(now);
                 Meter.RENDER.waited(Meter.Wait.COMPOSING);
                 return null;
             }
@@ -760,6 +783,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             forget();
         }
         long now = Util.getMillis();
+        frames++;
         receive();
         dispatch(now);
         uploadOne(now);
@@ -791,11 +815,111 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
     }
 
+    /**
+     * In line ({@link ComposeService#INLINE}): the texture composed where it is first drawn, as the same tasks on the
+     * render thread, its finish read first where it was not; one texture a frame, and a frame that read a file has
+     * had its turn. Null, the gun drawn as it is, while it waits for its turn, its region or its files.
+     */
+    @Nullable
+    private Made composeHere(Composer.Key key, long now) {
+        if (turnTaken == frames) {
+            Meter.RENDER.waited(Meter.Wait.COMPOSING);
+            return null;
+        }
+        long opened = ComposeFiles.opened();
+        try {
+            return composeHereNow(key, now);
+        } finally {
+            if (ComposeFiles.opened() != opened) {
+                turnTaken = frames;
+            }
+        }
+    }
+
+    @Nullable
+    private Made composeHereNow(Composer.Key key, long now) {
+        String finish = key.finish();
+        if (!data.containsKey(finish)) {
+            if (readsPutOff.waiting(finish, now) || readsShort.waiting(finish, now)) {
+                Meter.RENDER.waited(Meter.Wait.PENDING);
+                return null;
+            }
+            Optional<Composer.Head> head = heads.get(finish);
+            if (head == null) {
+                Composer.Source source = source(finish, key.look());
+                if (source == null) {
+                    data.put(finish, Optional.empty());
+                } else {
+                    hand(new HeadTask(source, this));
+                    head = heads.get(finish);
+                }
+            }
+            if (head != null && head.isEmpty()) {
+                data.put(finish, Optional.empty());
+            } else if (head != null) {
+                RegionSource.Result result = ClientRegions.get(head.get().region(), asking);
+                if (result instanceof RegionSource.Failed failed) {
+                    report(finish, failed.cause().toString());
+                    data.put(finish, Optional.empty());
+                } else if (result instanceof RegionSource.Ready ready) {
+                    hand(new DescribeTask(head.get(), ready.models(), this, null, 0));
+                }
+            }
+        }
+        Optional<Read> read = data.get(finish);
+        if (read == null) {
+            Meter.RENDER.waited(Meter.Wait.PENDING);
+            return null;
+        }
+        if (read.isEmpty() || !read.get().lands()) {
+            Made found = NOTHING;
+            made.put(key, found);
+            budget.add(key, found.bytes(), now);
+            evict(now);
+            return found;
+        }
+        if (composingPutOff.waiting(key, now)) {
+            Meter.RENDER.waited(Meter.Wait.PENDING);
+            return null;
+        }
+        if (!budget.roomFor(now, ceiling)) {
+            Meter.RENDER.waited(Meter.Wait.BUDGET);
+            return null;
+        }
+        if (read.get().epoch() != ComposeFiles.epoch().now()) {
+            data.remove(finish);
+            Meter.RENDER.waited(Meter.Wait.PENDING);
+            return null;
+        }
+        RegionSource.Models models = read.get().models();
+        checkPlace(key, models);
+        turnTaken = frames;
+        hand(new ComposeTask(new Composer.Job(key, Double.longBitsToDouble(key.wear()), read.get().description(),
+                models, generation, read.get().epoch()), regionOf.get(finish),
+                Composer.pixels(key, read.get().description(), models), this));
+        uploadOne(now);
+        Made found = made.get(key);
+        if (found == null) {
+            // not composed (tried again later), or a large texture uploaded a band a frame
+            Meter.RENDER.waited(Meter.Wait.COMPOSING);
+        }
+        return found;
+    }
+
+    /** Hands over at once what was newly asked for while drawing, where there is room; never in line. */
+    private void handNow(long now) {
+        if (newlyAsked && !ComposeService.INLINE && handed.size() < HANDED) {
+            newlyAsked = false;
+            dispatch(now);
+        }
+    }
+
     /** Asks for a texture to be composed, in turn; asked again, it is kept wanted, within the most room asked. */
     private void ask(Composer.Key key, long now) {
         Asked a = asked.get(key);
         if (a == null) {
             asked.put(key, new Asked(key, ceiling, now));
+            newlyAsked = true;
         } else {
             a.at = now;
             a.ceiling = Math.max(a.ceiling, ceiling);
@@ -824,6 +948,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             this.lookGeneration = of.lookGenerations.getOrDefault(look, 0L);
             this.regionGeneration = region == null ? 0 : of.regionGenerations.getOrDefault(region, 0L);
         }
+
+        /** Of what {@code as} was asked of, as of when it was handed: a task done inside it. */
+        Handed(Handed as) {
+            this.finish = as.finish;
+            this.look = as.look;
+            this.region = as.region;
+            this.generation = as.generation;
+            this.lookGeneration = as.lookGeneration;
+            this.regionGeneration = as.regionGeneration;
+        }
     }
 
     /** Reads what a finish's files say of the region it paints. */
@@ -842,21 +976,57 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
     }
 
-    /** Reads the rest of a finish once its region is ready, and whether it lands on the gun. */
+    /**
+     * Reads the rest of a finish once its region is ready, and whether it lands on the gun; then, where a texture of
+     * it was asked for ({@link #then}), composes that too when the finish lands and it fits in the heap it was
+     * allowed, so that no frame passes between the two.
+     */
     private static final class DescribeTask extends Handed {
         final Composer.Head head;
         final RegionSource.Models models;
+        /** A texture of this finish to compose once it is read; null for none. */
+        @Nullable
+        final Composer.Key then;
+        /** The heap it may take for that texture: what there was beside the others when it was handed over. */
+        final long allowance;
         Optional<ComposeWorker.Described> described;
+        /** The texture composed after it, with its own outcome; null when none was. */
+        @Nullable
+        ComposeTask follow;
 
-        DescribeTask(Composer.Head head, RegionSource.Models models, FinishTextures of) {
+        DescribeTask(Composer.Head head, RegionSource.Models models, FinishTextures of, @Nullable Composer.Key then,
+                     long allowance) {
             super(head.source().finish(), head.source().look(), head.region(), of);
             this.head = head;
             this.models = models;
+            this.then = then;
+            this.allowance = allowance;
         }
 
         @Override
         void run(ComposeWorker worker, Composer.Laps laps) {
             described = worker.describe(head, models, said);
+            epoch = worker.epoch();
+            if (then == null || described.isEmpty() || !described.get().lands()) {
+                return;
+            }
+            ComposeWorker.Described d = described.get();
+            long pixels = Composer.pixels(then, d.description(), models);
+            if (pixels * HEAP_PER_PIXEL > allowance) {
+                // asked for again as it is drawn, and handed over as the heap then allows
+                return;
+            }
+            ComposeTask c = new ComposeTask(new Composer.Job(then, Double.longBitsToDouble(then.wear()),
+                    d.description(), models, generation, d.epoch()), this, pixels);
+            ComposeService.within(c, worker, laps);
+            follow = c;
+        }
+
+        @Override
+        void close() {
+            if (follow != null) {
+                follow.close();
+            }
         }
     }
 
@@ -884,6 +1054,14 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             this.bytes = pixels * 8;
         }
 
+        /** Composed inside the task that read its finish. */
+        ComposeTask(Composer.Job job, DescribeTask in, long pixels) {
+            super(in);
+            this.job = job;
+            this.heap = pixels * HEAP_PER_PIXEL;
+            this.bytes = pixels * 8;
+        }
+
         /**
          * The frames of the textures of the game's its shapes take ({@link #shapeKey}), read with it on composing's
          * side; null for one that does not read, or could not be read just now.
@@ -896,6 +1074,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
         @Override
         void run(ComposeWorker worker, Composer.Laps laps) {
+            // of the epoch its finish was read in, whatever its shapes' frames were read in after
+            epoch = job.epoch();
             composed = worker.compose(job, said, laps);
             if (composed != null && !job.key().lod()) {
                 for (Shape shape : job.description().shapes()) {
@@ -942,9 +1122,13 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     private void hand(Handed task) {
         handed.add(task);
+        long opened = ComposeFiles.opened();
         service.hand(task);
         if (ComposeService.INLINE) {
-            // done already: taken now, as the thread's would be at the next frame
+            // done already: taken now, as the thread's would be at the next frame. A file read was this frame's turn
+            if (ComposeFiles.opened() != opened) {
+                turnTaken = frames;
+            }
             receive();
         }
     }
@@ -954,47 +1138,84 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         for (ComposeService.Task t; (t = service.take()) != null; ) {
             Handed h = (Handed) t;
             handed.remove(h);
-            boolean sound = h.outcome != ComposeService.Outcome.DONE || ComposeFiles.epoch().sound(h.epoch);
-            boolean used = current(h) && sound && h.outcome != ComposeService.Outcome.STOPPED
-                    && h.outcome != ComposeService.Outcome.SWAPPED;
-            if (h instanceof ComposeTask && h.outcome == ComposeService.Outcome.DONE && used) {
-                Meter.ELSEWHERE.composedElsewhere(h.parts, h.timed, h.nanos);
-            } else if (!used || h.outcome == ComposeService.Outcome.UNAVAILABLE
-                    || h.outcome == ComposeService.Outcome.MEMORY) {
-                // worked or read for nothing: tried again later
-                Meter.ELSEWHERE.add(Meter.Seg.DROPPED, h.nanos);
-            }
-            if (h.outcome == ComposeService.Outcome.SWAPPED && current(h) && h instanceof ComposeTask) {
-                // its finish may have been read from packs since swapped: read again before it is composed
-                data.remove(h.finish);
-            }
-            if (!used) {
-                // of what was forgotten or swapped since: nothing of it is kept, and what is still wanted is asked
-                // for again as it is drawn
-                h.close();
-                continue;
-            }
-            long now = Util.getMillis();
-            switch (h.outcome) {
-                case UNAVAILABLE, MEMORY -> {
-                    // says nothing of the finish: tried again later, nothing kept
-                    h.close();
-                    if (h instanceof ComposeTask c) {
-                        composingPutOff.failed(c.job.key(), now);
-                    } else if (readsPutOff.failed(h.finish, now) < 0) {
-                        // three tries, and the resources would not give its files: not drawn until they change
-                        report(h.finish, "the game's resources would not give its files: " + h.cause);
-                        data.put(h.finish, Optional.empty());
-                    }
-                    if (h.outcome == ComposeService.Outcome.MEMORY && reported.add(h.finish + " (memory)")) {
-                        TaczSpray.LOG.warn("{} is drawn with the gun's own texture for now: not memory enough to "
-                                + "compose it ({}); it is tried again later", h.finish, String.valueOf(h.cause));
-                    }
+            boolean used = took(h, true);
+            if (h instanceof DescribeTask d && d.follow != null) {
+                if (used) {
+                    // composed after it was read: taken as a texture composed on its own would be
+                    checkPlace(d.follow.job.key(), d.models);
+                    took(d.follow, false);
+                } else {
+                    d.follow.close();
                 }
-                case FAILED -> failed(h, now);
-                default -> done(h, now);
             }
         }
+    }
+
+    /**
+     * Takes one task handed back; whether what it came to was used. {@code timed}: its time is metered (a task done
+     * inside another is metered with it).
+     */
+    private boolean took(Handed h, boolean timed) {
+        ComposeService.Outcome o = h.outcome;
+        boolean settled = o == ComposeService.Outcome.DONE || o == ComposeService.Outcome.FAILED;
+        boolean sound = !settled || ComposeFiles.epoch().sound(h.epoch);
+        if (!sound) {
+            // worked out of packs swapped since: as if swapped while it was
+            o = ComposeService.Outcome.SWAPPED;
+        }
+        boolean used = current(h) && o != ComposeService.Outcome.STOPPED && o != ComposeService.Outcome.SWAPPED;
+        // in line it was all done on the render thread, and is metered there
+        Meter meter = ComposeService.INLINE ? Meter.RENDER : Meter.ELSEWHERE;
+        boolean composedOne = o == ComposeService.Outcome.DONE && (h instanceof ComposeTask
+                || h instanceof DescribeTask d && d.follow != null
+                && d.follow.outcome == ComposeService.Outcome.DONE);
+        if (timed && used && composedOne) {
+            meter.composedElsewhere(h.parts, h.timed, h.nanos);
+        } else if (timed && (!used || o == ComposeService.Outcome.UNAVAILABLE
+                || o == ComposeService.Outcome.MEMORY)) {
+            // worked or read for nothing: tried again later
+            meter.add(Meter.Seg.DROPPED, h.nanos);
+        } else if (timed && used) {
+            meter.add(Meter.Seg.READ, h.nanos);
+        }
+        if (o == ComposeService.Outcome.SWAPPED && current(h)) {
+            // what it read may be of packs since swapped: read again before anything is composed of it
+            data.remove(h.finish);
+            if (!(h instanceof ComposeTask)) {
+                heads.remove(h.finish);
+                regionOf.remove(h.finish);
+            }
+        }
+        if (!used) {
+            // of what was forgotten or swapped since: nothing of it is kept, and what is still wanted is asked
+            // for again as it is drawn
+            h.close();
+            return false;
+        }
+        long now = Util.getMillis();
+        switch (o) {
+            case UNAVAILABLE, MEMORY -> {
+                // says nothing of the finish: tried again later, nothing kept
+                h.close();
+                if (h instanceof ComposeTask c) {
+                    composingPutOff.failed(c.job.key(), now);
+                } else if (o == ComposeService.Outcome.MEMORY) {
+                    // a want of memory is no try at its files: never given up on
+                    readsShort.failed(h.finish, now);
+                } else if (readsPutOff.failed(h.finish, now) < 0) {
+                    // three tries, and the resources would not give its files: not drawn until they change
+                    report(h.finish, "the game's resources would not give its files: " + h.cause);
+                    data.put(h.finish, Optional.empty());
+                }
+                if (h.outcome == ComposeService.Outcome.MEMORY && reported.add(h.finish + " (memory)")) {
+                    TaczSpray.LOG.warn("{} is drawn with the gun's own texture for now: not memory enough to "
+                            + "compose it ({}); it is tried again later", h.finish, String.valueOf(h.cause));
+                }
+            }
+            case FAILED -> failed(h, now);
+            default -> done(h, now);
+        }
+        return o == ComposeService.Outcome.DONE;
     }
 
     /** A task failed on what it was given: what it was of is not drawn until it is forgotten. */
@@ -1019,10 +1240,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         sayWhatWasSaid(h.said);
         if (h instanceof HeadTask r) {
             readsPutOff.done(r.finish);
+            readsShort.done(r.finish);
             heads.put(r.finish, r.head);
             r.head.ifPresent(head -> regionOf.put(r.finish, head.region()));
         } else if (h instanceof DescribeTask r) {
             readsPutOff.done(r.finish);
+            readsShort.done(r.finish);
             data.put(r.finish, r.described.map(d -> new Read(d.description(), r.models, d.lands(), d.epoch())));
         } else if (h instanceof ComposeTask c) {
             Composer.Key key = c.job.key();
@@ -1042,8 +1265,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     /** Hands over the finishes and textures asked for, in the order first asked, as far as there is room. */
     private void dispatch(long now) {
+        if (service.stopped()) {
+            if (!saidStopped) {
+                saidStopped = true;
+                TaczSpray.LOG.warn("Painted guns are drawn with their own textures from now on: composing stopped");
+            }
+            return;
+        }
         for (Iterator<Map.Entry<String, ReadAsk>> it = toRead.entrySet().iterator();
-             it.hasNext() && handed.size() < HANDED; ) {
+             it.hasNext() && handed.size() < HANDED && !(ComposeService.INLINE && turnTaken == frames); ) {
             Map.Entry<String, ReadAsk> e = it.next();
             String finish = e.getKey();
             ReadAsk a = e.getValue();
@@ -1051,16 +1281,17 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 it.remove();
                 continue;
             }
-            if (reading(finish) || readsPutOff.waiting(finish, now)) {
+            if (reading(finish) || readsPutOff.waiting(finish, now) || readsShort.waiting(finish, now)) {
                 continue;
             }
             Optional<Composer.Head> head = heads.get(finish);
             if (head == null) {
-                it.remove();
                 Composer.Source source = source(finish, a.look);
                 if (source == null) {
+                    it.remove();
                     data.put(finish, Optional.empty());
                 } else {
+                    // kept asked for: the rest is handed over as soon as the head is back, not when next drawn
                     hand(new HeadTask(source, this));
                 }
                 continue;
@@ -1077,7 +1308,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 data.put(finish, Optional.empty());
             } else if (result instanceof RegionSource.Ready ready) {
                 it.remove();
-                hand(new DescribeTask(head.get(), ready.models(), this));
+                // a texture of it asked for is composed straight after, where there is room for it
+                Composer.Key then = ComposeService.INLINE ? null : composable(finish, now);
+                long allowance = 0;
+                if (then != null) {
+                    long held = heapHeld();
+                    allowance = held == 0 ? Long.MAX_VALUE / HEAP_PER_PIXEL : Math.max(0, heapRoom(now) - held);
+                    asked.remove(then);
+                }
+                hand(new DescribeTask(head.get(), ready.models(), this, then, allowance));
             }
         }
         // in line, one texture a frame at most, as the thread's are made textures of the game's
@@ -1094,8 +1333,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 continue;
             }
             Optional<Read> read = data.get(key.finish());
-            if (read == null || read.isEmpty() || !read.get().lands()) {
-                // asked for again as it is drawn, once it is known
+            if (read == null) {
+                // its finish is being read: composed once it is, while it is still asked for
+                continue;
+            }
+            if (read.isEmpty() || !read.get().lands()) {
                 it.remove();
                 continue;
             }
@@ -1123,6 +1365,25 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
     }
 
+    /**
+     * A texture asked for of a finish about to be read, that may be composed straight after it: not made nor being
+     * made, not put off, with room for it among the textures kept and those composed ahead. Null for none.
+     */
+    @Nullable
+    private Composer.Key composable(String finish, long now) {
+        if (ahead() >= AHEAD || aheadBytes() >= AHEAD_BYTES) {
+            return null;
+        }
+        for (Asked a : asked.values()) {
+            Composer.Key key = a.key;
+            if (key.finish().equals(finish) && now - a.at <= ASKED_MS && !made.containsKey(key) && !composing(key)
+                    && !composingPutOff.waiting(key, now) && budget.roomFor(now, a.ceiling)) {
+                return key;
+            }
+        }
+        return null;
+    }
+
     /** Whether a finish is being read. */
     private boolean reading(String finish) {
         for (Handed h : handed) {
@@ -1136,7 +1397,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** Whether a texture is being composed, or composed and waiting to be made a texture of the game's. */
     private boolean composing(Composer.Key key) {
         for (Handed h : handed) {
-            if (h instanceof ComposeTask c && c.job.key().equals(key)) {
+            if (h instanceof ComposeTask c && c.job.key().equals(key)
+                    || h instanceof DescribeTask d && key.equals(d.then)) {
                 return true;
             }
         }
@@ -1152,7 +1414,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private int ahead() {
         int n = toUpload.size() + (bands == null ? 0 : 1);
         for (Handed h : handed) {
-            if (h instanceof ComposeTask) {
+            if (h instanceof ComposeTask || h instanceof DescribeTask d && d.then != null) {
                 n++;
             }
         }
@@ -1178,7 +1440,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         for (Handed h : handed) {
             if (h instanceof ComposeTask c) {
                 n += c.heap;
+            } else if (h instanceof DescribeTask d && d.then != null) {
+                n += d.allowance;
             }
+        }
+        // composed and not yet made the game's: their arrays are still on the heap
+        for (ComposeTask c : toUpload) {
+            n += c.heap;
+        }
+        if (bands != null) {
+            n += bands.task.heap;
         }
         return n;
     }
@@ -1198,7 +1469,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      */
     private void uploadOne(long now) {
         if (bands != null) {
-            uploadBand(now);
+            uploadUnit(now);
             return;
         }
         ComposeTask t = toUpload.poll();
@@ -1206,13 +1477,23 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return;
         }
         Composer.Key key = t.job.key();
+        if (!ComposeFiles.epoch().sound(t.epoch)) {
+            // of packs swapped since it was received: read and composed again
+            data.remove(key.finish());
+            t.close();
+            return;
+        }
         if (!current(t) || made.containsKey(key)) {
             t.close();
             return;
         }
         Composer.Composed c = t.composed;
-        if ((long) c.width() * c.height() >= BAND_FROM) {
-            startBands(t, now);
+        if (!ComposeService.INLINE) {
+            // a unit a frame; in line, a texture is made whole where it is first drawn
+            bands = new Bands(t);
+            // its bytes held among the textures kept while it is made
+            budget.add(key, t.bytes, now);
+            uploadUnit(now);
             return;
         }
         NativeImage solid = t.solid;
@@ -1243,135 +1524,197 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     }
 
     /**
-     * A texture being uploaded a band of rows a frame: made with room on the graphics card and its pixels, and
-     * registered, drawn or kept only once every band of it (and of its glass) is uploaded. Until then the gun is drawn
-     * with its own texture, as while it is composed.
+     * A composed texture being made the game's a unit a frame ({@link #uploadOne}): its solid texture, then its glass,
+     * each uploaded whole or, from {@link #BAND_FROM} pixels, a band of rows a frame; then the finish's shapes, the
+     * first time any of its textures is made. It is registered, drawn and kept only once every unit is done, in the
+     * frame of the last; until then the gun is drawn with its own texture, as while it is composed.
      */
     private static final class Bands {
         final ComposeTask task;
-        final DynamicTexture solid;
+        final boolean large;
         @Nullable
-        final DynamicTexture glass;
-        /** The next row to upload, of the glass once the solid one is done. */
+        NativeImage solidImage;
+        @Nullable
+        NativeImage glassImage;
+        @Nullable
+        DynamicTexture solid;
+        @Nullable
+        DynamicTexture glass;
+        /** 0 the solid texture, 1 its glass, 2 the shapes, 3 all done. */
+        int stage;
+        /** The next row to upload of a large one. */
         int row;
-        boolean onGlass;
 
-        Bands(ComposeTask task, DynamicTexture solid, @Nullable DynamicTexture glass) {
+        Bands(ComposeTask task) {
             this.task = task;
-            this.solid = solid;
-            this.glass = glass;
+            Composer.Composed c = task.composed;
+            this.large = (long) c.width() * c.height() >= BAND_FROM;
+            // the images are this one's from here
+            this.solidImage = task.solid;
+            this.glassImage = c.over() == null ? null : task.glass;
+            if (c.over() == null) {
+                closeImage(task.glass);
+            }
+            task.solid = null;
+            task.glass = null;
         }
 
-        /** Gives back the textures, never registered: their images and numbers go with them. */
+        /** Gives back what was made of it, never registered: textures, images and numbers. */
         void close() {
-            solid.close();
+            if (solid != null) {
+                solid.close();
+            }
             if (glass != null) {
                 glass.close();
             }
+            closeImage(solidImage);
+            closeImage(glassImage);
+            solidImage = null;
+            glassImage = null;
         }
 
         int images() {
-            return glass == null ? 1 : 2;
+            return (solid != null || solidImage != null ? 1 : 0) + (glass != null || glassImage != null ? 1 : 0);
         }
-    }
-
-    /** Makes a large texture's textures, their pixels not uploaded yet, and uploads its first band. */
-    private void startBands(ComposeTask t, long now) {
-        Composer.Composed c = t.composed;
-        Composer.Key key = t.job.key();
-        NativeImage solidImage = t.solid;
-        NativeImage glassImage = t.glass;
-        // the images are the textures' from here
-        t.solid = null;
-        t.glass = null;
-        long started = Meter.RENDER.begin();
-        lapAt = started;
-        DynamicTexture solid;
-        try {
-            solid = texture(solidImage, () -> new FinishTexture(solidImage, key.original(), c.showing(),
-                    c.job().description().material(), true));
-        } catch (RuntimeException e) {
-            closeImage(glassImage);
-            bandsFailed(key, e, now);
-            return;
-        }
-        DynamicTexture glass = null;
-        if (c.over() != null) {
-            try {
-                glass = texture(glassImage, () -> new FinishTexture.Glass(glassImage, true));
-            } catch (RuntimeException e) {
-                solid.close();
-                bandsFailed(key, e, now);
-                return;
-            }
-        } else {
-            closeImage(glassImage);
-        }
-        bands = new Bands(t, solid, glass);
-        lap(Meter.Seg.UPLOAD);
-        uploadBand(now, started);
-    }
-
-    private void uploadBand(long now) {
-        long started = Meter.RENDER.begin();
-        lapAt = started;
-        uploadBand(now, started);
     }
 
     /**
-     * One band of the texture being uploaded in bands; once the last is up, the texture is the game's and kept. When
-     * what it was asked of was forgotten meanwhile, it is given back instead.
+     * One unit of the texture being made the game's ({@link Bands}); once the last is done, the texture is the game's
+     * and kept. When what it was asked of was forgotten meanwhile, what was made of it is given back instead.
      */
-    private void uploadBand(long now, long started) {
+    private void uploadUnit(long now) {
         Bands b = bands;
         ComposeTask t = b.task;
         Composer.Key key = t.job.key();
-        if (!current(t) || made.containsKey(key)) {
-            bands = null;
-            b.close();
+        if (!current(t) || made.containsKey(key) || !ComposeFiles.epoch().sound(t.epoch)) {
+            if (current(t) && !ComposeFiles.epoch().sound(t.epoch)) {
+                data.remove(key.finish());
+            }
+            abandon(b);
             return;
         }
-        DynamicTexture on = b.onGlass ? b.glass : b.solid;
+        budget.used(key, now);
+        Composer.Composed c = t.composed;
+        long started = Meter.RENDER.begin();
+        lapAt = started;
+        try {
+            boolean did = false;
+            while (!did && b.stage < 3) {
+                switch (b.stage) {
+                    case 0 -> {
+                        did = true;
+                        if (b.solid == null) {
+                            NativeImage image = b.solidImage;
+                            b.solidImage = null;
+                            boolean large = b.large;
+                            b.solid = texture(image, () -> new FinishTexture(image, key.original(), c.showing(),
+                                    c.job().description().material(), large));
+                            if (!large) {
+                                b.stage = 1;
+                            }
+                            break;
+                        }
+                        if (uploadBand(b, b.solid)) {
+                            b.stage = 1;
+                        }
+                    }
+                    case 1 -> {
+                        if (b.glass == null && b.glassImage == null) {
+                            b.stage = 2;
+                            break;
+                        }
+                        did = true;
+                        if (b.glass == null) {
+                            NativeImage image = b.glassImage;
+                            b.glassImage = null;
+                            boolean large = b.large;
+                            b.glass = texture(image, () -> large ? new FinishTexture.Glass(image, true)
+                                    : new FinishTexture.Glass(image));
+                            if (!large) {
+                                b.stage = 2;
+                            }
+                            break;
+                        }
+                        if (uploadBand(b, b.glass)) {
+                            b.stage = 2;
+                        }
+                    }
+                    default -> {
+                        Composer.Description d = c.job().description();
+                        b.stage = 3;
+                        if (!key.lod() && !d.shapes().isEmpty() && !shapes.containsKey(key.finish())) {
+                            did = true;
+                            shapeFrames = t.shapes;
+                            try {
+                                shapes(key.finish(), key.look(), d.shapes());
+                            } finally {
+                                shapeFrames = Map.of();
+                            }
+                        }
+                    }
+                }
+            }
+            lap(Meter.Seg.UPLOAD);
+        } catch (RuntimeException e) {
+            bands = null;
+            b.close();
+            bandsFailed(key, e, now);
+            Meter.RENDER.composed(started);
+            return;
+        }
+        if (b.stage < 3) {
+            Meter.RENDER.add(Meter.Seg.UNIT, System.nanoTime() - started);
+            return;
+        }
+        {
+            bands = null;
+            if (c.looseTiles() != null) {
+                looseTiles.put(key.finish(), c.looseTiles());
+            }
+            Made found;
+            shapeFrames = t.shapes;
+            try {
+                found = registerMade(c, b.solid, b.glass);
+                if (found.moving() != null) {
+                    // just painted as composed: painted again on the next turn of its clock, not in this frame
+                    found.moving().repainting.paintedAt(now);
+                }
+            } catch (RuntimeException e) {
+                report(key.finish() + (key.lod() ? " (lod)" : ""), String.valueOf(e));
+                found = NOTHING;
+            } finally {
+                shapeFrames = Map.of();
+            }
+            made.put(key, found);
+            budget.add(key, found.bytes(), now);
+            evict(now);
+        }
+        Meter.RENDER.composed(started);
+    }
+
+    /** Gives back a texture being made the game's, and the bytes held for it, unless it was made meanwhile. */
+    private void abandon(Bands b) {
+        bands = null;
+        b.close();
+        Composer.Key key = b.task.job.key();
+        if (!made.containsKey(key)) {
+            budget.remove(key);
+        }
+    }
+
+    /** One band of a large texture being uploaded; whether it was the last. */
+    private static boolean uploadBand(Bands b, DynamicTexture on) {
         NativeImage image = on.getPixels();
         int width = image.getWidth();
         int height = image.getHeight();
         int rows = Math.max(1, Math.min(height - b.row, BAND_PIXELS / width));
-        try {
-            FinishTexture.uploadRows(on, b.row, rows);
-        } catch (RuntimeException e) {
-            bands = null;
-            b.close();
-            bandsFailed(key, e, now);
-            return;
-        }
-        lap(Meter.Seg.UPLOAD);
+        FinishTexture.uploadRows(on, b.row, rows);
         b.row += rows;
-        if (b.row >= height) {
-            if (!b.onGlass && b.glass != null) {
-                b.onGlass = true;
-                b.row = 0;
-            } else {
-                bands = null;
-                Composer.Composed c = t.composed;
-                if (c.looseTiles() != null) {
-                    looseTiles.put(key.finish(), c.looseTiles());
-                }
-                Made found;
-                shapeFrames = t.shapes;
-                try {
-                    found = registerMade(c, b.solid, b.glass);
-                } catch (RuntimeException e) {
-                    report(key.finish() + (key.lod() ? " (lod)" : ""), String.valueOf(e));
-                    found = NOTHING;
-                } finally {
-                    shapeFrames = Map.of();
-                }
-                made.put(key, found);
-                budget.add(key, found.bytes(), now);
-                evict(now);
-            }
+        if (b.row < height) {
+            return false;
         }
-        Meter.RENDER.composed(started);
+        b.row = 0;
+        return true;
     }
 
     /** Making or uploading a large texture failed: it costs that one finish and no more, as a whole one would. */
@@ -1394,6 +1737,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             Minecraft.getInstance().getTextureManager().register(id, texture);
             GunTextures.Glass glass = null;
             if (glassTexture != null) {
+                if (FAIL_GLASS) {
+                    glassFailed++;
+                    throw new IllegalStateException("development: registering the glass fails "
+                            + "(taczspray.dev.failGlassRegister)");
+                }
                 Minecraft.getInstance().getTextureManager().register(glassId, glassTexture);
                 glass = new GunTextures.Glass(glassId, new GlassMap(c.over(), c.width() / c.times(), c.times()));
             }
@@ -1667,7 +2015,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     /** The game's image of composed pixels, made for a texture ({@link NativeImages}). */
     private static NativeImage image(int[] argb, int width, int height) {
-        NativeImage image = new NativeImage(width, height, false);
+        NativeImage image;
+        try {
+            image = new NativeImage(width, height, false);
+        } catch (IllegalStateException e) {
+            throw new ComposeService.NoRoom(e);
+        }
         NativeImages.opened();
         try {
             for (int y = 0; y < height; y++) {
@@ -1675,8 +2028,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                     image.setPixelRGBA(x, y, abgr(argb[y * width + x]));
                 }
             }
-        } catch (RuntimeException e) {
+        } catch (IllegalStateException e) {
             // not made after all (the memory off the heap was not there): closed, not kept
+            image.close();
+            NativeImages.closed();
+            throw new ComposeService.NoRoom(e);
+        } catch (RuntimeException e) {
             image.close();
             NativeImages.closed();
             throw e;
@@ -1719,6 +2076,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         long now = Util.getMillis();
         evict(now);
         readsPutOff.tidy(now);
+        readsShort.tidy(now);
         composingPutOff.tidy(now);
     }
 
@@ -1761,6 +2119,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         ReadAsk a = toRead.get(finish);
         if (a == null) {
             toRead.put(finish, new ReadAsk(look, asking, now));
+            newlyAsked = true;
         } else {
             a.at = now;
             if (asking.ordinal() > a.priority.ordinal()) {
@@ -1970,6 +2329,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         regionOf.keySet().removeAll(finishes);
         looseTiles.keySet().removeAll(finishes);
         readsPutOff.removeIf(finishes::contains);
+        readsShort.removeIf(finishes::contains);
         composingPutOff.removeIf(key -> finishes.contains(key.finish()));
         reported.removeIf(r -> finishes.stream().anyMatch(f -> r.equals(f) || r.startsWith(f + " (")));
     }
@@ -2010,6 +2370,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         regionOf.keySet().removeIf(finish -> finish.endsWith(suffix));
         looseTiles.keySet().removeIf(finish -> finish.endsWith(suffix));
         readsPutOff.removeIf(finish -> finish.endsWith(suffix));
+        readsShort.removeIf(finish -> finish.endsWith(suffix));
         composingPutOff.removeIf(key -> key.look().equals(look));
         // what was said of it, of its low-detail model ("<finish> (lod)") and of its parts ("<finish> (flow.png)")
         reported.removeIf(finish -> finish.endsWith(suffix) || finish.contains(suffix + " ("));
@@ -2034,8 +2395,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return true;
         });
         if (bands != null && which.test(bands.task.finish, bands.task.look)) {
-            bands.close();
-            bands = null;
+            abandon(bands);
         }
         toRead.entrySet().removeIf(e -> which.test(e.getKey(), e.getValue().look));
         asked.keySet().removeIf(k -> which.test(k.finish(), k.look()));
@@ -2050,6 +2410,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         drop((finish, look) -> true);
         service.forgotten(generation);
         readsPutOff.clear();
+        readsShort.clear();
         composingPutOff.clear();
         made.values().forEach(FinishTextures::release);
         made.clear();

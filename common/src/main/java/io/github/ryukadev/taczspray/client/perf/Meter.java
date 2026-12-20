@@ -13,7 +13,11 @@ package io.github.ryukadev.taczspray.client.perf;
 public final class Meter {
     /** The kinds of timed work. Those {@link #inFrame} count towards the frame's total; the parts of one do not. */
     public enum Seg {
-        /** A texture composed, whole: the sum of the six below and whatever fell between them. */
+        /**
+         * A texture composed, whole: the sum of the parts below and whatever fell between them. On {@link #ELSEWHERE},
+         * composed on its own thread; on {@link #RENDER}, made a texture of the game's (composed there too only in
+         * line).
+         */
         COMPOSE(true),
         /** Reading the finish's data and the gun's own texture. */
         READ(false),
@@ -39,7 +43,12 @@ public final class Meter {
          * Reading or composing whose result could not be used: the resources would not give a file, or were swapped
          * meanwhile. Tried again later.
          */
-        DROPPED(true);
+        DROPPED(true),
+        /**
+         * A unit of a composed texture made the game's in a frame before the one it was registered in (its making, a
+         * band of rows, its glass, its shapes); the last one is counted with {@link #COMPOSE}.
+         */
+        UNIT(true);
 
         final boolean inFrame;
 

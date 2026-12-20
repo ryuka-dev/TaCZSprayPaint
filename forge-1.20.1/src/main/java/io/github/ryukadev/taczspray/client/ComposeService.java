@@ -114,7 +114,63 @@ final class ComposeService {
         }
         start();
         inbox.add(task);
+        if (stopped) {
+            // the thread stopped as it was handed over, perhaps after it gave back what it had: given back here
+            giveBack();
+            return;
+        }
         LockSupport.unpark(thread);
+    }
+
+    /** What was handed over and never begun, given back as stopped for the render thread to drop. */
+    private void giveBack() {
+        for (Task left; (left = inbox.poll()) != null; ) {
+            left.outcome = Outcome.STOPPED;
+            done.add(left);
+        }
+    }
+
+    /**
+     * A task done inside another, on the same thread and checkpoints (the outer one's): its outcome is its own, as
+     * {@link #doTask} would give it. Anything that is not the finish's own fault nor a want of memory goes on up, the
+     * inner task's images closed.
+     */
+    static void within(Task task, ComposeWorker worker, Composer.Laps laps) {
+        try {
+            task.run(worker, laps);
+            task.outcome = Outcome.DONE;
+        } catch (Composer.Stop | ComposeWorker.Stale e) {
+            task.outcome = Outcome.STOPPED;
+        } catch (ResourceUnavailable e) {
+            task.outcome = Outcome.UNAVAILABLE;
+            task.cause = e;
+        } catch (ComposeFiles.Swapping e) {
+            task.outcome = Outcome.SWAPPED;
+            task.cause = e;
+        } catch (OutOfMemoryError | NoRoom e) {
+            task.outcome = Outcome.MEMORY;
+            task.cause = e;
+        } catch (RuntimeException | StackOverflowError e) {
+            task.outcome = Outcome.FAILED;
+            task.cause = e;
+        } catch (Throwable t) {
+            task.outcome = Outcome.STOPPED;
+            task.close();
+            throw t;
+        }
+        if (task.outcome != Outcome.DONE) {
+            task.close();
+        }
+    }
+
+    /**
+     * The game's images said there was not memory enough off the heap for them ({@code NativeImage} throws an
+     * {@link IllegalStateException}): told apart from any other {@code IllegalStateException}, which is a fault.
+     */
+    static final class NoRoom extends RuntimeException {
+        NoRoom(RuntimeException cause) {
+            super("no memory for an image: " + cause.getMessage(), cause);
+        }
     }
 
     /**
@@ -177,44 +233,34 @@ final class ComposeService {
                 doTask(task);
             }
         } catch (Throwable t) {
-            // whatever escaped a task's own handling: composing stops for the rest of the game, said once
+            // whatever escaped a task's own handling: composing stops for the rest of the game, said once; the
+            // render thread sees it stopped and hands over nothing more
             TaczSpray.LOG.error("Painted guns are no longer composed: the composing thread stopped", t);
             stopped = true;
         }
-        // what was handed over and never begun is given back as stopped, for the render thread to drop
-        for (Task left; (left = inbox.poll()) != null; ) {
-            left.outcome = Outcome.STOPPED;
-            done.add(left);
-        }
+        stopped = true;
+        giveBack();
     }
 
     private void doTask(Task task) {
         long start = System.nanoTime();
         Laps laps = new Laps(task, start);
         try {
-            laps.checkpoint();
-            task.run(worker, laps);
-            task.epoch = worker.epoch();
-            task.outcome = Outcome.DONE;
-        } catch (Composer.Stop | ComposeWorker.Stale e) {
+            // a reload under way is waited out before anything is read or held
+            laps.begin();
+            within(task, worker, laps);
+        } catch (Composer.Stop e) {
             task.outcome = Outcome.STOPPED;
-        } catch (ResourceUnavailable e) {
-            task.outcome = Outcome.UNAVAILABLE;
-            task.cause = e;
-        } catch (ComposeFiles.Swapping e) {
-            task.outcome = Outcome.SWAPPED;
-            task.cause = e;
-        } catch (OutOfMemoryError | IllegalStateException e) {
-            // the heap, or the memory images are made in, ran out (the game's images say so with an
-            // IllegalStateException): says nothing of the finish, so it is tried again later
-            task.outcome = Outcome.MEMORY;
-            task.cause = e;
-        } catch (RuntimeException e) {
-            task.outcome = Outcome.FAILED;
-            task.cause = e;
-        }
-        if (task.outcome != Outcome.DONE) {
+        } catch (Throwable t) {
+            // not of the finish: the task is given back stopped, its images closed, and the thread stops
+            task.outcome = Outcome.STOPPED;
             task.close();
+            task.nanos = System.nanoTime() - start;
+            done.add(task);
+            throw t;
+        }
+        if (task.epoch == -1) {
+            task.epoch = worker.epoch();
         }
         task.nanos = System.nanoTime() - start;
         done.add(task);
@@ -242,20 +288,36 @@ final class ComposeService {
             at = System.nanoTime();
         }
 
-        void checkpoint() {
-            if (task.cancel || stopped) {
-                throw Composer.Stop.NOW;
-            }
+        /**
+         * Before the task begins, holding nothing yet: a reload takes memory of its own and swaps the packs being
+         * read, so it is waited out.
+         */
+        void begin() {
+            stopIfUnwanted();
             if (INLINE) {
                 return;
             }
-            // a reload takes memory of its own, and swaps the packs being read: what composes waits it out
             while (ComposeFiles.epoch().reloading()) {
                 Thread.interrupted();
                 LockSupport.parkNanos(RELOAD_POLL_NANOS);
-                if (task.cancel || stopped) {
-                    throw Composer.Stop.NOW;
-                }
+                stopIfUnwanted();
+            }
+        }
+
+        /**
+         * Between parts: stopped when unwanted, and when a reload began meanwhile, as what it works out would not be
+         * used after it; nothing held through the reload.
+         */
+        void checkpoint() {
+            stopIfUnwanted();
+            if (!INLINE && ComposeFiles.epoch().reloading()) {
+                throw Composer.Stop.NOW;
+            }
+        }
+
+        private void stopIfUnwanted() {
+            if (task.cancel || stopped) {
+                throw Composer.Stop.NOW;
             }
         }
     }

@@ -38,6 +38,16 @@ public final class Repainting {
     }
 
     /**
+     * It was just painted whole, at {@code now}, as it was made: painted again no sooner than a frame of its clock
+     * later.
+     */
+    public void paintedAt(long now) {
+        painted = true;
+        paintedAt = now;
+        tick = Math.floorDiv(now, FRAME_MS);
+    }
+
+    /**
      * What to paint at a time on the wall clock.
      *
      * @param now     milliseconds

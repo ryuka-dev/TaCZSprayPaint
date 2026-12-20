@@ -70,15 +70,26 @@ public final class PerfText {
         out.add(header + "; counting for " + f1(seconds) + " s, " + m.frames() + " frames");
         out.add("machine: " + machine);
         out.add("graphics: " + graphics);
-        out.add("textures: " + textures + "; painted guns drawn plain: " + m.waits(Meter.Wait.GAP)
-                + " times waiting their turn, " + m.waits(Meter.Wait.BUDGET) + " waiting for memory, "
-                + m.waits(Meter.Wait.FAILED) + " with a finish that cannot be drawn, " + m.waits(Meter.Wait.PENDING)
-                + " waiting for their region");
-        out.add("composed: " + m.count(Meter.Seg.COMPOSE) + ", mean " + mean(m, Meter.Seg.COMPOSE) + " ms, max "
+        out.add("textures: " + textures + "; painted guns drawn plain: " + m.waits(Meter.Wait.COMPOSING)
+                + " times being composed, " + m.waits(Meter.Wait.GAP) + " waiting their turn, "
+                + m.waits(Meter.Wait.BUDGET) + " waiting for memory, " + m.waits(Meter.Wait.FAILED)
+                + " with a finish that cannot be drawn, " + m.waits(Meter.Wait.PENDING) + " waiting for their region");
+        // on the render thread: textures made the game's (composed there too only in line); composing's own thread
+        // is the line after
+        out.add("made textures: " + m.count(Meter.Seg.COMPOSE) + ", mean " + mean(m, Meter.Seg.COMPOSE) + " ms, max "
                 + ms(m.mostNanos(Meter.Seg.COMPOSE)) + " ms; mean ms: read " + mean(m, Meter.Seg.READ) + ", prepare "
                 + mean(m, Meter.Seg.PREPARE) + ", draw up " + mean(m, Meter.Seg.DRAW_UP) + ", paint "
                 + mean(m, Meter.Seg.PAINT) + ", image " + mean(m, Meter.Seg.IMAGE) + ", upload "
-                + mean(m, Meter.Seg.UPLOAD) + ", extras " + mean(m, Meter.Seg.EXTRAS));
+                + mean(m, Meter.Seg.UPLOAD) + ", extras " + mean(m, Meter.Seg.EXTRAS) + "; dropped "
+                + m.count(Meter.Seg.DROPPED));
+        if (m == Meter.RENDER) {
+            Meter e = Meter.ELSEWHERE;
+            out.add("composing thread: composed " + e.count(Meter.Seg.COMPOSE) + ", mean " + mean(e, Meter.Seg.COMPOSE)
+                    + " ms, max " + ms(e.mostNanos(Meter.Seg.COMPOSE)) + " ms; mean ms: read " + mean(e, Meter.Seg.READ)
+                    + ", prepare " + mean(e, Meter.Seg.PREPARE) + ", draw up " + mean(e, Meter.Seg.DRAW_UP)
+                    + ", paint " + mean(e, Meter.Seg.PAINT) + ", image " + mean(e, Meter.Seg.IMAGE) + "; dropped "
+                    + e.count(Meter.Seg.DROPPED) + ", mean " + mean(e, Meter.Seg.DROPPED) + " ms");
+        }
         out.add("moving: " + m.count(Meter.Seg.REPAINT) + " repaints (" + perSecond(m.count(Meter.Seg.REPAINT), seconds)
                 + "/s), mean " + mean(m, Meter.Seg.REPAINT) + " ms; " + m.count(Meter.Seg.REPAINT_UPLOAD)
                 + " uploads, mean " + mean(m, Meter.Seg.REPAINT_UPLOAD) + " ms; shader maps: "
