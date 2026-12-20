@@ -89,6 +89,16 @@ public final class SkinTexels {
     public static final int FACE_BYTES = FACE * 4 + 1;
     /** A texel's bytes. */
     public static final int TEXEL_BYTES = 10;
+    /**
+     * The most samples a file's texels come to drawn up ({@code count * scale * scale}), each of which costs a
+     * composition about 130 bytes: as many as a file holds texels ({@link RegionLimits#TEXELS}, 2^21). The generator
+     * never draws a texture up past 1024 a side, so a file it writes with {@code scale} above 1 comes to 2^20 at most;
+     * the default gun packs' largest comes to 133,224 (hm50b's far model), about a sixteenth of this. A file from
+     * elsewhere (the region cache on disk) that says more is refused before anything is made: 4096 a side drawn up 8
+     * times would be 2^27 samples, gigabytes. A gun's texels joined with its longer magazines' come to twice this at
+     * most.
+     */
+    public static final int MAX_SAMPLES = RegionLimits.TEXELS;
 
     /** A texel file from anywhere (a resource pack, the region cache): every number in it is checked before use. */
     public static SkinTexels read(InputStream in) throws IOException {
@@ -113,6 +123,10 @@ public final class SkinTexels {
                 || (long) count > (long) width * height || !Double.isFinite(texelSize) || !(texelSize > 0)
                 || HEAD + (long) faceCount * FACE_BYTES + (long) count * TEXEL_BYTES > available) {
             throw new IOException("bad texel file header");
+        }
+        if ((long) count * scale * scale > MAX_SAMPLES) {
+            throw new IOException("the texels drawn up " + scale + " times come to " + (long) count * scale * scale
+                    + " samples, more than " + MAX_SAMPLES);
         }
         SkinTexels t = new SkinTexels(width, height, scale, texelSize, faceCount, count, count);
         for (int f = 0; f < faceCount; f++) {
