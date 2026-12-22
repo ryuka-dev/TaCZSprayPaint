@@ -506,8 +506,9 @@ public final class SwapCheck {
             Expected e = expected.get(i);
             int k = from + i;
             boolean kind = e.kind() == null || e.kind() == log.kind(k);
-            checks.check(e.step(), kind && e.outcome() == log.outcome(k), log.kind(k) + " " + log.outcome(k)
-                    + ", expected " + (e.kind() == null ? "any" : e.kind()) + " " + e.outcome());
+            boolean outcome = e.outcome() == null || e.outcome() == log.outcome(k);
+            checks.check(e.step(), kind && outcome, log.kind(k) + " " + log.outcome(k) + ", expected "
+                    + (e.kind() == null ? "any" : e.kind()) + " " + (e.outcome() == null ? "any" : e.outcome()));
             if (e.putAwayMs() >= 0) {
                 long window = (log.shownAt(k) - log.knownAt(k)) / 1_000_000;
                 // what the window takes beyond TaCZ's put-away, logged every time: the bounds are to come from these
