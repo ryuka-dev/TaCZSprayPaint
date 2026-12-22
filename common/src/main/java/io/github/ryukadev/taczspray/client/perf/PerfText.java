@@ -97,6 +97,10 @@ public final class PerfText {
                 + "/s), mean " + mean(m, Meter.Seg.REPAINT) + " ms; " + m.count(Meter.Seg.REPAINT_UPLOAD)
                 + " uploads, mean " + mean(m, Meter.Seg.REPAINT_UPLOAD) + " ms; shader maps: "
                 + m.count(Meter.Seg.PBR) + ", max " + ms(m.mostNanos(Meter.Seg.PBR)) + " ms");
+        if (m.count(Meter.Seg.TURN) > 0) {
+            out.add("each frame's turn: mean " + mean(m, Meter.Seg.TURN) + " ms, max "
+                    + ms(m.mostNanos(Meter.Seg.TURN)) + " ms");
+        }
         long busy = m.busyFrames();
         out.add("render thread: timed work in " + busy + " of " + m.frames() + " frames, mean "
                 + (busy == 0 ? "0" : ms(m.busyNanos() / busy)) + " ms, worst " + ms(m.worstFrameNanos())

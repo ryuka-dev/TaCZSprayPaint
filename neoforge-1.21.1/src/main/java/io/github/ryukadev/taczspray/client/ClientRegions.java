@@ -234,12 +234,12 @@ public final class ClientRegions {
             if (stack.isEmpty() || i == inv.selected) {
                 continue;
             }
-            textures.want(stack, own, Inventory.isHotbarSlot(i) ? RegionService.Priority.DRAWN
-                    : RegionService.Priority.PREDICT);
+            textures.want(stack, own, Inventory.isHotbarSlot(i) ? ComposeQueue.Rank.HOTBAR
+                    : ComposeQueue.Rank.PACK);
         }
         for (ItemStack stack : new ItemStack[]{mc.player.getMainHandItem(), mc.player.getOffhandItem()}) {
             if (!stack.isEmpty()) {
-                textures.want(stack, own, RegionService.Priority.HELD);
+                textures.want(stack, own, ComposeQueue.Rank.HAND);
             }
         }
         if (mc.level != null) {
@@ -252,7 +252,7 @@ public final class ClientRegions {
                 }
                 for (ItemStack stack : new ItemStack[]{other.getMainHandItem(), other.getOffhandItem()}) {
                     if (!stack.isEmpty()) {
-                        textures.want(stack, HeldGuns.holderOf(other, stack), RegionService.Priority.PREDICT);
+                        textures.want(stack, HeldGuns.holderOf(other, stack), ComposeQueue.Rank.AHEAD);
                     }
                 }
             }

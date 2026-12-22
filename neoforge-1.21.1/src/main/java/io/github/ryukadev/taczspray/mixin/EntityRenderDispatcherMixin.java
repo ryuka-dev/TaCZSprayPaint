@@ -23,7 +23,7 @@ public abstract class EntityRenderDispatcherMixin {
     @Inject(method = RENDER, at = @At("HEAD"))
     private void taczspray$beginEntity(Entity entity, double x, double y, double z, float yaw, float partialTick,
                                        PoseStack pose, MultiBufferSource buffers, int light, CallbackInfo ci) {
-        HeldGuns.beginEntity();
+        HeldGuns.beginEntity(entity);
     }
 
     @Inject(method = RENDER, at = @At("RETURN"))

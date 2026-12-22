@@ -60,9 +60,15 @@ public final class MeshPath {
 
     /** Whether the texture of the model TaCZ's regular path would draw is ready, composing it if it may be. */
     private static boolean ready(ItemStack gun, boolean outsideFullDetail) {
+        // TaCZ may not have loaded the gun's model yet, and asking it for the texture would make it, here and now
+        Boolean named = GunTextures.readyByName(outsideFullDetail);
         GunDisplayInstance display = TimelessAPI.getGunDisplay(gun).orElse(null);
         if (display == null) {
             return false;
+        }
+        if (named != null) {
+            // the regular way loads what is missing of the gun's models as it draws: left to it once they are there
+            return named && display.getExternalModels().prepare();
         }
         // as TaCZ's regular path chooses, reading the display's own textures
         boolean far;

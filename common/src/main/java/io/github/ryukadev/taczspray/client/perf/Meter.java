@@ -29,9 +29,9 @@ public final class Meter {
         PAINT(false),
         /** The pixels put into the game's images. */
         IMAGE(false),
-        /** The images made textures of the game's: given to the graphics card and registered. */
+        /** The images made textures of the game's: given to the graphics card and registered; its shapes' too. */
         UPLOAD(false),
-        /** What else the texture brings: its shapes, what it needs to move. */
+        /** What else the texture brings: where its glass shows, what it needs to move. */
         EXTRAS(false),
         /** A moving finish painted again. */
         REPAINT(true),
@@ -53,7 +53,12 @@ public final class Meter {
          * Development, composing in line: a finish read on the render thread, apart from any texture composed. Unlike
          * {@link #READ} it is time of the frame it fell in.
          */
-        READ_IN_LINE(true);
+        READ_IN_LINE(true),
+        /**
+         * As a frame starts: looking at what is carried, taking back what was composed and handing over what is next.
+         * Every frame has it, so it is not counted among the frames with work in them.
+         */
+        TURN(false);
 
         final boolean inFrame;
 

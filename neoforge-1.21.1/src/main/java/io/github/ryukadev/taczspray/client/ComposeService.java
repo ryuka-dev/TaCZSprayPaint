@@ -49,6 +49,8 @@ final class ComposeService {
         MEMORY,
         /** Stopped (cancelled, of a generation forgotten since, or the game shuts down): nothing of it is used. */
         STOPPED,
+        /** Given up for something wanted more: done again after it, not counted as a try. */
+        GAVE_WAY,
         /** What it was given made it fail ({@link Task#cause}): not done again until it is forgotten. */
         FAILED
     }
@@ -57,6 +59,10 @@ final class ComposeService {
     abstract static class Task {
         /** The render thread no longer wants it: stopped at the next checkpoint, and dropped when it comes back. */
         volatile boolean cancel;
+        /** How much what it is of is wanted, as the render thread last knew: whose turn is next goes by it. */
+        volatile ComposeQueue.Rank rank = ComposeQueue.Rank.AHEAD;
+        /** Whether it may be given up, once, for something handed over since that is wanted more. */
+        boolean givesWay;
         /** Written by the thread before the task is put among the done. */
         Outcome outcome;
         @Nullable
@@ -113,7 +119,12 @@ final class ComposeService {
             return;
         }
         if (INLINE) {
-            doTask(task);
+            try {
+                doTask(task);
+            } catch (Throwable t) {
+                // the task was given back as stopped: composing stops, as the thread would, not the drawing
+                failed(t);
+            }
             return;
         }
         start();
@@ -124,6 +135,11 @@ final class ComposeService {
             return;
         }
         LockSupport.unpark(thread);
+    }
+
+    /** Takes a task back that was handed over and is not begun yet: false when it is, or is done. Render thread. */
+    boolean takeBack(Task task) {
+        return inbox.remove(task);
     }
 
     /** What was handed over and never begun, given back as stopped for the render thread to drop. */
@@ -144,7 +160,9 @@ final class ComposeService {
         try {
             task.run(worker, laps);
             task.outcome = Outcome.DONE;
-        } catch (Composer.Stop | ComposeWorker.Stale e) {
+        } catch (Composer.Stop e) {
+            task.outcome = e == Composer.Stop.GIVE_WAY ? Outcome.GAVE_WAY : Outcome.STOPPED;
+        } catch (ComposeWorker.Stale e) {
             task.outcome = Outcome.STOPPED;
         } catch (ResourceUnavailable e) {
             task.outcome = Outcome.UNAVAILABLE;
@@ -224,10 +242,53 @@ final class ComposeService {
         return stopped;
     }
 
+    /**
+     * Whatever escaped a task's own handling: composing stops for the rest of the game, said once; the render thread
+     * sees it stopped and hands over nothing more.
+     */
+    private void failed(Throwable t) {
+        TaczSpray.LOG.error("Painted guns are no longer composed: composing stopped", t);
+        stopped = true;
+    }
+
+    /** The task handed over whose turn it is: the most wanted, of those the first handed over. Null for none. */
+    @Nullable
+    private Task mostWanted() {
+        while (true) {
+            Task best = null;
+            ComposeQueue.Rank bestRank = null;
+            for (Task t : inbox) {
+                ComposeQueue.Rank rank = t.rank;
+                if (best == null || rank.compareTo(bestRank) < 0) {
+                    best = t;
+                    bestRank = rank;
+                }
+            }
+            if (best == null || inbox.remove(best)) {
+                return best;
+            }
+            // taken back meanwhile (it stopped as it was handed over): looked again
+        }
+    }
+
+    /** Whether something waits that this task is given up for. */
+    private boolean givesWay(Task task) {
+        if (!task.givesWay || inbox.isEmpty()) {
+            return false;
+        }
+        ComposeQueue.Rank rank = task.rank;
+        for (Task t : inbox) {
+            if (!t.cancel && rank.givesWayTo(t.rank)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void loop() {
         try {
             while (!stopped) {
-                Task task = inbox.poll();
+                Task task = mostWanted();
                 if (task == null) {
                     long f = forgotten;
                     if (f != forgottenSeen) {
@@ -240,10 +301,7 @@ final class ComposeService {
                 doTask(task);
             }
         } catch (Throwable t) {
-            // whatever escaped a task's own handling: composing stops for the rest of the game, said once; the
-            // render thread sees it stopped and hands over nothing more
-            TaczSpray.LOG.error("Painted guns are no longer composed: the composing thread stopped", t);
-            stopped = true;
+            failed(t);
         }
         stopped = true;
         giveBack();
@@ -300,7 +358,8 @@ final class ComposeService {
             long now = System.nanoTime();
             task.parts[seg.ordinal()] += now - at;
             task.timed[seg.ordinal()] = true;
-            checkpoint();
+            // with the paint on, little is left to do: given up then, all of it would be done again for nothing
+            checkpoint(seg != Meter.Seg.PAINT && seg != Meter.Seg.IMAGE && seg != Meter.Seg.EXTRAS);
             at = System.nanoTime();
         }
 
@@ -322,12 +381,15 @@ final class ComposeService {
 
         /**
          * Between parts: stopped when unwanted, and when a reload began meanwhile, as what it works out would not be
-         * used after it; nothing held through the reload.
+         * used after it; nothing held through the reload. Given up, once, for what is wanted more.
          */
-        void checkpoint() {
+        private void checkpoint(boolean givesWay) {
             stopIfUnwanted();
             if (!INLINE && ComposeFiles.epoch().reloading()) {
                 throw Composer.Stop.NOW;
+            }
+            if (givesWay && givesWay(task)) {
+                throw Composer.Stop.GIVE_WAY;
             }
         }
 

@@ -161,6 +161,8 @@ final class Composer {
     /** Thrown by a lap to stop composing: nothing of it is used, nor said. */
     static final class Stop extends RuntimeException {
         static final Stop NOW = new Stop();
+        /** Given up for something wanted more, to be composed again after it. */
+        static final Stop GIVE_WAY = new Stop();
 
         private Stop() {
             super("stopped", null, false, false);
@@ -727,6 +729,17 @@ final class Composer {
         long one = 4L * width * height;
         long copies = 2 + (glass ? 2 : 0) + (shaders ? 3 : 0) + (moving ? 1 : 0);
         return one * copies;
+    }
+
+    /**
+     * {@link #bytes} at most, for so many pixels ({@link #pixels}), without reading or unpacking anything: a picture is
+     * taken to have glass, and to move where it has any tile.
+     */
+    static long atMost(Key key, Description d, long pixels, boolean shaders) {
+        boolean near = !key.lod();
+        boolean glass = near && (d.picture() != null || d.glass() != Layers.SOLID && !key.solid());
+        boolean moving = !d.anim().isEmpty() || d.reactions().lights() || near && !d.tilings().isEmpty();
+        return pixels * bytes(1, 1, glass, moving, shaders);
     }
 
     /**

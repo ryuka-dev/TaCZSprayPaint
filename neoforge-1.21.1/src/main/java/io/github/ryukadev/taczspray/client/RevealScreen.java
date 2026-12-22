@@ -3,7 +3,6 @@ package io.github.ryukadev.taczspray.client;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.net.RevealMessage;
-import io.github.ryukadev.taczspray.client.region.RegionService;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -110,10 +109,10 @@ public final class RevealScreen extends Screen {
      * draws it.
      */
     private void wantWinner() {
-        FinishTextures.instance().want(reveal.gun(), Holder.NONE, RegionService.Priority.REVEAL);
+        FinishTextures.instance().want(reveal.gun(), Holder.NONE, ComposeQueue.Rank.SCREEN);
         int at = reveal.winAt();
         if (at >= 0 && at < shown.size() && !shown.get(at).isEmpty()) {
-            FinishTextures.instance().want(shown.get(at), Holder.NONE, RegionService.Priority.REVEAL);
+            FinishTextures.instance().want(shown.get(at), Holder.NONE, ComposeQueue.Rank.SCREEN);
         }
     }
 
