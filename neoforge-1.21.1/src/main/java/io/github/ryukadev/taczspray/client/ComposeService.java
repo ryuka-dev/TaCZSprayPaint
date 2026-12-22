@@ -85,6 +85,8 @@ final class ComposeService {
     private volatile long forgotten;
     private long forgottenSeen;
     private volatile boolean stopped;
+    /** The game shuts down: nobody takes back what is done from here on. */
+    private volatile boolean closing;
     @Nullable
     private Thread thread;
 
@@ -206,6 +208,7 @@ final class ComposeService {
      * never interrupts. Render thread, as the game shuts down.
      */
     void stop() {
+        closing = true;
         stopped = true;
         Thread t = thread;
         if (t != null) {
@@ -240,6 +243,12 @@ final class ComposeService {
         }
         stopped = true;
         giveBack();
+        if (closing) {
+            // the render thread took back what was done as it stopped this; what was done since is let go of here
+            for (Task late; (late = done.poll()) != null; ) {
+                late.close();
+            }
+        }
     }
 
     private void doTask(Task task) {

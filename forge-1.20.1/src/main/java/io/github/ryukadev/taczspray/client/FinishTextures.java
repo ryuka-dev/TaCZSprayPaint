@@ -1903,6 +1903,48 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return out.isEmpty() ? null : out.toString();
     }
 
+    /**
+     * Development: what is on its way to being a texture, each as "stage finish": {@code ask} asked for and not handed
+     * over, {@code read} its finish being read, {@code compose} being composed or done and not taken back, {@code wait}
+     * composed, {@code upload} being made a texture of the game's.
+     */
+    public List<String> underWay() {
+        List<String> out = new ArrayList<>();
+        if (bands != null) {
+            out.add("upload " + bands.task.finish);
+        }
+        for (ComposeTask t : toUpload) {
+            out.add("wait " + t.finish);
+        }
+        for (Handed h : handed) {
+            boolean composes = h instanceof ComposeTask || h instanceof DescribeTask d && d.then != null;
+            out.add((composes ? "compose " : "read ") + h.finish);
+        }
+        for (String finish : toRead.keySet()) {
+            out.add("ask " + finish);
+        }
+        for (Composer.Key key : asked.keySet()) {
+            out.add("ask " + key.finish());
+        }
+        return out;
+    }
+
+    /** Development: every texture let go of was given back. */
+    public boolean settled() {
+        return LaterReleases.waiting(id -> id.getNamespace().equals(TaczSpray.MOD_ID)) == 0;
+    }
+
+    /** Development: the region a finish read so far paints; null when it is not known. */
+    @Nullable
+    public String regionOf(String finish) {
+        return regionOf.get(finish);
+    }
+
+    /** Development: whether composing is done on the render thread ({@link ComposeService#INLINE}). */
+    public boolean composesInLine() {
+        return ComposeService.INLINE;
+    }
+
     /** Development: how many times {@link #FAIL_GLASS} made registering a glass texture fail. */
     public int glassFailed() {
         return glassFailed;

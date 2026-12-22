@@ -72,6 +72,9 @@ public final class TaczSpray {
         if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.EpochCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.EpochCheck.start();
         }
+        if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.ComposeLife.enabled()) {
+            io.github.ryukadev.taczspray.dev.ComposeLife.start();
+        }
         if (CrashCheck.run() > 0) {
             CrashCheck.start();
         }
