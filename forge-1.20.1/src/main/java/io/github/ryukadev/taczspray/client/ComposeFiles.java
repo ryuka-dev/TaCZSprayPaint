@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
 
 /**
  * The game's resources as composing reads them, the way the region service's reader does ({@link GunFilesReader}):
@@ -54,6 +55,9 @@ final class ComposeFiles {
     static ResourceEpoch epoch() {
         return ClientRegions.EPOCH;
     }
+
+    /** Development: how long each file is held open before it is read, for a check to come in the middle of it. */
+    static volatile int heldMs;
 
     /** How many files were opened so far. */
     static long opened() {
@@ -132,6 +136,11 @@ final class ComposeFiles {
             }
         }
         try (InputStream in = r.get().open()) {
+            // (parked again until then: each task handed over wakes the thread)
+            for (long until = System.nanoTime() + heldMs * 1_000_000L, left;
+                 (left = until - System.nanoTime()) > 0; ) {
+                LockSupport.parkNanos(left);
+            }
             byte[] bytes;
             if (first != null) {
                 byte[] head = in.readNBytes(PNG_HEAD);

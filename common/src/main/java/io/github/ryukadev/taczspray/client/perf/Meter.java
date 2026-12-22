@@ -48,7 +48,12 @@ public final class Meter {
          * A unit of a composed texture made the game's in a frame before the one it was registered in (its making, a
          * band of rows, its glass, its shapes); the last one is counted with {@link #COMPOSE}.
          */
-        UNIT(true);
+        UNIT(true),
+        /**
+         * Development, composing in line: a finish read on the render thread, apart from any texture composed. Unlike
+         * {@link #READ} it is time of the frame it fell in.
+         */
+        READ_IN_LINE(true);
 
         final boolean inFrame;
 

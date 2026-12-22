@@ -67,6 +67,8 @@ final class ComposeService {
         final long[] parts = new long[Meter.Seg.values().length];
         final boolean[] timed = new boolean[parts.length];
         long nanos;
+        /** Development: how far it is, for {@link FinishTextures#underWay}: 0 not begun, 1 begun, 2 done. */
+        volatile int progress;
         /** The resource epoch it read in ({@link ComposeWorker#epoch}); -1 when it read nothing. */
         long epoch = -1;
 
@@ -134,10 +136,11 @@ final class ComposeService {
 
     /**
      * A task done inside another, on the same thread and checkpoints (the outer one's): its outcome is its own, as
-     * {@link #doTask} would give it. Anything that is not the finish's own fault nor a want of memory goes on up, the
-     * inner task's images closed.
+     * {@link #doTask} would give it, and so is its time. Anything that is not the finish's own fault nor a want of
+     * memory goes on up, the inner task's images closed.
      */
     static void within(Task task, ComposeWorker worker, Composer.Laps laps) {
+        long start = System.nanoTime();
         try {
             task.run(worker, laps);
             task.outcome = Outcome.DONE;
@@ -160,6 +163,7 @@ final class ComposeService {
             task.close();
             throw t;
         }
+        task.nanos = System.nanoTime() - start;
         if (task.outcome != Outcome.DONE) {
             task.close();
         }
@@ -253,6 +257,7 @@ final class ComposeService {
 
     private void doTask(Task task) {
         long start = System.nanoTime();
+        task.progress = 1;
         Laps laps = new Laps(task, start);
         try {
             // a reload under way is waited out before anything is read or held
@@ -265,6 +270,7 @@ final class ComposeService {
             task.outcome = Outcome.STOPPED;
             task.close();
             task.nanos = System.nanoTime() - start;
+            task.progress = 2;
             done.add(task);
             throw t;
         }
@@ -272,6 +278,7 @@ final class ComposeService {
             task.epoch = worker.epoch();
         }
         task.nanos = System.nanoTime() - start;
+        task.progress = 2;
         done.add(task);
     }
 

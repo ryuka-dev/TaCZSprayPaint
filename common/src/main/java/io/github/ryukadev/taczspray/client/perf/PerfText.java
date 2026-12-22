@@ -82,7 +82,9 @@ public final class PerfText {
                 + mean(m, Meter.Seg.PAINT) + ", image " + mean(m, Meter.Seg.IMAGE) + ", upload "
                 + mean(m, Meter.Seg.UPLOAD) + ", extras " + mean(m, Meter.Seg.EXTRAS) + "; dropped "
                 + m.count(Meter.Seg.DROPPED) + "; units before the last " + m.count(Meter.Seg.UNIT) + ", mean "
-                + mean(m, Meter.Seg.UNIT) + " ms, max " + ms(m.mostNanos(Meter.Seg.UNIT)) + " ms");
+                + mean(m, Meter.Seg.UNIT) + " ms, max " + ms(m.mostNanos(Meter.Seg.UNIT)) + " ms"
+                + (m.count(Meter.Seg.READ_IN_LINE) == 0 ? "" : "; read in line " + m.count(Meter.Seg.READ_IN_LINE)
+                + ", mean " + mean(m, Meter.Seg.READ_IN_LINE) + " ms"));
         if (m == Meter.RENDER) {
             Meter e = Meter.ELSEWHERE;
             out.add("composing thread: composed " + e.count(Meter.Seg.COMPOSE) + ", mean " + mean(e, Meter.Seg.COMPOSE)

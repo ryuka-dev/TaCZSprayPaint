@@ -8,6 +8,7 @@ import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.perf.SwapLog;
 import io.github.ryukadev.taczspray.item.ModItems;
 import net.minecraft.client.CameraType;
@@ -25,7 +26,9 @@ import net.minecraftforge.event.TickEvent;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 
 /**
@@ -214,9 +217,13 @@ public final class SwapCheck {
 
     private static ItemStack painted(String gun) {
         ItemStack stack = DevGuns.make(gun);
-        Finish finish = FinishTables.current().roll(gun, new Random(gun.hashCode())::nextDouble).orElseThrow();
-        FinishTag.write(finish, stack);
+        FinishTag.write(finish(gun), stack);
         return stack;
+    }
+
+    /** The finish this check gives this gun: the same each time. */
+    private static Finish finish(String gun) {
+        return FinishTables.current().roll(gun, new Random(gun.hashCode())::nextDouble).orElseThrow();
     }
 
     /** Presses the number key for hotbar slot {@code n} (1 to 9), as the player would. */
@@ -234,11 +241,30 @@ public final class SwapCheck {
         SwapLog log = SwapLog.RENDER;
         int from = recordedBefore - (int) (log.written() - log.size());
         int got = log.size() - from;
+        // how many frames a gun is plain goes by how many units its texture is made in: told apart by that
+        Map<Integer, long[]> byUnits = new TreeMap<>();
         for (int k = 0; k < log.size(); k++) {
-            TaczSpray.LOG.info("[swaps] {} {} {} {} known->shown {} ms, plain {}", k, log.kind(k), log.outcome(k),
-                    log.gun(k), log.shownAt(k) < 0 ? -1 : (log.shownAt(k) - log.knownAt(k)) / 1_000_000,
-                    log.plainFrames(k));
+            int units = log.outcome(k) == SwapLog.Outcome.UNSUPPORTED ? 0
+                    : FinishTextures.instance().units(finish(log.gun(k)).id());
+            boolean shown = log.shownAt(k) >= 0;
+            TaczSpray.LOG.info("[swaps] {} {} {} {} known->shown {} ms, plain {} frames, {} ms, made in {} units", k,
+                    log.kind(k), log.outcome(k), log.gun(k),
+                    shown ? (log.shownAt(k) - log.knownAt(k)) / 1_000_000 : -1, log.plainFrames(k),
+                    shown ? (log.doneAt(k) - log.shownAt(k)) / 1_000_000 : -1, units);
+            if (shown && units > 0) {
+                // {changes, plain frames in all, at most, ms in all, at most}
+                long[] of = byUnits.computeIfAbsent(units, u -> new long[5]);
+                long ms = (log.doneAt(k) - log.shownAt(k)) / 1_000_000;
+                of[0]++;
+                of[1] += log.plainFrames(k);
+                of[2] = Math.max(of[2], log.plainFrames(k));
+                of[3] += ms;
+                of[4] = Math.max(of[4], ms);
+            }
         }
+        byUnits.forEach((units, of) -> TaczSpray.LOG.info(
+                "[swaps] made in {} units: {} changes shown, plain {} frames on average, {} at most; {} ms, {} at most",
+                units, of[0], String.format("%.1f", of[1] / (double) of[0]), of[2], of[3] / of[0], of[4]));
         checks.check("changes recorded", got == expected.size(), got + ", expected " + expected.size());
         for (int i = 0; i < Math.min(got, expected.size()); i++) {
             Expected e = expected.get(i);

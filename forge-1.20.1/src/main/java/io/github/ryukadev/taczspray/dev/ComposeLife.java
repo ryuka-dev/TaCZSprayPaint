@@ -45,6 +45,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -90,11 +93,45 @@ public final class ComposeLife {
     private static final int PATIENCE = 2400;
     /** Times a step is set up again when nothing was at the stage it is to interrupt. */
     private static final int TRIES = 40;
+    /** How long each file is held while a finish being read is waited for ({@link Stage#READ}). */
+    private static final int HELD_MS = 60;
+    /** All of it takes three minutes, with a shader pack somewhat more. */
+    private static final long LIMIT_NANOS = 480_000_000_000L;
     private static final long AT = 1_234;
+    /** How many more textures the game may have at the end for its own reasons (fonts read again, a screen shown). */
+    private static final int SPARE_NUMBERS = 8;
+
+    /** The same after ten textures dropped half made: fewer than one stage's losing one each time would come to. */
+    private static final int SPARE_CYCLED = 2;
+
+    /** What the ten textures dropped half made are at, in turn. */
+    private static final Stage[] CYCLED = {Stage.UPLOAD, Stage.GLASS, Stage.SHAPES};
+    /** One with glass, and one with shapes added to the gun. */
+    private static final String GLASS = "ak47_amethyst";
+    private static final String SHAPED = "p90_lapis_lazuli";
 
     /** A texture's way: its finish being read, itself composed, uploaded. */
     private enum Stage {
-        READ, COMPOSE, UPLOAD
+        /**
+         * Its finish being read: for most here the head of it alone, which no pack changes, so that this shows a
+         * reading broken off and no more. What a pack does change is read as it is composed.
+         */
+        READ("read"),
+        /** On the thread now: neither waiting for it nor done. */
+        COMPOSE("compose"),
+        /** Some of its rows uploaded; where textures are uploaded whole, composed and not uploaded. */
+        UPLOAD(BANDS ? "upload" : "wait"),
+        /** Its solid texture uploaded, and of its glass some rows; or none, uploaded whole. */
+        GLASS(BANDS ? "glass" : "glass-due"),
+        /** All but its shapes made. */
+        SHAPES("shapes-due");
+
+        /** As {@link FinishTextures#underWay} says it. */
+        final String said;
+
+        Stage(String said) {
+            this.said = said;
+        }
     }
 
     private static final class Job {
@@ -142,6 +179,8 @@ public final class ComposeLife {
     private final Map<String, Integer> written = new HashMap<>();
     private final List<Seen> seen = new ArrayList<>();
     private final Map<Job, ResourceLocation> before = new HashMap<>();
+    /** What each was drawn with as the step was taken. */
+    private final Map<Job, ResourceLocation> atAct = new HashMap<>();
     /** The region each finish paints, once all are composed. */
     private final Map<String, String> regions = new HashMap<>();
     private List<Step> steps = List.of();
@@ -151,6 +190,7 @@ public final class ComposeLife {
     private int inPhase;
     private int quiet;
     private int tries;
+    private boolean hooked;
     private int cycles;
     private int bad;
     private boolean asking;
@@ -158,12 +198,18 @@ public final class ComposeLife {
     private int keptAs;
     private long live;
     private int numbers;
+    private int notAsUploaded;
     private long resources;
     private boolean reloadSeen;
     /** Run this many ticks from now. */
     @Nullable
     private Runnable later;
     private int laterIn;
+    private int sentBy;
+    /** Frames begun, and how many had been when it was last not quiet: a slow frame is caught up by many ticks. */
+    private long frames;
+    private long busyAt;
+    private final long started = System.nanoTime();
     private String rejoin;
 
     private ComposeLife() {
@@ -225,7 +271,10 @@ public final class ComposeLife {
         }
         boolean still = textures.underWay().isEmpty() && textures.settled() && !reloading(mc) && later == null
                 && rejoin == null;
-        quiet = still ? quiet + 1 : 0;
+        if (!still) {
+            busyAt = frames;
+        }
+        quiet = still && frames > busyAt + 2 ? quiet + 1 : 0;
         switch (phase) {
             case IDLE -> {
                 plan();
@@ -249,14 +298,17 @@ public final class ComposeLife {
                     asking = false;
                     textures.forget();
                     phase(Phase.EMPTY);
+                } else if (asking && back() && quiet >= 2) {
+                    textures.forget();   // all done before one was caught at the stage: again
+                    quiet = 0;
                 }
             }
             case EMPTY -> {
                 if (quiet >= 5) {
                     int now = numbers();
                     log("{} textures dropped half made: {} images open (expect {}), {} textures of the game's (expect "
-                            + "at most {})", cycles, NativeImages.live(), live, now, numbers + 4);
-                    if (NativeImages.live() != live || now > numbers + 4) {
+                            + "at most {})", cycles, NativeImages.live(), live, now, numbers + SPARE_CYCLED);
+                    if (NativeImages.live() != live || now > numbers + SPARE_CYCLED) {
                         bad("images or textures lost");
                     }
                     asking = true;
@@ -266,6 +318,7 @@ public final class ComposeLife {
             }
             case BASELINE -> {
                 if (back() && quiet >= 5 || inPhase > PATIENCE) {
+                    inTime("the first time");
                     settle("the first time");
                     jobs.forEach(j -> regions.put(j.finish, String.valueOf(textures.regionOf(j.finish))));
                     alike();
@@ -274,7 +327,10 @@ public final class ComposeLife {
             }
             case SET_UP -> {
                 if (step < steps.size() && steps.get(step).name().startsWith("left") && atStage(steps.get(step))) {
-                    act();   // leaving the world is not done between two frames
+                    look();
+                    if (atStage(steps.get(step))) {
+                        act();   // leaving the world is not done between two frames
+                    }
                 } else if (back() && quiet >= 2) {
                     if (++tries > TRIES) {
                         bad("{}: never found at the stage it is to interrupt", steps.get(step).name());
@@ -299,6 +355,7 @@ public final class ComposeLife {
                     }
                     quiet = 0;
                 } else if (back() && quiet >= 5 && inPhase >= 20 || inPhase > PATIENCE) {
+                    inTime(s.name());
                     settle(s.name());
                     step++;
                     begin();
@@ -306,12 +363,31 @@ public final class ComposeLife {
             }
             case LAST_EMPTY -> {
                 if (quiet >= 5) {
-                    log("nothing asked for again: {} images open (expect {})", NativeImages.live(), live);
+                    int now = numbers();
+                    log("nothing asked for again: {} images open (expect {}), {} textures of the game's (expect at most "
+                            + "{})", NativeImages.live(), live, now, numbers + SPARE_NUMBERS);
                     if (NativeImages.live() != live) {
                         bad("images lost");
                     }
+                    // under a shader pack its own come and go
+                    if (!Shaders.inUse() && now > numbers + SPARE_NUMBERS) {
+                        bad("textures of the game's lost");
+                    }
                     asking = true;
+                    tries = 0;
+                    jobs.forEach(j -> j.id = null);
                     phase(Phase.CLOSE);
+                }
+            }
+            case CLOSE -> {
+                if (back() && quiet >= 2) {
+                    if (++tries > TRIES) {
+                        bad("never found with one composed and one half uploaded as the game closes");
+                        close(Minecraft.getInstance(), true);
+                        return;
+                    }
+                    textures.forget();   // all done before one was caught at each stage: again
+                    quiet = 0;
                 }
             }
             default -> {
@@ -322,45 +398,79 @@ public final class ComposeLife {
     /** Between two frames: the step is taken the moment a texture is at the stage it is to interrupt. */
     private void frame() {
         Minecraft mc = Minecraft.getInstance();
+        frames++;
+        if (phase != Phase.OVER && System.nanoTime() - started > LIMIT_NANOS) {
+            // wherever it is, out of the world too: left for good rather than waiting for someone to close it
+            bad("not over in time, at {}, step {}, {} under way", phase, step, textures.underWay());
+            phase(Phase.OVER);
+            log("done: {} not as expected in {} steps", bad, step);
+            mc.stop();
+            return;
+        }
         if (mc.player == null || mc.level == null) {
             return;
         }
-        if (phase == Phase.CYCLES && asking && cycles < 10
-                && at(Stage.UPLOAD, j -> true, BANDS ? "upload" : "compose")) {
+        if (phase == Phase.CYCLES && asking && cycles < 10 && comesTo(CYCLED[cycles % CYCLED.length], j -> true)) {
+            log("dropped with {} under way", brief(textures.underWay()));
             cycles++;
             textures.forget();
         } else if (phase == Phase.SET_UP && !steps.get(step).name().startsWith("left") && atStage(steps.get(step))) {
-            act();
-        } else if (phase == Phase.CLOSE && at(Stage.COMPOSE, j -> true, "compose")
-                && (!BANDS || at(Stage.UPLOAD, j -> true, "upload"))) {
-            phase(Phase.OVER);
-            close(mc);
+            // what is there already is of before the step. Looking takes long enough for the thread to be done with
+            // what it was at, so that the stage is looked at once more, right before the step
+            look();
+            if (atStage(steps.get(step))) {
+                act();
+            }
+        } else if (phase == Phase.CLOSE) {
+            close(mc, false);
         }
     }
 
     private boolean atStage(Step s) {
-        return at(s.stage(), s.of(), s.stage() == Stage.READ ? "read" : s.stage() == Stage.UPLOAD && BANDS ? "upload"
-                : "compose");
+        return comesTo(s.stage(), s.of());
+    }
+
+    /**
+     * {@link #at}; and where textures are uploaded whole, one on the thread is waited for here until it is done: it is
+     * uploaded in the very frame it is taken back, so that between two frames it is hardly ever seen done otherwise.
+     */
+    private boolean comesTo(Stage stage, Predicate<Job> of) {
+        if (stage == Stage.UPLOAD && !BANDS && at(Stage.COMPOSE, of)) {
+            long until = System.nanoTime() + 200_000_000L;
+            while (!at(stage, of) && at(Stage.COMPOSE, of) && System.nanoTime() < until) {
+                LockSupport.parkNanos(100_000);
+            }
+        }
+        return at(stage, of);
     }
 
     /** Whether a texture of these is at that stage: {@link FinishTextures#underWay} says "stage finish". */
-    private boolean at(Stage stage, Predicate<Job> of, String said) {
+    private boolean at(Stage stage, Predicate<Job> of) {
         for (String w : textures.underWay()) {
-            if (w.startsWith(said + " ")) {
-                String finish = w.substring(said.length() + 1);
-                for (Job j : jobs) {
-                    if (j.finish.equals(finish) && of.test(j)) {
-                        return true;
-                    }
-                }
+            // done on the thread and not taken back yet is as good as taken back and waiting
+            if (w.startsWith("composed ")) {
+                w = "wait " + w.substring("composed ".length());
+            }
+            if (w.startsWith(stage.said + " ") && isOf(w, of)) {
+                return true;
             }
         }
         return false;
     }
 
+    /** Whether this under way ("stage finish", and "near" or "far" where that is known) is of one of these. */
+    private boolean isOf(String w, Predicate<Job> of) {
+        String[] p = w.split(" ");
+        return jobs.stream().anyMatch(j -> j.finish.equals(p[1]) && (p.length < 3 || j.far == p[2].equals("far"))
+                && of.test(j));
+    }
+
     private void plan() {
         if (textures.composesInLine()) {
             bad("composing is done in line: there is no thread to check");
+        }
+        if (!textures.readsBack()) {
+            bad("without -Dtaczspray.dev.readBack=true what the graphics card holds is not looked at");
         }
         int wanted = 0;
         for (String pair : GUNS) {
@@ -401,16 +511,31 @@ public final class ComposeLife {
         for (Stage stage : Stage.values()) {
             s.add(new Step("everything forgotten at " + stage, stage, all, forget, forget, all, false));
         }
+        for (Stage stage : new Stage[]{Stage.GLASS, Stage.SHAPES}) {
+            Predicate<Job> of = stage == Stage.GLASS ? j -> GLASS.equals(j.finish) : j -> SHAPED.equals(j.finish);
+            s.add(new Step("everything forgotten at " + stage, stage, of, forget, forget, all, false));
+            String look = stage == Stage.GLASS ? "amethyst" : "lapis_lazuli";
+            Predicate<Job> one = j -> j.look.equals(look);
+            Runnable it = () -> textures.forget(look);
+            s.add(new Step("one finish forgotten at " + stage, stage, one, it, it, one, false));
+        }
         s.add(new Step("F3+T", Stage.COMPOSE, all, forget, mc::reloadResourcePacks, all, true));
         for (Stage stage : new Stage[]{Stage.UPLOAD, Stage.COMPOSE, Stage.READ}) {
-            s.add(new Step("a pack on at " + stage, stage, changed, forget, () -> selectPack(true), all, true));
+            s.add(new Step("a pack on at " + stage, stage, changed, () -> {
+                writePack();
+                forget.run();
+            }, () -> selectPack(true), all, true));
             s.add(new Step("the pack off at " + stage, stage, changed, forget, () -> selectPack(false), all, true));
         }
         s.add(new Step("/tacz reload", Stage.UPLOAD, all, forget, () -> command("tacz reload"), all, true));
         s.add(new Step("a reload on the server's thread and F3+T at once", Stage.UPLOAD, all, forget, () -> {
-            var server = mc.getSingleplayerServer();
-            if (server != null) {
-                server.execute(mc::reloadResourcePacks);
+            CountDownLatch both = new CountDownLatch(2);
+            mc.getSingleplayerServer().execute(() -> {
+                meet(both);
+                mc.reloadResourcePacks();
+            });
+            if (!meet(both)) {
+                bad("the two threads did not meet");
             }
             mc.reloadResourcePacks();
         }, all, true));
@@ -435,18 +560,21 @@ public final class ComposeLife {
         // as when what the server sends of one of its own is not what it was; sent twice, it is as it was again
         for (Stage stage : new Stage[]{Stage.COMPOSE, Stage.UPLOAD}) {
             s.add(new Step("one finish sent changed at " + stage, stage, j -> j.look.equals(KEPT),
-                    () -> textures.forget(KEPT), ComposeLife::sendKept, j -> j.look.equals(KEPT), false));
+                    () -> textures.forget(KEPT), () -> {
+                        int was = keptAs();
+                        sendKept();
+                        if (keptAs() == was) {
+                            bad("the finish sent changed was not taken");
+                        }
+                    }, j -> j.look.equals(KEPT), false));
         }
         s.add(new Step("one finish changed by the server, /reload", Stage.UPLOAD, j -> j.look.equals(KEPT),
                 () -> textures.forget(KEPT), () -> {
                     changeKept();
                     command("reload");
-                    later = () -> {
-                        if (keptAs() == keptAs) {
-                            bad("the server did not send the finish changed");
-                        }
-                    };
-                    laterIn = 100;
+                    sentBy = ticks + 600;
+                    later = this::whenSent;
+                    laterIn = 5;
                 }, j -> CustomLook.isCustom(j.look), false));
         // known once every gun has been composed the first time
         Runnable region = () -> textures.forgetRegion(regions.get("ak47_sakura"));
@@ -456,8 +584,17 @@ public final class ComposeLife {
                     false));
         }
         if (Shaders.inUse()) {
-            s.add(new Step("the shader pack off", Stage.UPLOAD, all, forget, () -> Iris.shaders(false), all, false));
-            s.add(new Step("the shader pack on", Stage.UPLOAD, all, forget, () -> Iris.shaders(true), all, false));
+            for (boolean on : new boolean[]{false, true}) {
+                s.add(new Step("the shader pack " + (on ? "on" : "off"), Stage.UPLOAD, all, forget, () -> {
+                    Iris.shaders(on);
+                    later = () -> {
+                        if (Shaders.inUse() != on) {
+                            bad("the shader pack was not switched");
+                        }
+                    };
+                    laterIn = 20;
+                }, all, false));
+            }
         }
         s.add(new Step("left the world and joined again", Stage.COMPOSE, all, forget, () -> {
             rejoin = WORLD;
@@ -465,8 +602,24 @@ public final class ComposeLife {
             mc.clearLevel(new GenericDirtMessageScreen(Component.translatable("menu.savingLevel")));
         }, all, false));
         s.removeIf(one -> !ONLY.matcher(one.name()).find());
+        if (s.isEmpty()) {
+            bad("no step to take");
+        }
         steps = s;
         keptAs = keptAs();
+    }
+
+    /** Waits for the server to have sent the finish changed. */
+    private void whenSent() {
+        if (keptAs() != keptAs) {
+            return;
+        }
+        if (ticks >= sentBy) {
+            bad("the server did not send the finish changed");
+            return;
+        }
+        later = this::whenSent;
+        laterIn = 5;
     }
 
     /** The next step, or the end when there is none. */
@@ -484,23 +637,34 @@ public final class ComposeLife {
             return;
         }
         phase(Phase.SET_UP);
+        // a finish is read in less time than looking for it takes
+        textures.holdReads(steps.get(step).stage() == Stage.READ ? HELD_MS : 0);
         steps.get(step).again().run();
     }
 
     private void act() {
         Step s = steps.get(step);
-        if (asking) {
-            look();   // what is there already is of before the step
-        }
         List<String> under = textures.underWay();
-        log("{}: taken with {} under way", s.name(), brief(under));
-        if (under.isEmpty()) {
-            bad("{}: nothing was under way", s.name());
-        }
         resources = ClientRegions.resources();
         reloadSeen = false;
+        atAct.clear();
+        for (Job j : jobs) {
+            atAct.put(j, j.id);
+        }
         phase(Phase.SETTLE);
         s.act().run();
+        textures.holdReads(0);
+        log("{}: taken with {} under way", s.name(), brief(under));
+        if (!s.reload() && later == null) {
+            // what it is of is given up there and then: had it gone on as it was, nothing seen later need tell
+            List<String> on = textures.underWay();
+            // (what is read of a finish before its region is known is of no region, and goes on when one changes)
+            on.removeIf(w -> w.startsWith("ask ") || w.startsWith("given-up ") || !isOf(w, s.scope())
+                    || w.startsWith("read") && textures.regionOf(w.split(" ")[1]) == null);
+            if (!on.isEmpty()) {
+                bad("{}: {} went on", s.name(), on);
+            }
+        }
     }
 
     /** What is under way, those only asked for as a number. */
@@ -550,7 +714,11 @@ public final class ComposeLife {
 
     private int hash(Job j, ResourceLocation original) {
         int[][] pixels = textures.snapshot(j.stack, Holder.NONE, original, j.far, AT);
-        return pixels == null ? 0 : 31 * Arrays.hashCode(pixels[0]) + Arrays.hashCode(pixels[1]);
+        if (pixels == null || pixels[0] == null) {
+            bad("{} has no pixels to look at", j.name);
+            return 0;
+        }
+        return Arrays.deepHashCode(pixels);
     }
 
     /** What it is to look like depends on: the pack and the server's file it is made of, how glass is drawn. */
@@ -564,6 +732,13 @@ public final class ComposeLife {
     private static int keptAs() {
         CustomLook look = ClientCatalog.custom(KEPT);
         return look == null ? 0 : look.at(0, 0) & 0xFFFFFF;
+    }
+
+    /** Said when it is over for want of time, not because all is done. */
+    private void inTime(String name) {
+        if (!(back() && quiet >= 5)) {
+            bad("{}: never settled, {} under way", name, textures.underWay());
+        }
     }
 
     /** All came back and nothing is under way: written down the first time each is so, compared ever after. */
@@ -587,6 +762,11 @@ public final class ComposeLife {
                 differ++;
                 log("{} is as without the pack", j.name);
             }
+            if (j.look.equals(KEPT) && written.entrySet().stream().anyMatch(e -> !e.getKey().equals(v)
+                    && e.getKey().startsWith(j.name + " ") && e.getValue() == hash)) {
+                differ++;
+                log("{} is as before the server changed it", v);
+            }
         }
         int wrong = 0;
         for (Seen s : seen) {
@@ -597,19 +777,29 @@ public final class ComposeLife {
             }
         }
         int made = 0;
+        int kept = 0;
         if (phase == Phase.SETTLE) {
             for (Job j : jobs) {
                 if (!steps.get(step).scope().test(j) && before.get(j) != null && !before.get(j).equals(j.id)) {
                     made++;
                     log("{} was made again, and the step was not of it", j.name);
                 }
+                // switching the shader pack need not make them again, glass being drawn the same under it
+                if (steps.get(step).scope().test(j) && atAct.get(j) != null && atAct.get(j).equals(j.id)
+                        && !steps.get(step).name().startsWith("the shader pack")) {
+                    kept++;
+                    log("{} was not made again, and the step was of it", j.name);
+                }
             }
         }
+        int uploaded = textures.notAsUploaded() - notAsUploaded;
+        notAsUploaded += uploaded;
         String leaks = textures.leaks();
-        log("{}: {} seen anew, {} of them wrong; {} not back {}; {} differ at the end; {} made again for nothing; "
-                        + "{} images open; adds up: {}", name, seen.size(), wrong, missing.size(), missing, differ, made,
-                NativeImages.live(), leaks == null ? "yes" : leaks);
-        if (wrong > 0 || differ > 0 || made > 0 || !missing.isEmpty() || leaks != null || seen.isEmpty()) {
+        log("{}: {} seen anew, {} of them wrong; {} not back {}; {} differ at the end; {} made again for nothing, {} "
+                        + "not made again; {} not as uploaded; {} images open; adds up: {}", name, seen.size(), wrong,
+                missing.size(), missing, differ, made, kept, uploaded, NativeImages.live(),
+                leaks == null ? "yes" : leaks);
+        if (wrong > 0 || differ > 0 || made > 0 || kept > 0 || uploaded > 0 || !missing.isEmpty() || leaks != null || seen.isEmpty()) {
             bad("{}", name);
         }
         seen.clear();
@@ -641,19 +831,42 @@ public final class ComposeLife {
         return n;
     }
 
-    /** Closes the game with textures under way; what is open at the very end is written down by the JVM's last act. */
-    private void close(Minecraft mc) {
-        Path out = mc.gameDirectory.toPath().resolve("composelife.txt");
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            try {
-                Files.writeString(out, "images open as the JVM ends: " + NativeImages.live() + "\n");
-            } catch (IOException ignored) {
-                // the check's own note: the script finds it missing
-            }
-        }, "taczspray-composelife-close"));
-        log("closing the game with {} under way", brief(textures.underWay()));
-        log("done: {} not as expected in {} steps", bad, steps.size());
+    /** Closes the game once textures are under way, or whatever is under way; what is open at the very end is written down by the JVM's last act. */
+    private void close(Minecraft mc, boolean whatever) {
+        if (!hooked) {
+            hooked = true;
+            Path out = mc.gameDirectory.toPath().resolve("composelife.txt");
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                try {
+                    Files.writeString(out, "images open as the JVM ends: " + NativeImages.live() + "\n");
+                } catch (IOException ignored) {
+                    // the check's own note: the script finds it missing
+                }
+            }, "taczspray-composelife-close"));
+        }
+        // the thread is stopped within: whatever is written before it is time for it to be done
+        List<String> under = textures.underWay();
+        // a texture on the thread (in bands, where one half uploaded is wanted beside it, its finish being read will do:
+        // the two at once are too rare otherwise)
+        boolean busy = under.stream().anyMatch(w -> w.startsWith("compose ") || BANDS && w.startsWith("read "));
+        if (!whatever && !(busy && (!BANDS || under.stream().anyMatch(w -> w.startsWith("upload "))))) {
+            return;
+        }
+        phase(Phase.OVER);
         mc.stop();
+        log("closing the game with {} under way", brief(under));
+        log("done: {} not as expected in {} steps", bad, steps.size());
+    }
+
+    /** Goes on once both threads are here (or one of them did not come). */
+    private static boolean meet(CountDownLatch both) {
+        both.countDown();
+        try {
+            return both.await(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     private static void command(String command) {
@@ -700,12 +913,12 @@ public final class ComposeLife {
         }
     }
 
-    /** As the resource pack screen does: the selection changed, then the options take it (and reload). */
-    private void selectPack(boolean on) {
+    /** The pack put among those that may be chosen: ahead, as finding it takes longer than composing a texture. */
+    private static void writePack() {
         Minecraft mc = Minecraft.getInstance();
         Path file = mc.gameDirectory.toPath().resolve("resourcepacks").resolve(PACK);
         try {
-            if (on && !Files.exists(file)) {
+            if (!Files.exists(file)) {
                 Files.createDirectories(file.getParent());
                 try (OutputStream o = Files.newOutputStream(file); ZipOutputStream z = new ZipOutputStream(o)) {
                     z.putNextEntry(new ZipEntry("pack.mcmeta"));
@@ -725,8 +938,13 @@ public final class ComposeLife {
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+        mc.getResourcePackRepository().reload();
+    }
+
+    /** As the resource pack screen does: the selection changed, then the options take it (and reload). */
+    private void selectPack(boolean on) {
+        Minecraft mc = Minecraft.getInstance();
         var repo = mc.getResourcePackRepository();
-        repo.reload();
         String id = "file/" + PACK;
         Set<String> ids = new LinkedHashSet<>(repo.getSelectedIds());
         if (on) {
