@@ -416,8 +416,13 @@ public final class SwapCheck {
                 + (there ? own.plainFrames(at) + " frames; it is drawn in " + drawMs(own.gun(at)) + " ms" : "not shown"));
         // composed in line there is no order to it, nor is the hand looked at as a frame starts
         boolean inLine = FinishTextures.instance().composesInLine();
-        for (Turn t : inLine ? List.<Turn>of() : turns) {
+        for (Turn t : turns) {
             int as = FinishTextures.instance().madeAs(t.finish);
+            if (inLine) {
+                checks.check(t.step + ": made", t.from >= 0 && as > t.from, t.from < 0 ? "it never came"
+                        : "it was not made");
+                continue;
+            }
             int others = as - t.from - 1;
             checks.check(t.step + ": not kept waiting by the others", t.from >= 0 && as > t.from && others <= t.most
                     && t.waiting >= 4, others + " others made before it, of " + t.waiting + " under way or waiting"
