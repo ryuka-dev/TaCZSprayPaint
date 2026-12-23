@@ -1,7 +1,10 @@
 package io.github.ryukadev.taczspray;
 
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Whether a client's change to its own choices is allowed, and the record it gives: the server's facts decide, never
@@ -68,7 +71,7 @@ public final class RequestCheck {
                         return new Refused(Reason.NOT_HERE);
                     }
                 }
-                return changed(r, r.withFavorites(f.looks()));
+                return favorites(r, f.looks(), facts);
             }
             if (q instanceof UnlockWire.Choose c) {
                 return choose(r, c, facts);
@@ -80,6 +83,23 @@ public final class RequestCheck {
             }
             throw e;
         }
+    }
+
+    /**
+     * The favourites as asked for, and after them the player's that are not in this server's finish table now: the
+     * client is not told of those ({@link SyncState}), so leaving them out of what it sends does not mean unmarking them.
+     */
+    private static Outcome favorites(UnlockRecord r, List<String> asked, UnlockFacts facts) {
+        Set<String> looks = new LinkedHashSet<>(asked);
+        for (String look : r.favorites()) {
+            if (!facts.inTable(look)) {
+                looks.add(look);
+            }
+        }
+        if (looks.size() > UnlockRecord.MAX_FAVORITES) {
+            return new Refused(Reason.FULL);
+        }
+        return changed(r, r.withFavorites(List.copyOf(looks)));
     }
 
     private static Outcome choose(UnlockRecord r, UnlockWire.Choose c, UnlockFacts facts) {

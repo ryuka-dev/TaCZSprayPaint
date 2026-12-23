@@ -586,6 +586,24 @@ class UnlockSyncTest {
     }
 
     @Test
+    void favouritesTheClientIsNotToldOfStay() {
+        // a series taken off this server for now: the client is sent the others alone, and sends those back
+        UnlockRecord r = mine().unlock("gone_pattern").withFavorites(List.of("gone_pattern", pattern));
+        assertEquals(List.of(painted, pattern, "gone_pattern"),
+                changed(ask(r, new UnlockWire.Favorites(1, List.of(painted, pattern)))).favorites());
+        assertEquals(List.of("gone_pattern"), changed(ask(r, new UnlockWire.Favorites(2, List.of()))).favorites(),
+                "every one the player sees unmarked");
+        List<String> gone = new ArrayList<>();
+        UnlockRecord full = mine();
+        for (int i = 0; i < UnlockRecord.MAX_FAVORITES; i++) {
+            gone.add("gone_" + i);
+            full = full.unlock("gone_" + i);
+        }
+        assertEquals(RequestCheck.Reason.FULL, refused(ask(full.withFavorites(gone),
+                new UnlockWire.Favorites(3, List.of(pattern)))), "no room beside those kept: none is dropped for it");
+    }
+
+    @Test
     void aChoiceCanAlwaysBeTakenAwayEvenForAGunNoLongerHere() {
         UnlockRecord r = mine().withGun("tacz:gone_gun", new UnlockRecord.Look(pattern));
         UnlockRecord after = changed(ask(r, new UnlockWire.Choose(1, UnlockWire.Layer.GUN, "tacz:gone_gun", null)));
