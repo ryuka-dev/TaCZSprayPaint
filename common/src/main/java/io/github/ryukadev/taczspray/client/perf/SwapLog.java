@@ -299,7 +299,8 @@ public final class SwapLog {
 
     /**
      * Forgets the hand as it was, and drops a change still open without recording it: the next frame is read as the
-     * first. For when the player is another object (another world, a rejoin, a respawn).
+     * first. For when the player is another object (another world, a rejoin, a respawn), or finishes are drawn at
+     * another wear than before (the server's setting changed).
      */
     public void forget() {
         started = false;

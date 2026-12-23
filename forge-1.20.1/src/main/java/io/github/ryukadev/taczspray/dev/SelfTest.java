@@ -23,6 +23,7 @@ import io.github.ryukadev.taczspray.client.LookState;
 import io.github.ryukadev.taczspray.client.PickScreen;
 import io.github.ryukadev.taczspray.client.RevealScreen;
 import io.github.ryukadev.taczspray.client.WearBar;
+import io.github.ryukadev.taczspray.client.perf.Meter;
 import io.github.ryukadev.taczspray.client.perf.SwapLog;
 import io.github.ryukadev.taczspray.item.CanLabel;
 import io.github.ryukadev.taczspray.item.ModItems;
@@ -191,9 +192,12 @@ public final class SelfTest {
             case 550 -> shot(mc, "tooltip-can");
             case 551 -> {
                 showTooltip(mc, mc.player.getMainHandItem().copy());
-                bars = WearBar.drawn();
+                watch();
             }
             case 556 -> {
+                if (noFrameYet()) {
+                    return;
+                }
                 wearBar("a tooltip", true, mc.screen != null);
                 shot(mc, "tooltip-gun");
             }
@@ -237,10 +241,13 @@ public final class SelfTest {
                 if (mc.screen instanceof PickScreen pick) {
                     pick.pick(3);
                 }
-                bars = WearBar.drawn();
+                watch();
             }
             case 628 -> {
-                wearBar("the case screen", true, mc.screen instanceof PickScreen);
+                if (noFrameYet()) {
+                    return;
+                }
+                wearBar("the case screen", true, mc.screen instanceof PickScreen pick && pick.picked() == 3);
                 shot(mc, "pick-3");
             }
             case 630 -> {
@@ -324,7 +331,7 @@ public final class SelfTest {
                 commands.performPrefixedCommand(player.createCommandSourceStack(), "taczspray_dev rig off");
             });
             case 705 -> {
-                bars = WearBar.drawn();
+                watch();
                 shot(mc, "rigged-scrolling");
             }
             case 880 -> {
@@ -353,7 +360,7 @@ public final class SelfTest {
             case 935 -> {
                 worn(mc, false);
                 showTooltip(mc, mc.player.getMainHandItem().copy());
-                bars = WearBar.drawn();
+                watch();
                 // the same gun handed back with another count of rounds, as on firing: no change of gun, though its
                 // finish has been drawn at another wear since it was last read
                 changes = SwapLog.RENDER.written();
@@ -365,14 +372,20 @@ public final class SelfTest {
                 });
             }
             case 940 -> {
+                if (noFrameYet()) {
+                    return;
+                }
                 wearBar("a tooltip", false, mc.screen != null);
                 shot(mc, "tooltip-no-wear");
             }
             case 942 -> {
                 pickWithPaintings(mc);
-                bars = WearBar.drawn();
+                watch();
             }
             case 956 -> {
+                if (noFrameYet()) {
+                    return;
+                }
                 CHECKS.check("wear not shown: the same gun handed back is no change of gun",
                         !SwapLog.RENDER.waiting() && SwapLog.RENDER.written() == changes
                                 && rounds(mc.player.getMainHandItem()) > 0,
@@ -386,14 +399,18 @@ public final class SelfTest {
                 if (mc.screen instanceof PickScreen pick) {
                     pick.pick(1);
                 }
+                watch();
             }
             case 963 -> {
-                wearBar("the case screen", false, mc.screen instanceof PickScreen);
+                if (noFrameYet()) {
+                    return;
+                }
+                wearBar("the case screen", false, mc.screen instanceof PickScreen pick && pick.picked() == 1);
                 shot(mc, "pick-no-wear");
             }
             case 964 -> {
                 mc.setScreen(null);
-                bars = WearBar.drawn();
+                watch();
                 onServer(mc, SelfTest::sprayOnce);
             }
             case 1160 -> {
@@ -664,8 +681,11 @@ public final class SelfTest {
     /** How worn the gun is that wear is turned off for: more than the finish it has can start at. */
     private static final double WORN = 0.62;
     private WearSwitch wearSwitch;
-    /** {@link WearBar#drawn} as the tooltip or screen now looked at came up. */
+    /** {@link WearBar#drawn} and {@link Meter#frames} as what is now looked at came up ({@link #watch}). */
     private int bars;
+    private long framesBefore;
+    /** How many more ticks {@link #noFrameYet} waits. */
+    private int patience;
     /** {@link SwapLog#written} before the gun was handed back. */
     private long changes;
 
@@ -726,11 +746,32 @@ public final class SelfTest {
         });
     }
 
-    /** Whether what came up when {@link #bars} was taken has drawn a wear bar since; {@code open}: it is still there. */
+    /** A tooltip or screen came up, or shows another thing: what is drawn from here on is its. */
+    private void watch() {
+        bars = WearBar.drawn();
+        framesBefore = Meter.RENDER.frames();
+        patience = 100;
+    }
+
+    /**
+     * Stays on this step while no frame was drawn since {@link #watch}, up to a point: after a stall several ticks come
+     * between two frames.
+     */
+    private boolean noFrameYet() {
+        if (Meter.RENDER.frames() > framesBefore || patience-- <= 0) {
+            return false;
+        }
+        ticks--;
+        return true;
+    }
+
+    /** Whether a wear bar was drawn since {@link #watch}; {@code open}: what it is about is still there. */
     private void wearBar(String where, boolean expected, boolean open) {
         int drawn = WearBar.drawn() - bars;
+        long frames = Meter.RENDER.frames() - framesBefore;
         CHECKS.check((expected ? "wear shown" : "wear not shown") + ": the wear bar in " + where,
-                open && drawn > 0 == expected, "drawn " + drawn + " times, open " + open);
+                open && frames > 0 && drawn > 0 == expected,
+                "drawn " + drawn + " times in " + frames + " frames, open " + open);
     }
 
     private static int rounds(ItemStack gun) {

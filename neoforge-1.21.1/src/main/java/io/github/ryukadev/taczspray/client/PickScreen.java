@@ -170,6 +170,11 @@ public final class PickScreen extends Screen {
         }
     }
 
+    /** The one picked, counted from 0, or -1. */
+    public int picked() {
+        return picked;
+    }
+
     /** Taking damage closes it (the ten stay on the gun). */
     @Override
     public void tick() {

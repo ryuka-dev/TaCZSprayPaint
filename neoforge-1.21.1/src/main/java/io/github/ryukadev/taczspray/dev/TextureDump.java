@@ -42,8 +42,9 @@ import java.util.regex.Pattern;
  * the gun pack has one, on a line of its own ({@code <name>-specular}; without a shader pack it is only made with
  * {@code -Dtaczspray.dev.composeMaps=true}, which the script that starts this gives)
  * ({@code [texdump]} in the log; then it quits). Two runs, or a run before and after a change, are then compared line
- * by line: a change that should leave the pixels alone must leave every line alone. Moving finishes are taken at {@link #AT} ms on their clock. {@code -Dtaczspray.texdump.png=true} also writes each texture
- * as a PNG, to look at what differs (they hold the gun pack's texture: they stay on this machine).
+ * by line: a change that should leave the pixels alone must leave every line alone. Moving finishes are taken at
+ * {@link #AT} ms on their clock. {@code -Dtaczspray.texdump.png=true} also writes each texture as a PNG, to look at
+ * what differs (they hold the gun pack's texture: they stay on this machine).
  *
  * <p>{@code -Dtaczspray.texdump.only=<regex>} takes only the finishes whose id it finds. {@code
  * -Dtaczspray.texdump.wear=true} takes them all three times, with wear shown, then turned off as an owner does ({@link
