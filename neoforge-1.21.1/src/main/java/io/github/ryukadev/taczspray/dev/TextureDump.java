@@ -1,6 +1,5 @@
 package io.github.ryukadev.taczspray.dev;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.client.resource.GunDisplayInstance;
 import io.github.ryukadev.taczspray.Finish;
@@ -8,7 +7,6 @@ import io.github.ryukadev.taczspray.FinishTable;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.TaczSpray;
-import io.github.ryukadev.taczspray.client.FinishTexture;
 import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.Holder;
 import io.github.ryukadev.taczspray.client.NativeImages;
@@ -35,8 +33,9 @@ import java.util.List;
  * Development check, off unless the game is started with {@code -Dtaczspray.texdump=<directory>}: in a singleplayer
  * world, with no input, composes the texture of every finish in the finish table the game runs with (the mod's own,
  * the shipped paintings and the server owner's folder) on the installed TaCZ, close-up and far model, at two wears
- * each, and writes the SHA-256 of each one's pixels to {@code <directory>/dump.tsv}, and of the specular map made from
- * it under a shader pack, where the gun pack has one, on a line of its own ({@code <name>-specular})
+ * each, and writes the SHA-256 of each one's pixels to {@code <directory>/dump.tsv}, and of its specular map's, where
+ * the gun pack has one, on a line of its own ({@code <name>-specular}; without a shader pack it is only made with
+ * {@code -Dtaczspray.dev.composeMaps=true}, which the script that starts this gives)
  * ({@code [texdump]} in the log; then it quits). Two runs, or a run before and after a change, are then compared with
  * {@code private/tools/dumpcmp.py}: a change that should leave the pixels alone must leave every line alone. Moving
  * finishes are taken at {@link #AT} ms on their clock. {@code -Dtaczspray.texdump.png=true} also writes each texture
@@ -163,9 +162,8 @@ public final class TextureDump {
             return false;
         }
         lines.add(job.name() + "\t" + describe(pixels[0]) + "\t" + describe(pixels[1]));
-        int[] specular = specular(gun, original, job.far());
-        if (specular != null) {
-            lines.add(job.name() + "-specular\t" + describe(specular));
+        if (pixels[3] != null) {
+            lines.add(job.name() + "-specular\t" + describe(asTheGameHasThem(pixels[3])));
         }
         if (png) {
             write(job.name(), pixels[0]);
@@ -176,33 +174,14 @@ public final class TextureDump {
         return true;
     }
 
-    /**
-     * The specular map a shader pack would be given for this texture ({@link FinishTexture#specular}), as {@link
-     * FinishTextures#snapshot} gives pixels; null when the gun pack has none for the gun.
-     */
-    private static int[] specular(ItemStack gun, ResourceLocation original, boolean far) {
-        ResourceLocation id = FinishTextures.instance().texture(gun, Holder.NONE, original, far);
-        Minecraft mc = Minecraft.getInstance();
-        if (id == null || !(mc.getTextureManager().getTexture(id) instanceof FinishTexture texture)) {
-            return null;
+    /** A specular map's pixels red and blue swapped: its lines have always been of the pixels as the game keeps them. */
+    private static int[] asTheGameHasThem(int[] pixels) {
+        int[] out = pixels.clone();
+        for (int i = 2; i < out.length; i++) {
+            int c = out[i];
+            out[i] = (c & 0xFF00FF00) | ((c >> 16) & 0xFF) | ((c & 0xFF) << 16);
         }
-        try (NativeImage image = texture.specular(mc.getResourceManager())) {
-            if (image == null) {
-                return null;
-            }
-            int[] out = new int[image.getWidth() * image.getHeight() + 2];
-            out[0] = image.getWidth();
-            out[1] = image.getHeight();
-            for (int y = 0; y < image.getHeight(); y++) {
-                for (int x = 0; x < image.getWidth(); x++) {
-                    out[2 + y * image.getWidth() + x] = image.getPixelRGBA(x, y);
-                }
-            }
-            return out;
-        } catch (IOException e) {
-            TaczSpray.LOG.warn("[texdump] specular of {}: {}", id, e.toString());
-            return null;
-        }
+        return out;
     }
 
     /** Width, height and the SHA-256 of the pixels; "-" for none. */

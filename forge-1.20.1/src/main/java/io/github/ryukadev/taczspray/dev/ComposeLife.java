@@ -75,6 +75,7 @@ public final class ComposeLife {
     /** Only the steps whose names have this in them; all when not given. */
     private static final Pattern ONLY = Pattern.compile(System.getProperty("taczspray.composelife.only", ""));
     private static final String PACK = "taczspray-composelife.zip";
+    private static final String PACKED = " packed";
     private static final int PACK_FORMAT = 15;
     private static final String KEPT = "custom_selftest_kept";
     /** Gun and pattern; those of a gun are told apart by their pixels, near and far. */
@@ -86,6 +87,9 @@ public final class ComposeLife {
     /** The files the check's resource pack has with their colours inverted. */
     private static final String[] CHANGED = {"taczspray:finishes/ak47_sakura/pattern.png",
             "taczspray:finishes/aug_sakura/pattern.png", "minecraft:textures/block/ancient_debris_side.png"};
+    /** With a shader pack on, its colours inverted too: a gun's own specular map, and the finishes on that gun. */
+    private static final String CHANGED_MAP = "tacz:textures/gun/uv/deagle_s.png";
+    private static final String CHANGED_MAP_OF = "tacz:deagle";
     /** Those of them seen on the low-detail model too, and the one that is not (it has a picture of its own there). */
     private static final Set<String> CHANGED_FINISHES = Set.of("ak47_sakura", "aug_sakura");
     private static final String CHANGED_NEAR = "rpg7_ancient_debris";
@@ -105,7 +109,7 @@ public final class ComposeLife {
     private static final int SPARE_CYCLED = 2;
 
     /** What the ten textures dropped half made are at, in turn. */
-    private static final Stage[] CYCLED = {Stage.UPLOAD, Stage.GLASS, Stage.SHAPES};
+    private Stage[] cycled = {Stage.UPLOAD, Stage.GLASS, Stage.SHAPES};
     /** One with glass, and one with shapes added to the gun. */
     private static final String GLASS = "ak47_amethyst";
     private static final String SHAPED = "p90_lapis_lazuli";
@@ -123,6 +127,8 @@ public final class ComposeLife {
         UPLOAD(BANDS ? "upload" : "wait"),
         /** Its solid texture uploaded, and of its glass some rows; or none, uploaded whole. */
         GLASS(BANDS ? "glass" : "glass-due"),
+        /** Its glass uploaded too, and of its specular map some rows; or none, uploaded whole. With a shader pack only. */
+        SPECULAR(BANDS ? "specular" : "specular-due"),
         /** All but its shapes made. */
         SHAPES("shapes-due");
 
@@ -410,7 +416,7 @@ public final class ComposeLife {
         if (mc.player == null || mc.level == null) {
             return;
         }
-        if (phase == Phase.CYCLES && asking && cycles < 10 && comesTo(CYCLED[cycles % CYCLED.length], j -> true)) {
+        if (phase == Phase.CYCLES && asking && cycles < 10 && comesTo(cycled[cycles % cycled.length], j -> true)) {
             log("dropped with {} under way", brief(textures.underWay()));
             cycles++;
             textures.forget();
@@ -508,8 +514,15 @@ public final class ComposeLife {
         Runnable forget = textures::forget;
         Minecraft mc = Minecraft.getInstance();
         List<Step> s = new ArrayList<>();
+        if (Shaders.wantMaps()) {
+            cycled = new Stage[]{Stage.UPLOAD, Stage.GLASS, Stage.SPECULAR, Stage.SHAPES};
+        } else if (Shaders.inUse()) {
+            bad("a shader pack is on and painted guns' specular maps are not asked for");
+        }
         for (Stage stage : Stage.values()) {
-            s.add(new Step("everything forgotten at " + stage, stage, all, forget, forget, all, false));
+            if (stage != Stage.SPECULAR || Shaders.wantMaps()) {
+                s.add(new Step("everything forgotten at " + stage, stage, all, forget, forget, all, false));
+            }
         }
         for (Stage stage : new Stage[]{Stage.GLASS, Stage.SHAPES}) {
             Predicate<Job> of = stage == Stage.GLASS ? j -> GLASS.equals(j.finish) : j -> SHAPED.equals(j.finish);
@@ -585,7 +598,9 @@ public final class ComposeLife {
         }
         if (Shaders.inUse()) {
             for (boolean on : new boolean[]{false, true}) {
-                s.add(new Step("the shader pack " + (on ? "on" : "off"), Stage.UPLOAD, all, forget, () -> {
+                // on again, no texture is at its specular map: off, none is made
+                s.add(new Step("the shader pack " + (on ? "on" : "off"), on ? Stage.UPLOAD : Stage.SPECULAR, all,
+                        forget, () -> {
                     Iris.shaders(on);
                     later = () -> {
                         if (Shaders.inUse() != on) {
@@ -675,7 +690,12 @@ public final class ComposeLife {
     }
 
     private static boolean changed(Job j) {
-        return CHANGED_FINISHES.contains(j.finish) || !j.far && j.finish.equals(CHANGED_NEAR);
+        return CHANGED_FINISHES.contains(j.finish) || !j.far && j.finish.equals(CHANGED_NEAR)
+                || changedMap(j);
+    }
+
+    private static boolean changedMap(Job j) {
+        return Shaders.wantMaps() && !j.far && j.gun.equals(CHANGED_MAP_OF);
     }
 
     private static boolean reloading(Minecraft mc) {
@@ -723,9 +743,10 @@ public final class ComposeLife {
 
     /** What it is to look like depends on: the pack and the server's file it is made of, how glass is drawn. */
     private String variant(Job j) {
-        return j.name + (packOn && changed(j) ? " packed" : "")
+        return j.name + (packOn && changed(j) ? PACKED : "")
                 + (j.look.equals(KEPT) ? " " + keptAs() : "")
-                + (Shaders.inUse() && !PlayerSettings.seeThroughGlass() ? " solid" : "");
+                + (Shaders.inUse() && !PlayerSettings.seeThroughGlass() ? " solid" : "")
+                + (Shaders.wantMaps() ? " maps" : "");
     }
 
     /** The server owner's finish by its first pixels. */
@@ -758,12 +779,14 @@ public final class ComposeLife {
                 differ++;
                 log("{} is not as it was written down", v);
             }
-            if (v.endsWith(" packed") && Integer.valueOf(hash).equals(written.get(j.name))) {
+            if (v.contains(PACKED) && Integer.valueOf(hash).equals(written.get(v.replace(PACKED, "")))) {
                 differ++;
                 log("{} is as without the pack", j.name);
             }
+            // (another of its variants may be alike where they differ in the maps alone, on a gun without)
             if (j.look.equals(KEPT) && written.entrySet().stream().anyMatch(e -> !e.getKey().equals(v)
-                    && e.getKey().startsWith(j.name + " ") && e.getValue() == hash)) {
+                    && e.getKey().startsWith(j.name + " ") && !e.getKey().contains(" " + keptAs())
+                    && e.getValue() == hash)) {
                 differ++;
                 log("{} is as before the server changed it", v);
             }
@@ -925,7 +948,11 @@ public final class ComposeLife {
                     z.write(("{\"pack\":{\"pack_format\":" + PACK_FORMAT + ",\"description\":\"compose check\"}}")
                             .getBytes(StandardCharsets.UTF_8));
                     z.closeEntry();
-                    for (String changed : CHANGED) {
+                    List<String> all = new ArrayList<>(List.of(CHANGED));
+                    if (Shaders.wantMaps()) {
+                        all.add(CHANGED_MAP);
+                    }
+                    for (String changed : all) {
                         ResourceLocation id = ResourceLocation.tryParse(changed);
                         z.putNextEntry(new ZipEntry("assets/" + id.getNamespace() + "/" + id.getPath()));
                         try (InputStream in = mc.getResourceManager().getResourceOrThrow(id).open()) {

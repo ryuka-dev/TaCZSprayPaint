@@ -86,8 +86,13 @@ class ComposerTest {
     }
 
     private static Composer.Job job(Composer.Description d, RegionSource.Models models, double wear, boolean lod) {
+        return job(d, models, wear, lod, false);
+    }
+
+    private static Composer.Job job(Composer.Description d, RegionSource.Models models, double wear, boolean lod,
+                                    boolean maps) {
         Composer.Key key = new Composer.Key("g_stripes", "stripes", GUN, lod, Double.doubleToLongBits(wear), 3, 7,
-                false);
+                false, maps);
         return new Composer.Job(key, wear, d, models, 1, 0);
     }
 
@@ -143,6 +148,37 @@ class ComposerTest {
         assertEquals(8, first.height());
         assertSame(first.argb(), first.solid(), "nothing see-through: the solid layer is the texture");
         assertNull(first.over());
+    }
+
+    @Test
+    void theGunsOwnSpecularMapComesWithTheTextureWhereOneIsWanted() throws IOException {
+        RegionSource.Models models = models(gunTexels(), null);
+        Composer.Description d = pattern(source(1));
+        Composer.Warnings said = new Composer.Warnings();
+        ComposeCaches caches = seeded();
+        ResourceLocation map = FinishTexture.suffixed(GUN, "_s");
+        int[][] own = {{0xFF112233, 0xFF445566}, {2, 1}};
+        caches.speculars.put(map, Optional.of(own));
+        assertNull(compose(job(d, models, 0.3, false), caches, said).ownMap(), "none wanted");
+        Composer.Composed with = compose(job(d, models, 0.3, false, true), caches, said);
+        assertSame(own, with.ownMap());
+        int[] made = new int[with.width() * with.height()];
+        with.specular((x, y, abgr) -> made[y * with.width() + x] = abgr);
+        int paint = 0;
+        for (int i = 0; i < made.length; i++) {
+            // the paint's where it shows, the gun's own, stretched, elsewhere (red and blue swapped)
+            int gun = i % 16 < 8 ? 0xFF332211 : 0xFF665544;
+            assertEquals(with.showing().get(i) ? 0xFF000A59 : gun, made[i], "at " + i);
+            paint += with.showing().get(i) ? 1 : 0;
+        }
+        assertTrue(paint > 0, "some of it is painted");
+        caches.speculars.put(map, Optional.empty());
+        Composer.Composed without = compose(job(d, models, 0.3, false, true), caches, said);
+        assertNotNull(without, "a gun pack without one: the paint all the same");
+        assertNull(without.ownMap());
+        assertEquals(List.of(), said.take());
+        caches.at(2);
+        assertEquals(0, caches.speculars.size(), "dropped with the rest of the resources");
     }
 
     @Test
@@ -215,10 +251,13 @@ class ComposerTest {
         Composer.Warnings said = new Composer.Warnings();
         said.report("a", "one");
         said.reportShape("b", "far", "two");
+        said.reportMap(GUN, "three");
         List<Composer.Warnings.Said> told = said.take();
-        assertEquals(2, told.size());
+        assertEquals(3, told.size());
         assertEquals("a", told.get(0).what());
-        assertTrue(told.get(1).shape());
+        assertEquals(Composer.About.TEXTURE, told.get(0).about());
+        assertEquals(Composer.About.SHAPE, told.get(1).about());
+        assertEquals(Composer.About.MAP, told.get(2).about());
         assertEquals("b", told.get(1).finish());
         assertEquals(List.of(), said.take());
     }

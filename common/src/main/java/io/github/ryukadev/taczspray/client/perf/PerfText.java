@@ -90,13 +90,15 @@ public final class PerfText {
             out.add("composing thread: composed " + e.count(Meter.Seg.COMPOSE) + ", mean " + mean(e, Meter.Seg.COMPOSE)
                     + " ms, max " + ms(e.mostNanos(Meter.Seg.COMPOSE)) + " ms; mean ms: read " + mean(e, Meter.Seg.READ)
                     + ", prepare " + mean(e, Meter.Seg.PREPARE) + ", draw up " + mean(e, Meter.Seg.DRAW_UP)
-                    + ", paint " + mean(e, Meter.Seg.PAINT) + ", image " + mean(e, Meter.Seg.IMAGE) + "; dropped "
+                    + ", paint " + mean(e, Meter.Seg.PAINT) + ", image " + mean(e, Meter.Seg.IMAGE)
+                    + ", specular map " + mean(e, Meter.Seg.SPECULAR) + "; dropped "
                     + e.count(Meter.Seg.DROPPED) + ", mean " + mean(e, Meter.Seg.DROPPED) + " ms");
         }
         out.add("moving: " + m.count(Meter.Seg.REPAINT) + " repaints (" + perSecond(m.count(Meter.Seg.REPAINT), seconds)
                 + "/s), mean " + mean(m, Meter.Seg.REPAINT) + " ms; " + m.count(Meter.Seg.REPAINT_UPLOAD)
-                + " uploads, mean " + mean(m, Meter.Seg.REPAINT_UPLOAD) + " ms; shader maps: "
-                + m.count(Meter.Seg.PBR) + ", max " + ms(m.mostNanos(Meter.Seg.PBR)) + " ms");
+                + " uploads, mean " + mean(m, Meter.Seg.REPAINT_UPLOAD) + " ms; shader maps handed over: "
+                + m.count(Meter.Seg.PBR) + ", max " + ms(m.mostNanos(Meter.Seg.PBR)) + " ms, normal maps read: "
+                + m.count(Meter.Seg.NORMAL) + ", max " + ms(m.mostNanos(Meter.Seg.NORMAL)) + " ms");
         if (m.count(Meter.Seg.TURN) > 0) {
             out.add("each frame's turn: mean " + mean(m, Meter.Seg.TURN) + " ms, max "
                     + ms(m.mostNanos(Meter.Seg.TURN)) + " ms");

@@ -359,7 +359,8 @@ final class ComposeService {
             task.parts[seg.ordinal()] += now - at;
             task.timed[seg.ordinal()] = true;
             // with the paint on, little is left to do: given up then, all of it would be done again for nothing
-            checkpoint(seg != Meter.Seg.PAINT && seg != Meter.Seg.IMAGE && seg != Meter.Seg.EXTRAS);
+            checkpoint(seg != Meter.Seg.PAINT && seg != Meter.Seg.IMAGE && seg != Meter.Seg.SPECULAR
+                    && seg != Meter.Seg.EXTRAS);
             at = System.nanoTime();
         }
 

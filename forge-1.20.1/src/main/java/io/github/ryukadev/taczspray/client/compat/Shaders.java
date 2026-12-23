@@ -15,8 +15,20 @@ public final class Shaders {
     private static final String API = "net.irisshaders.iris.api.v0.IrisApi";
     /** Null until first asked. */
     private static Boolean there;
+    /** Whether the shader mod asks this one for painted guns' maps: its loader is registered. */
+    private static boolean asked;
 
     private Shaders() {
+    }
+
+    /** The loader that hands painted guns' maps to the shader mod was registered. Client setup. */
+    static void loaderRegistered() {
+        asked = true;
+    }
+
+    /** Whether a painted gun's specular map is wanted now: a shader pack is in use and painted guns' maps are asked for. */
+    public static boolean wantMaps() {
+        return asked && inUse();
     }
 
     /** Whether a shader pack is in use now. */

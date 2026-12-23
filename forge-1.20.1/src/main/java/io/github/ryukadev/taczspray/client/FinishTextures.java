@@ -35,6 +35,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -138,6 +140,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * in memory, so that what was uploaded is what is compared.
      */
     static final boolean READ_BACK = Boolean.getBoolean("taczspray.dev.readBack");
+    /** Development: every texture is composed with its specular map, as under a shader pack, whatever is on. */
+    private static final boolean ALWAYS_MAPS = Boolean.getBoolean("taczspray.dev.composeMaps");
     /**
      * About how much of the heap composing takes for each pixel of the texture it composes: the painted samples worn,
      * the pixels and their two layers. Held for it while it is composed ({@link HeapWatch}).
@@ -841,8 +845,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
         long bytes;
         try {
-            bytes = service.inLine().estimate(key, finish.get().description(), finish.get().models(), generation,
-                    Shaders.inUse());
+            bytes = service.inLine().estimate(key, finish.get().description(), finish.get().models(), generation);
         } catch (ResourceUnavailable e) {
             composingPutOff.failed(key, now);
             return PENDING;
@@ -861,15 +864,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private static Composer.Key keyOf(Finish finish, ResourceLocation original, boolean lod) {
         return new Composer.Key(finish.id(), finish.look(), original, lod, Double.doubleToLongBits(finish.wear()),
                 finish.patternNo(), finish.wearNo(),
-                Layers.asPaint(lod, Shaders.inUse(), PlayerSettings.seeThroughGlass(), GunExtras.broken()));
+                Layers.asPaint(lod, Shaders.inUse(), PlayerSettings.seeThroughGlass(), GunExtras.broken()),
+                ALWAYS_MAPS || Shaders.wantMaps());
     }
 
     /**
      * Development ({@code dev/TextureDump}): the pixels this gun is drawn with, ARGB by row, the glass layer's too (null
      * when it has none), with a moving finish painted as it stands {@code at} ms on its clock with nothing of its gun's
      * playing, so that two runs give the same pixels; then how many items are inside it and whether shapes are added
-     * to it. Null until the texture has been composed: call again on a later
-     * frame. Render thread only.
+     * to it; then its specular map's pixels, null when it has none. Null until the texture has been composed: call
+     * again on a later frame. Render thread only.
      */
     @Nullable
     public int[][] snapshot(ItemStack gun, Holder holder, ResourceLocation original, boolean lod, long at) {
@@ -880,26 +884,33 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (found == null || found.drawn() == null) {
             return null;
         }
-        if (READ_BACK && (!asUploaded(found.drawn().texture()) || found.drawn().glass() != null
-                && !asUploaded(found.drawn().glass().texture()))) {
+        GunTextures.Drawn drawn = found.drawn();
+        DynamicTexture texture = dynamic(drawn.texture());
+        DynamicTexture glass = drawn.glass() == null ? null : dynamic(drawn.glass().texture());
+        DynamicTexture specular = texture instanceof FinishTexture painted ? painted.specular() : null;
+        if (READ_BACK && (!asUploaded(texture) || drawn.glass() != null && !asUploaded(glass)
+                || specular != null && !asUploaded(specular))) {
             // before a moving one is painted again below, which uploads its box anew
             notAsUploaded++;
         }
         if (found.moving() != null && !lod) {
             found.moving().paintAt(at);
         }
-        GunTextures.Drawn drawn = found.drawn();
-        return new int[][]{pixels(drawn.texture()), drawn.glass() == null ? null : pixels(drawn.glass().texture()),
-                {drawn.inside().size(), drawn.shapes() == null ? 0 : 1}};
+        return new int[][]{pixels(texture), pixels(glass),
+                {drawn.inside().size(), drawn.shapes() == null ? 0 : 1}, pixels(specular)};
+    }
+
+    /** Development: a texture of this mod's by its place; null when it is not there. */
+    @Nullable
+    private static DynamicTexture dynamic(ResourceLocation texture) {
+        return Minecraft.getInstance().getTextureManager().getTexture(texture) instanceof DynamicTexture dynamic
+                ? dynamic : null;
     }
 
     /** Development, with {@link #READ_BACK}: whether the graphics card holds what is kept of a texture in memory. */
-    private static boolean asUploaded(ResourceLocation texture) {
-        if (!(Minecraft.getInstance().getTextureManager().getTexture(texture) instanceof DynamicTexture dynamic)
-                || dynamic.getPixels() == null) {
-            return false;
-        }
-        return Arrays.equals(pixels(dynamic.getPixels()), pixels(texture));
+    private static boolean asUploaded(@Nullable DynamicTexture texture) {
+        return texture != null && texture.getPixels() != null
+                && Arrays.equals(pixels(texture.getPixels()), pixels(texture));
     }
 
     /**
@@ -911,9 +922,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     }
 
     @Nullable
-    private static int[] pixels(ResourceLocation texture) {
-        if (!(Minecraft.getInstance().getTextureManager().getTexture(texture) instanceof DynamicTexture dynamic)
-                || dynamic.getPixels() == null) {
+    private static int[] pixels(@Nullable DynamicTexture dynamic) {
+        if (dynamic == null || dynamic.getPixels() == null) {
             return null;
         }
         NativeImage kept = dynamic.getPixels();
@@ -1292,7 +1302,6 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         final long allowance;
         /** About the heap it will take: how finely it is drawn up is not known yet ({@link #heap()}). */
         private final long guessed;
-        final boolean shaders = Shaders.inUse();
         volatile Optional<ComposeWorker.Described> described;
         /** The texture composed after it, with its own outcome; null when none was. */
         @Nullable
@@ -1367,6 +1376,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         NativeImage solid;
         @Nullable
         NativeImage glass;
+        /** Its specular map; null where none is wanted or the gun has none. */
+        @Nullable
+        NativeImage specular;
 
         ComposeTask(Composer.Job job, @Nullable String region, long pixels, long bytes, FinishTextures of) {
             super(job.key().finish(), job.key().look(), region, of);
@@ -1380,7 +1392,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             super(in);
             this.job = job;
             this.heap = pixels * HEAP_PER_PIXEL;
-            this.bytes = Composer.atMost(job.key(), job.description(), pixels, in.shaders);
+            this.bytes = Composer.atMost(job.key(), job.description(), pixels);
         }
 
         /**
@@ -1418,6 +1430,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                     glass = image(composed.over(), composed.width(), composed.height());
                 }
                 laps.lap(Meter.Seg.IMAGE);
+                if (composed.ownMap() != null) {
+                    specular = image(composed.width(), composed.height(), i -> composed.specular(i::setPixelRGBA));
+                    laps.lap(Meter.Seg.SPECULAR);
+                }
                 if (composed.over() != null) {
                     glassMap = new GlassMap(composed.over(), composed.width() / composed.times(), composed.times());
                 }
@@ -1430,8 +1446,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         void close() {
             closeImage(solid);
             closeImage(glass);
+            closeImage(specular);
             solid = null;
             glass = null;
+            specular = null;
         }
     }
 
@@ -1726,7 +1744,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
         RegionSource.Models models = read.get().models();
         long pixels = Composer.pixels(key, read.get().description(), models);
-        long bytes = Composer.atMost(key, read.get().description(), pixels, Shaders.inUse());
+        long bytes = Composer.atMost(key, read.get().description(), pixels);
         if (rank == Rank.PACK && !budget.spare(TextureBudget.Group.OWN, bytes)
                 || rank == Rank.HOTBAR && asked.onlyCarried(key, now)
                 && !budget.kept(TextureBudget.Group.OWN, bytes)) {
@@ -1946,23 +1964,24 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     /**
      * A composed texture being made the game's a unit a frame ({@link #uploadOne}; in line all at once): its solid
-     * texture, then its glass,
-     * each uploaded whole or, from {@link #BAND_FROM} pixels, a band of rows a frame; then the finish's shapes, the
-     * first time any of its textures is made. It is registered, drawn and kept only once every unit is done, in the
-     * frame of the last; until then the gun is drawn with its own texture, as while it is composed.
+     * texture, its glass, its specular map, each uploaded whole or, from {@link #BAND_FROM} pixels, a band of rows a
+     * frame; then the finish's shapes, the first time any of its textures is made. It is registered, drawn and kept
+     * only once every unit is done, in the frame of the last; until then the gun is drawn with its own texture, as
+     * while it is composed.
      */
     private static final class Bands {
+        /** The stages: a texture each, then the shapes; then all is done. */
+        static final int SOLID = 0;
+        static final int GLASS = 1;
+        static final int SPECULAR = 2;
+        static final int SHAPES = 3;
+        static final int DONE = 4;
+
         final ComposeTask task;
         final boolean large;
-        @Nullable
-        NativeImage solidImage;
-        @Nullable
-        NativeImage glassImage;
-        @Nullable
-        DynamicTexture solid;
-        @Nullable
-        DynamicTexture glass;
-        /** 0 the solid texture, 1 its glass, 2 the shapes, 3 all done. */
+        /** Each stage's image until its texture is made of it; null for one it has not. */
+        final NativeImage[] images = new NativeImage[SHAPES];
+        final DynamicTexture[] textures = new DynamicTexture[SHAPES];
         int stage;
         /** The next row to upload of a large one. */
         int row;
@@ -1974,31 +1993,46 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             Composer.Composed c = task.composed;
             this.large = !ComposeService.INLINE && (long) c.width() * c.height() >= BAND_FROM;
             // the images are this one's from here
-            this.solidImage = task.solid;
-            this.glassImage = c.over() == null ? null : task.glass;
-            if (c.over() == null) {
-                closeImage(task.glass);
-            }
+            this.images[SOLID] = task.solid;
+            this.images[GLASS] = task.glass;
+            this.images[SPECULAR] = task.specular;
             task.solid = null;
             task.glass = null;
+            task.specular = null;
+        }
+
+        /** The texture of the stage it is at, made of its image: whole, or with room for its bands. */
+        void make(ResourceLocation original) {
+            NativeImage image = images[stage];
+            images[stage] = null;
+            textures[stage] = texture(image, stage == SOLID
+                    ? () -> large ? FinishTexture.inBands(image, original) : new FinishTexture(image, original)
+                    : () -> large ? FinishTexture.Part.inBands(image) : new FinishTexture.Part(image));
+        }
+
+        /** Whether there is nothing to do at the stage it is at, one of a texture. */
+        boolean without() {
+            return textures[stage] == null && images[stage] == null;
         }
 
         /** Gives back what was made of it, never registered: textures, images and numbers. */
         void close() {
-            if (solid != null) {
-                solid.close();
+            for (int i = 0; i < SHAPES; i++) {
+                if (textures[i] != null) {
+                    textures[i].close();
+                }
+                closeImage(images[i]);
+                images[i] = null;
             }
-            if (glass != null) {
-                glass.close();
-            }
-            closeImage(solidImage);
-            closeImage(glassImage);
-            solidImage = null;
-            glassImage = null;
         }
 
-        int images() {
-            return (solid != null || solidImage != null ? 1 : 0) + (glass != null || glassImage != null ? 1 : 0);
+        /** How many images are open for it. */
+        int open() {
+            int n = 0;
+            for (int i = 0; i < SHAPES; i++) {
+                n += textures[i] != null || images[i] != null ? 1 : 0;
+            }
+            return n;
         }
     }
 
@@ -2014,70 +2048,40 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         long started = Meter.RENDER.begin();
         lapAt = started;
         try {
+            Composer.Description d = c.job().description();
             boolean did = false;
-            while ((!did || ComposeService.INLINE) && b.stage < 3) {
-                switch (b.stage) {
-                    case 0 -> {
+            while ((!did || ComposeService.INLINE) && b.stage < Bands.DONE) {
+                if (b.stage == Bands.SHAPES) {
+                    b.stage = Bands.DONE;
+                    if (shapesLeft(key, d)) {
                         did = true;
-                        if (b.solid == null) {
-                            NativeImage image = b.solidImage;
-                            b.solidImage = null;
-                            boolean large = b.large;
-                            FinishTexture.Material material = c.job().description().material();
-                            b.solid = texture(image, () -> large
-                                    ? FinishTexture.inBands(image, key.original(), c.showing(), material)
-                                    : new FinishTexture(image, key.original(), c.showing(), material));
-                            if (!large) {
-                                b.stage = 1;
-                            }
-                            break;
-                        }
-                        if (uploadBand(b, b.solid)) {
-                            b.stage = 1;
+                        shapeFrames = t.shapes;
+                        try {
+                            shapes(key.finish(), key.look(), d.shapes());
+                        } finally {
+                            shapeFrames = Map.of();
                         }
                     }
-                    case 1 -> {
-                        if (b.glass == null && b.glassImage == null) {
-                            b.stage = 2;
-                            break;
+                } else if (b.without()) {
+                    b.stage++;
+                } else {
+                    did = true;
+                    if (b.textures[b.stage] == null) {
+                        b.make(key.original());
+                        if (!b.large) {
+                            b.stage++;
                         }
-                        did = true;
-                        if (b.glass == null) {
-                            NativeImage image = b.glassImage;
-                            b.glassImage = null;
-                            boolean large = b.large;
-                            b.glass = texture(image, () -> large ? FinishTexture.Glass.inBands(image)
-                                    : new FinishTexture.Glass(image));
-                            if (!large) {
-                                b.stage = 2;
-                            }
-                            break;
-                        }
-                        if (uploadBand(b, b.glass)) {
-                            b.stage = 2;
-                        }
-                    }
-                    default -> {
-                        Composer.Description d = c.job().description();
-                        b.stage = 3;
-                        if (shapesLeft(key, d)) {
-                            did = true;
-                            shapeFrames = t.shapes;
-                            try {
-                                shapes(key.finish(), key.look(), d.shapes());
-                            } finally {
-                                shapeFrames = Map.of();
-                            }
-                        }
+                    } else if (uploadBand(b, b.textures[b.stage])) {
+                        b.stage++;
                     }
                 }
             }
             // what is left with nothing to do is skipped: registered in the frame of the last unit
-            if (b.stage == 1 && b.glass == null && b.glassImage == null) {
-                b.stage = 2;
+            while (b.stage < Bands.SHAPES && b.without()) {
+                b.stage++;
             }
-            if (b.stage == 2 && !shapesLeft(key, c.job().description())) {
-                b.stage = 3;
+            if (b.stage == Bands.SHAPES && !shapesLeft(key, d)) {
+                b.stage = Bands.DONE;
             }
             lap(Meter.Seg.UPLOAD);
         } catch (RuntimeException e) {
@@ -2089,7 +2093,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             metered(t, started);
             return;
         }
-        if (b.stage < 3) {
+        if (b.stage < Bands.DONE) {
             Meter.RENDER.add(Meter.Seg.UNIT, System.nanoTime() - started);
             return;
         }
@@ -2100,7 +2104,12 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         Made found;
         shapeFrames = t.shapes;
         try {
-            found = registerMade(t, b.solid, b.glass);
+            FinishTexture solid = (FinishTexture) b.textures[Bands.SOLID];
+            if (b.textures[Bands.SPECULAR] != null) {
+                // closed with it from here
+                solid.withSpecular(b.textures[Bands.SPECULAR]);
+            }
+            found = registerMade(t, solid, b.textures[Bands.GLASS]);
             if (found.moving() != null && !ComposeService.INLINE) {
                 // just painted as composed: painted again on the next turn of its clock, not in this frame
                 found.moving().repainting.paintedAt(now);
@@ -2231,9 +2240,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     /**
      * Development: what does not add up between the images made for textures and those this keeps, or between the
-     * textures registered and those it keeps; null when nothing. Every image open is one of a texture kept (its solid
-     * or its glass) or one let go of and not yet given back; every texture of {@code finish/<n>} registered is one
-     * kept or let go of. Render thread.
+     * textures registered and those it keeps; null when nothing. Every image open is one of a texture kept (its solid,
+     * its glass or its specular map) or one let go of and not yet given back; every texture of {@code finish/<n>}
+     * registered is one kept or let go of. Render thread.
      */
     @Nullable
     public String leaks() {
@@ -2246,21 +2255,25 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 }
             }
         }
-        long going = LaterReleases.waiting(id -> id.getNamespace().equals(TaczSpray.MOD_ID)
-                && id.getPath().startsWith("finish/"));
+        Predicate<ResourceLocation> finishes = id -> id.getNamespace().equals(TaczSpray.MOD_ID)
+                && id.getPath().startsWith("finish/");
+        long going = LaterReleases.waiting(finishes);
+        // open with the textures they were made with, whoever has them
+        long maps = kept.stream().filter(FinishTextures::hasMap).count()
+                + LaterReleases.waiting(id -> finishes.test(id) && !kept.contains(id) && hasMap(id));
         long open = NativeImages.live();
-        // composed and not yet textures; and those being composed, which may hold up to two each by now
+        // composed and not yet textures; and those being composed, which may hold up to three each by now
         long held = 0;
         for (Bands b : uploads) {
-            held += b.images();
+            held += b.open();
         }
-        long composing = 2L * (ahead() - uploads.size());
+        long composing = 3L * (ahead() - uploads.size());
         StringBuilder out = new StringBuilder();
-        long accounted = kept.size() + going + held;
+        long accounted = kept.size() + going + maps + held;
         if (open < accounted || open > accounted + composing) {
             out.append(open).append(" images open, ").append(kept.size()).append(" kept, ").append(going)
-                    .append(" let go of, ").append(held).append(" composed, up to ").append(composing)
-                    .append(" being composed; ");
+                    .append(" let go of, ").append(maps).append(" specular maps of theirs, ").append(held)
+                    .append(" composed, up to ").append(composing).append(" being composed; ");
         }
         var textures = Minecraft.getInstance().getTextureManager();
         int stray = 0;
@@ -2278,18 +2291,28 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return out.isEmpty() ? null : out.toString();
     }
 
+    private static boolean hasMap(ResourceLocation texture) {
+        return dynamic(texture) instanceof FinishTexture painted && painted.specular() != null;
+    }
+
     /**
      * Development: what is on its way to being a texture, each as "stage finish": {@code ask} asked for and not handed
      * over, {@code read} its finish being read, {@code queued} handed over to be composed and not begun, {@code
      * compose} being composed, {@code composed} done and not taken back, {@code wait} composed, {@code upload-due} a
      * texture of the game's with no row uploaded yet, {@code upload} with some, {@code glass-due} and {@code glass}
-     * the same of its glass once the rest is whole, {@code shapes-due} with only its shapes left to make.
+     * the same of its glass once the rest is whole, {@code specular-due} and {@code specular} of its specular map
+     * after that, {@code shapes-due} with only its shapes left to make.
      */
     public List<String> underWay() {
         List<String> out = new ArrayList<>();
         for (Bands b : uploads) {
-            String at = b.stage == 0 ? b.row > 0 ? "upload " : b.solid == null ? "wait " : "upload-due "
-                    : b.stage == 1 ? b.row > 0 ? "glass " : "glass-due " : "shapes-due ";
+            boolean begun = b.row > 0;
+            String at = switch (b.stage) {
+                case Bands.SOLID -> begun ? "upload " : b.textures[Bands.SOLID] == null ? "wait " : "upload-due ";
+                case Bands.GLASS -> begun ? "glass " : "glass-due ";
+                case Bands.SPECULAR -> begun ? "specular " : "specular-due ";
+                default -> "shapes-due ";
+            };
             out.add(at + named(b.task.job.key()));
         }
         for (Handed h : handed) {
@@ -2355,10 +2378,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** Logs what composing said, once each. */
     private void sayWhatWasSaid(Composer.Warnings said) {
         for (Composer.Warnings.Said s : said.take()) {
-            if (s.shape()) {
-                reportShape(s.finish(), s.what(), s.why());
-            } else {
-                report(s.what(), s.why());
+            switch (s.about()) {
+                case TEXTURE -> report(s.what(), s.why());
+                case SHAPE -> reportShape(s.finish(), s.what(), s.why());
+                case MAP -> {
+                    if (reported.add(s.what())) {
+                        TaczSpray.LOG.warn("Painted guns whose specular map is {} have none under a shader pack: {}",
+                                s.what(), s.why());
+                    }
+                }
             }
         }
     }
@@ -2403,7 +2431,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 : shapes(key.finish(), key.look(), d.shapes()).orElse(null);
         Moving moving = t.moves == null ? null : new Moving(c, t.moves, texture, glassTexture);
         Made made = new Made(id, moving, new GunTextures.Drawn(id, glass, inside, resting(c), added),
-                bytes(c.width(), c.height(), glass != null, moving != null));
+                Composer.bytes(c.width(), c.height(), glass != null, moving != null, key.maps()));
         lap(Meter.Seg.EXTRAS);
         return made;
     }
@@ -2441,6 +2469,17 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     /** The game's image of composed pixels, made for a texture ({@link NativeImages}). */
     private static NativeImage image(int[] argb, int width, int height) {
+        return image(width, height, image -> {
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    image.setPixelRGBA(x, y, abgr(argb[y * width + x]));
+                }
+            }
+        });
+    }
+
+    /** An image of the game's made for a texture ({@link NativeImages}), its pixels put there by {@code fill}. */
+    private static NativeImage image(int width, int height, Consumer<NativeImage> fill) {
         NativeImage image;
         try {
             image = new NativeImage(width, height, false);
@@ -2449,11 +2488,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
         NativeImages.opened();
         try {
-            for (int y = 0; y < height; y++) {
-                for (int x = 0; x < width; x++) {
-                    image.setPixelRGBA(x, y, abgr(argb[y * width + x]));
-                }
-            }
+            fill.accept(image);
         } catch (IllegalStateException e) {
             // not made after all (the memory off the heap was not there): closed, not kept
             image.close();
@@ -2465,11 +2500,6 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             throw e;
         }
         return image;
-    }
-
-    /** About how much a composed texture takes ({@link Composer#bytes}). */
-    private static long bytes(int width, int height, boolean glass, boolean moving) {
-        return Composer.bytes(width, height, glass, moving, Shaders.inUse());
     }
 
     /** Gives a composed texture's textures back to the game, once this frame is drawn. */

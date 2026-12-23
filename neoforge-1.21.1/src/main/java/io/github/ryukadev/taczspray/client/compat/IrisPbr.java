@@ -1,6 +1,5 @@
 package io.github.ryukadev.taczspray.client.compat;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.FinishTexture;
 import io.github.ryukadev.taczspray.client.perf.Meter;
@@ -19,7 +18,8 @@ import java.util.Set;
 /**
  * Gives painted guns the gun pack's LabPBR maps under an Iris shader pack, as Iris gives the guns' own textures: Iris
  * finds {@code _s} and {@code _n} maps only for textures read from a file, and a painted gun's texture is composed in
- * memory. The only class that touches Iris; loaded only when an Iris with this loader API is present. Iris owns the
+ * memory. The specular map comes with the texture, composed and uploaded with it ({@link FinishTexture#specular}).
+ * The only class that touches Iris; loaded only when an Iris with this loader API is present. Iris owns the
  * maps it is handed and closes them with the painted texture.
  */
 public final class IrisPbr {
@@ -42,6 +42,7 @@ public final class IrisPbr {
         }
         try {
             Loader.register();
+            Shaders.loaderRegistered();
             TaczSpray.LOG.info("Painted guns get the gun pack's LabPBR maps under Iris shader packs");
         } catch (LinkageError e) {
             TaczSpray.LOG.warn("Could not hook into Iris; painted guns get no LabPBR maps under shaders", e);
@@ -58,15 +59,17 @@ public final class IrisPbr {
         public void load(FinishTexture texture, ResourceManager rm, PBRTextureConsumer consumer) {
             long started = System.nanoTime();
             try {
-                NativeImage specular = texture.specular(rm);
+                DynamicTexture specular = texture.specular();
                 if (specular != null) {
-                    consumer.acceptSpecularTexture(new DynamicTexture(specular));
+                    consumer.acceptSpecularTexture(specular);
                 }
                 ResourceLocation normal = texture.normal(rm);
                 if (normal != null) {
+                    long reading = System.nanoTime();
                     SimpleTexture n = new SimpleTexture(normal);
                     n.load(rm);
                     consumer.acceptNormalTexture(n);
+                    Meter.RENDER.lap(Meter.Seg.NORMAL, reading);
                 }
             } catch (IOException | RuntimeException e) {
                 if (reported.add(e.toString())) {
