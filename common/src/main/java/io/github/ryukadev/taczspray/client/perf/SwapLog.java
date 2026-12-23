@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.client.perf;
 
+import java.util.function.LongFunction;
 import java.util.function.LongSupplier;
 
 /**
@@ -20,7 +21,12 @@ import java.util.function.LongSupplier;
  * <li>{@link Kind#W2}: another slot otherwise;</li>
  * <li>{@link Kind#W3}: the same slot, another gun: given straight into the hand.</li>
  * </ul>
- * Guns in others' hands ({@link Kind#W4}) are watched by {@link OtherHands}, which records them in a log of their own
+ * As a change is closed it is also told whether the paint could have been there in time ({@link Making}, asked for then
+ * by the finish): made before the change was known ({@link #ahead}), or in the time there was, had it been first in turn
+ * ({@link #could}). One that could and was shown plain all the same is {@link #missed}. One shown plain whose paint was
+ * not made by the time it was closed is neither: it is {@link #unmade}, however long that was.
+ *
+ * <p>Guns in others' hands ({@link Kind#W4}) are watched by {@link OtherHands}, which records them in a log of their own
  * ({@link #OTHERS}): a crowd changing guns would push the player's own out of this one.
  */
 public final class SwapLog {
@@ -60,6 +66,7 @@ public final class SwapLog {
 
     private static final Kind[] KINDS = Kind.values();
     private static final Outcome[] OUTCOMES = Outcome.values();
+    private static final Meter.Wait[] WAITS = Meter.Wait.values();
     private static final long MS = 1_000_000L;
 
     /**
@@ -81,6 +88,18 @@ public final class SwapLog {
     private final byte[] kind;
     private final byte[] outcome;
     private final String[] gun;
+    /** What the paint's texture came to be by; null where it was not made. */
+    private final Making[] making;
+    /** When its paint would have been made had it been first in turn; -1 where not known, or not while it lasted. */
+    private final long[] couldAt;
+    /** Whether that was by the frame it was shown in. */
+    private final boolean[] inTime;
+    /** How many frames later than that it was made; 0 where not known, or made before the change was. */
+    private final int[] lateBy;
+    /** What its first plain frame waited for, by {@link Meter.Wait}; -1 for none. */
+    private final byte[] wait;
+    /** How a finish's full-detail texture was made, by {@link #finishKey}; null for one that is not. */
+    private LongFunction<Making> makings = finish -> null;
     /** How many have been recorded in all; the newest is at {@code (written - 1) % capacity}. */
     private long written;
 
@@ -102,6 +121,10 @@ public final class SwapLog {
     private long pShownFrame;
     private long pLastDrawn;
     private int pPlain;
+    private byte pWait;
+    /** When each frame started since the open change was known: no change is open for longer than this has room. */
+    private final long[] starts = new long[2 * GIVE_UP + 4];
+    private int frames;
 
     /** @param clock {@link System#nanoTime}, or a test's */
     public SwapLog(int capacity, LongSupplier clock) {
@@ -114,17 +137,30 @@ public final class SwapLog {
         kind = new byte[capacity];
         outcome = new byte[capacity];
         gun = new String[capacity];
+        making = new Making[capacity];
+        couldAt = new long[capacity];
+        inTime = new boolean[capacity];
+        lateBy = new int[capacity];
+        wait = new byte[capacity];
+    }
+
+    /** Where {@link Making}s are had, by {@link #finishKey}: asked once as a change is closed. */
+    public void makings(LongFunction<Making> of) {
+        makings = of;
     }
 
     /**
-     * As a frame starts: what the hand holds. Only the slot and the stack's identity are compared; the stack is read,
-     * and the clock asked, only when one of them changed, or when a change is closed.
+     * As a frame starts: what the hand holds. Only the slot and the stack's identity are compared; the stack is read
+     * only when one of them changed, and the clock asked only then and while a change is open.
      *
      * @param slot the selected hotbar slot
      * @param ref  the stack in it, by identity
      */
     public void observe(int slot, Object ref, Hand hand) {
         frame++;
+        if (open && frames < starts.length) {
+            starts[frames++] = clock.getAsLong();
+        }
         if (started && slot == lastSlot && ref == lastRef) {
             if (open) {
                 giveUp();
@@ -166,6 +202,9 @@ public final class SwapLog {
             pShownFrame = -1;
             pLastDrawn = -1;
             pPlain = 0;
+            pWait = -1;
+            starts[0] = now;
+            frames = 1;
         }
     }
 
@@ -181,6 +220,11 @@ public final class SwapLog {
      * @param unsupported its finish cannot be drawn
      */
     public void drawn(String gunId, long finish, boolean painted, boolean unsupported) {
+        drawn(gunId, finish, painted, unsupported, null);
+    }
+
+    /** @param why what it waited for, drawn without its paint; null where not known */
+    public void drawn(String gunId, long finish, boolean painted, boolean unsupported, Meter.Wait why) {
         if (!open || pLastDrawn == frame || finish != pFinish || gunId == null || !gunId.equals(pGun)) {
             // drawn again this frame, or the old gun being put away
             return;
@@ -196,7 +240,9 @@ public final class SwapLog {
         } else if (painted) {
             close(pPlain == 0 ? Outcome.PAINTED_AT_ONCE : Outcome.PAINTED_LATER, now);
         } else {
-            pPlain++;
+            if (pPlain++ == 0 && why != null) {
+                pWait = (byte) why.ordinal();
+            }
         }
     }
 
@@ -217,6 +263,20 @@ public final class SwapLog {
             k = Kind.W2;
         }
         record(k, pKnown, pShown, now, pPlain, pGun, how);
+        int i = (int) ((written - 1) % capacity);
+        Making m = makings.apply(pFinish);
+        making[i] = m;
+        wait[i] = pWait;
+        if (m != null) {
+            int could = m.couldBeMade(starts, frames);
+            couldAt[i] = could < frames ? starts[could] : -1;
+            inTime[i] = pShown >= 0 && could <= pShownFrame - pKnownFrame;
+            int made = frames - 1;
+            while (made > 0 && starts[made] > m.madeAt()) {
+                made--;
+            }
+            lateBy[i] = m.by(pKnown) ? 0 : Math.max(0, made - could);
+        }
     }
 
     /** Keeps a closed change: the player's own, or another's ({@link OtherHands}). */
@@ -230,6 +290,11 @@ public final class SwapLog {
         outcome[i] = (byte) how.ordinal();
         gun[i] = gunId;
         kind[i] = (byte) k.ordinal();
+        making[i] = null;
+        couldAt[i] = -1;
+        inTime[i] = false;
+        lateBy[i] = 0;
+        wait[i] = -1;
     }
 
     /**
@@ -247,6 +312,7 @@ public final class SwapLog {
     public void reset() {
         written = 0;
         java.util.Arrays.fill(gun, null);
+        java.util.Arrays.fill(making, null);
     }
 
     /** How many changes are kept, at most the capacity. */
@@ -296,6 +362,69 @@ public final class SwapLog {
     /** When it was closed: painted, given up on, or cut short. */
     public long doneAt(int k) {
         return done[at(k)];
+    }
+
+    /** How its paint's texture was made; null where it was not, or for a gun in another's hands. */
+    public Making making(int k) {
+        return making[at(k)];
+    }
+
+    /** What its first plain frame waited for; null for none. */
+    public Meter.Wait waitedFor(int k) {
+        int w = wait[at(k)];
+        return w < 0 ? null : WAITS[w];
+    }
+
+    /** Whether the paint was there before the change was known. */
+    public boolean ahead(int k) {
+        Making m = making(k);
+        return m != null && m.by(knownAt(k));
+    }
+
+    /**
+     * When the paint would have been made had it been first in turn from when the change was known
+     * ({@link Making#couldBeMade}), by the frames there were; -1 where that is not known, or it was closed before.
+     */
+    public long couldAt(int k) {
+        return couldAt[at(k)];
+    }
+
+    /** One of the player's own changes, shown, to a finish that can be drawn as far as is known. */
+    public boolean judged(int k) {
+        return kind(k) != Kind.W4 && shownAt(k) >= 0 && outcome(k) != Outcome.UNSUPPORTED;
+    }
+
+    /**
+     * Whether the paint could have been there the first frame the gun was shown: it was, or it was made before the
+     * change was known, or would have been, first in turn from then on, by then. Not one {@link #putOff}.
+     */
+    public boolean could(int k) {
+        return judged(k) && !putOff(k) && (outcome(k) == Outcome.PAINTED_AT_ONCE || ahead(k) || inTime[at(k)]);
+    }
+
+    /** Whether the paint could have been there and was not: the gun was plain for at least a frame. */
+    public boolean missed(int k) {
+        return could(k) && plainFrames(k) > 0;
+    }
+
+    /**
+     * How many frames later the paint was made than it would have been, first in turn: 0 for one that was not shown
+     * plain, or was {@link #putOff}. For whatever reason: mostly while others had their turn. Told of one that could
+     * not have been in time as well.
+     */
+    public int lateBy(int k) {
+        return judged(k) && plainFrames(k) > 0 && !putOff(k) ? lateBy[at(k)] : 0;
+    }
+
+    /** Whether the gun was plain and its paint was not made as the change was closed: given up on, or changed again. */
+    public boolean unmade(int k) {
+        return judged(k) && plainFrames(k) > 0 && making(k) == null && outcome(k) != Outcome.PAINTED_LATER;
+    }
+
+    /** Whether the gun was plain for want of memory, or of a file the game's resources would not give just then. */
+    public boolean putOff(int k) {
+        return judged(k) && plainFrames(k) > 0 && !ahead(k) && (waitedFor(k) == Meter.Wait.BUDGET
+                || making(k) != null && making(k).putOffUntil() > knownAt(k));
     }
 
     /**

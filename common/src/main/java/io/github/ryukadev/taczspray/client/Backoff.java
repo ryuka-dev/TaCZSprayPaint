@@ -34,6 +34,11 @@ public final class Backoff<K> {
         return t != null && now < t.again();
     }
 
+    /** Whether {@code what} could not be done once at least, and is not done or forgotten since. */
+    public boolean tried(K what) {
+        return tries.containsKey(what);
+    }
+
     /**
      * {@code what} could not be done at {@code now}.
      *

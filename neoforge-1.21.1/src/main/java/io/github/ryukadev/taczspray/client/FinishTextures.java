@@ -13,7 +13,10 @@ import io.github.ryukadev.taczspray.Timeline;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.compat.Shaders;
 import io.github.ryukadev.taczspray.client.ComposeQueue.Rank;
+import io.github.ryukadev.taczspray.client.perf.Making;
 import io.github.ryukadev.taczspray.client.perf.Meter;
+import io.github.ryukadev.taczspray.client.perf.PerfText;
+import io.github.ryukadev.taczspray.client.perf.SwapLog;
 import io.github.ryukadev.taczspray.client.region.HeapWatch;
 import io.github.ryukadev.taczspray.client.region.RegionService;
 import io.github.ryukadev.taczspray.client.region.ResourceUnavailable;
@@ -28,6 +31,7 @@ import net.minecraft.world.item.ItemStack;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -499,6 +503,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** Development: how many textures were made so far, and which of them each finish's full-detail one last was. */
     private int madeCount;
     private final Map<String, Integer> madeAs = new HashMap<>();
+    /** For {@link SwapLog}: how each full-detail texture kept was made. */
+    private final Map<Composer.Key, Making> makings = new HashMap<>();
+    /** For {@link #makings}: when each finish was last read, and how long it took. */
+    private final Map<String, ReadTimes> readTimes = new HashMap<>();
     /** {@link #FAIL_GLASS}: how many times registering a glass texture was made to fail. */
     private int glassFailed;
     private int notAsUploaded;
@@ -516,6 +524,14 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      */
     private final Map<String, Ready> shapes = new HashMap<>();
 
+    /** By {@link Making#HEAD} and {@link Making#DESCRIBE}: when it was begun, -1 for not at all, and what it took. */
+    private static final class ReadTimes {
+        final long[] began = {-1, -1};
+        final long[] took = new long[2];
+        /** When the last of them was done that had been put off; -1 when none was. */
+        long putOffUntil = -1;
+    }
+
     /** A finish's shapes made ready to draw, and the look they are of. */
     private record Ready(String look, Optional<GunShapes> shapes) {
     }
@@ -528,6 +544,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private boolean stale;
 
     private FinishTextures() {
+        SwapLog.RENDER.makings(this::making);
         if (COMPOSE_STUB) {
             TaczSpray.LOG.warn("Development: painted guns are drawn with their own texture as the painted one, nothing "
                     + "composed (taczspray.dev.composeStub)");
@@ -571,6 +588,88 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         Optional<Read> known = data.get(finish.id());
         return known == null || known.isEmpty() || !known.get().lands() ? Reactions.NONE
                 : known.get().description().reactions();
+    }
+
+    /**
+     * What can be said now of a gun's finish for this holder ({@link LookState}): for where the gun is only described.
+     * Reads no file and asks for nothing. What is made is the render thread's to know: asked from another (the game
+     * and other mods write items' tooltips down on threads of their own, to search them) nothing is known of any.
+     */
+    public LookState state(ItemStack gun, Holder holder) {
+        if (!Minecraft.getInstance().isSameThread()) {
+            return LookState.IDLE;
+        }
+        Finish finish = finishOf(gun, holder);
+        if (finish == null) {
+            return LookState.NONE;
+        }
+        Optional<Read> known = stale ? null : data.get(finish.id());
+        LookState.Read read = known == null ? LookState.Read.NOT_YET
+                : known.isPresent() && known.get().lands() ? LookState.Read.LANDS : LookState.Read.NOTHING;
+        Optional<Composer.Head> head = heads.get(finish.id());
+        if (!stale && head != null && head.isEmpty()) {
+            read = LookState.Read.NOTHING;
+        }
+        String region = regionOf.get(finish.id());
+        LookState.Texture texture = LookState.Texture.NOT_YET;
+        boolean wanted = stale || toRead.has(new Reading(finish.id(), finish.look()));
+        if (read == LookState.Read.LANDS) {
+            ResourceLocation near = elsewhere.contains(region) ? null : known.get().near();
+            Composer.Key key = near == null ? null : keyOf(finish, near, false);
+            if (key == null) {
+                // TaCZ draws its gun's own texture from elsewhere: known by what was made, or is asked for
+                key = near(finish, made.keySet());
+                key = key == null ? near(finish, asked.all()) : key;
+            }
+            Made found = key == null ? null : made.get(key);
+            if (found != null) {
+                texture = found.drawn() == null ? LookState.Texture.NOTHING : LookState.Texture.MADE;
+            }
+            // put off for want of memory or of a file, it is tried again
+            wanted |= key != null && (asked.has(key) || composingPutOff.waiting(key, Util.getMillis()));
+        }
+        if (texture == LookState.Texture.NOT_YET && service.stopped()) {
+            // nothing more is composed: guns stay as they are
+            return LookState.UNSUPPORTED;
+        }
+        return LookState.of(read, region == null || stale ? null : ClientRegions.peek(region), texture, wanted);
+    }
+
+    /** Of these, the full-detail texture of this finish, wherever TaCZ draws its gun's own from; null for none. */
+    @Nullable
+    private static Composer.Key near(Finish finish, Collection<Composer.Key> of) {
+        for (Composer.Key k : of) {
+            if (!k.lod() && k.equals(keyOf(finish, k.original(), false))) {
+                return k;
+            }
+        }
+        return null;
+    }
+
+    /** Development: whether a finish's full-detail texture is kept and was not drawn of late. */
+    public boolean idle(String finish) {
+        long now = Util.getMillis();
+        return made.keySet().stream().anyMatch(k -> !k.lod() && k.finish().equals(finish) && budget.idle(k, now));
+    }
+
+    /** Development: lets go of a finish's textures as for others' sake: what its files say of it stays known. */
+    public void letGo(String finish) {
+        for (Composer.Key key : List.copyOf(made.keySet())) {
+            if (key.finish().equals(finish)) {
+                budget.remove(key);
+                makings.remove(key);
+                release(made.remove(key));
+            }
+        }
+    }
+
+    /** What waits to be composed and what is under way now: for {@code /taczspray perf}. */
+    public PerfText.Queue queue() {
+        long bytes = 0;
+        for (Bands b : uploads) {
+            bytes += b.task.bytes;
+        }
+        return new PerfText.Queue(toRead.waiting().size(), asked.waiting().size(), handed.size(), uploads.size(), bytes);
     }
 
     /**
@@ -1374,6 +1473,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      */
     private static final class ComposeTask extends Handed {
         final Composer.Job job;
+        /** Composed inside the task that read its finish. */
+        final boolean followed;
+        /** Put off once or more before it was composed ({@link Making#putOffUntil}). */
+        boolean putOff;
         /** The heap held for it while it is composed. */
         final long heap;
         /** About what its images take, while they wait to be made textures of the game's. */
@@ -1397,6 +1500,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         ComposeTask(Composer.Job job, @Nullable String region, long pixels, long bytes, FinishTextures of) {
             super(job.key().finish(), job.key().look(), region, of);
             this.job = job;
+            this.followed = false;
             this.heap = pixels * HEAP_PER_PIXEL;
             this.bytes = bytes;
         }
@@ -1405,6 +1509,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         ComposeTask(Composer.Job job, DescribeTask in, long pixels) {
             super(in);
             this.job = job;
+            this.followed = true;
             this.heap = pixels * HEAP_PER_PIXEL;
             this.bytes = Composer.atMost(job.key(), job.description(), pixels);
         }
@@ -1644,9 +1749,55 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         keep(key, found, rank, now);
     }
 
+    /** For {@link #makings}: a finish was read, as far as that step. */
+    private void timed(Handed h, int step, long nanos) {
+        ReadTimes t = readTimes.computeIfAbsent(h.finish, f -> new ReadTimes());
+        if (readsPutOff.tried(h.finish) || readsShort.tried(h.finish)) {
+            t.putOffUntil = h.began + nanos;
+        }
+        t.began[step] = h.began;
+        t.took[step] = nanos;
+    }
+
+    /** For {@link SwapLog}: a full-detail texture was made the game's just now. */
+    private void remember(ComposeTask t, int units) {
+        Composer.Key key = t.job.key();
+        if (key.lod()) {
+            return;
+        }
+        ReadTimes read = readTimes.getOrDefault(key.finish(), new ReadTimes());
+        String region = regionOf.get(key.finish());
+        makings.put(key, new Making(region == null ? -1 : ClientRegions.foundAt(region), System.nanoTime(), units,
+                new long[]{read.began[Making.HEAD], read.began[Making.DESCRIBE], t.began},
+                new long[]{read.took[Making.HEAD], read.took[Making.DESCRIBE], t.nanos}, t.followed,
+                t.putOff ? t.began + t.nanos : read.putOffUntil));
+    }
+
+    /** How the full-detail texture a finish is drawn with now was made; null for one that is not. */
+    @Nullable
+    private Making making(long finish) {
+        Making last = null;
+        for (Map.Entry<Composer.Key, Making> e : makings.entrySet()) {
+            Composer.Key key = e.getKey();
+            // two of one finish where its gun's own texture was first looked for in another place
+            if (of(key) == finish && key.solid() == asPaint(false) && key.maps() == maps()
+                    && (last == null || e.getValue().madeAt() > last.madeAt())) {
+                last = e.getValue();
+            }
+        }
+        return last;
+    }
+
+    /** As {@link SwapLog} has it. */
+    private static long of(Composer.Key key) {
+        return SwapLog.finishKey(key.finish(), key.look(), Double.longBitsToDouble(key.wear()), key.pattern(),
+                key.wearNo());
+    }
+
     private void done(Handed h, long now) {
         sayWhatWasSaid(h.said);
         if (h instanceof HeadTask r) {
+            timed(r, Making.HEAD, r.nanos);
             readsPutOff.done(r.finish);
             readsShort.done(r.finish);
             heads.put(r.finish, r.head);
@@ -1654,12 +1805,14 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             // the rest of it is read once its region is ready
             toRead.back(new Reading(r.finish, r.look), r, false);
         } else if (h instanceof DescribeTask r) {
+            timed(r, Making.DESCRIBE, r.follow == null ? r.nanos : r.nanos - r.follow.nanos);
             readsPutOff.done(r.finish);
             readsShort.done(r.finish);
             toRead.remove(new Reading(r.finish, r.look));
             data.put(r.finish, r.described.map(d -> Read.of(d, r.models)));
         } else if (h instanceof ComposeTask c) {
             Composer.Key key = c.job.key();
+            c.putOff = composingPutOff.tried(key);
             composingPutOff.done(key);
             checkPlace(key, c.job.models());
             if (made.containsKey(key)) {
@@ -2142,6 +2295,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             madeAs.put(key.finish(), madeCount);
         }
         made(key, found, now);
+        if (found.drawn() != null && made.containsKey(key)) {
+            remember(t, b.units);
+        }
         metered(t, started);
     }
 
@@ -2563,6 +2719,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         for (Composer.Key key : budget.overflow(now)) {
             Made gone = made.remove(key);
             if (gone != null) {
+                makings.remove(key);
                 release(gone);
             }
         }
@@ -2782,6 +2939,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             if (!finishes.contains(e.getKey().finish())) {
                 return false;
             }
+            makings.remove(e.getKey());
             release(e.getValue());
             return true;
         });
@@ -2821,6 +2979,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             if (!e.getKey().look().equals(look)) {
                 return false;
             }
+            makings.remove(e.getKey());
             release(e.getValue());
             return true;
         });
@@ -2883,6 +3042,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         composingPutOff.clear();
         made.values().forEach(FinishTextures::release);
         made.clear();
+        makings.clear();
+        readTimes.clear();
         budget.clear();
         shapes.values().forEach(ready -> ready.shapes().ifPresent(GunShapes::release));
         shapes.clear();

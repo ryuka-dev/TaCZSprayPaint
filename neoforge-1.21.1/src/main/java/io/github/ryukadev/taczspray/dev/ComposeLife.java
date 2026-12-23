@@ -1018,7 +1018,7 @@ public final class ComposeLife {
     }
 
     /** Separate, so that nothing of the shader mod is resolved without it. */
-    private static final class Iris {
+    static final class Iris {
         static void shaders(boolean on) {
             IrisApi.getInstance().getConfig().setShadersEnabledAndApply(on);
         }
