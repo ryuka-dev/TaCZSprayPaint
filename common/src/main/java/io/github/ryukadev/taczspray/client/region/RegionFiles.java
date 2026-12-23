@@ -70,7 +70,7 @@ sealed interface RegionFiles {
             implements RegionFiles {
         @Override
         public String key() {
-            return RegionCache.key(gun.key(), PackRegions.rules(override, cover), cover, release);
+            return RegionCache.key(gun.key(), PackRegions.rules(override), cover, release);
         }
 
         @Override

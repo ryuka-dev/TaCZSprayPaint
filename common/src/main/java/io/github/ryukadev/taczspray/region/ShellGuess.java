@@ -20,7 +20,8 @@ import java.util.regex.Pattern;
  */
 public final class ShellGuess {
     /**
-     * Raised whenever the guess changes: part of the cache key of the regions made from one, and of no other's.
+     * Raised whenever the guess or its words for cartridges change: part of the cache key of every region of another
+     * pack's gun, the whole gun's too, and of no default gun's.
      */
     public static final int VERSION = 1;
     /**

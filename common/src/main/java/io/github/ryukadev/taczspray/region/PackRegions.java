@@ -36,13 +36,12 @@ public final class PackRegions {
     }
 
     /**
-     * What decides the region besides the gun's files, for its cache key. The guess is in every shell's, one an override
-     * writes included: an override that does not fit the model falls back on it.
+     * What decides the region besides the gun's files and the cover, for its cache key. The guess is in all of them: a
+     * shell an override writes falls back on it when it does not fit the model, and the whole gun leaves out the
+     * cartridges by the guess's words for them.
      */
-    public static String rules(@Nullable OverrideFile.Gun override, GunSpec.Cover cover) {
-        boolean guessed = cover == GunSpec.Cover.SHELL && (override == null || override.painted());
-        return "pack" + (override == null ? "" : " " + override.rules())
-                + (guessed ? " guess " + ShellGuess.VERSION : "");
+    public static String rules(@Nullable OverrideFile.Gun override) {
+        return "pack" + (override == null ? "" : " " + override.rules()) + " guess " + ShellGuess.VERSION;
     }
 
     /** How a gun's painted bones were settled. */

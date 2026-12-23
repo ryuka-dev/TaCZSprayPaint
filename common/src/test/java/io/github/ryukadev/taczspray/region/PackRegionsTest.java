@@ -367,20 +367,13 @@ class PackRegionsTest {
     @Test
     void whatDecidesTheRegionIsInItsKey() {
         Map<String, String> rules = new LinkedHashMap<>();
-        for (GunSpec.Cover cover : GunSpec.Cover.values()) {
-            rules.put(cover + " none", PackRegions.rules(null, cover));
-            rules.put(cover + " false", PackRegions.rules(override("false"), cover));
-            rules.put(cover + " shell", PackRegions.rules(override("{\"shell\": {\"include\": [\"a\"]}}"), cover));
-            rules.put(cover + " other", PackRegions.rules(override("{\"shell\": {\"include\": [\"b\"]}}"), cover));
-        }
-        assertNotEquals(rules.get("SHELL none"), rules.get("SHELL shell"));
-        assertNotEquals(rules.get("SHELL shell"), rules.get("SHELL other"));
-        assertNotEquals(rules.get("FULL none"), rules.get("FULL false"));
-        // a new guess makes the shells of these guns again, and nothing else
-        String guess = "guess " + ShellGuess.VERSION;
-        assertTrue(rules.get("SHELL none").contains(guess));
-        assertTrue(rules.get("SHELL shell").contains(guess), "it may fall back on the guess");
-        assertTrue(!rules.get("FULL none").contains(guess));
+        rules.put("none", PackRegions.rules(null));
+        rules.put("false", PackRegions.rules(override("false")));
+        rules.put("shell", PackRegions.rules(override("{\"shell\": {\"include\": [\"a\"]}}")));
+        rules.put("other", PackRegions.rules(override("{\"shell\": {\"include\": [\"b\"]}}")));
+        assertEquals(rules.size(), new TreeSet<>(rules.values()).size(), rules.toString());
+        // a new guess makes the regions of these guns again, the whole gun's too: its cartridges go by the same words
+        rules.forEach((of, r) -> assertTrue(r.contains("guess " + ShellGuess.VERSION), of));
         // no default gun's rules are written so: theirs are an entry of guns.json
         GunSpec shipped = GunSpec.shipped();
         for (String gun : shipped.guns()) {
