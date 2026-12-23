@@ -6,6 +6,7 @@ import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.WearDisplay;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
 import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.GunTextures;
@@ -121,6 +122,8 @@ public final class PerfWatch {
 
     /** The player the hand was last read from, by identity. */
     private static LocalPlayer lastPlayer;
+    /** What wear was shown as when the hands were last read. */
+    private static WearDisplay lastWear = WearDisplay.SHOWN;
 
     private PerfWatch() {
     }
@@ -133,12 +136,15 @@ public final class PerfWatch {
         }
         Meter.RENDER.frame();
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player != lastPlayer) {
-            // another world, a rejoin, a respawn: what was in the hand before is not a change
+        WearDisplay wear = ClientCatalog.wear();
+        if (player != lastPlayer || wear != lastWear && !wear.equals(lastWear)) {
+            // another world, a rejoin, a respawn: what was in the hand before is not a change; nor is it one that the
+            // server now has the same finish drawn at another wear
             lastPlayer = player;
             SwapLog.RENDER.forget();
             OTHERS.forget();
         }
+        lastWear = wear;
         if (player == null) {
             return;
         }
