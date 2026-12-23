@@ -170,6 +170,32 @@ class BoxUvTest {
         assertNotNull(none);
     }
 
+    /** Refused before they are all written out, and so many as a model may have are not. */
+    @Test
+    void moreFacesThanAModelMayHaveAreNotWrittenOut() {
+        int most = ModelFaces.MAX_FACES / 6;
+        for (int cubes : new int[]{most, ModelFaces.MAX_CUBES}) {
+            StringBuilder all = new StringBuilder("{\"name\": \"root\", \"cubes\": [");
+            for (int i = 0; i < cubes; i++) {
+                all.append(i == 0 ? "" : ",").append("{\"origin\":[0,0,0],\"size\":[1,1,1],\"uv\":[0,0]}");
+            }
+            JsonObject g = geometry(all.append("]}").toString());
+            JsonArray of = g.getAsJsonArray("bones").get(0).getAsJsonObject().getAsJsonArray("cubes");
+            if (cubes == most) {
+                BoxUv.perFace(g, RegionWork.unpaused());
+                assertTrue(of.get(cubes - 1).getAsJsonObject().get("uv").isJsonObject());
+                continue;
+            }
+            BadModelException e = assertThrows(BadModelException.class, () -> BoxUv.perFace(g, RegionWork.unpaused()));
+            assertTrue(e.getMessage().contains("faces"), e.getMessage());
+            long written = 0;
+            for (var c : of) {
+                written += c.getAsJsonObject().get("uv").isJsonObject() ? 1 : 0;
+            }
+            assertEquals(most, written, "it stops at the limit");
+        }
+    }
+
     private static JsonObject geometry(String bone) {
         return JsonParser.parseString("{\"description\": {\"texture_width\": 64, \"texture_height\": 64}, \"bones\": ["
                 + bone + "]}").getAsJsonObject();

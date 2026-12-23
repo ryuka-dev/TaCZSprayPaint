@@ -19,10 +19,13 @@ final class BoxUv {
      * The geometry with every cube's {@code uv} an object of faces, written into the geometry given; a cube that has
      * one already is left as it is.
      *
-     * @throws BadModelException when a cube with box UV has no corner or size to lay it out by
+     * @throws BadModelException when a cube with box UV has no corner or size to lay it out by, or they come to more
+     *                           faces than a model may have: told as they are written, each being some seven JSON
+     *                           values and there being room for 32768 such cubes
      */
     static JsonObject perFace(JsonObject geometry, RegionWork work) {
         int cubes = 0;
+        int written = 0;
         for (JsonObject bone : ModelFaces.bones(geometry)) {
             JsonArray all = ModelFaces.array(bone, "cubes");
             if (all == null) {
@@ -39,7 +42,12 @@ final class BoxUv {
                 JsonObject cube = c.getAsJsonObject();
                 JsonElement uv = cube.get("uv");
                 if (uv != null && uv.isJsonArray()) {
-                    cube.add("uv", faces(cube, uv.getAsJsonArray(), mirrored(bone, cube), ModelFaces.name(bone)));
+                    JsonObject faces = faces(cube, uv.getAsJsonArray(), mirrored(bone, cube), ModelFaces.name(bone));
+                    written += faces.size();
+                    if (written > ModelFaces.MAX_FACES) {
+                        throw new BadModelException("the model has more than " + ModelFaces.MAX_FACES + " faces");
+                    }
+                    cube.add("uv", faces);
                 }
             }
         }
