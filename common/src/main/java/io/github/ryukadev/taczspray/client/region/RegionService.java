@@ -52,7 +52,7 @@ import java.util.function.Supplier;
 public final class RegionService implements RegionSource {
     /** How much a region is wanted, least first. */
     public enum Priority {
-        /** Worked out ahead, for guns that may come (G10). Only while {@link Settings#prewarmAllowed} says. */
+        /** Worked out ahead, for guns that may come. Only while {@link Settings#prewarmAllowed} says. */
         PREWARM(Long.MAX_VALUE),
         /** A gun likely to be drawn soon: in the player's inventory, seen in another's hands. */
         PREDICT(60_000),
@@ -275,6 +275,12 @@ public final class RegionService implements RegionSource {
         }
         Result found = answer(en);
         return found instanceof Pending && en.rank(s.clock().getAsLong()) < 0 ? null : found;
+    }
+
+    /** {@link System#nanoTime} when a region's texels were last found; -1 for one that has none so far. For timing. */
+    public long foundAt(String region) {
+        Entry en = entries.get(region);
+        return en == null || en.models == null ? -1 : en.foundAt;
     }
 
     private Result ask(String region, Priority priority) {
@@ -1071,6 +1077,9 @@ public final class RegionService implements RegionSource {
             detach(en);
             // textures made with the old texels, or found to have none, are out of date
             replaced = (en.models != null && !key.equals(en.key)) || en.failure != null;
+            if (en.models == null || replaced) {
+                en.foundAt = System.nanoTime();
+            }
             hold(en, models);
             en.key = key;
             en.failure = null;
@@ -1147,6 +1156,8 @@ public final class RegionService implements RegionSource {
         final AtomicBoolean queued = new AtomicBoolean();
         /** Set by {@link #hold} only. */
         volatile Models models;
+        /** When they were found. */
+        volatile long foundAt = -1;
         volatile IOException failure;
         /** The failure is the generator's refusal of the files under {@link #key}, kept on disk. */
         volatile boolean failureKept;

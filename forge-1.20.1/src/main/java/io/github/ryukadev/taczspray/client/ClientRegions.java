@@ -159,6 +159,12 @@ public final class ClientRegions {
         }
     }
 
+    /** {@link System#nanoTime} when a region's texels were found; -1 for one that has none so far. For timing. */
+    static long foundAt(String region) {
+        RegionService s = service;
+        return s == null ? -1 : s.foundAt(region);
+    }
+
     /** For {@code /taczspray perf}: what the service has done; null before it starts. */
     @Nullable
     public static RegionService.Stats stats() {

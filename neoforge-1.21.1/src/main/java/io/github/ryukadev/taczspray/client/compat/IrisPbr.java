@@ -3,7 +3,9 @@ package io.github.ryukadev.taczspray.client.compat;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.FinishTexture;
 import io.github.ryukadev.taczspray.client.perf.Meter;
+import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.pbr.loader.PBRTextureLoader;
+import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.pbr.loader.PBRTextureLoaderRegistry;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.SimpleTexture;
@@ -11,7 +13,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.neoforged.fml.ModList;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -46,6 +51,41 @@ public final class IrisPbr {
             TaczSpray.LOG.info("Painted guns get the gun pack's LabPBR maps under Iris shader packs");
         } catch (LinkageError e) {
             TaczSpray.LOG.warn("Could not hook into Iris; painted guns get no LabPBR maps under shaders", e);
+        }
+    }
+
+    /**
+     * Whether the shader pack in use draws with such maps, as far as can be told: most do only once the player has
+     * them do so in the pack's settings, and until then Iris asks for none. Only once the loader is registered.
+     */
+    static boolean used() {
+        return Pipeline.used();
+    }
+
+    /** Separate, as {@link Loader}. */
+    private static final class Pipeline {
+        /** Iris keeps to itself whether it hands textures' maps to the pack; null where this one says it otherwise. */
+        @Nullable
+        private static final VarHandle BINDS_MAPS = find();
+
+        static boolean used() {
+            if (BINDS_MAPS == null) {
+                return true;   // made, and handed over where asked for: for nothing at worst
+            }
+            return Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline p
+                    && (boolean) BINDS_MAPS.get(p);
+        }
+
+        @Nullable
+        private static VarHandle find() {
+            try {
+                return MethodHandles.privateLookupIn(IrisRenderingPipeline.class, MethodHandles.lookup())
+                        .findVarHandle(IrisRenderingPipeline.class, "shouldBindPBR", boolean.class);
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+                TaczSpray.LOG.info("This Iris does not say whether a shader pack draws with specular maps: painted "
+                        + "guns' are made under every pack ({})", e.toString());
+                return null;
+            }
         }
     }
 

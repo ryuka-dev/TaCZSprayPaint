@@ -193,6 +193,18 @@ class TextureBudgetTest {
     }
 
     @Test
+    void lookingWhetherOneIsIdleChangesNothing() {
+        TextureBudget<String> budget = new TextureBudget<>(100, new long[]{100, 100, 100}, 0, BUSY);
+        budget.add("a", 60, Group.OWN, 0);
+        budget.add("b", 40, Group.OWN, 1);
+        assertFalse(budget.idle("a", BUSY - 1));
+        assertTrue(budget.idle("a", BUSY));
+        assertFalse(budget.idle("c", BUSY), "not kept");
+        budget.add("c", 40, Group.OWN, 5000);
+        assertEquals(List.of("a"), budget.overflow(5000), "still the eldest");
+    }
+
+    @Test
     void whileThereIsPlentyNothingGoesForBeingIdle() {
         TextureBudget<String> budget = new TextureBudget<>(1000, new long[]{10, 10, 10}, 100, BUSY);
         budget.add("a", 40, Group.OTHERS, 0);

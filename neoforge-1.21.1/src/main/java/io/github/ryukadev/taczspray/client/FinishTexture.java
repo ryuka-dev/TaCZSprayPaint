@@ -10,11 +10,10 @@ import javax.annotation.Nullable;
 import java.util.BitSet;
 
 /**
- * A painted gun's texture: the gun's own texture drawn up {@code scale} times with the paint on it. Besides the
- * colours it remembers where the paint shows, so that a shader pack reading LabPBR maps (through Iris) can be given
- * one to match: the gun pack's own {@code _s} map, drawn up the same way, with the paint's material wherever paint
- * shows. Bare metal where the paint has worn through keeps the gun pack's values. A gun pack without an {@code _s} map
- * gets none for its painted guns either, as before painting.
+ * A painted gun's texture: the gun's own texture drawn up {@code scale} times with the paint on it. A shader pack
+ * reading LabPBR maps (through Iris) is given one to match, made with it: the gun pack's own {@code _s} map, drawn up
+ * the same way, with the paint's material wherever paint shows. Bare metal where the paint has worn through keeps the
+ * gun pack's values. A gun pack without an {@code _s} map gets none for its painted guns either, as before painting.
  */
 public final class FinishTexture extends DynamicTexture {
     private final ResourceLocation original;

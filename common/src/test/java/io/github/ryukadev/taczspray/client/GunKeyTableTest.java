@@ -1,11 +1,17 @@
 package io.github.ryukadev.taczspray.client;
 
+import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.LookPicks;
 import io.github.ryukadev.taczspray.LookTable;
+import io.github.ryukadev.taczspray.PackPatterns;
+import io.github.ryukadev.taczspray.client.region.RegionNames;
+import io.github.ryukadev.taczspray.region.GunSpec;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -13,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /** What this client calls the finishes of other gun packs' guns. */
 class GunKeyTableTest {
@@ -78,6 +85,30 @@ class GunKeyTableTest {
             assertNull(t.id("pack:m4", "pack:m4_display", bad), bad);
         }
         assertNotNull(t.id("pack:m4", "pack:m4_display", "x".repeat(LookTable.PACK_LOOK)));
+    }
+
+    @Test
+    void theRegionALookPaintsIsKnownWithoutReadingIt() {
+        GunKeyTable t = new GunKeyTable();
+        String full = null;
+        String shell = null;
+        for (var p : PackPatterns.shipped().entrySet()) {
+            if (p.getValue().full()) {
+                full = p.getKey();
+            } else {
+                shell = p.getKey();
+            }
+        }
+        assertEquals(RegionNames.other("pack:m4", "pack:m4_display", GunSpec.Cover.FULL),
+                t.named(t.id("pack:m4", "pack:m4_display", full)).region(own -> fail("a pattern of the mod's")));
+        assertEquals(RegionNames.other("pack:m4", "pack:m4_display", GunSpec.Cover.SHELL),
+                t.named(t.id("pack:m4", "pack:m4_display", shell)).region(own -> fail("a pattern of the mod's")));
+        assertNull(t.named(t.id("pack:m4", "pack:m4_display", "no_such_pattern")).region(own -> null));
+        GunKeyTable.Named own = t.named(t.id("pack:m4", "pack:m4_display", "custom_dots"));
+        assertNull(own.region(look -> null), "not sent by the server");
+        CustomLook dots = new CustomLook("custom_dots", Map.of(), true, false, CustomLook.DEFAULT_PIXEL, List.of(),
+                null, 8, new int[8 * 8]);
+        assertEquals(own.region(true), own.region(look -> look.equals("custom_dots") ? dots : null));
     }
 
     @Test

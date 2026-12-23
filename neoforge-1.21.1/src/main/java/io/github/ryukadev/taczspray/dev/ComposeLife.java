@@ -11,6 +11,7 @@ import io.github.ryukadev.taczspray.PlayerSettings;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
 import io.github.ryukadev.taczspray.client.ClientRegions;
+import io.github.ryukadev.taczspray.client.FinishTexture;
 import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.Holder;
 import io.github.ryukadev.taczspray.client.NativeImages;
@@ -45,6 +46,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -106,10 +108,12 @@ public final class ComposeLife {
     /** How many more textures the game may have at the end for its own reasons (fonts read again, a screen shown). */
     private static final int SPARE_NUMBERS = 8;
 
-    /** The same after ten textures dropped half made: fewer than one stage's losing one each time would come to. */
+    /** How many textures are dropped half made, the stages in turn: at least four at each. */
+    private static final int CYCLES = 16;
+    /** The same after those: fewer than one stage's losing one each time would come to. */
     private static final int SPARE_CYCLED = 2;
 
-    /** What the ten textures dropped half made are at, in turn. */
+    /** What the textures dropped half made are at, in turn. */
     private Stage[] cycled = {Stage.UPLOAD, Stage.GLASS, Stage.SHAPES};
     /** One with glass, and one with shapes added to the gun. */
     private static final String GLASS = "ak47_amethyst";
@@ -206,6 +210,8 @@ public final class ComposeLife {
     private long live;
     private int numbers;
     private int notAsUploaded;
+    /** Textures seen anew whose specular map the shader mod has. */
+    private int maps;
     private long resources;
     private boolean reloadSeen;
     /** Run this many ticks from now. */
@@ -281,14 +287,14 @@ public final class ComposeLife {
                 phase(Phase.CYCLES);
             }
             case CYCLES -> {
-                // with nothing asked for: what is open and how many textures the game has, then ten textures dropped
+                // with nothing asked for: what is open and how many textures the game has, then textures dropped
                 // half made (the frame's part), then the same again
                 if (cycles == 0 && !asking && quiet >= 5) {
                     live = NativeImages.live();
                     numbers = numbers();
                     log("nothing asked for: {} images open, {} textures of the game's", live, numbers);
                     asking = true;
-                } else if (cycles >= 10) {
+                } else if (cycles >= CYCLES) {
                     asking = false;
                     textures.forget();
                     phase(Phase.EMPTY);
@@ -409,7 +415,7 @@ public final class ComposeLife {
         if (mc.player == null || mc.level == null) {
             return;
         }
-        if (phase == Phase.CYCLES && asking && cycles < 10 && comesTo(cycled[cycles % cycled.length], j -> true)) {
+        if (phase == Phase.CYCLES && asking && cycles < CYCLES && comesTo(cycled[cycles % cycled.length], j -> true)) {
             log("dropped with {} under way", brief(textures.underWay()));
             cycles++;
             textures.forget();
@@ -510,7 +516,7 @@ public final class ComposeLife {
         if (Shaders.wantMaps()) {
             cycled = new Stage[]{Stage.UPLOAD, Stage.GLASS, Stage.SPECULAR, Stage.SHAPES};
         } else if (Shaders.inUse()) {
-            bad("a shader pack is on and painted guns' specular maps are not asked for");
+            bad("a shader pack is on and does not draw with specular maps: have it do so");
         }
         for (Stage stage : Stage.values()) {
             if (stage != Stage.SPECULAR || Shaders.wantMaps()) {
@@ -590,18 +596,24 @@ public final class ComposeLife {
                     false));
         }
         if (Shaders.inUse()) {
-            for (boolean on : new boolean[]{false, true}) {
-                // on again, no texture is at its specular map: off, none is made
-                s.add(new Step("the shader pack " + (on ? "on" : "off"), on ? Stage.UPLOAD : Stage.SPECULAR, all,
-                        forget, () -> {
-                    Iris.shaders(on);
-                    later = () -> {
-                        if (Shaders.inUse() != on) {
-                            bad("the shader pack was not switched");
+            // by the last stage others are done, which are to be made again; off, no texture is at its specular map
+            for (Stage stage : new Stage[]{Stage.SPECULAR, Stage.SHAPES}) {
+                for (boolean on : new boolean[]{false, true}) {
+                    Stage at = on ? Stage.SHAPES : stage;
+                    s.add(new Step("the shader pack " + (on ? "on" : "off") + " at " + at, at, at == Stage.SHAPES
+                            ? j -> SHAPED.equals(j.finish) : all, forget, () -> {
+                        Iris.shaders(on);
+                        if (at == Stage.SHAPES && atAct.values().stream().allMatch(Objects::isNull)) {
+                            bad("no texture was done when the shader pack was switched");
                         }
-                    };
-                    laterIn = 20;
-                }, all, false));
+                        later = () -> {
+                            if (Shaders.inUse() != on || Shaders.wantMaps() != on) {
+                                bad("the shader pack was not switched, or specular maps are asked for without it");
+                            }
+                        };
+                        laterIn = 20;
+                    }, all, false));
+                }
             }
         }
         s.add(new Step("left the world and joined again", Stage.COMPOSE, all, forget, () -> {
@@ -707,8 +719,31 @@ public final class ComposeLife {
                     : textures.texture(j.stack, Holder.NONE, original, j.far);
             if (now != null && !now.equals(j.id)) {
                 seen.add(new Seen(j, variant(j), hash(j, original)));
+                handedOver(j, now);
             }
             j.id = now;
+        }
+    }
+
+    /**
+     * With a shader pack, that the shader mod draws the texture with the map composed for it, and with its own stand-in
+     * where there is none (no gun's low-detail texture has one). Asked for each, so that the shader mod owns the maps
+     * from here on, and closes them before this mod does.
+     */
+    private void handedOver(Job j, ResourceLocation id) {
+        if (!Shaders.wantMaps()) {
+            return;
+        }
+        try {
+            Object map = Minecraft.getInstance().getTextureManager().getTexture(id) instanceof FinishTexture f
+                    ? f.specular() : null;
+            Object given = PbrProbe.given(id);
+            maps += map == null ? 0 : 1;
+            if (given != (map != null ? map : PbrProbe.standIn())) {
+                bad("{} is drawn with {} for a specular map, not with {}", j.name, given, map);
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            bad("{}: the shader mod does not say which specular map it is drawn with: {}", j.name, e.toString());
         }
     }
 
@@ -800,9 +835,7 @@ public final class ComposeLife {
                     made++;
                     log("{} was made again, and the step was not of it", j.name);
                 }
-                // switching the shader pack need not make them again, glass being drawn the same under it
-                if (steps.get(step).scope().test(j) && atAct.get(j) != null && atAct.get(j).equals(j.id)
-                        && !steps.get(step).name().startsWith("the shader pack")) {
+                if (steps.get(step).scope().test(j) && atAct.get(j) != null && atAct.get(j).equals(j.id)) {
                     kept++;
                     log("{} was not made again, and the step was of it", j.name);
                 }
@@ -818,6 +851,10 @@ public final class ComposeLife {
         if (wrong > 0 || differ > 0 || made > 0 || kept > 0 || uploaded > 0 || !missing.isEmpty() || leaks != null || seen.isEmpty()) {
             bad("{}", name);
         }
+        if (Shaders.wantMaps() && maps == 0 && seen.size() > 1) {
+            bad("{}: no specular map was handed over", name);
+        }
+        maps = 0;
         seen.clear();
     }
 
@@ -981,7 +1018,7 @@ public final class ComposeLife {
     }
 
     /** Separate, so that nothing of the shader mod is resolved without it. */
-    private static final class Iris {
+    static final class Iris {
         static void shaders(boolean on) {
             IrisApi.getInstance().getConfig().setShadersEnabledAndApply(on);
         }

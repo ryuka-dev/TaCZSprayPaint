@@ -38,7 +38,9 @@ class BackoffTest {
         Backoff<String> b = new Backoff<>(true);
         b.failed("a", 0);
         b.failed("a", 1000);
+        assertTrue(b.tried("a"), "past its wait too");
         b.done("a");
+        assertFalse(b.tried("a"));
         assertFalse(b.waiting("a", 1001));
         assertEquals(2001, b.failed("a", 1001));
         b.failed("x_custom", 0);

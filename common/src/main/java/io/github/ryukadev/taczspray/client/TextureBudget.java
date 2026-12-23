@@ -116,6 +116,17 @@ public final class TextureBudget<K> {
         return out;
     }
 
+    /** Whether a texture is kept that was not drawn of late: one that may go for another. For a check. */
+    public boolean idle(K key, long now) {
+        for (Map.Entry<K, Entry> e : entries.entrySet()) {
+            // looked through, not looked up: that would make it the last used
+            if (e.getKey().equals(key)) {
+                return !busy(e.getValue(), now);
+            }
+        }
+        return false;
+    }
+
     /** Whether another texture may be made: {@link #roomFor(long, long)} within all the bytes there are. */
     public boolean roomFor(long now) {
         return roomFor(now, maxBytes);

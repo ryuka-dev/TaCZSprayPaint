@@ -16,7 +16,8 @@ import java.util.function.Predicate;
  * The painted guns the player carries, so that their textures are composed before they are drawn: as one comes into
  * the inventory, as it is taken in hand, and all of them (those at hand first) as the player joins or is another.
  * Looked at as each frame starts, by nothing but the stacks and the slot in hand, so that it does not matter how a gun
- * came there. A frame in which nothing changed compares references and does nothing else.
+ * came there. A frame in which nothing changed compares references and does nothing else. All are asked for again when
+ * textures are made for something else from now on: a shader pack turned on or off, glass drawn otherwise.
  *
  * <p>Each is asked for once: when its texture has gone again for want of room, it is not composed anew until the gun
  * is drawn, taken in hand, or another comes in its place. A full inventory would otherwise compose for ever. Render
@@ -39,6 +40,8 @@ final class Carried {
     private Player player;
     private int inHand = -1;
     private long lookedAt;
+    /** What they were asked for ({@link FinishTextures#drawnAs}). */
+    private int drawnAs;
 
     /** As a frame starts, before anything is handed over to be composed. */
     void frame(FinishTextures textures, long now) {
@@ -60,6 +63,12 @@ final class Carried {
             lookedAt = now;
         }
         boolean moved = inventory.selected != inHand;
+        int as = FinishTextures.drawnAs();
+        if (as != drawnAs) {
+            drawnAs = as;
+            again(f -> true);
+            moved = true;
+        }
         Holder own = null;
         for (int i = 0; i < SLOTS; i++) {
             ItemStack stack = i == OFFHAND ? inventory.offhand.get(0) : inventory.items.get(i);

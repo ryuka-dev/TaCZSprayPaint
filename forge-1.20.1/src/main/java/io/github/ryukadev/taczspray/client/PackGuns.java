@@ -101,7 +101,7 @@ public final class PackGuns {
                 return null;
             }
             return new Composer.Source(finish, look, Composer.Kind.CUSTOM, c, generation, lookGeneration,
-                    new Composer.OnPack(region(of, c.full()), null, of.seed()));
+                    new Composer.OnPack(of.region(c.full()), null, of.seed()));
         }
         PackPatterns.Pattern pattern = PackPatterns.of(look);
         if (pattern == null) {
@@ -109,18 +109,24 @@ public final class PackGuns {
             return null;
         }
         return new Composer.Source(finish, look, Composer.Kind.PATTERN, null, generation, lookGeneration,
-                new Composer.OnPack(region(of, pattern.full()), pattern.files(), of.seed()));
+                new Composer.OnPack(of.region(pattern.full()), pattern.files(), of.seed()));
     }
 
-    private static String region(GunKeyTable.Named of, boolean full) {
-        return RegionNames.other(of.gun().gun(), of.gun().display(), full ? GunSpec.Cover.FULL : GunSpec.Cover.SHELL);
+    /**
+     * The region a finish of a name given here paints, whether or not anything of the finish was read; null for a name
+     * not given here, or when its look is not known. Asks for nothing.
+     */
+    @Nullable
+    static String region(String finish) {
+        GunKeyTable.Named of = KEYS.named(finish);
+        return of == null ? null : of.region(ClientCatalog::custom);
     }
 
     /**
      * Whether this gun was found to take no finish at all, for its own files' sake or because the player's override
      * file says so ({@link RegionService#refused}): known once a finish that paints its shell and one that paints the
      * whole of it were to be drawn, and only for a gun of the server's table's {@code packGuns}. It is of the gun; what
-     * keeps one finish off one gun is asked of that finish. Asks for nothing.
+     * keeps one finish off one gun is asked of that finish ({@link FinishTextures#state}). Asks for nothing.
      */
     public static boolean unsupported(ItemStack stack) {
         String gun = FinishTables.gunId(stack);

@@ -1,12 +1,17 @@
 package io.github.ryukadev.taczspray.client;
 
+import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.LookPicks;
 import io.github.ryukadev.taczspray.LookTable;
+import io.github.ryukadev.taczspray.PackPatterns;
 import io.github.ryukadev.taczspray.UnlockRecord;
+import io.github.ryukadev.taczspray.client.region.RegionNames;
+import io.github.ryukadev.taczspray.region.GunSpec;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
@@ -49,6 +54,27 @@ public final class GunKeyTable {
          */
         public String seed() {
             return gun.gun() + " " + look;
+        }
+
+        /** The region of the gun a finish of this look paints: the whole gun's, or its shell's. */
+        public String region(boolean full) {
+            return RegionNames.other(gun.gun(), gun.display(), full ? GunSpec.Cover.FULL : GunSpec.Cover.SHELL);
+        }
+
+        /**
+         * That region, told from the look alone, before anything of the finish is read; null when the look is not known
+         * to go on any gun.
+         *
+         * @param owners the server owner's looks by name; null for one not known
+         */
+        @Nullable
+        public String region(Function<String, CustomLook> owners) {
+            if (CustomLook.isCustom(look)) {
+                CustomLook own = owners.apply(look);
+                return own == null ? null : region(own.full());
+            }
+            PackPatterns.Pattern pattern = PackPatterns.of(look);
+            return pattern == null ? null : region(pattern.full());
         }
     }
 

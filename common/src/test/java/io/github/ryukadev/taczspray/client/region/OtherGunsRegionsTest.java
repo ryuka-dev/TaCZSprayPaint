@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client.region;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.ryukadev.taczspray.UnlockFacts;
+import io.github.ryukadev.taczspray.client.LookState;
 import io.github.ryukadev.taczspray.client.RegionSource;
 import io.github.ryukadev.taczspray.region.BadModelException;
 import io.github.ryukadev.taczspray.region.GunSpec;
@@ -341,6 +342,44 @@ class OtherGunsRegionsTest {
             out.add(RegionNames.other("pack:g" + i, "pack:g" + i + "_display", GunSpec.Cover.FULL));
         }
         return out;
+    }
+
+    /** What a tooltip says of a finish on such a gun: known from the region alone, and asking makes nothing of it. */
+    @Test
+    void whatIsSaidOfAFinishNeverDrawnGoesByItsRegion() throws IOException {
+        override("{\"pack:m4\": false}");
+        RegionService s = service();
+        for (int i = 0; i < 20; i++) {
+            assertEquals(LookState.IDLE, said(s, SHELL));
+            sleep();
+        }
+        assertEquals(0, s.stats().known(), "asked for nothing");
+        assertEquals(0, s.stats().reads());
+        await(s, SHELL, RegionSource.Failed.class);
+        assertEquals(LookState.UNSUPPORTED, said(s, SHELL), "no look that paints the shell will be drawn");
+        assertEquals(LookState.IDLE, said(s, FULL), "of the whole gun nothing is known yet");
+        assertEquals(1, s.stats().known());
+        Files.delete(dir.resolve("guns").resolve("mine.json"));
+        reload();
+        CountDownLatch go = new CountDownLatch(1);
+        pack.fault = path -> {
+            try {
+                go.await();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            return null;
+        };
+        s.get(FULL);
+        assertEquals(LookState.PREPARING, said(s, FULL), "another finish of its kind is to be drawn");
+        go.countDown();
+        await(s, FULL, RegionSource.Ready.class);
+        assertEquals(LookState.IDLE, said(s, FULL), "its region is there, but nothing is under way for this finish");
+    }
+
+    /** Of a finish that was not read, as {@code FinishTextures.state} asks. */
+    private static LookState said(RegionService s, String region) {
+        return LookState.of(LookState.Read.NOT_YET, s.peek(region), LookState.Texture.NOT_YET, false);
     }
 
     /** What the region of one of {@link #guns} takes. */
