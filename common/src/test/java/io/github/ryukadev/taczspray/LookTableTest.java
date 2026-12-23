@@ -256,11 +256,11 @@ class LookTableTest {
             return this;
         }
 
-        /** Version, guns, types and each gun's type (0 for none). */
+        /** Version, guns (no other packs' beside them), types and each gun's type (0 for none). */
         static W head(List<String> guns, List<String> types, int... typeOf) {
             W w = new W().raw(UnlockWire.TABLE_VERSION).n(guns.size());
             guns.forEach(w::text);
-            w.n(types.size());
+            w.n(0).n(types.size());
             types.forEach(w::text);
             for (int t : typeOf) {
                 w.n(t);
@@ -322,7 +322,7 @@ class LookTableTest {
         bad.add(look(W.head(List.of("tacz:a"), List.of(), 0).n(1), "l".repeat(70), 0, 1, 0, 0, "own", 0).bytes());
         // a bound look on two guns; unknown flags
         bad.add(look(W.head(TWO, List.of(), 0, 0).n(1), "walnut", 2, 1, 0, -1, null, 0).bytes());
-        bad.add(look(W.head(TWO, List.of(), 0, 0).n(1), "walnut", 4, 1, 0, -1, null, 0).bytes());
+        bad.add(look(W.head(TWO, List.of(), 0, 0).n(1), "walnut", 8, 1, 0, -1, null, 0).bytes());
         // a type past the list
         bad.add(look(W.head(TWO, List.of("rifle"), 2, 0).n(1), "walnut", 0, 1, 0, -1, null, 0).bytes());
         // odd guns out of order, twice, or not the look's

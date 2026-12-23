@@ -39,10 +39,24 @@ public final class LookPick {
     private LookPick() {
     }
 
-    /** The finish a pick gives on a gun: new (at the look's starting wear there, pattern and wear numbers 0). */
-    public record Pick(String look, String id, int grade, double wearMin) {
-        /** @param bandUppers where the server's wear bands end */
+    /**
+     * The finish a pick gives on a gun: new (at the look's starting wear there, pattern and wear numbers 0).
+     *
+     * @param id the finish's id; null on a gun the table has no rows for ({@link LookTable#packGuns}), where each client
+     *           has a name of its own for it
+     */
+    public record Pick(String look, @Nullable String id, int grade, double wearMin) {
+        /**
+         * Only for a pick with an id.
+         *
+         * @param bandUppers where the server's wear bands end
+         */
         public Finish finish(double[] bandUppers) {
+            return finish(id, bandUppers);
+        }
+
+        /** The finish by the name this client has for it. */
+        Finish finish(String id, double[] bandUppers) {
             return new Finish(id, look, grade, Finish.band(wearMin, bandUppers), wearMin, 0, 0);
         }
     }

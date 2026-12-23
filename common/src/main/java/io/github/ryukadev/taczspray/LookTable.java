@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -19,13 +20,24 @@ import java.util.TreeSet;
  * starts at). Worked out on the server from the finish table ({@link #of}) and sent with the catalog as it is
  * ({@link UnlockWire#encodeTable}): the server checks requests against the same value the clients pick from.
  *
- * <p>A look's finish on a gun is {@code <gun's path>_<look>} at the look's own starting wear, as nearly every one is;
- * one that is not (a data pack may name a finish as it likes, an owner's finish may start at another wear) is kept as
- * an {@link Odd} for that gun. Every finish this gives can be made: its id and look are finish names, its grade and wear
- * in range. A value that would break that is refused whole ({@link IllegalArgumentException}).
+ * <p>The server's guns the finish table has no rows for (another gun pack's, or ones TaCZ has added since) are in it
+ * too, as {@link #packGuns}: each {@link Entry#onPackGuns} look goes on every one of them, at the look's own grade and
+ * starting wear. They are told once and not look by look, since a server may have a thousand; what such a finish is
+ * called is each client's own business ({@link io.github.ryukadev.taczspray.client.GunKeyTable}), so it has no id here.
+ *
+ * <p>A look's finish on a gun of the table is {@code <gun's path>_<look>} at the look's own starting wear, as nearly
+ * every one is; one that is not (a data pack may name a finish as it likes, an owner's finish may start at another
+ * wear) is kept as an {@link Odd} for that gun. Every finish this gives can be made: its id and look are finish names,
+ * its grade and wear in range. A value that would break that is refused whole ({@link IllegalArgumentException}).
  */
 public final class LookTable {
     public static final LookTable NONE = new LookTable(Map.of(), Map.of());
+    /** At most this many guns without rows are taken, in the order of their names; the rest have no looks. */
+    public static final int MOST_PACK_GUNS = 4096;
+    /** And their names together are at most this long, so that they leave the table its room in the catalog. */
+    public static final int PACK_GUN_CHARS = 256 << 10;
+    /** The longest name of a look that goes on such guns: what a client calls the finish has to fit a finish's name. */
+    public static final int PACK_LOOK = 48;
 
     /**
      * One look of the table.
@@ -36,12 +48,22 @@ public final class LookTable {
      * @param grade   1 to 5
      * @param wearMin the wear its finish starts at, on every gun but the odd ones
      * @param odd     the guns its finish is not the usual one on
+     * @param onPackGuns whether it also goes on every one of the table's {@link #packGuns}: never a bound one
      */
-    public record Entry(Set<String> guns, boolean bound, int grade, double wearMin, Map<String, Odd> odd) {
+    public record Entry(Set<String> guns, boolean bound, int grade, double wearMin, Map<String, Odd> odd,
+                        boolean onPackGuns) {
+        /** A look of the table's own guns only. */
+        public Entry(Set<String> guns, boolean bound, int grade, double wearMin, Map<String, Odd> odd) {
+            this(guns, bound, grade, wearMin, odd, false);
+        }
+
         public Entry {
             guns = LookTable.guns(guns);
             if (bound && guns.size() != 1) {
                 throw new IllegalArgumentException("a bound look on " + guns.size() + " guns");
+            }
+            if (bound && onPackGuns) {
+                throw new IllegalArgumentException("a bound look on other guns");
             }
             if (grade < 1 || grade > Finish.GRADES) {
                 throw new IllegalArgumentException("grade " + grade);
@@ -129,6 +151,8 @@ public final class LookTable {
     private final Map<String, Set<String>> gunsOfLook;
     private final Map<String, String> bound;
     private final Map<String, Set<String>> looksOn;
+    private final Set<String> packGuns;
+    private final Set<String> packLooks;
     private final long pairs;
 
     /**
@@ -140,10 +164,16 @@ public final class LookTable {
      * @param looks  each look, by name
      */
     public LookTable(Map<String, String> typeOf, Map<String, Entry> looks) {
+        this(typeOf, looks, Set.of());
+    }
+
+    /** @param packGuns the guns no look has a row for that the looks marked for them go on */
+    public LookTable(Map<String, String> typeOf, Map<String, Entry> looks, Set<String> packGuns) {
         Map<String, Entry> l = new LinkedHashMap<>();
         Map<String, Set<String>> gunsOf = new LinkedHashMap<>();
         Map<String, String> b = new LinkedHashMap<>();
         Map<String, Slot> slots = new HashMap<>();
+        Set<String> onPack = new LinkedHashSet<>();
         long[] count = {0};
         looks.forEach((look, e) -> {
             if (!UnlockRecord.LOOK.matcher(look).matches() || !Finish.NAME.matcher(look).matches()) {
@@ -168,15 +198,30 @@ public final class LookTable {
             }
             count[0] += e.guns().size();
             // made again only when an odd finish was left out; its guns are taken as they are, not copied
-            Entry kept = odd == e.odd() ? e : new Entry(e.guns(), e.bound(), e.grade(), e.wearMin(), odd);
+            Entry kept = odd == e.odd() ? e
+                    : new Entry(e.guns(), e.bound(), e.grade(), e.wearMin(), odd, e.onPackGuns());
+            if (kept.onPackGuns()) {
+                if (look.length() > PACK_LOOK) {
+                    throw new IllegalArgumentException("look " + UnlockRecord.quote(look) + " on other guns");
+                }
+                onPack.add(look);
+            }
             l.put(look, kept);
             gunsOf.put(look, kept.guns());
             if (kept.bound()) {
                 b.put(look, kept.guns().iterator().next());
             }
         });
+        if (packGuns.size() > MOST_PACK_GUNS) {
+            throw new IllegalArgumentException(packGuns.size() + " guns without rows");
+        }
+        for (String gun : packGuns) {
+            if (!UnlockRecord.GUN.matcher(gun).matches() || slots.containsKey(gun)) {
+                throw new IllegalArgumentException("gun " + UnlockRecord.quote(gun) + " as one without rows");
+            }
+        }
         typeOf.forEach((gun, type) -> {
-            if (!slots.containsKey(gun)) {
+            if (!slots.containsKey(gun) && !packGuns.contains(gun)) {
                 throw new IllegalArgumentException("a type for gun " + UnlockRecord.quote(gun) + ", not in the table");
             }
             if (type == null || !UnlockRecord.TYPE.matcher(type).matches()) {
@@ -191,6 +236,8 @@ public final class LookTable {
         this.gunsOfLook = Collections.unmodifiableMap(gunsOf);
         this.bound = Collections.unmodifiableMap(b);
         this.looksOn = on;
+        this.packGuns = Collections.unmodifiableSet(new LinkedHashSet<>(packGuns));
+        this.packLooks = Collections.unmodifiableSet(onPack);
     }
 
     /**
@@ -204,6 +251,19 @@ public final class LookTable {
      * @param serverGuns the server's guns to their types, as {@link UnlockFacts} has them: of these, the table's
      */
     public static LookTable of(FinishTable table, Map<String, String> serverGuns) {
+        return of(table, serverGuns, serverGuns.keySet(), Set.of());
+    }
+
+    /**
+     * {@link #of(FinishTable, Map)}, with the server's guns the table has no rows for.
+     *
+     * @param guns      the server's guns those may be among, with a type or without; one no record could hold is
+     *                  passed over
+     * @param packLooks the looks that may go on those without rows ({@link PackPatterns#looks}): of these, the ones the
+     *                  table has on more than one gun and whose name is no longer than {@link #PACK_LOOK}
+     */
+    public static LookTable of(FinishTable table, Map<String, String> serverGuns, Set<String> guns,
+                               Set<String> packLooks) {
         Map<String, Map<String, FinishTable.Entry>> rows = new TreeMap<>();
         Map<String, Integer> grade = new HashMap<>();
         for (FinishTable.Entry e : table.entries()) {
@@ -217,7 +277,8 @@ public final class LookTable {
         Map<String, String> bound = UnlockPool.of("look", table, new FinishTable.Pool(null, ANY_GRADE), p -> { })
                 .boundGuns();
         Map<String, Entry> looks = new LinkedHashMap<>();
-        Set<String> guns = new TreeSet<>();
+        Set<String> onTable = new TreeSet<>();
+        boolean[] anyOnPack = {false};
         rows.forEach((look, byGun) -> {
             double usual = mostCommonWear(byGun.values());
             Map<String, Odd> odd = new LinkedHashMap<>();
@@ -227,18 +288,41 @@ public final class LookTable {
                 }
             });
             String to = bound.get(look);
-            looks.put(look, new Entry(byGun.keySet(), to != null && byGun.size() == 1 && byGun.containsKey(to),
-                    grade.get(look), usual, odd));
-            guns.addAll(byGun.keySet());
+            boolean isBound = to != null && byGun.size() == 1 && byGun.containsKey(to);
+            boolean onPack = !isBound && packLooks.contains(look) && look.length() <= PACK_LOOK;
+            looks.put(look, new Entry(byGun.keySet(), isBound, grade.get(look), usual, odd, onPack));
+            onTable.addAll(byGun.keySet());
+            anyOnPack[0] |= onPack;
         });
+        // a gun whose every row was left out has rows all the same: it is not one of those
+        Set<String> packGuns = anyOnPack[0] ? packGuns(guns, table.guns()) : Set.of();
         Map<String, String> typeOf = new TreeMap<>();
-        for (String gun : guns) {
-            String type = serverGuns.get(gun);
-            if (type != null && UnlockRecord.TYPE.matcher(type).matches()) {
-                typeOf.put(gun, type);
+        for (Set<String> some : List.of(onTable, packGuns)) {
+            for (String gun : some) {
+                String type = serverGuns.get(gun);
+                if (type != null && UnlockRecord.TYPE.matcher(type).matches()) {
+                    typeOf.put(gun, type);
+                }
             }
         }
-        return new LookTable(typeOf, looks);
+        return new LookTable(typeOf, looks, packGuns);
+    }
+
+    /** The guns not on the table, in the order of their names, as many as are taken. */
+    private static Set<String> packGuns(Set<String> guns, Set<String> onTable) {
+        Set<String> out = new LinkedHashSet<>();
+        int chars = 0;
+        for (String gun : new TreeSet<>(guns)) {
+            if (onTable.contains(gun) || !UnlockRecord.GUN.matcher(gun).matches()) {
+                continue;
+            }
+            chars += gun.length();
+            if (out.size() == MOST_PACK_GUNS || chars > PACK_GUN_CHARS) {
+                break;
+            }
+            out.add(gun);
+        }
+        return out;
     }
 
     private static final double[] ANY_GRADE = {1, 1, 1, 1, 1};
@@ -314,7 +398,20 @@ public final class LookTable {
         return typeOf.get(gun);
     }
 
-    /** Every look to the guns it goes on. */
+    /**
+     * The server's guns no look has a row for: every look marked {@link Entry#onPackGuns} goes on each of them, and
+     * {@link #looksOn}, {@link #on} and {@link #wearMin} say so.
+     */
+    public Set<String> packGuns() {
+        return packGuns;
+    }
+
+    /** The looks that go on {@link #packGuns}. */
+    public Set<String> packLooks() {
+        return packLooks;
+    }
+
+    /** Every look to the guns it has a finish of its own on ({@link #packGuns} are not listed look by look). */
     public Map<String, Set<String>> gunsOfLook() {
         return gunsOfLook;
     }
@@ -335,16 +432,24 @@ public final class LookTable {
     /** Whether the table has {@code look} on {@code gun}. */
     public boolean on(String look, String gun) {
         Entry e = looks.get(look);
-        return e != null && e.guns().contains(gun);
+        return e != null && (e.guns().contains(gun) || e.onPackGuns() && packGuns.contains(gun));
     }
 
     /** The looks on a gun; none for a gun not in the table. */
     public Set<String> looksOn(String gun) {
-        return looksOn.getOrDefault(gun, Set.of());
+        Set<String> on = looksOn.get(gun);
+        return on != null ? on : packGuns.contains(gun) ? packLooks : Set.of();
     }
 
-    /** The id of the look's finish on the gun; only for a look that is {@link #on} it. */
+    /**
+     * The id of the look's finish on the gun; only for a look that is {@link #on} it. Null on one of {@link #packGuns}:
+     * a client names those finishes itself.
+     */
+    @Nullable
     public String id(String look, String gun) {
+        if (packGuns.contains(gun)) {
+            return null;
+        }
         Odd o = looks.get(look).odd().get(gun);
         return o != null ? o.id() : usualId(gun, look);
     }
@@ -356,7 +461,7 @@ public final class LookTable {
         return o != null ? o.wearMin() : e.wearMin();
     }
 
-    /** How many looks on guns the table has: every look's guns, summed. */
+    /** How many looks on guns the table has: every look's own guns, summed. */
     public long pairs() {
         return pairs;
     }
@@ -368,16 +473,18 @@ public final class LookTable {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof LookTable t && typeOf.equals(t.typeOf) && looks.equals(t.looks);
+        return o instanceof LookTable t && typeOf.equals(t.typeOf) && looks.equals(t.looks)
+                && packGuns.equals(t.packGuns);
     }
 
     @Override
     public int hashCode() {
-        return typeOf.hashCode() * 31 + looks.hashCode();
+        return (typeOf.hashCode() * 31 + looks.hashCode()) * 31 + packGuns.hashCode();
     }
 
     @Override
     public String toString() {
-        return "LookTable[" + looks.size() + " looks on " + looksOn.size() + " guns]";
+        return "LookTable[" + looks.size() + " looks on " + looksOn.size() + " guns, " + packLooks.size() + " on "
+                + packGuns.size() + " more]";
     }
 }

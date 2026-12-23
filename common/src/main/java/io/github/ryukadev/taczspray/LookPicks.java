@@ -18,6 +18,14 @@ import java.util.UUID;
 public final class LookPicks {
     public static final int MOST = 4096;
 
+    /** This client's names for the finishes of guns the table has no rows for ({@link LookPick.Pick#id}). */
+    @FunctionalInterface
+    public interface Names {
+        /** What the finish of the look on the gun is called; null when it has no name, and so is not drawn. */
+        @Nullable
+        String id(String gun, String look);
+    }
+
     private record Key(UUID player, String gun) {
     }
 
@@ -76,16 +84,31 @@ public final class LookPicks {
      */
     @Nullable
     public Finish finish(UnlockProjection projection, UUID player, String gun, double[] bandUppers) {
+        return finish(projection, player, gun, bandUppers, (g, look) -> null);
+    }
+
+    /**
+     * {@link #finish(UnlockProjection, UUID, String, double[])}, on a gun the table has no rows for too.
+     *
+     * @param names what the finish is called there: asked each time, since one gun id may be drawn from one display file
+     *              in this hand and another in that
+     */
+    @Nullable
+    public Finish finish(UnlockProjection projection, UUID player, String gun, double[] bandUppers, Names names) {
         Kept k = kept(projection, player, gun);
         if (k == null || k.pick == null) {
             return null;
         }
-        if (k.finish == null || !Arrays.equals(k.bands, bandUppers)) {
+        String id = k.pick.id() != null ? k.pick.id() : names.id(gun, k.pick.look());
+        if (id == null) {
+            return null;
+        }
+        if (k.finish == null || !k.finish.id().equals(id) || !Arrays.equals(k.bands, bandUppers)) {
             if (!Finish.validBandUppers(bandUppers)) {
                 return null;
             }
             k.bands = bandUppers.clone();
-            k.finish = k.pick.finish(bandUppers);
+            k.finish = k.pick.finish(id, bandUppers);
         }
         return k.finish;
     }

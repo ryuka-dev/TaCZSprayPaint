@@ -78,8 +78,13 @@ public final class UnlockSync {
         if (f == null) {
             Map<String, String> guns = new LinkedHashMap<>();
             TimelessAPI.getAllCommonGunIndex().forEach(e -> guns.put(e.getKey().toString(), e.getValue().getType()));
-            f = UnlockFacts.of(FinishTables.current(), guns);
+            f = UnlockFacts.of(FinishTables.current(), guns, PackPatterns.looks(FinishTables.custom().values()));
             facts = f;
+            if (!f.table().packGuns().isEmpty() || f.gunsWithoutLooks() > 0) {
+                TaczSpray.LOG.info("Unlock mode: {} guns of other gun packs may show the {} patterns (experimental); "
+                        + "{} guns of the server's can show no finish", f.table().packGuns().size(),
+                        f.table().packLooks().size(), f.gunsWithoutLooks());
+            }
             if (f.table().pairs() > UnlockWire.MOST_TABLE_PAIRS) {
                 // a new array each time: the problem is told once for each table worked out
                 table = new byte[0];

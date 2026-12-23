@@ -1,0 +1,118 @@
+{
+ "anodized": {
+  "files": "aa12_anodized",
+  "cover": "full"
+ },
+ "argyle": {
+  "files": "ak12_argyle",
+  "cover": "shell"
+ },
+ "brass": {
+  "files": "aa12_brass",
+  "cover": "shell"
+ },
+ "brushed": {
+  "files": "aa12_brushed",
+  "cover": "shell"
+ },
+ "candy": {
+  "files": "aa12_candy",
+  "cover": "shell"
+ },
+ "carbon": {
+  "files": "aa12_carbon",
+  "cover": "shell"
+ },
+ "celadon": {
+  "files": "aa12_celadon",
+  "cover": "shell"
+ },
+ "chrome": {
+  "files": "aa12_chrome",
+  "cover": "full"
+ },
+ "damascus": {
+  "files": "ai_awp_damascus",
+  "cover": "full"
+ },
+ "dots": {
+  "files": "aa12_dots",
+  "cover": "shell"
+ },
+ "flames": {
+  "files": "ai_awp_flames",
+  "cover": "full"
+ },
+ "fret": {
+  "files": "ak12_fret",
+  "cover": "shell"
+ },
+ "gold": {
+  "files": "aa12_gold",
+  "cover": "full"
+ },
+ "hazard": {
+  "files": "aa12_hazard",
+  "cover": "full"
+ },
+ "hexgrid": {
+  "files": "aa12_hexgrid",
+  "cover": "shell"
+ },
+ "ice": {
+  "files": "aa12_ice",
+  "cover": "shell"
+ },
+ "lava": {
+  "files": "aa12_lava",
+  "cover": "full"
+ },
+ "malachite": {
+  "files": "ak12_malachite",
+  "cover": "shell"
+ },
+ "marble": {
+  "files": "aa12_marble",
+  "cover": "shell"
+ },
+ "neon": {
+  "files": "aa12_neon",
+  "cover": "full"
+ },
+ "rust": {
+  "files": "aa12_rust",
+  "cover": "shell"
+ },
+ "sakura": {
+  "files": "aa12_sakura",
+  "cover": "shell"
+ },
+ "sunset": {
+  "files": "ai_awp_sunset",
+  "cover": "full"
+ },
+ "tartan": {
+  "files": "aa12_tartan",
+  "cover": "shell"
+ },
+ "tiger": {
+  "files": "ak12_tiger",
+  "cover": "shell"
+ },
+ "titanium": {
+  "files": "aa12_titanium",
+  "cover": "full"
+ },
+ "violetscale": {
+  "files": "ai_awp_violetscale",
+  "cover": "full"
+ },
+ "walnut": {
+  "files": "ak12_walnut",
+  "cover": "shell"
+ },
+ "waves": {
+  "files": "ai_awp_waves",
+  "cover": "full"
+ }
+}

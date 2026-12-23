@@ -1,5 +1,8 @@
 package io.github.ryukadev.taczspray;
 
+import io.github.ryukadev.taczspray.region.GunInputs;
+import io.github.ryukadev.taczspray.region.GunSpec;
+
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -21,6 +24,12 @@ import java.util.TreeSet;
 public record UnlockFacts(Map<String, String> typeOf, Set<String> guns, Set<String> types, LookTable table) {
     public static final UnlockFacts NONE = new UnlockFacts(Map.of(), Set.of(), Set.of(), LookTable.NONE);
 
+    /** The guns the mod has rules of its own for, by their ids. */
+    private static final class Shipped {
+        static final Set<String> GUNS = GunSpec.shipped().guns().stream()
+                .map(g -> GunInputs.NAMESPACE + ":" + g).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     public UnlockFacts {
         typeOf = Collections.unmodifiableMap(new LinkedHashMap<>(typeOf));
         guns = Collections.unmodifiableSet(new LinkedHashSet<>(guns));
@@ -33,6 +42,14 @@ public record UnlockFacts(Map<String, String> typeOf, Set<String> guns, Set<Stri
      *                   id is left out, and so is a gun whose id is not one a record can hold)
      */
     public static UnlockFacts of(FinishTable table, Map<String, String> serverGuns) {
+        return of(table, serverGuns, Set.of());
+    }
+
+    /**
+     * @param packLooks the looks that may go on the server's guns the mod does not know and the table has no rows for
+     *                  ({@link PackPatterns#looks})
+     */
+    public static UnlockFacts of(FinishTable table, Map<String, String> serverGuns, Set<String> packLooks) {
         Map<String, String> typeOf = new TreeMap<>();
         Set<String> guns = new TreeSet<>();
         Set<String> types = new TreeSet<>();
@@ -47,8 +64,21 @@ public record UnlockFacts(Map<String, String> typeOf, Set<String> guns, Set<Stri
                 types.add(t);
             }
         });
+        // a gun the mod comes with finishes for that the server's table has none on: its owner took them off it
+        Set<String> others = new TreeSet<>(guns);
+        others.removeIf(UnlockFacts::known);
         // only what a record can hold, and a client read: one odd id in a data pack's table leaves out that entry
-        return new UnlockFacts(typeOf, guns, types, LookTable.of(table, typeOf));
+        return new UnlockFacts(typeOf, guns, types, LookTable.of(table, typeOf, others, packLooks));
+    }
+
+    /** How many of the server's guns can show no look at all: past what the table takes, or with none to go on them. */
+    public int gunsWithoutLooks() {
+        return (int) guns.stream().filter(g -> table.looksOn(g).isEmpty()).count();
+    }
+
+    /** Whether the mod comes with rules of its own for how a gun is painted: it is never treated as another pack's. */
+    public static boolean known(String gun) {
+        return Shipped.GUNS.contains(gun);
     }
 
     /**
@@ -60,7 +90,7 @@ public record UnlockFacts(Map<String, String> typeOf, Set<String> guns, Set<Stri
         return tacz != null && UnlockRecord.TYPE.matcher(tacz).matches() ? tacz : null;
     }
 
-    /** Every look of the table, to the guns it is on. */
+    /** Every look of the table, to the guns it has rows for. */
     public Map<String, Set<String>> gunsOfLook() {
         return table.gunsOfLook();
     }

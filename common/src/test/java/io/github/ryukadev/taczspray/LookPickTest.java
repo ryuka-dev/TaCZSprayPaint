@@ -84,7 +84,7 @@ class LookPickTest {
             assertEquals(x.score(), LookPick.score(base, g), x.toString());
         }
         // changing it is changing the table's version (LookPick's class comment): the version these values are for
-        assertEquals(2, UnlockWire.TABLE_VERSION);
+        assertEquals(3, UnlockWire.TABLE_VERSION);
     }
 
     // --- the layers
