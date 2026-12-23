@@ -5,7 +5,7 @@ import io.github.ryukadev.taczspray.client.SkinTexels;
 import io.github.ryukadev.taczspray.region.BadModelException;
 import io.github.ryukadev.taczspray.region.GunInputs;
 import io.github.ryukadev.taczspray.region.GunSpec;
-import io.github.ryukadev.taczspray.region.LayoutKey;
+import io.github.ryukadev.taczspray.region.OverrideFile;
 import io.github.ryukadev.taczspray.region.RegionCheckpoint;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
 import io.github.ryukadev.taczspray.region.RegionWork;
@@ -112,15 +112,26 @@ public final class RegionService implements RegionSource {
         }
     }
 
+    /** What the player says of guns the mod has no rules for ({@link OverrideFiles}); asked on the service's threads. */
+    @FunctionalInterface
+    public interface Overrides {
+        Overrides NONE = gun -> null;
+
+        @Nullable
+        OverrideFile.Gun of(String gun);
+    }
+
     /**
      * @param files          the gun's files (read on the service's threads; throws {@link ResourceUnavailable} for
      *                       what the game threw)
+     * @param generator      of the guns the mod has rules for ({@code spec}); the others' regions are {@link
+     *                       io.github.ryukadev.taczspray.region.PackRegions}'s
      * @param main           where {@link Events#changed} runs: the render thread
      * @param prewarmAllowed whether regions wanted only ahead of time may be generated now
      */
     public record Settings(GunInputs.Files files, ResourceEpoch epoch, RegionCache cache, GunSpec spec,
-                           String release, RegionNames names, Generator generator, HeapWatch heap, Executor main,
-                           Events events, LongSupplier clock, BooleanSupplier prewarmAllowed) {
+                           String release, RegionNames names, Generator generator, Overrides overrides, HeapWatch heap,
+                           Executor main, Events events, LongSupplier clock, BooleanSupplier prewarmAllowed) {
     }
 
     /** Counts, for {@code /taczspray perf}. */
@@ -228,27 +239,78 @@ public final class RegionService implements RegionSource {
         ask(region, priority);
     }
 
-    private Result ask(String region, Priority priority) {
-        RegionNames.Target target = s.names().target(region);
-        if (target == null) {
+    /**
+     * What a region came to so far, as {@link #get} gives it, without asking for it: null where nothing was found and
+     * nobody asks for it.
+     */
+    @Nullable
+    public Result peek(String region) {
+        if (s.names().target(region) == null) {
             return NO_SUCH;
         }
-        Entry en = entries.computeIfAbsent(region, r -> new Entry(r, target));
+        Entry en = entries.get(region);
+        if (en == null) {
+            return null;
+        }
+        Result found = answer(en);
+        return found instanceof Pending && en.rank(s.clock().getAsLong()) < 0 ? null : found;
+    }
+
+    private Result ask(String region, Priority priority) {
+        Entry en = entries.get(region);
+        if (en == null) {
+            RegionNames.Target target = s.names().target(region);
+            if (target == null) {
+                return NO_SUCH;
+            }
+            en = entries.computeIfAbsent(region, r -> new Entry(r, target));
+        }
         long now = s.clock().getAsLong();
         en.wanted.set(priority.ordinal(), now);
-        Models models = en.models;
-        IOException failure = en.failure;
-        long bound = en.epoch;
-        long epochNow = s.epoch().now();
-        boolean fresh = bound == epochNow || bound == FOR_THIS_GAME;
+        Result found = answer(en);
         // looked for in this epoch already (found, refused, or being generated): not again until it changes
-        if (!fresh && en.lookedIn != epochNow) {
+        if (!fresh(en) && en.lookedIn != s.epoch().now()) {
             lookFor(en);
         }
-        if (failure != null && (fresh || en.failureKept)) {
-            return new Failed(failure);
+        return found;
+    }
+
+    /** Whether what was found for a region holds now. */
+    private boolean fresh(Entry en) {
+        long bound = en.epoch;
+        return bound == s.epoch().now() || bound == FOR_THIS_GAME;
+    }
+
+    private Result answer(Entry en) {
+        Models models = en.models;
+        IOException failure = en.failure;
+        if (failure != null && (fresh(en) || en.failureKept)) {
+            return new Failed(failure, en.refused);
         }
         return models != null ? new Ready(models) : new Pending();
+    }
+
+    /**
+     * Forgets the regions of guns the mod has no rules for, and what was found for them: the server that had the guns
+     * was left. Those kept on disk stay there.
+     *
+     * @return the regions forgotten, by name
+     */
+    public List<String> forgetOthers() {
+        List<String> gone = new ArrayList<>();
+        synchronized (lock) {
+            entries.values().removeIf(en -> {
+                if (en.target.display() == null) {
+                    return false;
+                }
+                toRead.remove(en);
+                detach(en);
+                en.forgetWishes();
+                gone.add(en.region);
+                return true;
+            });
+        }
+        return gone;
     }
 
     /**
@@ -256,11 +318,7 @@ public final class RegionService implements RegionSource {
      * generated for them gives way to any asked for again.
      */
     public void forgetWishes() {
-        for (Entry en : entries.values()) {
-            for (int i = 0; i < Priority.values().length; i++) {
-                en.wanted.set(i, Long.MIN_VALUE / 2);
-            }
-        }
+        entries.values().forEach(Entry::forgetWishes);
     }
 
     public Stats stats() {
@@ -348,10 +406,10 @@ public final class RegionService implements RegionSource {
         if (en.readIn == e) {
             return;   // read in this epoch already (queued again while being read)
         }
-        GunInputs in;
+        RegionFiles in;
         try {
             reads.incrementAndGet();
-            in = GunInputs.read(en.target.gun(), s.files());
+            in = RegionFiles.read(en.target, s);
         } catch (ResourceUnavailable | BadModelException ex) {
             readFailed(en, e, ex);
             return;
@@ -363,7 +421,7 @@ public final class RegionService implements RegionSource {
         en.tries = 0;
         en.lookedIn = e;
         en.readIn = e;
-        String key = RegionCache.key(in, s.spec(), en.target.cover(), s.release());
+        String key = in.key();
         synchronized (lock) {
             if (key.equals(en.key) && (en.models != null || en.failureKept)) {
                 // the same files: what was found stands, and whatever was being generated for other files is not
@@ -380,7 +438,7 @@ public final class RegionService implements RegionSource {
         RegionGenerator.Bins bins = rekeyed(s.cache().get(key), key, in);
         // where TaCZ binds the textures: a function of the display, which the key covers, so the same for every region
         // of these files
-        Textures textures = Textures.of(in);
+        Textures textures = in.textures();
         in = null;   // the bytes are not kept while the region waits its turn: they are read again to generate it
         if (bins != null) {
             try {
@@ -441,7 +499,7 @@ public final class RegionService implements RegionSource {
             }
         }
         // read as far as it went, in this epoch: not kept, looked for again once the resources change
-        bindFailure(en, e, null, ex.getMessage(), null);
+        bindFailure(en, e, null, ex.getMessage(), null, ex instanceof BadModelException);
     }
 
     private void readAgain(Entry en) {
@@ -547,16 +605,15 @@ public final class RegionService implements RegionSource {
                     s.cache().drop(job.key);
                 }
             }
-            GunInputs in;
+            RegionFiles in;
             try {
-                in = GunInputs.read(job.target.gun(), s.files());
+                in = RegionFiles.read(job.target, s);
             } catch (ResourceUnavailable | BadModelException ex) {
                 // the files changed or would not read since they were looked for: look for them again
                 lookForAgain(job);
                 return;
             }
-            if (!s.epoch().sound(e) || !job.key.equals(RegionCache.key(in, s.spec(), job.target.cover(),
-                    s.release()))) {
+            if (!s.epoch().sound(e) || !job.key.equals(in.key())) {
                 lookForAgain(job);
                 return;
             }
@@ -584,7 +641,8 @@ public final class RegionService implements RegionSource {
             acquire(job);
             RegionGenerator.Bins bins;
             try {
-                bins = s.generator().generate(in, job.target.cover(), new RegionWork(checkpoint));
+                bins = in.generate(new RegionWork(checkpoint), said -> s.events().warn("region " + job.target.gun()
+                        + " " + job.target.cover().key() + ": " + said));
             } catch (BadModelException ex) {
                 in = null;
                 refused.incrementAndGet();
@@ -834,13 +892,13 @@ public final class RegionService implements RegionSource {
      * (it is dropped, and the region generated again, which says why).
      */
     @Nullable
-    private RegionGenerator.Bins rekeyed(@Nullable RegionGenerator.Bins bins, String key, GunInputs in) {
+    private RegionGenerator.Bins rekeyed(@Nullable RegionGenerator.Bins bins, String key, RegionFiles in) {
         if (bins == null || bins.layout() != null) {
             return bins;
         }
         RegionGenerator.Bins keyed;
         try {
-            keyed = bins.with(LayoutKey.of(in));
+            keyed = bins.with(in.layout(bins.lod() != null));
         } catch (BadModelException | IllegalArgumentException e) {
             s.cache().drop(key);
             return null;
@@ -882,6 +940,12 @@ public final class RegionService implements RegionSource {
 
     /** As {@link #publish}, for a reason the region has none. */
     private void bindFailure(Entry en, long e, @Nullable String key, String why, @Nullable String onlyFor) {
+        bindFailure(en, e, key, why, onlyFor, key != null);
+    }
+
+    /** @param refused whether it is the gun's files that give no region, and not what befell the reading of them */
+    private void bindFailure(Entry en, long e, @Nullable String key, String why, @Nullable String onlyFor,
+                             boolean refused) {
         boolean hadModels;
         synchronized (lock) {
             if (onlyFor != null && !onlyFor.equals(en.pendingKey)) {
@@ -890,6 +954,7 @@ public final class RegionService implements RegionSource {
             detach(en);
             en.failure = new IOException(en.target.gun() + " " + en.target.cover().key() + ": " + why);
             en.failureKept = key != null;
+            en.refused = refused;
             en.key = key;
             hadModels = en.models != null;
             en.models = null;
@@ -906,9 +971,6 @@ public final class RegionService implements RegionSource {
      * model's, and the far model's where the generator reads one.
      */
     record Textures(String near, @Nullable String far) {
-        static Textures of(GunInputs in) {
-            return new Textures(in.textureName(), in.farTextureName());
-        }
     }
 
     /** A region's texels as the textures index them, from what the generator wrote. */
@@ -942,6 +1004,8 @@ public final class RegionService implements RegionSource {
         volatile IOException failure;
         /** The failure is the generator's refusal of the files under {@link #key}, kept on disk. */
         volatile boolean failureKept;
+        /** The failure is of the gun's files, whether kept or found as they were read. */
+        volatile boolean refused;
         volatile String key;
         /** The epoch what was found is bound to; -1 for none, {@link #FOR_THIS_GAME} for this game. */
         volatile long epoch = -1;
@@ -959,6 +1023,10 @@ public final class RegionService implements RegionSource {
         Entry(String region, RegionNames.Target target) {
             this.region = region;
             this.target = target;
+            forgetWishes();
+        }
+
+        void forgetWishes() {
             for (int i = 0; i < Priority.values().length; i++) {
                 wanted.set(i, Long.MIN_VALUE / 2);
             }

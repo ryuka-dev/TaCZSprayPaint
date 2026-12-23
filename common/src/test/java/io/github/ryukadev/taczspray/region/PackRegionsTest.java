@@ -8,9 +8,11 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -191,6 +193,29 @@ class PackRegionsTest {
             assertNull(b.lod(), far);
             assertArrayEquals(whole.main(), b.main(), far);
         }
+    }
+
+    /** A region kept with layout keys of another version has them worked out again, without the region. */
+    @Test
+    void theLayoutAloneIsTheOneTheRegionHas() {
+        String box = NAMED.replaceAll("\"uv\": \\{\"north\": \\{\"uv\": (\\[[^]]*]).*?\\}\\}", "\"uv\": $1");
+        String display = "{\"model\": \"pack:gun/m4_geo\", \"texture\": \"pack:gun/uv/m4\", \"lod\": {\"model\": "
+                + "\"pack:gun/far\", \"texture\": \"pack:gun/uv/m4\"}}";
+        Set<LayoutKey.Keys> all = new HashSet<>();
+        for (String near : new String[]{NAMED, box, UNNAMED}) {
+            for (String far : new String[]{null, NAMED, box.replace("[0, 4]", "[0, 5]"), "{}"}) {
+                PackGuns.Pack p = PackGuns.gun("m4", near);
+                if (far != null) {
+                    p.put("pack:display/guns/m4_display.json", display).put("pack:geo_models/gun/far.json", far);
+                }
+                PackGun gun = PackGuns.read(p, "m4");
+                RegionGenerator.Bins b = PackRegions.generate(gun, null, GunSpec.Cover.FULL, said::add,
+                        RegionWork.unpaused());
+                assertEquals(b.layout(), PackRegions.layout(gun, b.lod() != null), near + "\n" + far);
+                all.add(b.layout());
+            }
+        }
+        assertEquals(9, all.size(), "a far model that does not read is as none");
     }
 
     /**

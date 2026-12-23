@@ -55,7 +55,14 @@ public interface RegionSource {
     record Pending() implements Result {
     }
 
-    /** Cannot be had: what went wrong, as it was thrown. */
-    record Failed(IOException cause) implements Result {
+    /**
+     * Cannot be had: what went wrong, as it was thrown.
+     *
+     * @param refused whether it is the gun's own files that give no region: so every time, on every machine
+     */
+    record Failed(IOException cause, boolean refused) implements Result {
+        public Failed(IOException cause) {
+            this(cause, false);
+        }
     }
 }

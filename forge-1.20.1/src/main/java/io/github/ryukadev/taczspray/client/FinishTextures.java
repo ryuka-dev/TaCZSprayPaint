@@ -1585,7 +1585,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 }
                 if (h.outcome == ComposeService.Outcome.MEMORY && reported.add(h.finish + " (memory)")) {
                     TaczSpray.LOG.warn("{} is drawn with the gun's own texture for now: not memory enough to "
-                            + "compose it ({}); it is tried again later", h.finish, String.valueOf(h.cause));
+                            + "compose it ({}); it is tried again later", shown(h.finish), String.valueOf(h.cause));
                 }
             }
             case FAILED -> failed(h, now);
@@ -2581,6 +2581,10 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     @Nullable
     private Composer.Source source(String finish, String look) {
         long lookGeneration = lookGenerations.getOrDefault(look, 0L);
+        GunKeyTable.Named other = PackGuns.named(finish);
+        if (other != null) {
+            return PackGuns.source(finish, other, generation, lookGeneration, this::report);
+        }
         if (CustomLook.isCustom(look)) {
             CustomLook c = Studio.look(finish);
             if (c == null) {
@@ -2715,14 +2719,28 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** Says once why one of a finish's shapes (or its far picture) is not drawn, or not as it should be. */
     private void reportShape(String finish, String what, String why) {
         if (reported.add(finish + " (" + what + ")")) {
-            TaczSpray.LOG.warn("Custom finish {}: {}", finish, why);
+            TaczSpray.LOG.warn("Custom finish {}: {}", shown(finish), why);
         }
     }
 
     private void report(String what, String why) {
-        if (reported.add(what)) {
-            TaczSpray.LOG.warn("{} is drawn with the gun's own texture: {}", what, why);
+        // one of another gun pack's guns is said once for each reason, whichever looks it was to have
+        GunKeyTable.Named other = PackGuns.named(finishIn(what));
+        if (reported.add(other == null ? what : other.gun() + ": " + why)) {
+            TaczSpray.LOG.warn("{} is drawn with the gun's own texture: {}", shown(what), why);
         }
+    }
+
+    /** What the log calls a finish, or something of one ({@code <finish> (...)}): not by a name only this client has. */
+    private static String shown(String what) {
+        String finish = finishIn(what);
+        GunKeyTable.Named other = PackGuns.named(finish);
+        return other == null ? what : other.gun().gun() + " " + other.look() + what.substring(finish.length());
+    }
+
+    private static String finishIn(String what) {
+        int end = what.indexOf(' ');
+        return end < 0 ? what : what.substring(0, end);
     }
 
     /** New resources (a resource pack, F3+T): everything is read and composed again. */

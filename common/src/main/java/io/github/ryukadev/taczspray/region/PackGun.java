@@ -44,6 +44,11 @@ public record PackGun(GunInputs files, String display, String texture, @Nullable
         }
     }
 
+    /** Whether this is an id a gun or a display may have: {@code <namespace>:<path>}, no longer than a server sends. */
+    public static boolean isId(String id) {
+        return ID.matcher(id).matches();
+    }
+
     /**
      * @param gun     the gun's id
      * @param display its display file's id
@@ -51,10 +56,10 @@ public record PackGun(GunInputs files, String display, String texture, @Nullable
      *                           limit, or the files together hold more than a gun's may
      */
     public static PackGun read(String gun, String display, GunInputs.Files files) {
-        if (!ID.matcher(gun).matches()) {
+        if (!isId(gun)) {
             throw new BadModelException("not a gun's id: " + GunInputs.shown(gun));
         }
-        if (!ID.matcher(display).matches()) {
+        if (!isId(display)) {
             throw new BadModelException("not a display's id: " + GunInputs.shown(display));
         }
         Resource displayFile = resource(display, "display/guns", ".json");

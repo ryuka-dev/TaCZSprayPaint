@@ -7,26 +7,30 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Function;
 
 /** Small made-up guns of a made-up gun pack, for tests: a model of bars, each its own bone, laid out one by one. */
-final class PackGuns {
+public final class PackGuns {
     private PackGuns() {
     }
 
     /** A gun pack's files in memory, by {@code <namespace>:<path>}. */
-    static final class Pack implements GunInputs.Files {
-        final Map<String, byte[]> files = new TreeMap<>();
-        final List<String> read = new ArrayList<>();
+    public static final class Pack implements GunInputs.Files {
+        public final Map<String, byte[]> files = Collections.synchronizedMap(new TreeMap<>());
+        final List<String> read = Collections.synchronizedList(new ArrayList<>());
+        /** What is thrown for a path instead of its file; null for the file. */
+        public volatile Function<String, RuntimeException> fault = path -> null;
 
-        Pack put(String at, String text) {
+        public Pack put(String at, String text) {
             files.put(at, text.getBytes(StandardCharsets.UTF_8));
             return this;
         }
 
-        Pack put(String at, byte[] bytes) {
+        public Pack put(String at, byte[] bytes) {
             files.put(at, bytes);
             return this;
         }
@@ -40,6 +44,10 @@ final class PackGuns {
         @Override
         @Nullable
         public byte[] pack(String namespace, String path, int maxBytes) {
+            RuntimeException wrong = fault.apply(path);
+            if (wrong != null) {
+                throw wrong;
+            }
             read.add(namespace + ":" + path);
             return files.get(namespace + ":" + path);
         }
@@ -52,7 +60,7 @@ final class PackGuns {
     }
 
     /** Bones, each a bar of its own on the texture: {@code name parent length} (no parent as {@code -}, 0 for no cube). */
-    static String model(String... bones) {
+    public static String model(String... bones) {
         StringBuilder out = new StringBuilder("{\"format_version\": \"1.12.0\", \"minecraft:geometry\": [{"
                 + "\"description\": {\"texture_width\": 64, \"texture_height\": 64}, \"bones\": [");
         for (int i = 0; i < bones.length; i++) {
@@ -74,7 +82,7 @@ final class PackGuns {
     }
 
     /** A gun of {@code pack}'s with this model, and a texture that is opaque all over, four pixels to a unit. */
-    static Pack gun(String name, String model) {
+    public static Pack gun(String name, String model) {
         return new Pack().put("pack:display/guns/" + name + "_display.json", "{\"model\": \"pack:gun/" + name
                         + "_geo\", \"texture\": \"pack:gun/uv/" + name + "\"}")
                 .put("pack:geo_models/gun/" + name + "_geo.json", model)

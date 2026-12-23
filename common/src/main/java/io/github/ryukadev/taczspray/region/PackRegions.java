@@ -121,6 +121,21 @@ public final class PackRegions {
                 PaintRegion.Selection.bones(region.include(), region.exclude(), moving), work);
     }
 
+    /**
+     * The layout keys of a gun's files alone, as {@link #generate} works them out with the region.
+     *
+     * @param painted whether the region has the far model's texels
+     * @throws BadModelException when a model or texture does not read
+     */
+    public static LayoutKey.Keys layout(PackGun gun, boolean painted) {
+        RegionWork work = RegionWork.unpaused();
+        GunInputs in = gun.files();
+        int[] size = TextureAlpha.size(in.texture());
+        JsonObject far = painted ? far(in, work) : null;
+        int[] farSize = far == null ? new int[2] : TextureAlpha.size(in.farTexture());
+        return LayoutKey.of(BoxUv.perFace(in.geometry(work), work), size[0], size[1], far, farSize[0], farSize[1]);
+    }
+
     /** The far model's geometry; null when there is none, or not one that reads. */
     @Nullable
     private static JsonObject far(GunInputs in, RegionWork work) {
