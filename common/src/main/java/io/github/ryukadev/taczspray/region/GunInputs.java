@@ -76,6 +76,15 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
         @Nullable
         byte[] pack(String path, int maxBytes);
 
+        /**
+         * The file at {@code path} under the packs' {@code assets/<namespace>/}, or null when there is none: for guns of
+         * other gun packs ({@link PackGun}). The default gun pack's guns are read through {@link #pack(String, int)}.
+         */
+        @Nullable
+        default byte[] pack(String namespace, String path, int maxBytes) {
+            return namespace.equals(NAMESPACE) ? pack(path, maxBytes) : null;
+        }
+
         /** The file {@code name} among TaCZ's own animations ({@code assets/tacz/animations/}), or null. */
         @Nullable
         byte[] internalAnimation(String name, int maxBytes);

@@ -1,0 +1,191 @@
+package io.github.ryukadev.taczspray.region;
+
+import com.google.gson.JsonObject;
+
+import javax.annotation.Nullable;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Consumer;
+
+/**
+ * A region of a gun the mod has no rules for ({@link PackGun}), made as {@link RegionGenerator} makes the default
+ * guns', once it is settled which bones are painted. For the shell that is the first of these there is: what an override
+ * file says ({@link OverrideFile}), what the bones' names tell ({@link ShellGuess}), the whole gun. A gun of which
+ * nothing at all can be painted, or whose files do not read, is refused with a {@link BadModelException}: the same on
+ * every machine and every time, so that it need be found out once only.
+ *
+ * <p>The longer magazines' own texels are not made: only a finish painted by hand has any use for them, and none is
+ * for such a gun.
+ */
+public final class PackRegions {
+    /**
+     * A gun showing fewer pixels of its texture than this has its colours from a few swatches, each on parts all over
+     * it: no pattern can be painted there. One an override file speaks for is painted as long as anything of it shows.
+     */
+    static final int LEAST_TEXELS = 256;
+
+    private PackRegions() {
+    }
+
+    /**
+     * What decides the region besides the gun's files, for its cache key. The guess is in every shell's, one an override
+     * writes included: an override that does not fit the model falls back on it.
+     */
+    public static String rules(@Nullable OverrideFile.Gun override, GunSpec.Cover cover) {
+        boolean guessed = cover == GunSpec.Cover.SHELL && (override == null || override.painted());
+        return "pack" + (override == null ? "" : " " + override.rules())
+                + (guessed ? " guess " + ShellGuess.VERSION : "");
+    }
+
+    /** How a gun's painted bones were settled. */
+    public enum By {
+        OVERRIDE, GUESS, WHOLE
+    }
+
+    /** The bones painted, and how they were settled. */
+    record Chosen(GunSpec.Region region, By by) {
+    }
+
+    /**
+     * @param said what the player's log should have: a part of the override that does not fit the model
+     * @throws BadModelException        when the gun cannot be painted
+     * @throws RegionWork.TooMuch       (a {@link BadModelException}) past {@link RegionLimits}
+     * @throws RegionCheckpoint.Stopped when the checkpoint gives the region up
+     */
+    public static RegionGenerator.Bins generate(PackGun gun, @Nullable OverrideFile.Gun override, GunSpec.Cover cover,
+                                                Consumer<String> said, RegionWork work) {
+        if (override != null && !override.painted()) {
+            throw new BadModelException("an override file says it is not painted");
+        }
+        GunInputs in = gun.files();
+        JsonObject geometry = BoxUv.perFace(in.geometry(work), work);
+        TextureAlpha alpha = TextureAlpha.read(in.texture(), work);
+        Chosen chosen = choose(geometry, override, cover, said, work);
+        JsonObject far = far(in, work);
+        Set<String> moving = gun.moving(geometry, far, work);
+        int least = override != null ? 1 : LEAST_TEXELS;
+        PaintRegion.Result near = null;
+        if (cover == GunSpec.Cover.SHELL) {
+            try {
+                near = mark(alpha, geometry, chosen.region(), moving, work);
+            } catch (RegionWork.TooMuch e) {
+                throw e;
+            } catch (BadModelException e) {
+                // none of its faces shows on the texture; whatever else it may be is so of the whole gun too
+            }
+            if (near == null || near.texels().size() < least) {
+                near = null;
+                chosen = choose(geometry, override, GunSpec.Cover.FULL, said, work);
+            }
+        }
+        if (near == null) {
+            near = mark(alpha, geometry, chosen.region(), moving, work);
+        }
+        if (near.texels().size() < least) {
+            throw new BadModelException("nothing of it can be painted: it shows fewer than " + least
+                    + " pixels of its texture");
+        }
+        GunSpec.Region region = chosen.region();
+        byte[] main = TexelsWriter.write(near.texels(), alpha.width(), alpha.height(), near.texelSize(),
+                alpha.width() / PaintRegion.textureWidth(geometry), work);
+        near = null;
+
+        byte[] lod = null;
+        int[] farSize = {0, 0};
+        if (far != null) {
+            try {
+                TextureAlpha farAlpha = TextureAlpha.read(in.farTexture(), work);
+                Set<Integer> faces = LodMap.map(geometry, far, region,
+                        override == null || cover != GunSpec.Cover.SHELL ? null : override.lod(), work);
+                PaintRegion.Result r = PaintRegion.mark(farAlpha, far, PaintRegion.Selection.faces(faces, moving),
+                        work);
+                lod = TexelsWriter.write(r.texels(), farAlpha.width(), farAlpha.height(), r.texelSize(),
+                        farAlpha.width() / PaintRegion.textureWidth(far), work);
+                farSize = new int[]{farAlpha.width(), farAlpha.height()};
+            } catch (RegionWork.TooMuch e) {
+                throw e;
+            } catch (BadModelException e) {
+                // the gun is drawn plain at a distance, and painted near
+                said.accept("its far model is not painted: " + e.getMessage());
+                far = null;
+            }
+        }
+        return new RegionGenerator.Bins(main, lod, null,
+                LayoutKey.of(geometry, alpha.width(), alpha.height(), far, farSize[0], farSize[1]));
+    }
+
+    private static PaintRegion.Result mark(TextureAlpha alpha, JsonObject geometry, GunSpec.Region region,
+                                           Set<String> moving, RegionWork work) {
+        return PaintRegion.mark(alpha, geometry,
+                PaintRegion.Selection.bones(region.include(), region.exclude(), moving), work);
+    }
+
+    /** The far model's geometry; null when there is none, or not one that reads. */
+    @Nullable
+    private static JsonObject far(GunInputs in, RegionWork work) {
+        try {
+            JsonObject far = in.farGeometry(work);
+            return far == null ? null : BoxUv.perFace(far, work);
+        } catch (RegionWork.TooMuch e) {
+            throw e;
+        } catch (BadModelException e) {
+            return null;
+        }
+    }
+
+    static Chosen choose(JsonObject geometry, @Nullable OverrideFile.Gun override, GunSpec.Cover cover,
+                         Consumer<String> said, RegionWork work) {
+        List<Face> faces = ModelFaces.load(geometry, work);
+        if (cover == GunSpec.Cover.SHELL) {
+            if (override != null && override.shell() != null) {
+                String why = unfit(geometry, faces, override.shell());
+                if (why == null) {
+                    return new Chosen(override.shell(), By.OVERRIDE);
+                }
+                said.accept("the override file's \"shell\" is not used: " + why);
+            }
+            ShellGuess.Guess guess = ShellGuess.guess(geometry, faces);
+            if (guess != null) {
+                return new Chosen(guess.shell(), By.GUESS);
+            }
+        }
+        List<String> roots = GunSpec.roots(geometry);
+        if (override != null && override.bare() != null) {
+            GunSpec.Region whole = new GunSpec.Region(roots, override.bare());
+            String why = unfit(geometry, faces, whole);
+            if (why == null) {
+                return new Chosen(whole, By.OVERRIDE);
+            }
+            said.accept("the override file's \"full\" is not used: " + why);
+        }
+        GunSpec.Region whole = new GunSpec.Region(roots, List.of());
+        String why = unfit(geometry, faces, whole);
+        if (why != null) {
+            throw new BadModelException("nothing of it can be painted: " + why);
+        }
+        return new Chosen(whole, By.WHOLE);
+    }
+
+    /** Why the bones cannot be a region of this model; null when they can. */
+    @Nullable
+    private static String unfit(JsonObject geometry, List<Face> faces, GunSpec.Region region) {
+        Set<String> names = new java.util.HashSet<>();
+        ModelFaces.bones(geometry).forEach(b -> names.add(ModelFaces.name(b)));
+        Set<String> missing = new TreeSet<>(region.include());
+        missing.addAll(region.exclude());
+        missing.removeAll(names);
+        if (!missing.isEmpty()) {
+            String some = missing.size() > 5 ? List.copyOf(missing).subList(0, 5) + " and " + (missing.size() - 5)
+                    + " more" : missing.toString();
+            return "the model has no bones " + some;
+        }
+        Set<String> painted = GunSpec.paintedBones(geometry, region);
+        for (Face f : faces) {
+            if (painted.contains(f.bone())) {
+                return null;
+            }
+        }
+        return "none of its bones has a face";
+    }
+}

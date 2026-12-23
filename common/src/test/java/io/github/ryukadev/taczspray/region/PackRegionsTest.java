@@ -1,0 +1,248 @@
+package io.github.ryukadev.taczspray.region;
+
+import com.google.gson.JsonObject;
+import io.github.ryukadev.taczspray.client.SkinTexels;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** How a gun of another gun pack comes to be painted: as an override says, as its bones tell, whole, or not. */
+class PackRegionsTest {
+    /** A gun whose bones say what they are: the body and stock are its shell. */
+    private static final String NAMED = PackGuns.model("root - 0", "body root 20", "stock root 10", "barrel root 12",
+            "front_sight barrel 2", "magazine root 6", "bullet_in_mag magazine 3", "lefthand_pos root 0");
+    /** One whose bones say nothing. */
+    private static final String UNNAMED = PackGuns.model("group root2 0", "root2 - 0", "group2 group 20",
+            "bone3 group 12");
+    private final List<String> said = new ArrayList<>();
+
+    private static OverrideFile.Gun override(String entry) {
+        OverrideFile.Gun gun = OverrideFile.read(("{\"pack:m4\": " + entry + "}").getBytes(StandardCharsets.UTF_8),
+                why -> {
+                    throw new AssertionError(why);
+                }).get("pack:m4");
+        assertNotNull(gun);
+        return gun;
+    }
+
+    private PackRegions.Chosen choose(String model, String entry, GunSpec.Cover cover) {
+        said.clear();
+        JsonObject g = PackGuns.read(PackGuns.gun("m4", model), "m4").files().geometry();
+        return PackRegions.choose(g, entry == null ? null : override(entry), cover, said::add, RegionWork.unpaused());
+    }
+
+    private static List<String> painted(String model, PackRegions.Chosen c) {
+        JsonObject g = PackGuns.read(PackGuns.gun("m4", model), "m4").files().geometry();
+        return new ArrayList<>(new TreeSet<>(GunSpec.paintedBones(g, c.region())));
+    }
+
+    @Test
+    void theShellIsToldFromTheBonesNames() {
+        PackRegions.Chosen c = choose(NAMED, null, GunSpec.Cover.SHELL);
+        assertEquals(PackRegions.By.GUESS, c.by());
+        assertEquals(List.of("barrel", "magazine"), c.region().exclude(), "not what is under them besides");
+        assertEquals(List.of("body", "root", "stock"), painted(NAMED, c));
+        c = choose(NAMED, null, GunSpec.Cover.FULL);
+        assertEquals(PackRegions.By.WHOLE, c.by());
+        assertEquals(List.of("barrel", "body", "front_sight", "magazine", "root", "stock"), painted(NAMED, c),
+                "all but what TaCZ shows by animation");
+        assertEquals(List.of(), said);
+    }
+
+    @Test
+    void aGunWhoseBonesSayNothingIsPaintedWhole() {
+        PackRegions.Chosen c = choose(UNNAMED, null, GunSpec.Cover.SHELL);
+        assertEquals(PackRegions.By.WHOLE, c.by());
+        assertEquals(List.of("bone3", "group", "group2", "root2"), painted(UNNAMED, c));
+        // next to nothing left of it: the names mean something else
+        String odd = PackGuns.model("root - 1", "mag_a root 20", "rail_b root 20", "bolt_c root 20");
+        assertEquals(PackRegions.By.WHOLE, choose(odd, null, GunSpec.Cover.SHELL).by());
+    }
+
+    /** A shotgun called mag7, all of it under a bone of that name. */
+    @Test
+    void theBoneThatHoldsTheGunIsTheGunWhateverItIsCalled() {
+        String mag7 = PackGuns.model("root - 0", "mag7 root 0", "body mag7 20", "barrel mag7 9", "magazine mag7 5");
+        PackRegions.Chosen c = choose(mag7, null, GunSpec.Cover.SHELL);
+        assertEquals(PackRegions.By.GUESS, c.by());
+        assertEquals(List.of("body", "mag7", "root"), painted(mag7, c));
+    }
+
+    @Test
+    void whatAnOverrideSaysComesFirst() {
+        String entry = "{\"shell\": {\"include\": [\"stock\", \"barrel\"], \"exclude\": [\"front_sight\"]}, "
+                + "\"full\": {\"exclude\": [\"magazine\"]}}";
+        PackRegions.Chosen c = choose(NAMED, entry, GunSpec.Cover.SHELL);
+        assertEquals(PackRegions.By.OVERRIDE, c.by());
+        assertEquals(List.of("barrel", "stock"), painted(NAMED, c));
+        c = choose(NAMED, entry, GunSpec.Cover.FULL);
+        assertEquals(PackRegions.By.OVERRIDE, c.by());
+        assertEquals(List.of("barrel", "body", "front_sight", "root", "stock"), painted(NAMED, c));
+        // one that says nothing of the shell leaves it to the names
+        assertEquals(PackRegions.By.GUESS, choose(NAMED, "{\"full\": {\"exclude\": []}}", GunSpec.Cover.SHELL).by());
+        assertEquals(List.of(), said);
+    }
+
+    @Test
+    void anOverrideThatDoesNotFitTheModelIsSaidAndTheNextStepTaken() {
+        PackRegions.Chosen c = choose(NAMED, "{\"shell\": {\"include\": [\"receiver\"]}}", GunSpec.Cover.SHELL);
+        assertEquals(PackRegions.By.GUESS, c.by());
+        assertEquals(1, said.size());
+        assertTrue(said.get(0).contains("receiver"), said.get(0));
+        c = choose(UNNAMED, "{\"shell\": {\"include\": [\"group\"], \"exclude\": [\"group\"]}}", GunSpec.Cover.SHELL);
+        assertEquals(PackRegions.By.WHOLE, c.by());
+        assertEquals(1, said.size());
+        c = choose(NAMED, "{\"full\": {\"exclude\": [\"nowhere\"]}}", GunSpec.Cover.FULL);
+        assertEquals(PackRegions.By.WHOLE, c.by());
+        assertEquals(1, said.size());
+    }
+
+    @Test
+    void aGunWithNothingToPaintIsRefused() {
+        for (String model : new String[]{PackGuns.model("root - 0"), PackGuns.model("root - 0", "bullet_a root 9"),
+                "{}", "{\"format_version\": \"1.10.0\", \"geometry.model\": {\"bones\": []}}",
+                "{\"minecraft:geometry\": [{\"description\": {\"texture_width\": 64}, \"bones\": [{\"name\": "
+                        + "\"root\", \"poly_mesh\": {}}]}]}",
+                PackGuns.model("root - 9").replace("\"uv\": {", "\"uv\": 3, \"was\": {")}) {
+            PackGun g = PackGuns.read(PackGuns.gun("m4", model), "m4");
+            for (GunSpec.Cover cover : GunSpec.Cover.values()) {
+                assertThrows(BadModelException.class, () -> PackRegions.generate(g, null, cover, said::add,
+                        RegionWork.unpaused()), model);
+            }
+        }
+        // one the texture is clear all over
+        PackGuns.Pack clear = PackGuns.gun("m4", NAMED).put("pack:textures/gun/uv/m4.png", PackGuns.png(64, 0));
+        assertThrows(BadModelException.class, () -> PackRegions.generate(PackGuns.read(clear, "m4"), null,
+                GunSpec.Cover.FULL, said::add, RegionWork.unpaused()));
+        // and one an override says to leave
+        assertThrows(BadModelException.class, () -> PackRegions.generate(PackGuns.read(PackGuns.gun("m4", NAMED), "m4"),
+                override("false"), GunSpec.Cover.FULL, said::add, RegionWork.unpaused()));
+        assertEquals(List.of(), said, "a refusal is the caller's to say, once for the gun");
+    }
+
+    /** The guess (or an override) names bones, and only the texture tells that nothing shows on them. */
+    @Test
+    void aShellTheTextureIsClearOnGivesWayToTheWholeGun() {
+        PackGun g = PackGuns.read(PackGuns.gun("m4", NAMED).put("pack:textures/gun/uv/m4.png",
+                PackGuns.png(256, 48, 64, 0xff808080)), "m4");
+        byte[] whole = PackRegions.generate(g, null, GunSpec.Cover.FULL, said::add, RegionWork.unpaused()).main();
+        for (String entry : new String[]{null, "{\"shell\": {\"include\": [\"stock\"]}}"}) {
+            assertArrayEquals(whole, PackRegions.generate(g, entry == null ? null : override(entry),
+                    GunSpec.Cover.SHELL, said::add, RegionWork.unpaused()).main(), "the barrel's row alone is there");
+        }
+        assertEquals(List.of(), said);
+    }
+
+    /** One whose colours come from a few pixels, each on parts all over it, has no room for a pattern. */
+    @Test
+    void aGunOfAFewSwatchesIsLeftUnlessAnOverrideSpeaksForIt() {
+        PackGun g = PackGuns.read(PackGuns.gun("m4", NAMED).put("pack:textures/gun/uv/m4.png",
+                PackGuns.png(64, 0xff808080)), "m4");
+        for (GunSpec.Cover cover : GunSpec.Cover.values()) {
+            assertThrows(BadModelException.class, () -> PackRegions.generate(g, null, cover, said::add,
+                    RegionWork.unpaused()));
+            assertNotNull(PackRegions.generate(g, override("{\"full\": {\"exclude\": []}}"), cover, said::add,
+                    RegionWork.unpaused()).main());
+        }
+        assertEquals(List.of(), said);
+    }
+
+    @Test
+    void aGunWithBoxUvIsPainted() throws IOException {
+        String box = NAMED.replaceAll("\"uv\": \\{\"north\": \\{\"uv\": (\\[[^]]*]).*?\\}\\}", "\"uv\": $1");
+        assertTrue(!box.contains("north") && box.contains("\"uv\": [0, 4]"), box);
+        RegionGenerator.Bins b = PackRegions.generate(PackGuns.read(PackGuns.gun("m4", box), "m4"), null,
+                GunSpec.Cover.SHELL, said::add, RegionWork.unpaused());
+        SkinTexels t = SkinTexels.read(new ByteArrayInputStream(b.main()), b.main().length);
+        assertEquals(256, t.width);
+        assertNotNull(b.layout());
+    }
+
+    @Test
+    void aFarModelThatDoesNotReadIsDrawnPlainAndTheGunPainted() {
+        String display = "{\"model\": \"pack:gun/m4_geo\", \"texture\": \"pack:gun/uv/m4\", \"lod\": {\"model\": "
+                + "\"pack:gun/far\", \"texture\": \"pack:gun/uv/m4\"}}";
+        PackGuns.Pack p = PackGuns.gun("m4", NAMED).put("pack:display/guns/m4_display.json", display)
+                .put("pack:geo_models/gun/far.json", NAMED);
+        RegionGenerator.Bins whole = PackRegions.generate(PackGuns.read(p, "m4"), null, GunSpec.Cover.SHELL,
+                said::add, RegionWork.unpaused());
+        assertNotNull(whole.lod());
+        assertNull(whole.mags());
+        for (String far : new String[]{"{}", "not json", PackGuns.model("root - 0"),
+                PackGuns.model("root - 9").replace("\"uv\": {", "\"uv\": 3, \"was\": {")}) {
+            p.put("pack:geo_models/gun/far.json", far);
+            RegionGenerator.Bins b = PackRegions.generate(PackGuns.read(p, "m4"), null, GunSpec.Cover.SHELL,
+                    said::add, RegionWork.unpaused());
+            assertNull(b.lod(), far);
+            assertArrayEquals(whole.main(), b.main(), far);
+        }
+    }
+
+    /**
+     * The gun packs' way and the default guns' come to the same bytes where both can read a gun and are told the same
+     * shell: only what is painted is settled differently, never how.
+     */
+    @Test
+    void aGunBothWaysReadComesOutTheSameEitherWay() {
+        OverrideFile.Gun shell = override("{\"shell\": {\"include\": [\"body\"], \"exclude\": [\"bolt\"]}}");
+        int refused = 0;
+        for (int seed = 1; seed <= 12; seed++) {
+            GunInputs in = RegionFixtures.gun(seed);
+            PackGun gun = new PackGun(in, "pack:fixture_display", "pack:near.png", "pack:far.png", false);
+            for (GunSpec.Cover cover : GunSpec.Cover.values()) {
+                RegionGenerator.Bins want;
+                try {
+                    want = RegionGenerator.generate(in, RegionFixtures.spec(), cover, "1.2.0");
+                } catch (BadModelException e) {
+                    refused++;
+                    continue;
+                }
+                RegionGenerator.Bins got = PackRegions.generate(gun, shell, cover, said::add, RegionWork.unpaused());
+                assertArrayEquals(want.main(), got.main(), seed + " " + cover);
+                assertArrayEquals(want.lod(), got.lod(), seed + " " + cover);
+                assertEquals(want.layout(), got.layout());
+            }
+        }
+        assertTrue(refused < 12, refused + " made-up guns were refused");
+    }
+
+    @Test
+    void whatDecidesTheRegionIsInItsKey() {
+        Map<String, String> rules = new LinkedHashMap<>();
+        for (GunSpec.Cover cover : GunSpec.Cover.values()) {
+            rules.put(cover + " none", PackRegions.rules(null, cover));
+            rules.put(cover + " false", PackRegions.rules(override("false"), cover));
+            rules.put(cover + " shell", PackRegions.rules(override("{\"shell\": {\"include\": [\"a\"]}}"), cover));
+            rules.put(cover + " other", PackRegions.rules(override("{\"shell\": {\"include\": [\"b\"]}}"), cover));
+        }
+        assertNotEquals(rules.get("SHELL none"), rules.get("SHELL shell"));
+        assertNotEquals(rules.get("SHELL shell"), rules.get("SHELL other"));
+        assertNotEquals(rules.get("FULL none"), rules.get("FULL false"));
+        // a new guess makes the shells of these guns again, and nothing else
+        String guess = "guess " + ShellGuess.VERSION;
+        assertTrue(rules.get("SHELL none").contains(guess));
+        assertTrue(rules.get("SHELL shell").contains(guess), "it may fall back on the guess");
+        assertTrue(!rules.get("FULL none").contains(guess));
+        // no default gun's rules are written so: theirs are an entry of guns.json
+        GunSpec shipped = GunSpec.shipped();
+        for (String gun : shipped.guns()) {
+            assertTrue(shipped.rules(gun).startsWith("{"), gun);
+        }
+        rules.values().forEach(r -> assertTrue(r.startsWith("pack"), r));
+    }
+}
