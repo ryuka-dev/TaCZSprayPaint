@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -89,6 +90,29 @@ class PackGunLooksTest {
         assertEquals(facts.table().looksOn(M4), read.looksOn(M4));
         assertEquals(facts.table().hashCode(), read.hashCode());
         assertFalse(facts.table().equals(LookTable.of(finishes, facts.typeOf())));
+    }
+
+    /** What is sent when the whole does not fit: the mod's own guns lose nothing. */
+    @Test
+    void withoutThoseGunsTheRestIsAsItWas() {
+        Map<String, String> guns = new LinkedHashMap<>();
+        guns.put("tacz:ak47", "rifle");
+        guns.put("tacz:m4a1", "rifle");
+        guns.put("pack:m4", "rifle");
+        guns.put("pack:odd", "launcher");
+        LookTable all = UnlockFacts.of(finishes, guns, PackPatterns.looks(List.of())).table();
+        assertEquals(Set.of("pack:m4", "pack:odd"), all.packGuns());
+        LookTable less = all.withoutPackGuns();
+        assertEquals(Set.of(), less.packGuns());
+        assertNull(less.typeOf("pack:odd"));
+        for (String gun : List.of("tacz:ak47", "tacz:m4a1")) {
+            assertEquals(all.looksOn(gun), less.looksOn(gun));
+            assertEquals("rifle", less.typeOf(gun));
+        }
+        assertEquals(Set.of(), less.looksOn("pack:m4"));
+        assertSame(less, less.withoutPackGuns());
+        assertEquals(less, UnlockWire.decodeTable(UnlockWire.encodeTable(less)));
+        assertTrue(UnlockWire.encodeTable(less).length < UnlockWire.encodeTable(all).length);
     }
 
     /** A thousand guns more cost their names, not every look on every one of them. */

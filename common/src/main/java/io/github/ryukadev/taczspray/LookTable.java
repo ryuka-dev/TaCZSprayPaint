@@ -406,6 +406,16 @@ public final class LookTable {
         return packGuns;
     }
 
+    /** This table with none of the {@link #packGuns}: where the whole is more than a message holds. */
+    public LookTable withoutPackGuns() {
+        if (packGuns.isEmpty()) {
+            return this;
+        }
+        Map<String, String> types = new LinkedHashMap<>(typeOf);
+        types.keySet().removeAll(packGuns);
+        return new LookTable(types, looks);
+    }
+
     /** The looks that go on {@link #packGuns}. */
     public Set<String> packLooks() {
         return packLooks;

@@ -11,6 +11,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
+import javax.annotation.Nullable;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -18,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Server to client, on joining and after every {@code /reload}: the names of the server owner's series, so that a
@@ -49,6 +51,9 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
      * ({@code CatalogMessageTest}).
      */
     public static final int MOST = UnlockWire.BUDGET;
+    /** What it comes to when the table is not sent. */
+    public static final String NO_TABLE = ". Players' random looks have nothing to pick from on any client until the "
+            + "server has fewer guns or looks";
     /** The table read at most: the whole message's bound. */
     public static final int MAX_TABLE = MOST;
 
@@ -102,31 +107,51 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
     }
 
     /**
-     * The catalog to send, with the table when it fits: a table too large by itself, or with the rest, is left out (only
-     * a table of thousands of guns would be; random picks then have nothing to pick from, but the catalog still goes,
-     * where a message over the game's bound would not go at all, and a player could not join).
+     * The catalog to send, with the table when it fits. One too large by itself, or with the rest, goes without the
+     * guns of other gun packs, and if that is too large still, not at all (only a table of thousands of guns would be;
+     * random picks then have nothing to pick from, but the catalog still goes, where a message over the game's bound
+     * would not go at all, and a player could not join).
+     *
+     * @param less the table without those guns, null when it has none; asked for only when the whole does not fit
      */
     public static CatalogMessage of(Map<String, Series> series, Set<String> custom, double[] bands, Mode mode,
-                                    byte[] table, Consumer<String> problems) {
+                                    byte[] table, Supplier<byte[]> less, Consumer<String> problems) {
         Map<String, Map<String, String>> names = new LinkedHashMap<>();
         series.forEach((id, s) -> names.put(id, s.names()));
-        return fitted(names, custom, bands, mode, table, problems);
+        return fitted(names, custom, bands, mode, table, less, problems);
     }
 
     static CatalogMessage fitted(Map<String, Map<String, String>> names, Set<String> custom, double[] bands, Mode mode,
-                                 byte[] table, Consumer<String> problems) {
+                                 byte[] table, Supplier<byte[]> less, Consumer<String> problems) {
+        CatalogMessage alone = new CatalogMessage(names, custom, bands, mode, new byte[0]);
+        int room = MOST - alone.size();
+        if (table.length == 0) {
+            return alone;
+        }
+        CatalogMessage whole = with(alone, table);
+        if (whole != null) {
+            return whole;
+        }
+        String problem = "the table of which guns each look goes on is " + table.length + " bytes, more than there is "
+                + "room for in a message beside the rest (" + room + ")";
+        byte[] fewer = less.get();
+        CatalogMessage without = fewer == null ? null : with(alone, fewer);
+        if (without != null) {
+            problems.accept(problem + ": sent without the guns of other gun packs, which show no finish then");
+            return without;
+        }
+        problems.accept(problem + ": sent without it" + NO_TABLE);
+        return alone;
+    }
+
+    /** The catalog with this table; null when that is more than a message holds. */
+    @Nullable
+    private static CatalogMessage with(CatalogMessage alone, byte[] table) {
         if (table.length > MAX_TABLE) {
-            problems.accept("the table of which guns each look goes on is " + table.length + " bytes, more than a "
-                    + "message holds: sent without it");
-            return new CatalogMessage(names, custom, bands, mode, new byte[0]);
+            return null;
         }
-        CatalogMessage whole = new CatalogMessage(names, custom, bands, mode, table);
-        if (table.length > 0 && whole.size() > MOST) {
-            problems.accept("the catalog with the table of which guns each look goes on is " + whole.size()
-                    + " bytes, more than a message holds: sent without the table");
-            return new CatalogMessage(names, custom, bands, mode, new byte[0]);
-        }
-        return whole;
+        CatalogMessage m = new CatalogMessage(alone.series, alone.custom, alone.bands, alone.mode, table);
+        return m.size() > MOST ? null : m;
     }
 
     void encode(FriendlyByteBuf buf) {
