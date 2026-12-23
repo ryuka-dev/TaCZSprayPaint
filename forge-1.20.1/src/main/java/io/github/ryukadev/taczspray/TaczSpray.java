@@ -69,6 +69,8 @@ public final class TaczSpray {
             io.github.ryukadev.taczspray.dev.SwapCheck.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.HolderProbe.enabled()) {
             io.github.ryukadev.taczspray.dev.HolderProbe.start();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.PackGunCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.PackGunCheck.start();
         }
         if (MultiplayerCheck.enabled()) {
             MultiplayerCheck.start();

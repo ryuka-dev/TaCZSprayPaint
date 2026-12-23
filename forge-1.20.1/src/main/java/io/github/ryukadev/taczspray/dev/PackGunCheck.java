@@ -1,0 +1,439 @@
+package io.github.ryukadev.taczspray.dev;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import io.github.ryukadev.taczspray.Checks;
+import io.github.ryukadev.taczspray.FinishTables;
+import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.LookTable;
+import io.github.ryukadev.taczspray.Mode;
+import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.UnlockRecord;
+import io.github.ryukadev.taczspray.UnlockStore;
+import io.github.ryukadev.taczspray.client.ClientCatalog;
+import io.github.ryukadev.taczspray.client.ClientUnlocks;
+import io.github.ryukadev.taczspray.client.GunKeyTable;
+import io.github.ryukadev.taczspray.client.GunTextures;
+import io.github.ryukadev.taczspray.client.PackGuns;
+import io.github.ryukadev.taczspray.item.ModItems;
+import io.github.ryukadev.taczspray.region.GunSpec;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.GenericDirtMessageScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+
+import javax.annotation.Nullable;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+
+/**
+ * Development check, off unless the game is started with {@code -Dtaczspray.dev.thirdParty=...}: guns the mod has no
+ * finishes of its own for, in a singleplayer world. {@code minipack}: the three guns of the check's own small gun pack
+ * (its shell guessed, painted whole, not to be painted), against what each must come to; {@code all}: every such gun
+ * there is; or gun ids with commas between. In an unlock-mode world each is given to the player with a finish that
+ * paints the shell chosen for it, then with one that paints the whole gun ({@code -Dtaczspray.dev.thirdParty.looks=
+ * <one>,<other>}), waited for until it is drawn so or known not to be painted, and photographed: in the hand with
+ * each, then in third person (TaCZ's far model, unless its LOD distance is raised), as {@code
+ * taczspray-thirdparty-<n>-<gun>-<shot>.png}.
+ *
+ * <p>With {@code minipack} the pack's index is then changed as another server's would be (one gun drawn from another
+ * display file, one new, one gone), the world left and joined again, and what is drawn must be the new index's. In a
+ * spray-mode world nothing at all is done for these guns, and a can leaves them as they are.
+ *
+ * <p>Lines start {@code [thirdparty]}, verdicts {@code [check]}; then the game quits. Not part of the mod's behaviour.
+ */
+public final class PackGunCheck {
+    public static final String PROPERTY = "taczspray.dev.thirdParty";
+    private static final String MINIPACK = "minipack";
+    private static final String GUESSED = "minipack:guessed";
+    private static final String WHOLE = "minipack:whole";
+    private static final String LEGACY = "minipack:legacy";
+    private static final String OTHER = "minipack:other";
+    private static final String[] LOOKS = System.getProperty(PROPERTY + ".looks", "tartan,hazard").split(",");
+    /** Ticks in the world before anything, and at most until the client has the server's table. */
+    private static final int SETTLE = 60;
+    private static final int WAIT = 1200;
+    /** Ticks a gun may take to be drawn with its finish (or to be known not to be), and then before it is photographed. */
+    private static final int PATIENCE = 400;
+    private static final int STEADY = 12;
+
+    /** One gun held with one look: what came of it. */
+    private record Step(String gun, String look, boolean full, String shot) {
+    }
+
+    private enum End {
+        PAINTED, UNSUPPORTED, NOT_IN_TIME
+    }
+
+    private final String which = System.getProperty(PROPERTY);
+    private final Checks checks = new Checks(TaczSpray.LOG::info);
+    private final List<Step> steps = new ArrayList<>();
+    private final Map<String, End> ends = new HashMap<>();
+    private final Map<String, Integer> painted = new HashMap<>();
+    private int ticks = -1;
+    private int at = -1;
+    /** Ticks into the step, and since its end was known. */
+    private int in;
+    private int after;
+    @Nullable
+    private End end;
+    /** The second world: the index is another. */
+    private boolean second;
+    private String rejoin;
+    /** A finish's name of the first world's. */
+    private String old;
+    /** What the first world's guns came to. */
+    private Map<String, Integer> first = Map.of();
+    private int fov = 70;
+    private CompletableFuture<Boolean> asked;
+
+    private PackGunCheck() {
+    }
+
+    public static boolean enabled() {
+        return System.getProperty(PROPERTY) != null;
+    }
+
+    public static void start() {
+        CleanHud.start();
+        MinecraftForge.EVENT_BUS.addListener(new PackGunCheck()::tick);
+    }
+
+    private void tick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (rejoin != null && mc.level == null) {
+            String world = rejoin;
+            rejoin = null;
+            log("joining {} again", world);
+            mc.createWorldOpenFlows().loadLevel(new TitleScreen(), world);
+            return;
+        }
+        if (mc.player == null || mc.level == null || rejoin != null) {
+            return;
+        }
+        ticks++;
+        try {
+            step(mc);
+        } catch (RuntimeException | IOException e) {
+            TaczSpray.LOG.error("[thirdparty] the check threw", e);
+            checks.check("the check ran through", false, e);
+            finish(mc);
+        }
+    }
+
+    private void step(Minecraft mc) throws IOException {
+        if (ticks < SETTLE) {
+            return;
+        }
+        if (at < 0) {
+            begin(mc);
+            return;
+        }
+        if (at < steps.size()) {
+            one(mc, steps.get(at));
+            return;
+        }
+        if (ClientCatalog.mode() == Mode.SPRAY) {
+            spray(mc);
+        } else if (!second && MINIPACK.equals(which)) {
+            judge();
+            anotherServer(mc);
+        } else {
+            if (second) {
+                judgeSecond();
+            } else {
+                judgeAny();
+            }
+            finish(mc);
+        }
+    }
+
+    private void begin(Minecraft mc) {
+        LookTable table = ClientUnlocks.projection().table();
+        boolean unlock = ClientCatalog.mode() == Mode.UNLOCK;
+        if (unlock && table.packGuns().isEmpty() && ticks < WAIT) {
+            return;   // the server's table is on its way
+        }
+        CleanHud.hide(true);
+        if (!unlock) {
+            if (ClientCatalog.mode() == null && ticks < WAIT) {
+                return;
+            }
+            at = 0;
+            return;
+        }
+        Set<String> guns = new TreeSet<>(MINIPACK.equals(which) ? Set.of(GUESSED, WHOLE, second ? OTHER : LEGACY)
+                : "all".equals(which) ? table.packGuns() : Set.of(which.split(",")));
+        log("{} guns of other gun packs on the server's table, {} looks go on them", table.packGuns().size(),
+                table.packLooks().size());
+        if (MINIPACK.equals(which)) {
+            Set<String> mine = new TreeSet<>(table.packGuns());
+            mine.removeIf(g -> !g.startsWith(MINIPACK + ":"));
+            checks.check(name("the table has the pack's guns"), mine.equals(guns), mine);
+        }
+        boolean ours = table.packGuns().stream().anyMatch(FinishTables.current()::paints);
+        checks.check(name("no gun of the finish table's is among them"), !ours, table.packGuns().size() + " guns");
+        for (String gun : guns) {
+            if (!DevGuns.exists(gun)) {
+                checks.check(name(gun + " is a gun here"), false, "not in TaCZ's index");
+                continue;
+            }
+            String shot = (second ? "second-" : "") + String.format("%03d-", steps.size() / 2 + 1)
+                    + gun.replace(':', '-').replace('/', '-');
+            steps.add(new Step(gun, LOOKS[0], false, shot + "-shell"));
+            steps.add(new Step(gun, LOOKS[1], true, shot + "-full"));
+        }
+        at = 0;
+        in = 0;
+    }
+
+    private void one(Minecraft mc, Step s) {
+        if (in == 0) {
+            end = null;
+            after = 0;
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+            asked = onServer(mc, player -> {
+                UnlockStore.change(player.getUUID(), r -> r.unlock(s.look()).withGun(s.gun(),
+                        new UnlockRecord.Look(s.look())));
+                player.setItemInHand(InteractionHand.MAIN_HAND, DevGuns.make(s.gun()));
+            });
+        }
+        in++;
+        if (!asked.isDone()) {
+            return;
+        }
+        ItemStack held = mc.player.getMainHandItem();
+        if (in == 5) {
+            GunTextures.note(true);   // what was drawn before the change does not count
+        }
+        if (end == null) {
+            GunTextures.Seen seen = in < 8 ? null : GunTextures.seen();
+            GunKeyTable.Named named = seen == null || seen.finish() == null ? null : PackGuns.named(seen.finish());
+            boolean mine = named != null && named.gun().gun().equals(s.gun()) && named.look().equals(s.look())
+                    && s.gun().equals(FinishTables.gunId(held));
+            if (mine && seen.drawn()) {
+                end = End.PAINTED;
+                old = second ? old : seen.finish();
+            } else if (mine && PackGuns.unsupported(held)) {
+                end = End.UNSUPPORTED;
+            } else if (in >= PATIENCE) {
+                end = End.NOT_IN_TIME;
+            } else {
+                return;
+            }
+            GunSpec.Cover cover = s.full() ? GunSpec.Cover.FULL : GunSpec.Cover.SHELL;
+            int near = PackGuns.pixels(held, cover, false);
+            int far = PackGuns.pixels(held, cover, true);
+            ends.put(key(s), end);
+            painted.put(key(s), near);
+            painted.put(key(s) + " far", far);
+            log("{} with {} ({}): {} after {} ticks, {} pixels painted, {} of the far model's", s.gun(), s.look(),
+                    cover.key(), end, in, near, far);
+            return;
+        }
+        after++;
+        // the shot in the hand, and after the whole gun's one in third person: the camera facing the player
+        if (after == STEADY) {
+            shot(mc, s.shot());
+            if (!s.full()) {
+                next();
+            } else {
+                fov = mc.options.fov().get();
+                mc.options.fov().set(30);
+                mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+            }
+        } else if (after == 2 * STEADY) {
+            shot(mc, s.shot() + "-third");
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+            mc.options.fov().set(fov);
+            next();
+        }
+    }
+
+    private void next() {
+        GunTextures.note(false);
+        at++;
+        in = 0;
+    }
+
+    private String key(Step s) {
+        return s.gun() + (s.full() ? " full" : " shell");
+    }
+
+    private String name(String check) {
+        return (second ? "[second world] " : "") + check;
+    }
+
+    /** The mini pack's guns, each come to what it must. */
+    private void judge() {
+        judgeAny();
+        // an override file gives the whole one a shell (selftest.sh thirdparty with OVERRIDE=1)
+        boolean override = Files.isRegularFile(FinishTables.folder().resolve("guns").resolve("minipack.json"));
+        int shell = painted.getOrDefault(GUESSED + " shell", 0);
+        int full = painted.getOrDefault(GUESSED + " full", 0);
+        checks.check("a gun whose bones are named as parts has its shell painted, less than the whole of it",
+                shell > 0 && shell < full, shell + " of " + full);
+        checks.check("its far model is painted", painted.getOrDefault(GUESSED + " full far", 0) > 0,
+                painted.get(GUESSED + " full far"));
+        int one = painted.getOrDefault(WHOLE + " shell", 0);
+        int all = painted.getOrDefault(WHOLE + " full", 0);
+        checks.check(override ? "a gun an override file gives a shell has that painted"
+                : "a gun whose bones tell nothing is painted whole", all > 0 && (override ? one > 0 && one < all
+                : one == all), one + " of " + all);
+        checks.check("a gun whose model cannot be read is known not to be painted",
+                ends.get(LEGACY + " shell") == End.UNSUPPORTED && ends.get(LEGACY + " full") == End.UNSUPPORTED,
+                ends.get(LEGACY + " shell") + ", " + ends.get(LEGACY + " full"));
+    }
+
+    private void judgeAny() {
+        List<String> late = new ArrayList<>();
+        List<String> none = new ArrayList<>();
+        ends.forEach((k, e) -> {
+            if (e == End.NOT_IN_TIME) {
+                late.add(k);
+            } else if (e == End.UNSUPPORTED) {
+                none.add(k);
+            }
+        });
+        checks.check(name("every gun is drawn with its finish or known not to be"), late.isEmpty() && !ends.isEmpty(),
+                late.isEmpty() ? (ends.size() - none.size()) + " painted, not to be painted: " + new TreeSet<>(none)
+                        : "neither: " + new TreeSet<>(late));
+        ItemStack held = Minecraft.getInstance().player.getMainHandItem();
+        checks.check(name("nothing is written on the gun"), FinishTag.of(held) == null, FinishTag.of(held));
+    }
+
+    /** What a server with another version of the pack would send: the index is what a client is sent. */
+    private void anotherServer(Minecraft mc) throws IOException {
+        Path index = mc.gameDirectory.toPath().resolve("tacz").resolve(MINIPACK).resolve("data").resolve(MINIPACK)
+                .resolve("index").resolve("guns");
+        if (!Files.isDirectory(index)) {
+            checks.check("the pack is a folder to change", false, index);
+            finish(mc);
+            return;
+        }
+        JsonObject guessed = JsonParser.parseString(Files.readString(index.resolve("guessed.json"),
+                StandardCharsets.UTF_8)).getAsJsonObject();
+        Files.writeString(index.resolve("other.json"), guessed.toString(), StandardCharsets.UTF_8);
+        guessed.addProperty("display", "minipack:whole_display");
+        Files.writeString(index.resolve("guessed.json"), guessed.toString(), StandardCharsets.UTF_8);
+        Files.delete(index.resolve("legacy.json"));
+        log("the pack's index changed: {} drawn from {}'s display, {} new, {} gone", GUESSED, WHOLE, OTHER, LEGACY);
+        painted.forEach((k, n) -> log("in the first world {}: {}", k, n));
+        first = Map.copyOf(painted);
+        painted.clear();
+        ends.clear();
+        steps.clear();
+        at = -1;
+        ticks = -1;
+        second = true;
+        rejoin = System.getProperty(PROPERTY + ".world", "unlock");
+        mc.level.disconnect();
+        mc.clearLevel(new GenericDirtMessageScreen(Component.translatable("menu.savingLevel")));
+        checks.check("a finish's name of the server left is forgotten", old != null && PackGuns.named(old) == null, old);
+    }
+
+    private void judgeSecond() {
+        judgeAny();
+        same("the gun drawn from another display has that one's region", GUESSED + " full", WHOLE + " full");
+        same("so has its shell", GUESSED + " shell", WHOLE + " shell");
+        same("the new gun has the region of the display it is drawn from", OTHER + " full", GUESSED + " full");
+        same("so has its shell", OTHER + " shell", GUESSED + " shell");
+        checks.check(name("no name is given twice"), old != null && PackGuns.named(old) == null, old);
+    }
+
+    private void same(String check, String now, String then) {
+        int a = painted.getOrDefault(now, -1);
+        int b = first.getOrDefault(then, -2);
+        checks.check(name(check), a == b && a > 0, now + " " + a + ", " + then + " was " + b);
+    }
+
+    /** A spray-mode world: these guns are as they always were. */
+    private void spray(Minecraft mc) {
+        if (in == 0) {
+            asked = onServer(mc, player -> {
+                String gun = MINIPACK.equals(which) ? GUESSED : which.split(",")[0];
+                checks.check("spray mode: the finish table has nothing for the gun", !FinishTables.current().paints(gun)
+                        && FinishTables.current().roll(gun, player.getRandom()::nextDouble).isEmpty(), gun);
+                ItemStack can = new ItemStack(ModItems.SPRAY_CAN.get());
+                player.setItemInHand(InteractionHand.MAIN_HAND, can);
+                player.setItemInHand(InteractionHand.OFF_HAND, DevGuns.make(gun));
+                can.getItem().finishUsingItem(can, player.level(), player);
+                ItemStack left = player.getOffhandItem();
+                checks.check("spray mode: a can is not used up on it, and leaves it as it is",
+                        player.getMainHandItem().getCount() == 1 && FinishTag.of(left) == null,
+                        player.getMainHandItem() + ", " + FinishTag.of(left));
+                player.setItemInHand(InteractionHand.MAIN_HAND, left.copy());
+                player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            });
+            GunTextures.note(true);
+        }
+        if (++in < 100) {
+            return;
+        }
+        GunTextures.Seen seen = GunTextures.seen();
+        checks.check("spray mode: it is drawn as it is", seen != null && seen.finish() == null && !seen.drawn(), seen);
+        ItemStack held = mc.player.getMainHandItem();
+        checks.check("spray mode: nothing is worked out for it", !PackGuns.unsupported(held)
+                && PackGuns.pixels(held, GunSpec.Cover.SHELL, false) == -1
+                && PackGuns.pixels(held, GunSpec.Cover.FULL, false) == -1, FinishTables.gunId(held));
+        shot(mc, "spray");
+        finish(mc);
+    }
+
+    private void finish(Minecraft mc) {
+        at = Integer.MAX_VALUE;
+        ticks = Integer.MIN_VALUE;
+        checks.summary();
+        mc.stop();
+    }
+
+    private static void log(String line, Object... args) {
+        TaczSpray.LOG.info("[thirdparty] " + line, args);
+    }
+
+    private static CompletableFuture<Boolean> onServer(Minecraft mc, Consumer<ServerPlayer> work) {
+        CompletableFuture<Boolean> done = new CompletableFuture<>();
+        MinecraftServer server = mc.getSingleplayerServer();
+        if (server == null) {
+            throw new IllegalStateException("needs a singleplayer world");
+        }
+        UUID uuid = mc.player.getUUID();
+        server.execute(() -> {
+            try {
+                work.accept(server.getPlayerList().getPlayer(uuid));
+                done.complete(true);
+            } catch (RuntimeException e) {
+                TaczSpray.LOG.error("[thirdparty] on the server", e);
+                done.complete(false);
+            }
+        });
+        return done;
+    }
+
+    private static void shot(Minecraft mc, String name) {
+        Screenshot.grab(mc.gameDirectory, "taczspray-thirdparty-" + name + ".png", mc.getMainRenderTarget(), c -> {
+        });
+    }
+}
