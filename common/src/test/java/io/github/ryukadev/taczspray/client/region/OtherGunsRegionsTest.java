@@ -501,6 +501,103 @@ class OtherGunsRegionsTest {
         assertEquals(12, s.stats().generated() + s.stats().cached());
     }
 
+    /** Asks for each as only carried, or held by others, until all are there. */
+    private static void carry(RegionService s, List<String> bag) {
+        long until = System.currentTimeMillis() + 20_000;
+        while (System.currentTimeMillis() < until) {
+            boolean all = true;
+            for (String r : bag) {
+                all &= s.get(r, RegionService.Priority.PREDICT) instanceof RegionSource.Ready;
+            }
+            if (all) {
+                return;
+            }
+            sleep();
+        }
+        fail(s.stats().toString());
+    }
+
+    /** What is only carried is asked for all along: the gun in the hand is not left waiting for it to be put away. */
+    @Test
+    void theGunInTheHandTakesTheRoomOfOneOnlyCarried() {
+        long one = one();
+        List<String> g = guns(6);
+        String seen = g.get(0);   // on disk by now: there at once if it is let in
+        List<String> bag = g.subList(1, 5);
+        String hand = g.get(5);
+        String shown = bag.get(1);
+        RegionService s = service(4 * one);
+        carry(s, bag);
+        assertEquals(4 * one, s.othersBytes());
+        List<String> gone = new ArrayList<>();
+        long until = System.currentTimeMillis() + 20_000;
+        while (!(s.get(hand, RegionService.Priority.HELD) instanceof RegionSource.Ready)
+                && System.currentTimeMillis() < until) {
+            s.get(seen);
+            bag.forEach(r -> s.want(r, RegionService.Priority.PREDICT));
+            gone.addAll(s.makeRoom(() -> Set.of(shown)));
+            sleep();
+        }
+        assertInstanceOf(RegionSource.Ready.class, s.peek(hand), s.stats().toString());
+        assertEquals(1, gone.size(), "just enough: " + gone);
+        assertFalse(gone.contains(shown), "it is being drawn");
+        long reads = s.stats().reads();
+        long found = s.stats().generated() + s.stats().cached();
+        for (int i = 0; i < 60; i++) {
+            s.get(hand, RegionService.Priority.HELD);
+            s.get(seen);
+            bag.forEach(r -> s.want(r, RegionService.Priority.PREDICT));
+            assertEquals(List.of(), s.makeRoom(() -> Set.of(shown)), "nothing is given up for one only seen or carried");
+            sleep();
+        }
+        assertInstanceOf(RegionSource.Pending.class, s.peek(seen), "the room made was for the one in the hand");
+        assertInstanceOf(RegionSource.Pending.class, s.peek(gone.get(0)), "and is not taken back");
+        assertEquals(reads, s.stats().reads());
+        assertEquals(found, s.stats().generated() + s.stats().cached());
+        assertEquals(4 * one, s.othersBytes());
+    }
+
+    @Test
+    void whatWasDrawnOfLateIsNotGivenUpForTheGunInTheHand() {
+        long one = one();
+        List<String> g = guns(4);
+        List<String> bag = g.subList(0, 3);
+        String hand = g.get(3);
+        RegionService s = service(3 * one);
+        bag.forEach(r -> await(s, r, RegionSource.Ready.class));
+        for (int i = 0; i < 40; i++) {
+            assertInstanceOf(RegionSource.Pending.class, s.get(hand, RegionService.Priority.HELD));
+            bag.forEach(r -> s.want(r, RegionService.Priority.PREDICT));
+            assertEquals(List.of(), s.makeRoom(Set::of));
+            sleep();
+        }
+        skipped.addAndGet(RegionService.LATELY_MS + 1_000);
+        s.get(hand, RegionService.Priority.HELD);
+        bag.forEach(r -> s.want(r, RegionService.Priority.PREDICT));
+        assertEquals(1, s.makeRoom(Set::of).size(), "carried still, but not drawn for a while");
+        long until = System.currentTimeMillis() + 20_000;
+        while (!(s.get(hand, RegionService.Priority.HELD) instanceof RegionSource.Ready)
+                && System.currentTimeMillis() < until) {
+            sleep();
+        }
+        assertInstanceOf(RegionSource.Ready.class, s.peek(hand));
+    }
+
+    /** The last of the room is for what is drawn: a gun carried or likely to come does not take it. */
+    @Test
+    void whatIsOnlyCarriedLeavesRoomForWhatIsDrawn() {
+        long one = one();
+        List<String> g = guns(6);
+        RegionService s = service(4 * one + one / 4);   // an eighth of it is a little over a half of one
+        carry(s, g.subList(0, 4));
+        for (int i = 0; i < 40; i++) {
+            assertInstanceOf(RegionSource.Pending.class, s.get(g.get(4), RegionService.Priority.PREDICT));
+            sleep();
+        }
+        await(s, g.get(5), RegionSource.Ready.class);
+        assertEquals(5 * one, s.othersBytes());
+    }
+
     @Test
     void whatTheyMayTakeIsNoMoreThanAnEighthOfTheHeap() {
         assertEquals(RegionService.OTHERS_BYTES, RegionService.othersMost(8L << 30));

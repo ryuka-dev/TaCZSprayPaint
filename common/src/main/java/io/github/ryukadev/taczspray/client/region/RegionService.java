@@ -175,6 +175,8 @@ public final class RegionService implements RegionSource {
     private volatile long othersBytes;
     /** It was said that they take all they may; once until the server is left. Guarded by {@link #lock}. */
     private boolean saidFull;
+    /** {@link #makeRoom} let go of some for a gun in the hand: while it waits, only such a gun takes the room. */
+    private boolean keptForHeld;
     private volatile boolean stopped;
     private final List<Thread> threads = new ArrayList<>();
     private final AtomicLong reads = new AtomicLong();
@@ -362,13 +364,17 @@ public final class RegionService implements RegionSource {
      * is read back once it is asked for again. The mod's own guns are not counted: there are only so many. Render
      * thread, after what is drawn and carried was asked for.
      *
+     * <p>A gun in the player's hands or on a screen does not wait for that: what is asked for only as carried or held
+     * by others ({@link Priority#PREDICT}), and was not drawn of late, gives way to it, as much as it takes to let it
+     * in. The room is kept for it meanwhile, and what gave way does not come back while there is so little ({@link
+     * #waits}): the two would take it from each other for ever.
+     *
      * @param drawn the regions painted on guns drawn just now; asked for only when some are to go
      * @return the regions let go, by name
      */
     public List<String> makeRoom(Supplier<Set<String>> drawn) {
         long most = s.othersBytes();
-        // some room is kept free, so that a gun seen for the first time need not wait for the next look here
-        long aim = most - most / 8;
+        long aim = aim();
         if (othersBytes <= aim) {
             return List.of();
         }
@@ -392,6 +398,13 @@ public final class RegionService implements RegionSource {
                 forget(en);
                 gone.add(en.region);
             }
+            if (full() && heldWaits(now)) {
+                for (Entry en : givingWay(now, stay)) {
+                    forget(en);
+                    gone.add(en.region);
+                    keptForHeld = true;
+                }
+            }
             if (full() && !saidFull) {
                 saidFull = true;
                 say = true;
@@ -408,6 +421,67 @@ public final class RegionService implements RegionSource {
     /** Whether no more regions of guns the mod has no rules for are taken in for now. */
     private boolean full() {
         return othersBytes >= s.othersBytes();
+    }
+
+    /** What they are brought down to: some room is kept free, so that a gun first drawn need not wait for a look there. */
+    private long aim() {
+        long most = s.othersBytes();
+        return most - most / 8;
+    }
+
+    /**
+     * Whether a region of a gun the mod has no rules for, with nothing yet, is not to be taken in for now, wanted as it
+     * is: there is no room; or the room was made for the gun in the hand, and this is another; or it is not drawn, and
+     * only the room for those that are is left.
+     *
+     * @param kept {@link #roomKept} now
+     */
+    private boolean waits(int rank, boolean kept) {
+        return full() || kept && rank < Priority.HELD.ordinal()
+                || rank < Priority.DRAWN.ordinal() && othersBytes >= aim();
+    }
+
+    /** Whether the room made for a gun in the hand is still kept for it (guarded by {@link #lock}). */
+    private boolean roomKept(long now) {
+        keptForHeld = keptForHeld && heldWaits(now);
+        return keptForHeld;
+    }
+
+    /**
+     * Whether a gun the mod has no rules for, in the player's hands or on a screen, has no region yet and may get one
+     * (guarded by {@link #lock}). One to be read again only later keeps no room until then.
+     */
+    private boolean heldWaits(long now) {
+        for (Entry en : entries.values()) {
+            if (en.target.display() != null && en.rank(now) >= Priority.HELD.ordinal() && en.retryAt <= now
+                    && answer(en) instanceof Pending) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The regions to let go of for the gun in the hand, those drawn the longest ago first: just enough to be no longer
+     * {@link #full}, none if all of them are not (guarded by {@link #lock}).
+     */
+    private List<Entry> givingWay(long now, Set<String> stay) {
+        List<Entry> carried = new ArrayList<>();
+        for (Entry en : entries.values()) {
+            if (en.target.display() != null && en.models != null && now - en.lastDrawn() > LATELY_MS
+                    && !stay.contains(en.region)) {
+                carried.add(en);
+            }
+        }
+        carried.sort(Comparator.comparingLong(Entry::lastDrawn).thenComparingLong(Entry::lastWanted));
+        long left = othersBytes;
+        for (int i = 0; i < carried.size(); i++) {
+            left -= bytes(carried.get(i).models);
+            if (left < s.othersBytes()) {
+                return carried.subList(0, i + 1);
+            }
+        }
+        return List.of();
     }
 
     /**
@@ -511,16 +585,17 @@ public final class RegionService implements RegionSource {
                 long now = s.clock().getAsLong();
                 Entry best = null;
                 int bestRank = -1;
+                boolean kept = roomKept(now);
                 long nextRetry = Long.MAX_VALUE;
                 for (Entry en : toRead) {
                     if (en.retryAt > now) {
                         nextRetry = Math.min(nextRetry, en.retryAt);
                         continue;
                     }
-                    if (en.target.display() != null && en.models == null && full()) {
+                    int rank = en.rank(now);
+                    if (en.target.display() != null && en.models == null && waits(rank, kept)) {
                         continue;   // until there is room for it (makeRoom)
                     }
-                    int rank = en.rank(now);
                     if (rank > bestRank) {
                         best = en;
                         bestRank = rank;
@@ -693,12 +768,13 @@ public final class RegionService implements RegionSource {
                 long now = s.clock().getAsLong();
                 Job best = null;
                 int bestRank = -1;
+                boolean kept = roomKept(now);
                 for (Job j : toGenerate) {
                     int rank = j.rank(now);
                     if (rank == Priority.PREWARM.ordinal() && !s.prewarmAllowed().getAsBoolean()) {
                         continue;
                     }
-                    if (j.target.display() != null && full() && j.adds()) {
+                    if (j.target.display() != null && waits(rank, kept) && j.adds()) {
                         continue;   // until there is room for it (makeRoom)
                     }
                     // given up for want of memory: not taken up again (its files read again) while another region
@@ -1190,8 +1266,17 @@ public final class RegionService implements RegionSource {
 
         /** When it was last asked for, for whatever reason. */
         long lastWanted() {
-            long last = wanted.get(0);
-            for (int i = 1; i < wanted.length(); i++) {
+            return lastWanted(Priority.PREWARM);
+        }
+
+        /** When it was last asked for as being drawn or more. */
+        long lastDrawn() {
+            return lastWanted(Priority.DRAWN);
+        }
+
+        private long lastWanted(Priority least) {
+            long last = wanted.get(least.ordinal());
+            for (int i = least.ordinal() + 1; i < wanted.length(); i++) {
                 last = Math.max(last, wanted.get(i));
             }
             return last;
