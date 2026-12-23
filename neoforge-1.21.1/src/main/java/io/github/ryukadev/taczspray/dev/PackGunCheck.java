@@ -28,6 +28,8 @@ import io.github.ryukadev.taczspray.region.GunSpec;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
@@ -161,6 +163,12 @@ public final class PackGunCheck {
             rejoin = null;
             log("joining {} again", world);
             mc.createWorldOpenFlows().openWorld(world, () -> mc.setScreen(new TitleScreen()));
+            return;
+        }
+        if (mc.level == null && mc.screen instanceof ConfirmScreen asks && asks.children().get(0) instanceof Button yes) {
+            // a world is asked about before it opens when a pack brings what counts as experimental; it is a copy
+            log("the world asks before it opens: {}", asks.getTitle().getString());
+            yes.onPress();
             return;
         }
         if (mc.player == null || mc.level == null || rejoin != null) {
