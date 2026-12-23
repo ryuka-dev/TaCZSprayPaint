@@ -41,9 +41,8 @@ import java.util.regex.Pattern;
  * each, and writes the SHA-256 of each one's pixels to {@code <directory>/dump.tsv}, and of its specular map's, where
  * the gun pack has one, on a line of its own ({@code <name>-specular}; without a shader pack it is only made with
  * {@code -Dtaczspray.dev.composeMaps=true}, which the script that starts this gives)
- * ({@code [texdump]} in the log; then it quits). Two runs, or a run before and after a change, are then compared with
- * {@code private/tools/dumpcmp.py}: a change that should leave the pixels alone must leave every line alone. Moving
- * finishes are taken at {@link #AT} ms on their clock. {@code -Dtaczspray.texdump.png=true} also writes each texture
+ * ({@code [texdump]} in the log; then it quits). Two runs, or a run before and after a change, are then compared line
+ * by line: a change that should leave the pixels alone must leave every line alone. Moving finishes are taken at {@link #AT} ms on their clock. {@code -Dtaczspray.texdump.png=true} also writes each texture
  * as a PNG, to look at what differs (they hold the gun pack's texture: they stay on this machine).
  *
  * <p>{@code -Dtaczspray.texdump.only=<regex>} takes only the finishes whose id it finds. {@code
@@ -163,7 +162,8 @@ public final class TextureDump {
             for (String part : new String[]{"", "-specular"}) {
                 String least = shown.get(job.name(job.least()) + part);
                 if (!Objects.equals(hidden.get(job.name() + part), least)) {
-                    TaczSpray.LOG.warn("[texdump] wear: {}{} with wear off is not as at its least wear", job.name(), part);
+                    TaczSpray.LOG.warn("[texdump] wear: {}{} with wear off is not as at its least wear", job.name(),
+                            part);
                     notLeast++;
                 }
                 if (!Objects.equals(again.get(job.name() + part), shown.get(job.name() + part))) {

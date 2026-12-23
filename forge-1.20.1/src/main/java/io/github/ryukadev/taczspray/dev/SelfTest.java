@@ -19,6 +19,7 @@ import io.github.ryukadev.taczspray.TenPull;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
 import io.github.ryukadev.taczspray.client.FinishText;
 import io.github.ryukadev.taczspray.client.FinishTextures;
+import io.github.ryukadev.taczspray.client.LookState;
 import io.github.ryukadev.taczspray.client.PickScreen;
 import io.github.ryukadev.taczspray.client.RevealScreen;
 import io.github.ryukadev.taczspray.client.WearBar;
@@ -343,7 +344,7 @@ public final class SelfTest {
             case 895 -> pickWithPaintings(mc);
             case 915 -> shot(mc, "pick-painted");
             // the owner turns wear off and on again: what is drawn and told changes, what the gun stores does not
-            case 920 -> holdWornGun(mc);
+            case 920 -> holdWornGun(mc, 9);
             case 930 -> {
                 worn(mc, true);
                 wearSwitch = WearSwitch.to(false);
@@ -399,7 +400,8 @@ public final class SelfTest {
                 wearBar("the reveal", false, mc.screen instanceof RevealScreen);
                 shot(mc, "reveal-no-wear");
             }
-            case 1165 -> holdWornGun(mc);
+            // never held with wear shown: only at its least wear was its texture ever made
+            case 1165 -> holdWornGun(mc, 10);
             case 1195 -> {
                 worn(mc, false);
                 // the change of gun is told from the gun's own data and closed by what is drawn: both of one wear
@@ -408,6 +410,9 @@ public final class SelfTest {
                 CHECKS.check("wear not shown: the gun change log saw the gun painted", !log.waiting()
                         && (outcome == SwapLog.Outcome.PAINTED_AT_ONCE || outcome == SwapLog.Outcome.PAINTED_LATER),
                         outcome + (log.waiting() ? ", and one not closed" : ""));
+                LookState state = FinishTextures.instance().state(mc.player.getMainHandItem(),
+                        io.github.ryukadev.taczspray.client.Holder.own(mc.player.getUUID()));
+                CHECKS.check("wear not shown: the texture asked about is the one drawn", state == LookState.READY, state);
                 wearSwitch = WearSwitch.to(true);
             }
             case 1196 -> awaitWearSwitch(mc);
@@ -673,7 +678,7 @@ public final class SelfTest {
                 .filter(e -> e.wearMin() > 0 && e.wearMin() < WORN && DevGuns.exists(e.gun())).findFirst().orElse(null);
     }
 
-    private static void holdWornGun(Minecraft mc) {
+    private static void holdWornGun(Minecraft mc, int wearNo) {
         mc.setScreen(null);
         mc.player.getInventory().selected = 0;
         onServer(mc, player -> {
@@ -681,7 +686,7 @@ public final class SelfTest {
             ItemStack gun = gun(e == null ? "tacz:ak47" : e.gun());
             if (e != null) {
                 FinishTag.write(new Finish(e.id(), e.look(), e.grade(), Finish.band(WORN, Finish.defaultBandUppers()),
-                        WORN, 7, 9), gun);
+                        WORN, 7, wearNo), gun);
             }
             player.getInventory().setItem(0, gun);
             player.getInventory().selected = 0;
