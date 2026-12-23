@@ -12,6 +12,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.sounds.SoundEvent;
@@ -187,23 +188,25 @@ public final class RevealScreen extends Screen {
         onClose();
     }
 
-    /** The finish as one chat line: its name and grade in the grade's colour, the wear band and wear. */
+    /** The finish as one chat line: its name and grade in the grade's colour, the wear band and wear where wear shows. */
     public static Component resultLine(Finish finish) {
         Style colour = Style.EMPTY.withColor(TextColor.fromRgb(gradeColour(finish.grade())));
-        return Component.translatable("taczspray.reveal.chat",
-                ClientCatalog.lookName(finish.look()).copy().withStyle(colour),
-                FinishText.grade(finish.grade()).copy().withStyle(colour),
-                FinishText.band(finish.band()), FinishText.wear(finish.wear()));
+        Component name = ClientCatalog.lookName(finish.look()).copy().withStyle(colour);
+        Component grade = FinishText.grade(finish.grade()).copy().withStyle(colour);
+        return ClientCatalog.wear().shown() ? Component.translatable("taczspray.reveal.chat", name, grade,
+                FinishText.band(finish.band()), FinishText.wear(finish.wear()))
+                : Component.translatable("taczspray.reveal.chat.no_wear", name, grade);
     }
 
-    /** The same without the chat line's lead-in, for a screen: name · grade · band wear. */
+    /** The same without the chat line's lead-in, for a screen: name · grade · band wear, or without the last two. */
     static Component summary(Finish finish) {
         Style colour = Style.EMPTY.withColor(TextColor.fromRgb(gradeColour(finish.grade())));
         Component dot = Component.literal(" · ").withStyle(ChatFormatting.DARK_GRAY);
-        return Component.empty()
+        MutableComponent line = Component.empty()
                 .append(ClientCatalog.lookName(finish.look()).copy().withStyle(colour)).append(dot)
-                .append(FinishText.grade(finish.grade()).copy().withStyle(colour)).append(dot)
-                .append(FinishText.band(finish.band())).append(" " + FinishText.wear(finish.wear()));
+                .append(FinishText.grade(finish.grade()).copy().withStyle(colour));
+        return ClientCatalog.wear().shown() ? line.append(dot).append(FinishText.band(finish.band()))
+                .append(" " + FinishText.wear(finish.wear())) : line;
     }
 
     @Override
@@ -325,7 +328,10 @@ public final class RevealScreen extends Screen {
         Font font = Minecraft.getInstance().font;
         // a darker backing, so the chat behind the screen does not show through the text
         int back = Math.min(width - 8, 340);
-        g.fill(cx - back / 2, ry + 94, cx + back / 2, ry + 176, 0xB0000000);
+        boolean wear = ClientCatalog.wear().shown();
+        // without the wear bar the hint moves up into its place
+        int hintY = ry + (wear ? 164 : 146);
+        g.fill(cx - back / 2, ry + 94, cx + back / 2, hintY + 12, 0xB0000000);
         // twice the size, unless that is too wide (a long name in some languages); then cut if still too wide
         int room = width - 16;
         String title = names.get(reveal.winAt());
@@ -337,13 +343,15 @@ public final class RevealScreen extends Screen {
                 Math.round((ry + 100 + (2 - scale) * 4.5f) / scale), 0xFFFFFF, true);
         g.pose().popPose();
         String grade = FinishText.grade(won.grade()).getString();
-        String rest = "  " + FinishText.band(won.band()).getString() + " " + FinishText.wear(won.wear());
+        String rest = wear ? "  " + FinishText.band(won.band()).getString() + " " + FinishText.wear(won.wear()) : "";
         int sx = cx - (font.width(grade) + font.width(rest)) / 2;
         g.drawString(font, grade, sx, ry + 128, colour, true);
         g.drawString(font, rest, sx + font.width(grade), ry + 128, SUB, true);
-        WearBar.draw(g, cx - WEAR_W / 2, ry + 144, WEAR_W, 4, won.band(), won.wear(), ClientCatalog.bands());
+        if (wear) {
+            WearBar.draw(g, cx - WEAR_W / 2, ry + 144, WEAR_W, 4, won.band(), won.wear(), ClientCatalog.bands());
+        }
         String hint = Component.translatable("taczspray.reveal.continue").getString();
-        g.drawString(font, hint, cx - font.width(hint) / 2, ry + 164, HINT, true);
+        g.drawString(font, hint, cx - font.width(hint) / 2, hintY, HINT, true);
     }
 
     /** The landing: the first three grades one sound, the fourth with a twinkle after it, the fifth its own. */

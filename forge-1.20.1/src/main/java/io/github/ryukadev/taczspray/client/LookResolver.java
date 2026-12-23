@@ -42,8 +42,19 @@ final class LookResolver {
     @Nullable
     static Finish of(ItemStack gun, Holder holder) {
         UUID chooser = holder.chooser();
-        return LookOrder.resolve(ClientCatalog.mode(), () -> Studio.preview(gun), () -> FinishTag.of(gun),
+        return LookOrder.resolve(ClientCatalog.mode(), () -> Studio.preview(gun), () -> onGun(gun),
                 chooser != null, () -> chosen(gun, chooser));
+    }
+
+    /**
+     * The finish on the gun, at the wear this server has it drawn at ({@link ClientCatalog#wear}): the one place that is
+     * worked out, so that what is asked for, kept and drawn is one finish. A choice starts at its least wear already,
+     * and the studio previews the wear the painter asked for.
+     */
+    @Nullable
+    private static Finish onGun(ItemStack gun) {
+        Finish on = FinishTag.of(gun);
+        return on == null ? null : ClientCatalog.wear().drawn(on, ClientCatalog.bandsAsKept());
     }
 
     @Nullable

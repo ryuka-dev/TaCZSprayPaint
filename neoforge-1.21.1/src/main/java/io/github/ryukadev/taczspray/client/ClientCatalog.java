@@ -9,6 +9,7 @@ import io.github.ryukadev.taczspray.LookInbox;
 import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.WearDisplay;
 import io.github.ryukadev.taczspray.net.CatalogMessage;
 import io.github.ryukadev.taczspray.net.CustomLookMessage;
 import io.github.ryukadev.taczspray.net.PicturePartMessage;
@@ -43,6 +44,7 @@ public final class ClientCatalog {
     private static final LookInbox inbox = new LookInbox();
     private static volatile double[] bands = Finish.defaultBandUppers();
     private static volatile Mode mode = Mode.SPRAY;
+    private static volatile WearDisplay wear = WearDisplay.SHOWN;
     private static final Map<String, CustomLook> custom = new HashMap<>();
     private static final Map<String, ResourceLocation> patterns = new HashMap<>();
     /** The swatches of the mod's own painted finishes, made when first shown; they outlast a server. */
@@ -58,6 +60,7 @@ public final class ClientCatalog {
         series = message.series();
         bands = message.bands();
         mode = message.mode();
+        wear = message.wear();
         if (mode == Mode.SPRAY) {
             ClientUnlocks.sprayMode();
         }
@@ -172,6 +175,7 @@ public final class ClientCatalog {
         inbox.clear();
         bands = Finish.defaultBandUppers();
         mode = Mode.SPRAY;
+        wear = WearDisplay.SHOWN;
         custom.clear();
         patterns.values().forEach(id -> Minecraft.getInstance().getTextureManager().release(id));
         patterns.clear();
@@ -183,6 +187,11 @@ public final class ClientCatalog {
     /** The mode of the world the player is in (spray when the server has not said). */
     public static Mode mode() {
         return mode;
+    }
+
+    /** Whether this server shows wear, and what guns are drawn at when it does not. */
+    public static WearDisplay wear() {
+        return wear;
     }
 
     /** Where each wear band ends on this server, factory new first. */

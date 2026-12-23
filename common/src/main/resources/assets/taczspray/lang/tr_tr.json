@@ -79,6 +79,7 @@
   "taczspray.pick.skip": "Hepsini çevirmek için herhangi bir tuşa bas",
   "taczspray.pick.title": "On kaplamadan birini seç",
   "taczspray.reveal.chat": "Yeni kaplama: %1$s · %2$s · %3$s %4$s",
+  "taczspray.reveal.chat.no_wear": "Yeni kaplama: %1$s · %2$s",
   "taczspray.reveal.continue": "Devam etmek için tıkla",
   "taczspray.reveal.skip": "Geçmek için herhangi bir tuşa bas",
   "taczspray.reveal.title": "Yeni kaplama",

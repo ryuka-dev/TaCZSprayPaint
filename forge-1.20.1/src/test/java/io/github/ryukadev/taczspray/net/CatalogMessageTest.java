@@ -6,8 +6,14 @@ import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.LookTable;
 import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.UnlockWire;
+import io.github.ryukadev.taczspray.WearDisplay;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.FriendlyByteBuf;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -18,6 +24,8 @@ import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The catalog's size, at the largest it can be and at the largest a server is likely to have. */
@@ -45,29 +53,75 @@ class CatalogMessageTest {
         return custom;
     }
 
+    /** Wear hidden, with {@code count} looks starting above 0, as the wire has it. */
+    private static WearDisplay hidden(int count) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(new byte[]{1, 0, (byte) (count & 0x7F | 0x80), (byte) (count >> 7)});
+        for (int i = 0; i < count; i++) {
+            byte[] look = ("a_look_of_some_length_" + (1000 + i)).getBytes(StandardCharsets.US_ASCII);
+            out.write(look.length);
+            out.writeBytes(look);
+            out.writeBytes(ByteBuffer.allocate(8).putDouble(0.25).array());
+            out.write(0);
+        }
+        return WearDisplay.decode(out.toByteArray());
+    }
+
+    /** As many of those as fit. */
+    private static final WearDisplay MOST_WEARS = hidden(WearDisplay.MOST_BYTES / 36 - 1);
+
+    @Test
+    void whetherWearShowsGoesWithTheRest() {
+        for (WearDisplay wear : List.of(WearDisplay.SHOWN, hidden(0), hidden(2), MOST_WEARS)) {
+            CatalogMessage back = NetworkTestAccess.roundTrip(new CatalogMessage(series(2, 2), custom(),
+                    Finish.defaultBandUppers(), Mode.SPRAY, new byte[]{1, 2, 3}, wear));
+            assertEquals(wear, back.wear());
+            assertArrayEquals(new byte[]{1, 2, 3}, back.table());
+        }
+        assertFalse(NetworkTestAccess.roundTrip(new CatalogMessage(Map.of(), Set.of(), Finish.defaultBandUppers(),
+                Mode.SPRAY, new byte[0], hidden(1))).wear().shown());
+    }
+
+    @Test
+    void aCatalogCutShortOrWithWearThatDoesNotReadIsRefused() {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        new CatalogMessage(series(1, 1), Set.of(), Finish.defaultBandUppers(), Mode.SPRAY, new byte[0], hidden(1))
+                .encode(buf);
+        for (int n = 0; n < buf.readableBytes(); n++) {
+            FriendlyByteBuf cut = new FriendlyByteBuf(buf.copy(0, n));
+            assertThrows(RuntimeException.class, () -> CatalogMessage.decode(cut), n + " bytes");
+        }
+        // the last byte is how many odd finishes the look has: one that does not follow
+        buf.setByte(buf.writerIndex() - 1, 1);
+        assertThrows(UnlockWire.Bad.class, () -> CatalogMessage.decode(buf));
+    }
+
     @Test
     void aTableThatDoesNotFitIsLeftOutAndTheCatalogStillGoes() {
         List<String> problems = new ArrayList<>();
         CatalogMessage alone = CatalogMessage.fitted(series(1, 1), custom(), Finish.defaultBandUppers(), Mode.UNLOCK,
-                new byte[CatalogMessage.MAX_TABLE + 1], problems::add);
+                new byte[CatalogMessage.MAX_TABLE + 1], MOST_WEARS, problems::add);
         assertArrayEquals(new byte[0], alone.table());
+        assertEquals(MOST_WEARS, alone.wear(), "whether wear shows still goes");
         assertEquals(1, problems.size());
         CatalogMessage withTheRest = CatalogMessage.fitted(series(CatalogMessage.MAX_SERIES,
                 CatalogMessage.MAX_LANGUAGES), custom(), Finish.defaultBandUppers(), Mode.UNLOCK,
-                new byte[200 * 1024], problems::add);
+                new byte[200 * 1024], MOST_WEARS, problems::add);
         assertArrayEquals(new byte[0], withTheRest.table());
+        assertEquals(MOST_WEARS, withTheRest.wear());
         assertEquals(2, problems.size());
         assertTrue(withTheRest.size() < CatalogMessage.MOST);
         byte[] small = {1, 2, 3};
         assertArrayEquals(small, CatalogMessage.fitted(series(1, 1), custom(), Finish.defaultBandUppers(), Mode.UNLOCK,
-                small, problems::add).table());
+                small, WearDisplay.SHOWN, problems::add).table());
         assertEquals(2, problems.size());
     }
 
     @Test
     void withoutTheTableItCannotComeNearTheBound() {
         CatalogMessage most = new CatalogMessage(series(CatalogMessage.MAX_SERIES, CatalogMessage.MAX_LANGUAGES),
-                custom(), Finish.defaultBandUppers(), Mode.UNLOCK, new byte[0]);
+                custom(), Finish.defaultBandUppers(), Mode.UNLOCK, new byte[0], MOST_WEARS);
+        assertTrue(MOST_WEARS.encode().length > WearDisplay.MOST_BYTES - 100);
         assertTrue(most.size() < CatalogMessage.MOST, most.size() + " bytes");
     }
 
@@ -92,9 +146,9 @@ class CatalogMessageTest {
         }
         byte[] table = UnlockWire.encodeTable(new LookTable(types, looks));
         CatalogMessage m = new CatalogMessage(series(64, CatalogMessage.MAX_LANGUAGES), custom(),
-                Finish.defaultBandUppers(), Mode.UNLOCK, table);
+                Finish.defaultBandUppers(), Mode.UNLOCK, table, hidden(300));
         assertTrue(m.size() < 450 * 1024, m.size() + " bytes");
         assertTrue(m.size() < GAME_BOUND);
-        assertArrayEquals(table, NetworkTestAccess.roundTripTable(m));
+        assertArrayEquals(table, NetworkTestAccess.roundTrip(m).table());
     }
 }

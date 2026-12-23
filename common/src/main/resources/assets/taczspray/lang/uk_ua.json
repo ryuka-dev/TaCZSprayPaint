@@ -79,6 +79,7 @@
   "taczspray.pick.skip": "Натисніть будь-яку клавішу, щоб відкрити всі",
   "taczspray.pick.title": "Виберіть одне з десяти",
   "taczspray.reveal.chat": "Нове розфарбування: %1$s · %2$s · %3$s %4$s",
+  "taczspray.reveal.chat.no_wear": "Нове розфарбування: %1$s · %2$s",
   "taczspray.reveal.continue": "Натисніть, щоб продовжити",
   "taczspray.reveal.skip": "Натисніть будь-яку клавішу, щоб пропустити",
   "taczspray.reveal.title": "Нове розфарбування",

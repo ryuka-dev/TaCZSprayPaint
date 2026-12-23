@@ -79,6 +79,7 @@
   "taczspray.pick.skip": "กดปุ่มใดก็ได้เพื่อเปิดทั้งหมด",
   "taczspray.pick.title": "เลือก 1 จาก 10",
   "taczspray.reveal.chat": "ลายสีใหม่: %1$s · %2$s · %3$s %4$s",
+  "taczspray.reveal.chat.no_wear": "ลายสีใหม่: %1$s · %2$s",
   "taczspray.reveal.continue": "คลิกเพื่อไปต่อ",
   "taczspray.reveal.skip": "กดปุ่มใดก็ได้เพื่อข้าม",
   "taczspray.reveal.title": "ลายสีใหม่",

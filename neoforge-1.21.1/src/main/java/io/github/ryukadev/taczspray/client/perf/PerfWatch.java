@@ -195,8 +195,11 @@ public final class PerfWatch {
         if (f == null) {
             return 0;
         }
-        return SwapLog.finishKey(f.getString("id"), f.getString("look"), f.getDouble("wear"), f.getInt("pattern_no"),
-                f.getInt("wear_no"));
+        String id = f.getString("id");
+        String look = f.getString("look");
+        // the wear it is drawn at, as LookResolver has it: the key is held against that of the finish drawn
+        return SwapLog.finishKey(id, look, ClientCatalog.wear().wear(id, look, f.getDouble("wear")),
+                f.getInt("pattern_no"), f.getInt("wear_no"));
     }
 
     private static long finishKey(@Nullable Finish f) {

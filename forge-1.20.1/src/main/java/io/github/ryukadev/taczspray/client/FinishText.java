@@ -20,7 +20,10 @@ import net.minecraftforge.fml.common.Mod;
 import java.util.List;
 import java.util.Locale;
 
-/** How a finish is named: in the reveal and as two lines in a painted gun's tooltip. */
+/**
+ * How a finish is named: in the reveal and as two lines in a painted gun's tooltip. On a server that does not show wear
+ * ({@link ClientCatalog#wear}) nothing here or on the screens says the band or the wear.
+ */
 @Mod.EventBusSubscriber(modid = io.github.ryukadev.taczspray.TaczSpray.MOD_ID, value = Dist.CLIENT)
 public final class FinishText {
     private FinishText() {
@@ -54,18 +57,19 @@ public final class FinishText {
         MutableComponent name = ClientCatalog.lookName(finish.look()).copy().withStyle(colour)
                 .append(Component.literal(" · ").withStyle(ChatFormatting.DARK_GRAY))
                 .append(grade(finish.grade()).copy().withStyle(colour));
-        MutableComponent wear = band(finish.band()).copy().withStyle(ChatFormatting.GRAY)
-                .append(Component.literal(" " + wear(finish.wear())).withStyle(ChatFormatting.DARK_GRAY));
         List<Component> lines = event.getToolTip();
         int at = Math.min(1, lines.size());
-        lines.add(at, wear);
+        if (ClientCatalog.wear().shown()) {
+            lines.add(at, band(finish.band()).copy().withStyle(ChatFormatting.GRAY)
+                    .append(Component.literal(" " + wear(finish.wear())).withStyle(ChatFormatting.DARK_GRAY)));
+        }
         lines.add(at, name);
     }
 
     /** Under the band and wear line, the wear bar (a tooltip can only draw such a part at this later stage). */
     @SubscribeEvent
     public static void wearBar(RenderTooltipEvent.GatherComponents event) {
-        Finish finish = FinishTag.of(event.getItemStack());
+        Finish finish = ClientCatalog.wear().shown() ? FinishTag.of(event.getItemStack()) : null;
         if (finish == null) {
             return;
         }

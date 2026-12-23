@@ -622,7 +622,7 @@ public final class UnlockWire {
         return n;
     }
 
-    private static final class Out {
+    static final class Out {
         private final ByteArrayOutputStream out = new ByteArrayOutputStream();
 
         void raw(int b) {
@@ -694,7 +694,7 @@ public final class UnlockWire {
         }
     }
 
-    private static final class In {
+    static final class In {
         private final byte[] b;
         private int at;
 

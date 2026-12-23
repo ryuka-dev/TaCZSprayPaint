@@ -79,6 +79,7 @@
   "taczspray.pick.skip": "Нажмите любую клавишу, чтобы открыть все",
   "taczspray.pick.title": "Выберите одну из десяти",
   "taczspray.reveal.chat": "Новая раскраска: %1$s · %2$s · %3$s %4$s",
+  "taczspray.reveal.chat.no_wear": "Новая раскраска: %1$s · %2$s",
   "taczspray.reveal.continue": "Нажмите, чтобы продолжить",
   "taczspray.reveal.skip": "Нажмите любую клавишу, чтобы пропустить",
   "taczspray.reveal.title": "Новая раскраска",
