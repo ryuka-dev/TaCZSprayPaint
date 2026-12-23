@@ -4,26 +4,22 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.TextureUtil;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 import javax.annotation.Nullable;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.BitSet;
-import java.util.Optional;
 
 /**
- * A painted gun's texture: the gun's own texture drawn up {@code scale} times with the paint on it. Besides the
- * colours it remembers where the paint shows, so that a shader pack reading LabPBR maps (through Oculus) can be given a
- * specular map to match: the gun pack's own {@code _s} map, drawn up the same way, with the paint's material wherever
- * paint shows. Bare metal where the paint has worn through keeps the gun pack's values. A gun pack without an
- * {@code _s} map gets none for its painted guns either, as before painting.
+ * A painted gun's texture: the gun's own texture drawn up {@code scale} times with the paint on it. A shader pack
+ * reading LabPBR maps (through Oculus) is given one to match, made with it: the gun pack's own {@code _s} map, drawn up
+ * the same way, with the paint's material wherever paint shows. Bare metal where the paint has worn through keeps the
+ * gun pack's values. A gun pack without an {@code _s} map gets none for its painted guns either, as before painting.
  */
 public final class FinishTexture extends DynamicTexture {
     private final ResourceLocation original;
-    private final BitSet paint;
-    private final Material material;
+    /** The specular map made with it, ready to be handed over; null for none. Closed with it, whoever has it by then. */
+    @Nullable
+    private DynamicTexture specular;
 
     /** The paint's look under a LabPBR shader pack. */
     public record Material(double smoothness, boolean metal) {
@@ -48,26 +44,22 @@ public final class FinishTexture extends DynamicTexture {
         }
     }
 
-    FinishTexture(NativeImage image, ResourceLocation original, BitSet paint, Material material) {
+    FinishTexture(NativeImage image, ResourceLocation original) {
         super(image);
         this.original = original;
-        this.paint = paint;
-        this.material = material;
     }
 
     /**
      * Made with {@code image} its pixels and room for them on the graphics card, nothing of them there yet: they are
      * uploaded a band of rows at a time ({@link #uploadRows}). The texture owns the image from here.
      */
-    static FinishTexture inBands(NativeImage image, ResourceLocation original, BitSet paint, Material material) {
-        return new FinishTexture(original, paint, material, image);
+    static FinishTexture inBands(NativeImage image, ResourceLocation original) {
+        return new FinishTexture(original, image);
     }
 
-    private FinishTexture(ResourceLocation original, BitSet paint, Material material, NativeImage image) {
+    private FinishTexture(ResourceLocation original, NativeImage image) {
         super(1, 1, false);
         this.original = original;
-        this.paint = paint;
-        this.material = material;
         roomFor(this, image);
     }
 
@@ -121,29 +113,53 @@ public final class FinishTexture extends DynamicTexture {
         return note(super.getId());
     }
 
-    /** Its image, made for it ({@link NativeImages#opened}), is closed with it. */
+    /** Its image, made for it ({@link NativeImages#opened}), is closed with it, and so is its specular map. */
     @Override
     public void close() {
         if (getPixels() != null) {
             NativeImages.closed();
         }
+        // a shader mod that was handed the specular map closes it as this one's number is given back; closing it
+        // again after that does nothing
         super.close();
+        if (specular != null) {
+            specular.close();
+            specular = null;
+        }
     }
 
-    /** A painted gun's glass alone: its image, made for it ({@link NativeImages#opened}), is closed with it. */
-    static final class Glass extends DynamicTexture {
-        Glass(NativeImage image) {
+    /** This texture's own from here: its specular map, made with it. */
+    void withSpecular(DynamicTexture map) {
+        specular = map;
+    }
+
+    /**
+     * The specular map made with this texture, uploaded; null when there is none (none was wanted as it was composed,
+     * or the gun pack has none for the gun), and once it was closed by whoever it was handed to. Whoever takes it may
+     * close it, but not before it is done with this texture.
+     */
+    @Nullable
+    public DynamicTexture specular() {
+        return specular == null || specular.getPixels() == null ? null : specular;
+    }
+
+    /**
+     * What a painted gun has besides its texture: its glass alone, its specular map. Its image, made for it ({@link
+     * NativeImages#opened}), is closed with it.
+     */
+    static final class Part extends DynamicTexture {
+        Part(NativeImage image) {
             super(image);
         }
 
         /** As {@link FinishTexture#inBands}. */
-        static Glass inBands(NativeImage image) {
-            Glass glass = new Glass();
-            roomFor(glass, image);
-            return glass;
+        static Part inBands(NativeImage image) {
+            Part part = new Part();
+            roomFor(part, image);
+            return part;
         }
 
-        private Glass() {
+        private Part() {
             super(1, 1, false);
         }
 
@@ -161,28 +177,6 @@ public final class FinishTexture extends DynamicTexture {
         }
     }
 
-    /** The gun pack's {@code <texture>_s.png} drawn up with the paint's material on it, or null when it has none. */
-    @Nullable
-    public NativeImage specular(ResourceManager rm) throws IOException {
-        Optional<Resource> resource = rm.getResource(suffixed(original, "_s"));
-        NativeImage pixels = getPixels();
-        if (resource.isEmpty() || pixels == null) {
-            return null;
-        }
-        int width = pixels.getWidth();
-        int height = pixels.getHeight();
-        try (InputStream in = resource.get().open(); NativeImage own = NativeImage.read(NativeImage.Format.RGBA, in)) {
-            int[] argb = specular(argb(own), own.getWidth(), own.getHeight(), width, height, paint, material);
-            NativeImage out = new NativeImage(width, height, false);
-            for (int y = 0; y < height; y++) {
-                for (int x = 0; x < width; x++) {
-                    out.setPixelRGBA(x, y, abgr(argb[y * width + x]));
-                }
-            }
-            return out;
-        }
-    }
-
     /** The gun pack's {@code <texture>_n.png}, unchanged (paint does not change the surface's shape), or null. */
     @Nullable
     public ResourceLocation normal(ResourceManager rm) {
@@ -190,42 +184,36 @@ public final class FinishTexture extends DynamicTexture {
         return rm.getResource(n).isPresent() ? n : null;
     }
 
+    /** Where a texture's pixels are put, one by one: ABGR, as the game's images have them. */
+    interface Pixels {
+        void set(int x, int y, int abgr);
+    }
+
     /**
-     * The specular map, {@code width} by {@code height}, ARGB: the gun pack's map ({@code ownWidth} by
-     * {@code ownHeight}) stretched to fit, nearest texel, then the material wherever {@code paint} is set.
+     * Puts the specular map, {@code width} by {@code height}, into {@code to}: the material wherever {@code paint} is
+     * set, elsewhere the gun pack's own map ({@code own}: ARGB by row, {@code ownWidth} by {@code ownHeight})
+     * stretched to fit, nearest texel.
      */
-    static int[] specular(int[] own, int ownWidth, int ownHeight, int width, int height, BitSet paint,
-                          Material material) {
-        int[] out = new int[width * height];
+    static void specular(int[] own, int ownWidth, int ownHeight, int width, int height, BitSet paint,
+                         Material material, Pixels to) {
+        int value = abgr(material.labPbr());
+        int[] columns = new int[width];
+        for (int x = 0; x < width; x++) {
+            columns[x] = (int) ((long) x * ownWidth / width);
+        }
         for (int y = 0; y < height; y++) {
-            int sy = (int) ((long) y * ownHeight / height);
+            int from = (int) ((long) y * ownHeight / height) * ownWidth;
+            int at = y * width;
             for (int x = 0; x < width; x++) {
-                out[y * width + x] = own[sy * ownWidth + (int) ((long) x * ownWidth / width)];
+                to.set(x, y, paint.get(at + x) ? value : abgr(own[from + columns[x]]));
             }
         }
-        int value = material.labPbr();
-        for (int at = paint.nextSetBit(0); at >= 0 && at < out.length; at = paint.nextSetBit(at + 1)) {
-            out[at] = value;
-        }
-        return out;
     }
 
     static ResourceLocation suffixed(ResourceLocation texture, String suffix) {
         String path = texture.getPath();
         String withSuffix = path.endsWith(".png") ? path.substring(0, path.length() - 4) + suffix + ".png" : path + suffix;
         return ResourceLocation.tryBuild(texture.getNamespace(), withSuffix);
-    }
-
-    private static int[] argb(NativeImage image) {
-        int w = image.getWidth();
-        int h = image.getHeight();
-        int[] out = new int[w * h];
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                out[y * w + x] = abgr(image.getPixelRGBA(x, y));
-            }
-        }
-        return out;
     }
 
     /** ARGB to NativeImage's ABGR and back: the same swap. */

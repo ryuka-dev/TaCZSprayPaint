@@ -42,6 +42,8 @@ final class ComposeFiles {
     static final int TILE_BYTES = 20 << 20;
     /** No image of more pixels than this is decoded: a gun's texture is far smaller (4096 square at most). */
     static final long MAX_IMAGE_PIXELS = 4096L * 4096L;
+    /** Any image of so many pixels, uncompressed. */
+    static final int IMAGE_BYTES = textureBytes(4096, 4096);
     /** How many bytes of a PNG say its size. */
     static final int PNG_HEAD = 24;
 

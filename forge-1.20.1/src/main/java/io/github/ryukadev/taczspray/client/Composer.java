@@ -33,6 +33,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Composes a painted gun's texture, from what a {@link Job} holds to the pixels and what goes with them
@@ -61,9 +63,11 @@ final class Composer {
      * @param solid whether glass is drawn as solid paint ({@link Layers#asPaint}): drawing glass has failed, or a
      *              shader pack is on and the player has see-through glass turned off there. Never set for the
      *              low-detail model, which is solid anyway
+     * @param maps  whether its specular map is made with it ({@link FinishTexture#specular}): a shader pack is on that
+     *              may ask for it, and asks only once, as the texture is first drawn
      */
     record Key(String finish, String look, ResourceLocation original, boolean lod, long wear, int pattern,
-               int wearNo, boolean solid) {
+               int wearNo, boolean solid, boolean maps) {
     }
 
     /** Where a finish is read from. */
@@ -144,10 +148,23 @@ final class Composer {
      *                   null otherwise
      * @param solid      the solid layer, {@code argb} itself when nothing is see-through
      * @param over       the glass layer, or null when no texel of it is glass that shows
+     * @param ownMap     the gun's own specular map, {pixels as ARGB row by row, {width, height}}, to make the texture's
+     *                   of; null where none is wanted ({@code key.maps}), or the gun pack has none
      */
     record Composed(Job job, SkinAlgo.Prepared prepared, int[] argb, int width, int height, int times,
                     BitSet showing, @Nullable byte[] see, @Nullable TilingFrames.Placed[] placed,
-                    @Nullable int[] looseTiles, int[] solid, @Nullable int[] over) {
+                    @Nullable int[] looseTiles, int[] solid, @Nullable int[] over, @Nullable int[][] ownMap) {
+        /** Its specular map, put into {@code to}; only where there is one to make it of. */
+        void specular(FinishTexture.Pixels to) {
+            FinishTexture.specular(ownMap[0], ownMap[1][0], ownMap[1][1], width, height, showing,
+                    job.description().material(), to);
+        }
+
+        /** The same without the gun's own map, once its own is made of it: a large one is not held until all is uploaded. */
+        Composed withoutOwnMap() {
+            return new Composed(job, prepared, argb, width, height, times, showing, see, placed, looseTiles, solid,
+                    over, null);
+        }
     }
 
     /**
@@ -169,25 +186,36 @@ final class Composer {
         }
     }
 
-    /**
-     * What composing has to say, in order, for the caller to log once each: {@code shape} false is a finish (or a
-     * part named in {@code what}) drawn with the gun's own texture, true one of a finish's shapes or its far picture
-     * not drawn as it should be.
-     */
+    /** What something composing has to say is about. */
+    enum About {
+        /** A finish (or a part named in {@code what}) drawn with the gun's own texture. */
+        TEXTURE,
+        /** One of a finish's shapes or its far picture, not drawn as it should be. */
+        SHAPE,
+        /** A gun's own specular map, for want of which painted guns have none. */
+        MAP
+    }
+
+    /** What composing has to say, in order, for the caller to log once each. */
     static final class Warnings {
-        record Said(boolean shape, String finish, String what, String why) {
+        record Said(About about, String finish, String what, String why) {
         }
 
         private final List<Said> said = new ArrayList<>();
 
         /** {@code what} is drawn with the gun's own texture, for this reason. */
         void report(String what, String why) {
-            said.add(new Said(false, what, what, why));
+            said.add(new Said(About.TEXTURE, what, what, why));
         }
 
         /** One of a finish's shapes, or its far picture, is not drawn, or not as it should be. */
         void reportShape(String finish, String what, String why) {
-            said.add(new Said(true, finish, what, why));
+            said.add(new Said(About.SHAPE, finish, what, why));
+        }
+
+        /** A gun's own specular map does not read, for this reason. */
+        void reportMap(ResourceLocation map, String why) {
+            said.add(new Said(About.MAP, map.toString(), map.toString(), why));
         }
 
         /** What was said since the last call, in order; then nothing. */
@@ -474,9 +502,6 @@ final class Composer {
             return null;
         }
         Optional<int[][]> base = base(key.original(), texels, caches, said);
-        while (caches.bases.size() > ComposeCaches.BASES) {
-            caches.bases.remove(caches.bases.keySet().iterator().next());
-        }
         if (base.isEmpty()) {
             return null;
         }
@@ -487,11 +512,12 @@ final class Composer {
                     + ", the finish was made for " + texels.width + "x" + texels.height);
             return null;
         }
+        int[][] ownMap = key.maps() ? specular(key.original(), caches, said).orElse(null) : null;
         laps.lap(Meter.Seg.READ);
         try {
             return d.picture() != null
-                    ? painted(job, far, caches, laps, texels, base.get()[0], width, height)
-                    : pattern(job, caches.work, laps, texels, base.get()[0], width, height);
+                    ? painted(job, far, caches, laps, texels, base.get()[0], width, height, ownMap)
+                    : pattern(job, caches.work, laps, texels, base.get()[0], width, height, ownMap);
         } catch (ResourceUnavailable | ComposeFiles.Swapping | Stop e) {
             // not read just now: read again later, nothing said or kept
             throw e;
@@ -506,7 +532,7 @@ final class Composer {
     }
 
     private static Composed pattern(Job job, SkinAlgo.Work work, Laps laps, SkinTexels texels, int[] base, int width,
-                                    int height) {
+                                    int height, @Nullable int[][] ownMap) {
         Key key = job.key();
         Description d = job.description();
         // the gun's texture drawn up n times: the paint in samples of about a quarter of a model unit, the rest of
@@ -524,7 +550,7 @@ final class Composer {
                 : Layers.see(prepared, d.glass(), width * n, height * n);
         BitSet showing = paintShowing(prepared);
         laps.lap(Meter.Seg.PAINT);
-        return composed(job, prepared, argb, width * n, height * n, n, showing, see, null, null);
+        return composed(job, prepared, argb, width * n, height * n, n, showing, see, null, null, ownMap);
     }
 
     /**
@@ -536,7 +562,8 @@ final class Composer {
      * @throws IllegalArgumentException when the picture does not fit the gun's texture
      */
     private static Composed painted(Job job, @Nullable Picture farOf, ComposeCaches caches, Laps laps,
-                                    SkinTexels texels, int[] base, int width, int height) {
+                                    SkinTexels texels, int[] base, int width, int height,
+                                    @Nullable int[][] ownMap) {
         Key key = job.key();
         Description d = job.description();
         Picture of = d.picture();
@@ -625,16 +652,18 @@ final class Composer {
             }
         }
         laps.lap(Meter.Seg.PAINT);
-        return composed(job, prepared, argb, width * n, height * n, n, showing, see, placed, looseTiles);
+        return composed(job, prepared, argb, width * n, height * n, n, showing, see, placed, looseTiles, ownMap);
     }
 
     /** What was composed, with its solid and glass layers apart. */
     private static Composed composed(Job job, SkinAlgo.Prepared prepared, int[] argb, int width, int height,
                                      int times, BitSet showing, @Nullable byte[] see,
-                                     @Nullable TilingFrames.Placed[] placed, @Nullable int[] looseTiles) {
+                                     @Nullable TilingFrames.Placed[] placed, @Nullable int[] looseTiles,
+                                     @Nullable int[][] ownMap) {
         int[] solid = Layers.solid(argb, see);
         int[] over = Layers.glass(argb, see);
-        return new Composed(job, prepared, argb, width, height, times, showing, see, placed, looseTiles, solid, over);
+        return new Composed(job, prepared, argb, width, height, times, showing, see, placed, looseTiles, solid, over,
+                ownMap);
     }
 
     /**
@@ -722,24 +751,24 @@ final class Composer {
 
     /**
      * About how many bytes a composed texture takes: the image kept in memory and its copy on the graphics card, as
-     * much again for the glass, under a shader pack the specular and normal maps made for it, and a moving one's
-     * colours.
+     * much again for the glass and for the specular map, the gun's normal map on the graphics card, and a moving
+     * one's colours.
      */
-    static long bytes(int width, int height, boolean glass, boolean moving, boolean shaders) {
+    static long bytes(int width, int height, boolean glass, boolean moving, boolean specular, boolean normal) {
         long one = 4L * width * height;
-        long copies = 2 + (glass ? 2 : 0) + (shaders ? 3 : 0) + (moving ? 1 : 0);
+        long copies = 2 + (glass ? 2 : 0) + (specular ? 2 : 0) + (normal ? 1 : 0) + (moving ? 1 : 0);
         return one * copies;
     }
 
     /**
      * {@link #bytes} at most, for so many pixels ({@link #pixels}), without reading or unpacking anything: a picture is
-     * taken to have glass, and to move where it has any tile.
+     * taken to have glass, and to move where it has any tile; a gun to have both maps ({@link Key#maps}).
      */
-    static long atMost(Key key, Description d, long pixels, boolean shaders) {
+    static long atMost(Key key, Description d, long pixels) {
         boolean near = !key.lod();
         boolean glass = near && (d.picture() != null || d.glass() != Layers.SOLID && !key.solid());
         boolean moving = !d.anim().isEmpty() || d.reactions().lights() || near && !d.tilings().isEmpty();
-        return pixels * bytes(1, 1, glass, moving, shaders);
+        return pixels * bytes(1, 1, glass, moving, key.maps(), key.maps());
     }
 
     /**
@@ -747,7 +776,7 @@ final class Composer {
      * as finely as composing would draw it, with glass and moving as it would have them. To hold room for it. Reads
      * the picture and the tiles' textures it needs (kept, as composing would); 0 where nothing would be composed.
      */
-    static long estimate(Key key, Description d, RegionSource.Models region, ComposeCaches caches, boolean shaders) {
+    static long estimate(Key key, Description d, RegionSource.Models region, ComposeCaches caches) {
         SkinTexels texels = key.lod() ? region.lod() : d.picture() != null ? region.painted() : region.main();
         if (texels == null) {
             return 0;
@@ -780,7 +809,7 @@ final class Composer {
             }
         }
         boolean moving = !d.anim().isEmpty() || reactions.lights() || tilesMove;
-        return bytes(width * n, height * n, glass, moving, shaders);
+        return bytes(width * n, height * n, glass, moving, key.maps(), key.maps());
     }
 
     /** Whether any of a finish's tiles has more than one frame. */
@@ -937,36 +966,72 @@ final class Composer {
     // ---- the game's images
 
     /**
-     * A gun's own texture, read once and kept ({@link ComposeCaches#bases}). One the resources would not give just now
-     * is read again after a while, whichever key asks for it ({@link ComposeCaches#basesPutOff}); after three tries it
-     * is kept as not there until the resources change, said once.
+     * A gun's own texture, read once and kept ({@link ComposeCaches#bases}).
      *
      * @throws ResourceUnavailable while it is not to be read yet, or could not be read just now
      */
     private static Optional<int[][]> base(ResourceLocation texture, SkinTexels texels, ComposeCaches caches,
                                           Warnings said) {
-        Optional<int[][]> kept = caches.bases.get(texture);
+        return own(caches.bases, ComposeCaches.BASES, texture, caches, () -> readTexture(texture, texels, said),
+                why -> said.report(texture.toString(), why));
+    }
+
+    /**
+     * A gun's own specular map, {@code _s} beside its texture, read once and kept ({@link ComposeCaches#speculars});
+     * empty when the gun pack has none, or one that does not read (said why).
+     *
+     * @throws ResourceUnavailable while it is not to be read yet, or could not be read just now
+     */
+    private static Optional<int[][]> specular(ResourceLocation texture, ComposeCaches caches, Warnings said) {
+        ResourceLocation at = FinishTexture.suffixed(texture, "_s");
+        Optional<int[][]> map = own(caches.speculars, ComposeCaches.SPECULARS, at, caches, () -> {
+            try {
+                // of any size: it is stretched to the texture's
+                return readImage(at, ComposeFiles.IMAGE_BYTES);
+            } catch (IOException | ComposeFiles.BadFile e) {
+                said.reportMap(at, e.toString());
+                return Optional.empty();
+            }
+        }, why -> said.reportMap(at, why));
+        if (map.isPresent() && map.get()[0].length > ComposeCaches.SPECULAR_PIXELS) {
+            caches.speculars.remove(at);
+        }
+        return map;
+    }
+
+    /**
+     * An image of the gun's own, read once and kept, the last {@code most} used. One the resources would not give just
+     * now is read again after a while, whichever key asks for it ({@link ComposeCaches#ownPutOff}); after three tries
+     * it is kept as not there until the resources change, said once.
+     */
+    private static Optional<int[][]> own(Map<ResourceLocation, Optional<int[][]>> images, int most,
+                                         ResourceLocation at, ComposeCaches caches,
+                                         Supplier<Optional<int[][]>> read, Consumer<String> notGiven) {
+        Optional<int[][]> kept = images.get(at);
         if (kept != null) {
             return kept;
         }
         long now = Util.getMillis();
-        if (caches.basesPutOff.waiting(texture, now)) {
-            throw new ResourceUnavailable(texture.toString(),
+        if (caches.ownPutOff.waiting(at, now)) {
+            throw new ResourceUnavailable(at.toString(),
                     new IllegalStateException("could not be read a while ago"));
         }
-        Optional<int[][]> read;
+        Optional<int[][]> found;
         try {
-            read = readTexture(texture, texels, said);
-            caches.basesPutOff.done(texture);
+            found = read.get();
+            caches.ownPutOff.done(at);
         } catch (ResourceUnavailable e) {
-            if (caches.basesPutOff.failed(texture, now) >= 0) {
+            if (caches.ownPutOff.failed(at, now) >= 0) {
                 throw e;
             }
-            said.report(texture.toString(), "the game's resources would not give it: " + e.getMessage());
-            read = Optional.empty();
+            notGiven.accept("the game's resources would not give it: " + e.getMessage());
+            found = Optional.empty();
         }
-        caches.bases.put(texture, read);
-        return read;
+        images.put(at, found);
+        while (images.size() > most) {
+            images.remove(images.keySet().iterator().next());
+        }
+        return found;
     }
 
     /**

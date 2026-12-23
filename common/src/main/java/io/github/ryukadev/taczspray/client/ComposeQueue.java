@@ -3,11 +3,13 @@ package io.github.ryukadev.taczspray.client;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -272,6 +274,11 @@ public final class ComposeQueue<K> {
             }
         }
         return out;
+    }
+
+    /** Everything here, waiting or handed over. */
+    public Set<K> all() {
+        return Collections.unmodifiableSet(items.keySet());
     }
 
     public int size() {

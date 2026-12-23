@@ -33,12 +33,16 @@ public final class Meter {
         UPLOAD(false),
         /** What else the texture brings: where its glass shows, what it needs to move. */
         EXTRAS(false),
+        /** Under a shader pack, the texture's specular map made of the gun's own and the paint. */
+        SPECULAR(false),
         /** A moving finish painted again. */
         REPAINT(true),
         /** A moving finish's painted box given to the graphics card again. */
         REPAINT_UPLOAD(true),
-        /** A shader pack's maps for a painted gun made the first time it is drawn under one. */
+        /** A painted gun's maps handed to the shader mod, the first time it is drawn under a shader pack. */
         PBR(true),
+        /** Of that, the gun's own normal map read and uploaded, where it has one. */
+        NORMAL(false),
         /**
          * Reading or composing whose result could not be used: the resources would not give a file, or were swapped
          * meanwhile. Tried again later.

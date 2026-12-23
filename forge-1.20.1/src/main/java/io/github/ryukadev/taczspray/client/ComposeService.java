@@ -73,6 +73,8 @@ final class ComposeService {
         final long[] parts = new long[Meter.Seg.values().length];
         final boolean[] timed = new boolean[parts.length];
         long nanos;
+        /** {@link System#nanoTime} as it was begun; what it took is {@link #nanos}. */
+        long began;
         /** Development: how far it is, for {@link FinishTextures#underWay}: 0 not begun, 1 begun, 2 done. */
         volatile int progress;
         /** The resource epoch it read in ({@link ComposeWorker#epoch}); -1 when it read nothing. */
@@ -157,6 +159,7 @@ final class ComposeService {
      */
     static void within(Task task, ComposeWorker worker, Composer.Laps laps) {
         long start = System.nanoTime();
+        task.began = start;
         try {
             task.run(worker, laps);
             task.outcome = Outcome.DONE;
@@ -315,6 +318,7 @@ final class ComposeService {
 
     private void doTask(Task task) {
         long start = System.nanoTime();
+        task.began = start;
         task.progress = 1;
         Laps laps = new Laps(task, start);
         try {
@@ -335,6 +339,8 @@ final class ComposeService {
         if (task.epoch == -1) {
             task.epoch = worker.epoch();
         }
+        // the whole, a reload waited out before it began included
+        task.began = start;
         task.nanos = System.nanoTime() - start;
         task.progress = 2;
         done.add(task);
@@ -359,7 +365,8 @@ final class ComposeService {
             task.parts[seg.ordinal()] += now - at;
             task.timed[seg.ordinal()] = true;
             // with the paint on, little is left to do: given up then, all of it would be done again for nothing
-            checkpoint(seg != Meter.Seg.PAINT && seg != Meter.Seg.IMAGE && seg != Meter.Seg.EXTRAS);
+            checkpoint(seg != Meter.Seg.PAINT && seg != Meter.Seg.IMAGE && seg != Meter.Seg.SPECULAR
+                    && seg != Meter.Seg.EXTRAS);
             at = System.nanoTime();
         }
 

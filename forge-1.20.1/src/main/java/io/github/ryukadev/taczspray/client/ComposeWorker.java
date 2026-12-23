@@ -72,10 +72,9 @@ final class ComposeWorker {
     }
 
     /** About what the texture of a key of this finish will take ({@link Composer#estimate}). */
-    long estimate(Composer.Key key, Composer.Description d, RegionSource.Models models, long generation,
-                  boolean shaders) {
+    long estimate(Composer.Key key, Composer.Description d, RegionSource.Models models, long generation) {
         long e = begin(generation);
-        return sound(e, Composer.estimate(key, d, models, caches, shaders));
+        return sound(e, Composer.estimate(key, d, models, caches));
     }
 
     /**

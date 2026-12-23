@@ -49,7 +49,7 @@ import java.util.function.LongSupplier;
 public final class RegionService implements RegionSource {
     /** How much a region is wanted, least first. */
     public enum Priority {
-        /** Worked out ahead, for guns that may come (G10). Only while {@link Settings#prewarmAllowed} says. */
+        /** Worked out ahead, for guns that may come. Only while {@link Settings#prewarmAllowed} says. */
         PREWARM(Long.MAX_VALUE),
         /** A gun likely to be drawn soon: in the player's inventory, seen in another's hands. */
         PREDICT(60_000),
@@ -228,6 +228,29 @@ public final class RegionService implements RegionSource {
         ask(region, priority);
     }
 
+    /**
+     * What a region came to so far, as {@link #get} gives it, without asking for it: null where nothing was found and
+     * nobody asks for it.
+     */
+    @Nullable
+    public Result peek(String region) {
+        if (s.names().target(region) == null) {
+            return NO_SUCH;
+        }
+        Entry en = entries.get(region);
+        if (en == null) {
+            return null;
+        }
+        Result found = answer(en);
+        return found instanceof Pending && en.rank(s.clock().getAsLong()) < 0 ? null : found;
+    }
+
+    /** {@link System#nanoTime} when a region's texels were last found; -1 for one that has none so far. For timing. */
+    public long foundAt(String region) {
+        Entry en = entries.get(region);
+        return en == null || en.models == null ? -1 : en.foundAt;
+    }
+
     private Result ask(String region, Priority priority) {
         RegionNames.Target target = s.names().target(region);
         if (target == null) {
@@ -236,16 +259,24 @@ public final class RegionService implements RegionSource {
         Entry en = entries.computeIfAbsent(region, r -> new Entry(r, target));
         long now = s.clock().getAsLong();
         en.wanted.set(priority.ordinal(), now);
-        Models models = en.models;
-        IOException failure = en.failure;
-        long bound = en.epoch;
-        long epochNow = s.epoch().now();
-        boolean fresh = bound == epochNow || bound == FOR_THIS_GAME;
+        Result found = answer(en);
         // looked for in this epoch already (found, refused, or being generated): not again until it changes
-        if (!fresh && en.lookedIn != epochNow) {
+        if (!fresh(en) && en.lookedIn != s.epoch().now()) {
             lookFor(en);
         }
-        if (failure != null && (fresh || en.failureKept)) {
+        return found;
+    }
+
+    /** Whether what was found for a region holds now. */
+    private boolean fresh(Entry en) {
+        long bound = en.epoch;
+        return bound == s.epoch().now() || bound == FOR_THIS_GAME;
+    }
+
+    private Result answer(Entry en) {
+        Models models = en.models;
+        IOException failure = en.failure;
+        if (failure != null && (fresh(en) || en.failureKept)) {
             return new Failed(failure);
         }
         return models != null ? new Ready(models) : new Pending();
@@ -868,6 +899,9 @@ public final class RegionService implements RegionSource {
             detach(en);
             // textures made with the old texels, or found to have none, are out of date
             replaced = (en.models != null && !key.equals(en.key)) || en.failure != null;
+            if (en.models == null || replaced) {
+                en.foundAt = System.nanoTime();
+            }
             en.models = models;
             en.key = key;
             en.failure = null;
@@ -939,6 +973,8 @@ public final class RegionService implements RegionSource {
         final AtomicLongArray wanted = new AtomicLongArray(Priority.values().length);
         final AtomicBoolean queued = new AtomicBoolean();
         volatile Models models;
+        /** When they were found. */
+        volatile long foundAt = -1;
         volatile IOException failure;
         /** The failure is the generator's refusal of the files under {@link #key}, kept on disk. */
         volatile boolean failureKept;
