@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.ryukadev.taczspray.UnlockFacts;
 import io.github.ryukadev.taczspray.client.RegionSource;
+import io.github.ryukadev.taczspray.region.BadModelException;
 import io.github.ryukadev.taczspray.region.GunSpec;
 import io.github.ryukadev.taczspray.region.PackGuns;
 import org.junit.jupiter.api.AfterEach;
@@ -16,6 +17,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -244,6 +247,53 @@ class OtherGunsRegionsTest {
         assertInstanceOf(RegionSource.Pending.class, s.get(FULL));
         assertEquals(full, await(s, FULL, RegionSource.Ready.class).models().main().count);
         assertEquals(2, s.stats().generated(), "read from the cache");
+    }
+
+    /**
+     * The server is left just while the files of one of its guns are read, or the resources will not give them: what
+     * comes of the reading is nobody's, and nothing is left waiting for ever.
+     */
+    @Test
+    void whatIsBeingReadAsTheServerIsLeftIsLetGo() throws InterruptedException {
+        for (String how : new String[]{"read", "refused", "not given", "reloaded"}) {
+            CountDownLatch reading = new CountDownLatch(1);
+            CountDownLatch go = new CountDownLatch(1);
+            pack.fault = path -> {
+                if (!path.endsWith(".png")) {
+                    return null;
+                }
+                reading.countDown();
+                try {
+                    assertTrue(go.await(20, TimeUnit.SECONDS));
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+                return how.equals("not given") ? new ResourceUnavailable(path, new IllegalStateException("closed"))
+                        : how.equals("refused") ? new BadModelException("not a texture") : null;
+            };
+            RegionService s = service();
+            s.get(FULL);
+            assertTrue(reading.await(20, TimeUnit.SECONDS), how);
+            assertEquals(List.of(FULL), s.forgetOthers());
+            if (how.equals("reloaded")) {
+                reload();
+            }
+            pack.fault = path -> null;
+            go.countDown();
+            // another gun's region is found meanwhile: the threads have gone on past the one let go
+            String other = RegionNames.other("pack:m4", "pack:m4_display", GunSpec.Cover.SHELL);
+            await(s, other, RegionSource.Ready.class);
+            long until = System.currentTimeMillis() + 5_000;
+            while (s.stats().waiting() > 0 && System.currentTimeMillis() < until) {
+                sleep();
+            }
+            assertEquals(0, s.stats().waiting(), how + ": " + s.stats());
+            assertEquals(1, s.stats().known(), how);
+            assertNull(s.peek(FULL), how);
+            // asked for again, it is found like any other
+            await(s, FULL, RegionSource.Ready.class);
+            s.stop();
+        }
     }
 
     @Test

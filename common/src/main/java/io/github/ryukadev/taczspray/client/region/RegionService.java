@@ -299,18 +299,24 @@ public final class RegionService implements RegionSource {
     public List<String> forgetOthers() {
         List<String> gone = new ArrayList<>();
         synchronized (lock) {
-            entries.values().removeIf(en -> {
-                if (en.target.display() == null) {
-                    return false;
+            for (Entry en : entries.values()) {
+                if (en.target.display() != null) {
+                    forget(en);
+                    gone.add(en.region);
                 }
-                toRead.remove(en);
-                detach(en);
-                en.forgetWishes();
-                gone.add(en.region);
-                return true;
-            });
+            }
+            lock.notifyAll();
         }
         return gone;
+    }
+
+    /** Lets go of a region, whatever is being done for it (guarded by {@link #lock}). */
+    private void forget(Entry en) {
+        en.gone = true;
+        toRead.remove(en);
+        detach(en);
+        en.forgetWishes();
+        entries.remove(en.region, en);
     }
 
     /**
@@ -333,8 +339,10 @@ public final class RegionService implements RegionSource {
     private void lookFor(Entry en) {
         if (en.queued.compareAndSet(false, true)) {
             synchronized (lock) {
-                toRead.add(en);
-                lock.notifyAll();
+                if (!en.gone) {
+                    toRead.add(en);
+                    lock.notifyAll();
+                }
             }
         }
     }
@@ -444,8 +452,9 @@ public final class RegionService implements RegionSource {
             try {
                 Models models = models(bins, en.target.cover(), textures);
                 cached.incrementAndGet();
-                publish(en, e, key, models, null);
-                s.events().found(en.region, key, bins, true);
+                if (publish(en, e, key, models, null)) {
+                    s.events().found(en.region, key, bins, true);
+                }
                 return;
             } catch (IOException | RuntimeException bad) {
                 // not what it says it is: dropped, and generated again
@@ -470,6 +479,9 @@ public final class RegionService implements RegionSource {
     }
 
     private void readFailed(Entry en, long e, RuntimeException ex) {
+        if (en.gone) {
+            return;   // so far, and it may be let go still: checked under the lock wherever it is put back
+        }
         if (!s.epoch().sound(e)) {
             readAgain(en);
             return;
@@ -483,7 +495,7 @@ public final class RegionService implements RegionSource {
             if (en.tries < RETRY_MS.length) {
                 en.retryAt = s.clock().getAsLong() + RETRY_MS[en.tries++];
                 synchronized (lock) {
-                    if (en.queued.compareAndSet(false, true)) {
+                    if (!en.gone && en.queued.compareAndSet(false, true)) {
                         toRead.add(en);
                     }
                     lock.notifyAll();
@@ -511,6 +523,9 @@ public final class RegionService implements RegionSource {
 
     private void generateFor(Entry en, String key, long e, Textures textures) {
         synchronized (lock) {
+            if (en.gone) {
+                return;   // let go while its files were read: nobody would ever take the job up, or drop it
+            }
             if (!key.equals(en.pendingKey)) {
                 detach(en);
             }
@@ -915,12 +930,12 @@ public final class RegionService implements RegionSource {
      *
      * @param onlyFor when given, only if the region still waits for that key (a job's result: the region may have
      *                been found to be other files meanwhile); otherwise whatever it waited for is let go
-     * @return whether it was bound
+     * @return whether it was bound: not to a region let go meanwhile
      */
     private boolean publish(Entry en, long e, String key, Models models, @Nullable String onlyFor) {
         boolean replaced;
         synchronized (lock) {
-            if (onlyFor != null && !onlyFor.equals(en.pendingKey)) {
+            if (en.gone || onlyFor != null && !onlyFor.equals(en.pendingKey)) {
                 return false;
             }
             detach(en);
@@ -948,7 +963,7 @@ public final class RegionService implements RegionSource {
                              boolean refused) {
         boolean hadModels;
         synchronized (lock) {
-            if (onlyFor != null && !onlyFor.equals(en.pendingKey)) {
+            if (en.gone || onlyFor != null && !onlyFor.equals(en.pendingKey)) {
                 return;
             }
             detach(en);
@@ -1019,6 +1034,11 @@ public final class RegionService implements RegionSource {
         volatile String pendingKey;
         volatile long retryAt;
         volatile int tries;
+        /**
+         * Let go ({@link #forget}) and no longer in {@link #entries}: what a thread still finds for it is dropped, and
+         * it is not queued again. Set under the lock, for good; one asked for again by its name is another.
+         */
+        volatile boolean gone;
 
         Entry(String region, RegionNames.Target target) {
             this.region = region;
