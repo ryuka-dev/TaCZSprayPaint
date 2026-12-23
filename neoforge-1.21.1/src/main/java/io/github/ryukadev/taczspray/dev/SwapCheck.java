@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.event.common.GunDrawEvent;
+import com.tacz.guns.api.item.IGun;
 import io.github.ryukadev.taczspray.Checks;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTables;
@@ -70,6 +71,8 @@ public final class SwapCheck {
 
     private final Checks checks = new Checks(TaczSpray.LOG::info);
     private final List<Expected> expected = new ArrayList<>();
+    /** The gun in the hand as it is handed back changed. */
+    private ItemStack handedBack;
     /** The guns in hotbar slots 1 to 6 and the one given into a slot later, by slot (index 0 is slot 1). */
     private final String[] guns = new String[8];
     private int ticks = -1;
@@ -225,10 +228,21 @@ public final class SwapCheck {
                         -1));
             }
             case 7 -> {
-                // the same gun handed back, as on firing: no change
-                onServer(mc, player -> player.getInventory().setItem(4, player.getInventory().getItem(4).copy()));
+                // the same gun handed back, a round fewer or more in it, as on firing: no change. (One that is alike
+                // in everything is not sent at all.)
+                handedBack = mc.player.getMainHandItem();
+                onServer(mc, player -> {
+                    ItemStack gun = player.getInventory().getItem(4).copy();
+                    IGun of = IGun.getIGunOrNull(gun);
+                    of.setCurrentAmmoCount(gun, of.getCurrentAmmoCount(gun) + 1);
+                    player.getInventory().setItem(4, gun);
+                });
             }
             case 8 -> {
+                ItemStack now = mc.player.getMainHandItem();
+                checks.check("the same gun was handed back, as another stack", now != handedBack
+                        && finishId(now).equals(finishId(handedBack)), now == handedBack ? "it was never sent" : "sent");
+                handedBack = null;
                 press(mc, 7);
                 expected.add(new Expected("a finish that cannot be drawn", SwapLog.Kind.W1,
                         SwapLog.Outcome.UNSUPPORTED, -1));
