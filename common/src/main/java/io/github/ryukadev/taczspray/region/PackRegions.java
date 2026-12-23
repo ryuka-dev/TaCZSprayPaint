@@ -56,7 +56,7 @@ public final class PackRegions {
     public static RegionGenerator.Bins generate(PackGun gun, @Nullable OverrideFile.Gun override, GunSpec.Cover cover,
                                                 Consumer<String> said, RegionWork work) {
         if (override != null && !override.painted()) {
-            throw new BadModelException("an override file says it is not painted");
+            throw new BadModelException("the override file " + override.file() + " says it is not painted");
         }
         GunInputs in = gun.files();
         JsonObject geometry = BoxUv.perFace(in.geometry(work), work);
@@ -158,7 +158,7 @@ public final class PackRegions {
                 if (why == null) {
                     return new Chosen(override.shell(), By.OVERRIDE);
                 }
-                said.accept("the override file's \"shell\" is not used: " + why);
+                said.accept("\"shell\" of the override file " + override.file() + " is not used: " + why);
             }
             ShellGuess.Guess guess = ShellGuess.guess(geometry, faces);
             if (guess != null) {
@@ -172,7 +172,7 @@ public final class PackRegions {
             if (why == null) {
                 return new Chosen(whole, By.OVERRIDE);
             }
-            said.accept("the override file's \"full\" is not used: " + why);
+            said.accept("\"full\" of the override file " + override.file() + " is not used: " + why);
         }
         GunSpec.Region whole = new GunSpec.Region(roots, List.of());
         String why = unfit(geometry, faces, whole);

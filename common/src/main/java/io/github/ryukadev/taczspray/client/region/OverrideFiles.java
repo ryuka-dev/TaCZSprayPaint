@@ -90,7 +90,7 @@ public final class OverrideFiles {
                 said.accept("override file " + name + " could not be read: " + e);
                 continue;
             }
-            for (Map.Entry<String, OverrideFile.Gun> e : OverrideFile.read(bytes, why -> said.accept("override file "
+            for (Map.Entry<String, OverrideFile.Gun> e : OverrideFile.read(bytes, name, why -> said.accept("override file "
                     + name + ": " + why)).entrySet()) {
                 String gun = e.getKey();
                 if (known.test(gun)) {

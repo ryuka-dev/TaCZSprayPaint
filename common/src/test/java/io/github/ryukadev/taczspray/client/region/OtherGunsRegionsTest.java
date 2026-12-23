@@ -174,7 +174,11 @@ class OtherGunsRegionsTest {
         override("{\"pack:m4\": {\"shell\": {\"include\": [\"receiver\"]}}}");
         await(service(), SHELL, RegionSource.Ready.class);
         assertEquals(1, warnings.size(), warnings.toString());
-        assertTrue(warnings.get(0).contains("pack:m4") && warnings.get(0).contains("receiver"), warnings.get(0));
+        assertTrue(warnings.get(0).contains("pack:m4") && warnings.get(0).contains("receiver")
+                && warnings.get(0).contains("mine.json"), warnings.get(0));
+        // the region is kept on disk, and with it nothing is said again
+        await(service(), SHELL, RegionSource.Ready.class);
+        assertEquals(1, warnings.size(), warnings.toString());
     }
 
     @Test

@@ -18,7 +18,7 @@ class OverrideFileTest {
 
     private Map<String, OverrideFile.Gun> read(String json) {
         said.clear();
-        return OverrideFile.read(json.getBytes(StandardCharsets.UTF_8), said::add);
+        return OverrideFile.read(json.getBytes(StandardCharsets.UTF_8), "mine.json", said::add);
     }
 
     @Test

@@ -162,7 +162,7 @@ Each entry is a gun's id with either `false`, for a gun that is never painted, o
 
 A part is a bone of the gun's model, by its name in the model file (`assets/<gun pack>/geo_models/gun/` in the gun pack; Blockbench opens it and lists the bones). A bone stands for everything under it as well. Hands, ammunition, muzzle flash and parts TaCZ lights up are never painted and do not need to be listed.
 
-Press F3+T after a change, or restart the game. Mistakes are in the player's log, with the file, the gun and the reason, and only the gun they are about loses its entry. If a part is not in the model, that field is skipped and the next step above is used. The guns the mod has finishes for cannot be changed this way.
+Press F3+T after a change, or restart the game. The files are read when one of these guns first shows a finish, and again after each F3+T. Mistakes are in the player's log from then on, with the file, the gun and the reason, and only the gun they are about loses its entry. If a part is not in the model, that field is skipped and the next step above is used. The log says this once, when the painted parts are worked out: the result is kept, and is not worked out again until the entry or the gun's files change. The guns the mod has finishes for cannot be changed this way.
 
 The game reads up to 64 files of up to 256 KiB, with 4096 guns in all and 512 parts in one list.
 

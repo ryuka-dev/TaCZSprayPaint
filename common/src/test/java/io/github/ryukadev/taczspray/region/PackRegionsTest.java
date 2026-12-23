@@ -35,7 +35,7 @@ class PackRegionsTest {
 
     private static OverrideFile.Gun override(String entry) {
         OverrideFile.Gun gun = OverrideFile.read(("{\"pack:m4\": " + entry + "}").getBytes(StandardCharsets.UTF_8),
-                why -> {
+                "mine.json", why -> {
                     throw new AssertionError(why);
                 }).get("pack:m4");
         assertNotNull(gun);
@@ -105,13 +105,14 @@ class PackRegionsTest {
         PackRegions.Chosen c = choose(NAMED, "{\"shell\": {\"include\": [\"receiver\"]}}", GunSpec.Cover.SHELL);
         assertEquals(PackRegions.By.GUESS, c.by());
         assertEquals(1, said.size());
-        assertTrue(said.get(0).contains("receiver"), said.get(0));
+        assertTrue(said.get(0).contains("receiver") && said.get(0).contains("mine.json"), said.get(0));
         c = choose(UNNAMED, "{\"shell\": {\"include\": [\"group\"], \"exclude\": [\"group\"]}}", GunSpec.Cover.SHELL);
         assertEquals(PackRegions.By.WHOLE, c.by());
         assertEquals(1, said.size());
         c = choose(NAMED, "{\"full\": {\"exclude\": [\"nowhere\"]}}", GunSpec.Cover.FULL);
         assertEquals(PackRegions.By.WHOLE, c.by());
         assertEquals(1, said.size());
+        assertTrue(said.get(0).contains("nowhere") && said.get(0).contains("mine.json"), said.get(0));
     }
 
     @Test

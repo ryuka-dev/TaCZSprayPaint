@@ -45,9 +45,10 @@ public final class OverrideFile {
      * @param lod     how the shell's far model is fitted; null for the bounding boxes
      * @param painted false for a gun that shows no finish
      * @param rules   what it says, written out the same way for the same entry: part of a region's cache key
+     * @param file    the name of the file it is in, for what is said of it; no part of the key
      */
     public record Gun(@Nullable GunSpec.Region shell, @Nullable List<String> bare, @Nullable GunSpec.LodFit lod,
-                      boolean painted, String rules) {
+                      boolean painted, String rules, String file) {
     }
 
     private OverrideFile() {
@@ -56,8 +57,10 @@ public final class OverrideFile {
     /**
      * The guns of a file, in its order. What cannot be read of it is passed over and told to {@code said}, one line for
      * each gun (or one for the file, when none of it can be).
+     *
+     * @param file its name
      */
-    public static Map<String, Gun> read(byte[] json, Consumer<String> said) {
+    public static Map<String, Gun> read(byte[] json, String file, Consumer<String> said) {
         JsonElement root;
         try {
             if (json.length > MAX_BYTES) {
@@ -81,7 +84,7 @@ public final class OverrideFile {
                 if (!GUN.matcher(gun).matches()) {
                     throw new BadModelException("not a gun's id (<namespace>:<name>)");
                 }
-                out.put(gun, gun(e.getValue()));
+                out.put(gun, gun(e.getValue(), file));
             } catch (BadModelException bad) {
                 said.accept(GunInputs.shown(gun) + " left out: " + bad.getMessage());
             }
@@ -89,9 +92,9 @@ public final class OverrideFile {
         return Collections.unmodifiableMap(out);
     }
 
-    private static Gun gun(JsonElement e) {
+    private static Gun gun(JsonElement e, String file) {
         if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isBoolean() && !e.getAsBoolean()) {
-            return new Gun(null, null, null, false, "false");
+            return new Gun(null, null, null, false, "false", file);
         }
         if (!e.isJsonObject()) {
             throw new BadModelException("want false, or an object with \"shell\", \"full\" or \"lod\"");
@@ -133,7 +136,7 @@ public final class OverrideFile {
         if (ruled.size() == 0) {
             throw new BadModelException("says nothing");
         }
-        return new Gun(shell, bare, lod, true, ruled.toString());
+        return new Gun(shell, bare, lod, true, ruled.toString(), file);
     }
 
     private static JsonObject object(JsonElement e, String what, String... known) {
