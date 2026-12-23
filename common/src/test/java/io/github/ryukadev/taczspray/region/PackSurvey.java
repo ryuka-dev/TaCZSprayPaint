@@ -28,7 +28,8 @@ import java.util.zip.ZipFile;
  * How the guns of other people's gun packs would be painted: every gun the index files of the zips in a folder name, read
  * together with a TaCZ release's default gun pack as the game reads them ({@link PackGun}), its shell settled as in the
  * game ({@link PackRegions#choose}, no override file). One line a gun in a table: its faces, how its shell was settled,
- * what of the gun's surface that paints, the bones left bare; or why it is refused. For some of them also the regions,
+ * what of the gun's surface that paints, the bones left bare, and the same of the whole gun, which leaves its cartridges;
+ * or why it is refused. For some of them also the regions,
  * and what they take. Then the same guess for the default guns, against the shells written for them by hand.
  *
  * <p>Run as {@code ./gradlew :common:packSurvey -Ppacks=<folder> [-PregionsOf=<n>th gun]}. The packs and the table stay on
@@ -51,7 +52,7 @@ final class PackSurvey {
         Releases.Release newest = Releases.read(repo).stream().filter(Releases.Release::unpack)
                 .reduce((a, b) -> b).orElseThrow();
         List<String> table = new ArrayList<>();
-        table.add("gun\tpack\tfaces\tshell_by\tshell_share\tbare\tread_ms\tsettle_ms\tshell_px\tfull_px\tfar_px"
+        table.add("gun\tpack\tfaces\tshell_by\tshell_share\tbare\twhole_share\tcartridges\tread_ms\tsettle_ms\tshell_px\tfull_px\tfar_px"
                 + "\tregion_kb\tshell_ms\tfull_ms\trefused");
         Map<String, Integer> ends = new TreeMap<>();
         Map<String, ZipFile> of = new TreeMap<>();
@@ -83,7 +84,7 @@ final class PackSurvey {
                     line = one(gun, display(of.get(e.getValue()), e.getValue()), files, regions, packOf.get(gun));
                     end = "by " + line.split("\t")[3];
                 } catch (BadModelException bad) {
-                    line = gun + "\t" + packOf.get(gun) + "\t".repeat(13) + bad.getMessage();
+                    line = gun + "\t" + packOf.get(gun) + "\t".repeat(15) + bad.getMessage();
                     end = "refused: " + bad.getMessage().replaceAll("\\S+:\\S+", "<name>").replaceAll("\\d+", "N");
                 }
                 table.add(line);
@@ -109,11 +110,14 @@ final class PackSurvey {
         JsonObject geometry = BoxUv.perFace(g.files().geometry(work), work);
         List<Face> faces = ModelFaces.load(geometry, work);
         PackRegions.Chosen shell = PackRegions.choose(geometry, null, GunSpec.Cover.SHELL, said -> { }, work);
+        GunSpec.Region full = PackRegions.choose(geometry, null, GunSpec.Cover.FULL, said -> { }, work).region();
         long t2 = System.nanoTime();
         double whole = area(geometry, faces, new GunSpec.Region(GunSpec.roots(geometry), List.of()));
-        StringBuilder out = new StringBuilder(String.format(Locale.ROOT, "%s\t%s\t%d\t%s\t%.2f\t%s\t%d\t%d", gun, pack,
+        StringBuilder out = new StringBuilder(String.format(Locale.ROOT, "%s\t%s\t%d\t%s\t%.2f\t%s\t%.2f\t%s\t%d\t%d", gun,
+                pack,
                 faces.size(), shell.by(), area(geometry, faces, shell.region()) / whole,
-                String.join(" ", shell.region().exclude()), (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000));
+                String.join(" ", shell.region().exclude()), area(geometry, faces, full) / whole,
+                String.join(" ", full.exclude()), (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000));
         if (!regions) {
             return out + "\t".repeat(7);
         }

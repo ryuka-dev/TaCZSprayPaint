@@ -4,15 +4,18 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 /**
  * A region of a gun the mod has no rules for ({@link PackGun}), made as {@link RegionGenerator} makes the default
  * guns', once it is settled which bones are painted. For the shell that is the first of these there is: what an override
- * file says ({@link OverrideFile}), what the bones' names tell ({@link ShellGuess}), the whole gun. A gun of which
+ * file says ({@link OverrideFile}), what the bones' names tell ({@link ShellGuess}), the whole gun. Cartridges are left
+ * out of all of these, by more names than the default guns' have; one an override's include names is painted. A gun of which
  * nothing at all can be painted, or whose files do not read, is refused with a {@link BadModelException}: the same on
  * every machine and every time, so that it need be found out once only. What is wrong with its far model costs that
  * alone, past the limits on the work included: it is drawn plain, and the gun near is painted.
@@ -27,6 +30,7 @@ public final class PackRegions {
      */
     static final int LEAST_TEXELS = 256;
     private static final String FAR_PLAIN = "its far model is not painted: ";
+    private static final Pattern CARTRIDGES = Pattern.compile(ShellGuess.CARTRIDGES, Pattern.CASE_INSENSITIVE);
 
     private PackRegions() {
     }
@@ -176,11 +180,13 @@ public final class PackRegions {
         List<Face> faces = ModelFaces.load(geometry, work);
         if (cover == GunSpec.Cover.SHELL) {
             if (override != null && override.shell() != null) {
-                String why = unfit(geometry, faces, override.shell());
-                if (why == null) {
-                    return new Chosen(override.shell(), By.OVERRIDE);
+                try {
+                    return new Chosen(fitted(geometry, faces, override.shell(),
+                            Set.copyOf(override.shell().include())), By.OVERRIDE);
+                } catch (BadModelException e) {
+                    said.accept("\"shell\" of the override file " + override.file() + " is not used: "
+                            + e.getMessage());
                 }
-                said.accept("\"shell\" of the override file " + override.file() + " is not used: " + why);
             }
             ShellGuess.Guess guess = ShellGuess.guess(geometry, faces);
             if (guess != null) {
@@ -189,24 +195,28 @@ public final class PackRegions {
         }
         List<String> roots = GunSpec.roots(geometry);
         if (override != null && override.bare() != null) {
-            GunSpec.Region whole = new GunSpec.Region(roots, override.bare());
-            String why = unfit(geometry, faces, whole);
-            if (why == null) {
-                return new Chosen(whole, By.OVERRIDE);
+            try {
+                return new Chosen(fitted(geometry, faces, new GunSpec.Region(roots, override.bare()), Set.of()),
+                        By.OVERRIDE);
+            } catch (BadModelException e) {
+                said.accept("\"full\" of the override file " + override.file() + " is not used: " + e.getMessage());
             }
-            said.accept("\"full\" of the override file " + override.file() + " is not used: " + why);
         }
-        GunSpec.Region whole = new GunSpec.Region(roots, List.of());
-        String why = unfit(geometry, faces, whole);
-        if (why != null) {
-            throw new BadModelException("nothing of it can be painted: " + why);
+        try {
+            return new Chosen(fitted(geometry, faces, new GunSpec.Region(roots, List.of()), Set.of()), By.WHOLE);
+        } catch (BadModelException e) {
+            throw new BadModelException("nothing of it can be painted: " + e.getMessage(), e);
         }
-        return new Chosen(whole, By.WHOLE);
     }
 
-    /** Why the bones cannot be a region of this model; null when they can. */
-    @Nullable
-    private static String unfit(JsonObject geometry, List<Face> faces, GunSpec.Region region) {
+    /**
+     * The region without the cartridges in it.
+     *
+     * @param kept bones painted whatever they are called
+     * @throws BadModelException when it cannot be a region of this model
+     */
+    private static GunSpec.Region fitted(JsonObject geometry, List<Face> faces, GunSpec.Region region,
+                                         Set<String> kept) {
         Set<String> names = new java.util.HashSet<>();
         ModelFaces.bones(geometry).forEach(b -> names.add(ModelFaces.name(b)));
         Set<String> missing = new TreeSet<>(region.include());
@@ -215,14 +225,17 @@ public final class PackRegions {
         if (!missing.isEmpty()) {
             String some = missing.size() > 5 ? List.copyOf(missing).subList(0, 5) + " and " + (missing.size() - 5)
                     + " more" : missing.toString();
-            return "the model has no bones " + some;
+            throw new BadModelException("the model has no bones " + some);
         }
-        Set<String> painted = GunSpec.paintedBones(geometry, region);
-        for (Face f : faces) {
-            if (painted.contains(f.bone())) {
-                return null;
-            }
+        ShellGuess.Named rounds = ShellGuess.named(CARTRIDGES, geometry, faces, region, kept);
+        if (rounds == null || !(rounds.left() > 0)) {
+            throw new BadModelException("none of its bones has a face");
         }
-        return "none of its bones has a face";
+        if (rounds.bones().isEmpty()) {
+            return region;
+        }
+        List<String> bare = new ArrayList<>(region.exclude());
+        bare.addAll(rounds.bones());
+        return new GunSpec.Region(region.include(), List.copyOf(bare));
     }
 }

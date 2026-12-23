@@ -29,10 +29,18 @@ public final class ShellGuess {
      * break open.
      */
     private static final String REAR_SIGHT = "^rear\\d*(_(base|extd|folded|illuminated).*)?$";
+    /**
+     * Cartridges, as gun packs name them besides the names {@link BoneRules#HIDDEN} has: a belt's links, a loaded
+     * round, those seen in a magazine or a cylinder, a case. Never painted ({@link PackRegions}), nor of the shell.
+     * {@code bullet} anywhere in a name is no sign of one: {@code mag_and_bullet} and {@code magazine_bullet} hold the
+     * whole magazine.
+     */
+    static final String CARTRIDGES = "ammo|cartridge|casing|^case\\d*$|^rounds?\\d*$"
+            + "|^round_(shell|head|group|inspect)|^mag_bullet_?\\d+$|^cylinder_bullets?$";
     /** Bones not of the shell, by a part of their name. */
     static final Pattern NOT_SHELL = Pattern.compile("barrel|muzzle|mag|sight|scope|rail|bolt|trigger|safety|selector"
             + "|pull|charg|hammer|eject|bullet|mount|laser|flash|bipod|spring|screw|chamber|cylinder|drum|belt|rocket"
-            + "|grenade|suppress|silencer|foresight|iron|front_post|" + REAR_SIGHT, Pattern.CASE_INSENSITIVE);
+            + "|grenade|suppress|silencer|foresight|iron|front_post|" + CARTRIDGES + "|" + REAR_SIGHT, Pattern.CASE_INSENSITIVE);
     /**
      * A bone with this share of the gun under it or more is the gun, whatever it is called (a shotgun's whole model
      * under {@code mag7}): it is not taken out, and the bones under it are looked at.
@@ -54,8 +62,30 @@ public final class ShellGuess {
      */
     @Nullable
     public static Guess guess(JsonObject geometry, List<Face> faces) {
-        List<String> roots = GunSpec.roots(geometry);
-        Set<String> seen = GunSpec.paintedBones(geometry, new GunSpec.Region(roots, List.of()));
+        GunSpec.Region whole = new GunSpec.Region(GunSpec.roots(geometry), List.of());
+        Named parts = named(NOT_SHELL, geometry, faces, whole, Set.of());
+        if (parts == null || parts.bones().isEmpty() || !(parts.left() >= LEAST)) {
+            return null;
+        }
+        return new Guess(new GunSpec.Region(whole.include(), parts.bones()), parts.left());
+    }
+
+    /** Bones found by their names, and what share of the surface is left without them and all under them. */
+    record Named(List<String> bones, double left) {
+    }
+
+    /**
+     * The bones a region paints whose names have the pattern in them, each the first of its branch: what is under one
+     * is not looked at. Not among them one that has no face under it, nor one with {@link #THE_GUN} of the region's
+     * surface or more.
+     *
+     * @param within a region whose bones the model has
+     * @param kept   bones not to be found, whatever they are called
+     * @return null when no bone of the region has a face
+     */
+    @Nullable
+    static Named named(Pattern names, JsonObject geometry, List<Face> faces, GunSpec.Region within, Set<String> kept) {
+        Set<String> seen = GunSpec.paintedBones(geometry, within);
         Map<String, Double> own = new HashMap<>();
         double all = 0;
         for (Face f : faces) {
@@ -75,29 +105,25 @@ public final class ShellGuess {
                 children.computeIfAbsent(parent, k -> new ArrayList<>()).add(ModelFaces.name(b));
             }
         }
-        Map<String, Double> under = under(roots, children, own);
+        Map<String, Double> under = under(within.include(), children, own);
         Set<String> out = new TreeSet<>();
         double left = all;
-        // from the roots down, a part's own bones not looked at once it is out
-        List<String> stack = new ArrayList<>(roots);
-        Set<String> been = new HashSet<>();
+        List<String> stack = new ArrayList<>(within.include());
+        Set<String> been = new HashSet<>(within.exclude());
         while (!stack.isEmpty()) {
             String bone = stack.remove(stack.size() - 1);
             if (!been.add(bone)) {
                 continue;
             }
             double area = under.getOrDefault(bone, 0.0);
-            if (NOT_SHELL.matcher(bone).find() && area < THE_GUN * all) {
+            if (names.matcher(bone).find() && area > 0 && area < THE_GUN * all && !kept.contains(bone)) {
                 out.add(bone);
                 left -= area;
             } else {
                 stack.addAll(children.getOrDefault(bone, List.of()));
             }
         }
-        if (out.isEmpty() || !(left >= LEAST * all)) {
-            return null;
-        }
-        return new Guess(new GunSpec.Region(roots, List.copyOf(out)), left / all);
+        return new Named(List.copyOf(out), left / all);
     }
 
     /** The area of each bone's faces and of all under it (a bone that is its own ancestor was refused by then). */

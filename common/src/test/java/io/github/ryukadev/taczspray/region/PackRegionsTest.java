@@ -96,6 +96,35 @@ class PackRegionsTest {
         assertEquals(List.of("body", "mag7", "root"), painted(mag7, c));
     }
 
+    /** Cartridges have more names in other packs than the default guns' have; none is painted, whoever settles it. */
+    @Test
+    void cartridgesAreNeverPaintedWhateverThePackCallsThem() {
+        String model = PackGuns.model("root - 0", "body root 20", "belt root 1", "ammo_1 belt 2", "AMMO2 belt 2",
+                "mag_and_bullet root 0", "magazine mag_and_bullet 6", "mag_bullet3 magazine 2", "case root 2",
+                "case2 root 2", "casing_top root 2", "cartridge root 2", "carrying_case root 3", "round_shell4 root 2",
+                "rounds root 2", "round_guard root 2");
+        List<String> whole = List.of("belt", "body", "carrying_case", "mag_and_bullet", "magazine", "root",
+                "round_guard");
+        assertEquals(whole, painted(model, choose(model, null, GunSpec.Cover.FULL)));
+        assertEquals(whole, painted(model, choose(model, "{\"full\": {\"exclude\": []}}", GunSpec.Cover.FULL)));
+        assertEquals(List.of("body", "carrying_case", "root", "round_guard"), painted(model, choose(model, null,
+                GunSpec.Cover.SHELL)), "the belt is a part's name too");
+        PackRegions.Chosen c = choose(model, "{\"shell\": {\"include\": [\"root\"], \"exclude\": [\"body\"]}}",
+                GunSpec.Cover.SHELL);
+        assertEquals(PackRegions.By.OVERRIDE, c.by());
+        assertEquals(List.of("belt", "carrying_case", "mag_and_bullet", "magazine", "root", "round_guard"),
+                painted(model, c));
+        // a bone that only sounds like one, named by the player's file
+        c = choose(model, "{\"shell\": {\"include\": [\"root\", \"casing_top\"]}}", GunSpec.Cover.SHELL);
+        assertEquals(List.of("belt", "body", "carrying_case", "casing_top", "mag_and_bullet", "magazine", "root",
+                "round_guard"), painted(model, c));
+        assertEquals(List.of(), said);
+        // and one that is most of the gun is no cartridge
+        String gun = PackGuns.model("root - 0", "casing root 20", "barrel root 6");
+        assertEquals(List.of("casing", "root"), painted(gun, choose(gun, null, GunSpec.Cover.SHELL)));
+        assertEquals(List.of("barrel", "casing", "root"), painted(gun, choose(gun, null, GunSpec.Cover.FULL)));
+    }
+
     @Test
     void whatAnOverrideSaysComesFirst() {
         String entry = "{\"shell\": {\"include\": [\"stock\", \"barrel\"], \"exclude\": [\"front_sight\"]}, "
