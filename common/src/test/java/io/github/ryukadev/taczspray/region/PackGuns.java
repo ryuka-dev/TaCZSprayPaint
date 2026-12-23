@@ -99,9 +99,16 @@ public final class PackGuns {
 
     /** Of that colour from one row up to another, clear elsewhere. */
     static byte[] png(int side, int from, int to, int argb) {
-        BufferedImage im = new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB);
+        return png(new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB), from, to, argb);
+    }
+
+    static byte[] oblong(int width, int height, int argb) {
+        return png(new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB), 0, height, argb);
+    }
+
+    private static byte[] png(BufferedImage im, int from, int to, int argb) {
         for (int y = from; y < to; y++) {
-            for (int x = 0; x < side; x++) {
+            for (int x = 0; x < im.getWidth(); x++) {
                 im.setRGB(x, y, argb);
             }
         }

@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.region;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import javax.annotation.Nullable;
@@ -13,7 +14,8 @@ import java.util.function.Consumer;
  * guns', once it is settled which bones are painted. For the shell that is the first of these there is: what an override
  * file says ({@link OverrideFile}), what the bones' names tell ({@link ShellGuess}), the whole gun. A gun of which
  * nothing at all can be painted, or whose files do not read, is refused with a {@link BadModelException}: the same on
- * every machine and every time, so that it need be found out once only.
+ * every machine and every time, so that it need be found out once only. What is wrong with its far model costs that
+ * alone, past the limits on the work included: it is drawn plain, and the gun near is painted.
  *
  * <p>The longer magazines' own texels are not made: only a finish painted by hand has any use for them, and none is
  * for such a gun.
@@ -24,6 +26,7 @@ public final class PackRegions {
      * it: no pattern can be painted there. One an override file speaks for is painted as long as anything of it shows.
      */
     static final int LEAST_TEXELS = 256;
+    private static final String FAR_PLAIN = "its far model is not painted: ";
 
     private PackRegions() {
     }
@@ -61,8 +64,9 @@ public final class PackRegions {
         GunInputs in = gun.files();
         JsonObject geometry = BoxUv.perFace(in.geometry(work), work);
         TextureAlpha alpha = TextureAlpha.read(in.texture(), work);
+        proportioned(geometry, alpha);
         Chosen chosen = choose(geometry, override, cover, said, work);
-        JsonObject far = far(in, work);
+        JsonObject far = far(in, said, work);
         Set<String> moving = gun.moving(geometry, far, work);
         int least = override != null ? 1 : LEAST_TEXELS;
         PaintRegion.Result near = null;
@@ -96,6 +100,7 @@ public final class PackRegions {
         if (far != null) {
             try {
                 TextureAlpha farAlpha = TextureAlpha.read(in.farTexture(), work);
+                proportioned(far, farAlpha);
                 Set<Integer> faces = LodMap.map(geometry, far, region,
                         override == null || cover != GunSpec.Cover.SHELL ? null : override.lod(), work);
                 PaintRegion.Result r = PaintRegion.mark(farAlpha, far, PaintRegion.Selection.faces(faces, moving),
@@ -103,16 +108,34 @@ public final class PackRegions {
                 lod = TexelsWriter.write(r.texels(), farAlpha.width(), farAlpha.height(), r.texelSize(),
                         farAlpha.width() / PaintRegion.textureWidth(far), work);
                 farSize = new int[]{farAlpha.width(), farAlpha.height()};
-            } catch (RegionWork.TooMuch e) {
-                throw e;
             } catch (BadModelException e) {
-                // the gun is drawn plain at a distance, and painted near
-                said.accept("its far model is not painted: " + e.getMessage());
+                // too much work too: it is counted alike everywhere, so the region is still the same on every machine
+                said.accept(FAR_PLAIN + e.getMessage());
+                lod = null;
                 far = null;
             }
         }
         return new RegionGenerator.Bins(main, lod, null,
                 LayoutKey.of(geometry, alpha.width(), alpha.height(), far, farSize[0], farSize[1]));
+    }
+
+    /**
+     * TaCZ lays a texture out by the model's width across and by its height down; a region is marked by one measure for
+     * both. A texture of other proportions than its model says would be painted in the wrong rows: refused.
+     */
+    private static void proportioned(JsonObject geometry, TextureAlpha alpha) {
+        double wide = PaintRegion.textureWidth(geometry);
+        JsonElement tall = geometry.getAsJsonObject("description").get("texture_height");
+        double high = tall == null ? 0 : ModelFaces.number(tall, "texture_height");
+        if (!(high > 0) || alpha.width() * high != alpha.height() * wide) {
+            throw new BadModelException("its texture is " + alpha.width() + "x" + alpha.height()
+                    + ", which is not of the proportions its model is laid out for (" + shown(wide) + "x" + shown(high)
+                    + ")");
+        }
+    }
+
+    private static String shown(double size) {
+        return size == Math.rint(size) && Math.abs(size) < 1e9 ? Long.toString((long) size) : Double.toString(size);
     }
 
     private static PaintRegion.Result mark(TextureAlpha alpha, JsonObject geometry, GunSpec.Region region,
@@ -131,20 +154,19 @@ public final class PackRegions {
         RegionWork work = RegionWork.unpaused();
         GunInputs in = gun.files();
         int[] size = TextureAlpha.size(in.texture());
-        JsonObject far = painted ? far(in, work) : null;
+        JsonObject far = painted ? far(in, said -> { }, work) : null;
         int[] farSize = far == null ? new int[2] : TextureAlpha.size(in.farTexture());
         return LayoutKey.of(BoxUv.perFace(in.geometry(work), work), size[0], size[1], far, farSize[0], farSize[1]);
     }
 
     /** The far model's geometry; null when there is none, or not one that reads. */
     @Nullable
-    private static JsonObject far(GunInputs in, RegionWork work) {
+    private static JsonObject far(GunInputs in, Consumer<String> said, RegionWork work) {
         try {
             JsonObject far = in.farGeometry(work);
             return far == null ? null : BoxUv.perFace(far, work);
-        } catch (RegionWork.TooMuch e) {
-            throw e;
         } catch (BadModelException e) {
+            said.accept(FAR_PLAIN + e.getMessage());
             return null;
         }
     }

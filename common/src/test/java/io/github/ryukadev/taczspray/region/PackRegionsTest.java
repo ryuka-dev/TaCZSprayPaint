@@ -204,7 +204,84 @@ class PackRegionsTest {
                     said::add, RegionWork.unpaused());
             assertNull(b.lod(), far);
             assertArrayEquals(whole.main(), b.main(), far);
+            assertEquals(1, said.size(), far + " " + said);
+            assertTrue(said.remove(0).contains("far model"));
         }
+    }
+
+    /** Two models of many faces take their product to compare: past the limit the far one is left, not the gun. */
+    @Test
+    void aFarModelThatTakesTooMuchWorkIsDrawnPlainAndTheGunPainted() {
+        StringBuilder cubes = new StringBuilder();
+        for (int i = 0; i < 40; i++) {
+            cubes.append(i == 0 ? "" : ",").append("{\"origin\": [0, ").append(i)
+                    .append(", ").append(i).append("], \"size\": [8, 1, 8], \"uv\": {\"north\": {\"uv\": [0, 0], \"uv_size\": [32, 32]}}}");
+        }
+        String many = "{\"format_version\": \"1.12.0\", \"minecraft:geometry\": [{\"description\": {\"texture_width\": "
+                + "64, \"texture_height\": 64}, \"bones\": [{\"name\": \"root\", \"cubes\": [" + cubes + "]}]}]}";
+        String display = "{\"model\": \"pack:gun/m4_geo\", \"texture\": \"pack:gun/uv/m4\", \"lod\": {\"model\": "
+                + "\"pack:gun/far\", \"texture\": \"pack:gun/uv/m4\"}}";
+        PackGun g = PackGuns.read(PackGuns.gun("m4", many).put("pack:display/guns/m4_display.json", display)
+                .put("pack:geo_models/gun/far.json", many), "m4");
+        RegionWork enough = RegionWork.unpaused();
+        RegionGenerator.Bins whole = PackRegions.generate(g, null, GunSpec.Cover.FULL, said::add, enough);
+        assertNotNull(whole.lod());
+        assertEquals(List.of(), said);
+        // what the gun alone takes, and all of it: a limit anywhere between leaves only the far model
+        RegionWork near = RegionWork.unpaused();
+        PackRegions.generate(PackGuns.read(PackGuns.gun("m4", many), "m4"), null, GunSpec.Cover.FULL, said::add, near);
+        long far = enough.done() - near.done();
+        assertTrue(far > 0);
+        RegionWork read = RegionWork.unpaused();
+        BoxUv.perFace(g.files().farGeometry(read), read);
+        far -= read.done();
+        assertTrue(far > 10_000, far + " to compare and mark it");
+        for (long limit : new long[]{enough.done() - far / 2, enough.done() - far / 10, enough.done() - 1}) {
+            said.clear();
+            RegionWork work = new RegionWork(RegionCheckpoint.NONE, limit);
+            RegionGenerator.Bins b = PackRegions.generate(g, null, GunSpec.Cover.FULL, said::add, work);
+            assertArrayEquals(whole.main(), b.main());
+            assertNull(b.lod());
+            assertNull(b.layout().far(), "nor has it a layout");
+            assertEquals(1, said.size(), said.toString());
+            assertTrue(said.get(0).contains("far model") && said.get(0).contains("work"), said.get(0));
+        }
+        // what the gun itself takes too much for is the gun's to be refused for
+        assertThrows(RegionWork.TooMuch.class, () -> PackRegions.generate(g, null, GunSpec.Cover.FULL, said::add,
+                new RegionWork(RegionCheckpoint.NONE, near.done() / 2)));
+    }
+
+    /** TaCZ measures a texture across by one number of the model's and down by the other. */
+    @Test
+    void aTextureOfOtherProportionsThanItsModelSaysIsRefused() {
+        PackGuns.Pack p = PackGuns.gun("m4", NAMED);
+        for (int[] s : new int[][]{{256, 512}, {512, 256}, {256, 257}}) {
+            p.put("pack:textures/gun/uv/m4.png", PackGuns.oblong(s[0], s[1], 0xff808080));
+            PackGun g = PackGuns.read(p, "m4");
+            for (GunSpec.Cover cover : GunSpec.Cover.values()) {
+                BadModelException e = assertThrows(BadModelException.class, () -> PackRegions.generate(g,
+                        override("{\"full\": {\"exclude\": []}}"), cover, said::add, RegionWork.unpaused()));
+                assertTrue(e.getMessage().contains(s[0] + "x" + s[1]), e.getMessage());
+            }
+        }
+        for (String height : new String[]{"", "\"texture_height\": 0,", "\"texture_height\": -64,"}) {
+            String model = NAMED.replaceAll("\"texture_height\": \\d+,?", height).replace(",}", "}")
+                    .replace(", }", "}");
+            assertThrows(BadModelException.class, () -> PackRegions.generate(PackGuns.read(PackGuns.gun("m4", model),
+                    "m4"), null, GunSpec.Cover.FULL, said::add, RegionWork.unpaused()), height);
+        }
+        assertEquals(List.of(), said);
+        // the far model's own texture is its own matter
+        String display = "{\"model\": \"pack:gun/m4_geo\", \"texture\": \"pack:gun/uv/m4\", \"lod\": {\"model\": "
+                + "\"pack:gun/far\", \"texture\": \"pack:gun/uv/far\"}}";
+        PackGun g = PackGuns.read(PackGuns.gun("m4", NAMED).put("pack:display/guns/m4_display.json", display)
+                .put("pack:geo_models/gun/far.json", NAMED).put("pack:textures/gun/uv/far.png",
+                        PackGuns.oblong(256, 512, 0xff808080)), "m4");
+        RegionGenerator.Bins b = PackRegions.generate(g, null, GunSpec.Cover.FULL, said::add, RegionWork.unpaused());
+        assertNotNull(b.main());
+        assertNull(b.lod());
+        assertEquals(1, said.size());
+        assertTrue(said.get(0).contains("far model") && said.get(0).contains("proportions"), said.get(0));
     }
 
     /** A region kept with layout keys of another version has them worked out again, without the region. */
