@@ -126,7 +126,7 @@ TaCZ draws plain guns on pegboards and in display cases in a way that costs very
 
 ## Guns of other gun packs (experimental)
 
-In unlock mode, guns the mod has no finishes of its own for show finishes too: the guns of other gun packs, and guns that a later version of TaCZ adds. Only patterns go on them: the built-in patterns, and a server's custom finishes made of a pattern, when the finish does not list its `guns`. A finish painted by hand is made for one gun and never shows on another. In spray mode nothing changes, and a spray can does not work on these guns.
+In unlock mode, guns the mod has no finishes of its own for show finishes too: the guns of other gun packs, and guns that a later version of TaCZ adds. Only patterns go on them: the built-in patterns, and a server's custom finishes made of a pattern, when the finish does not list its `guns`. A finish painted by hand is made for one gun and never shows on another. The finish goes with the player who holds the gun and is not written on it: in an item frame, on a pegboard, in a display case or on the ground these guns show plain. In spray mode nothing changes, and a spray can does not work on these guns.
 
 There is nothing to set up. The first time a gun is needed, each player's own game works out from the gun pack's files which parts to paint, and keeps the result. Until it is done, which can take a few seconds, the gun shows plain. For each gun it uses the first of these that it can:
 
@@ -134,7 +134,7 @@ There is nothing to set up. The first time a gun is needed, each player's own ga
 2. **The names of the model's parts.** Some patterns paint only the shell: the body of the gun with its stock and grip. The game leaves out the parts named as a barrel, a magazine, a sight, a rail, a bolt, a trigger and so on, and takes the rest as the shell.
 3. **The whole gun**, when the names tell nothing.
 
-Some guns cannot be painted, and show plain with every finish: those with a model in a format other than Bedrock's 1.12 geometry or later, those that take all their colours from a few pixels of their texture (unless a file has an entry for the gun), and pairs held one in each hand whose whole model hangs from the hands. The player's log says which gun it is and why, once.
+Some guns cannot be painted, and show plain with every finish: those with a model in a format other than Bedrock's 1.12 geometry or later, those that take all their colours from a few pixels of their texture (unless a file has an entry for the gun), those whose texture is not of the proportions the model file gives, and pairs held one in each hand whose whole model hangs from the hands. The player's log says which gun it is and why, once. If only the far model cannot be painted, the gun shows its finish up close and is plain at a distance, and the log says so as well.
 
 ### Choosing the painted parts (`guns/*.json`)
 
@@ -157,10 +157,12 @@ Each entry is a gun's id with either `false`, for a gun that is never painted, o
 |---|---|
 | `shell` | What the patterns that paint the shell cover. `include` lists the parts to paint, `exclude` the parts under those to leave out. |
 | `full` | What the patterns that paint the whole gun leave out, in `exclude`. |
-| `lod` | For a gun whose far model (seen in item frames and in other players' hands) is painted out of place with a shell pattern. The two models are lined up by their outer size; `{"scale": "none"}` takes them as they are. `{"facing": 0.7}` only matches surfaces that face the same way, from `0` (loosely) to `1` (exactly). |
+| `lod` | For a gun whose far model (seen in other players' hands, and on the player's own gun in third person) is painted out of place with a shell pattern. The two models are lined up by their outer size; `{"scale": "none"}` takes them as they are. `{"facing": 0.7}` only matches surfaces that face the same way, from `0` (loosely) to `1` (exactly). |
 | `note` | A note for people. The game does not read it. |
 
 A part is a bone of the gun's model, by its name in the model file (`assets/<gun pack>/geo_models/gun/` in the gun pack; Blockbench opens it and lists the bones). A bone stands for everything under it as well. Hands, ammunition, muzzle flash and parts TaCZ lights up are never painted and do not need to be listed.
+
+Ammunition is known by the bone's name: one that starts with `bullet`, `shell` or `rocket`, one that contains `ammo`, `cartridge` or `casing`, and `case` or `round`, with or without a number. Ammunition under any other name has to be listed in `exclude`. A bone that only sounds like ammunition, such as `ammo_counter`, is painted if `include` names it.
 
 Press F3+T after a change, or restart the game. The files are read when one of these guns first shows a finish, and again after each F3+T. Mistakes are in the player's log from then on, with the file, the gun and the reason, and only the gun they are about loses its entry. If a part is not in the model, that field is skipped and the next step above is used. The log says this once, when the painted parts are worked out: the result is kept, and is not worked out again until the entry or the gun's files change. The guns the mod has finishes for cannot be changed this way.
 
