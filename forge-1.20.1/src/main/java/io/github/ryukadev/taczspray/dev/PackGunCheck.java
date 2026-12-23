@@ -386,8 +386,7 @@ public final class PackGunCheck {
     /** The mini pack's guns, each come to what it must. */
     private void judge() {
         judgeAny();
-        // an override file gives the whole one a shell (selftest.sh thirdparty with OVERRIDE=1)
-        boolean override = Files.isRegularFile(FinishTables.folder().resolve("guns").resolve("minipack.json"));
+        boolean override = overridden();
         int shell = painted.getOrDefault(GUESSED + " shell", 0);
         int full = painted.getOrDefault(GUESSED + " full", 0);
         checks.check("a gun whose bones are named as parts has its shell painted, less than the whole of it",
@@ -499,10 +498,16 @@ public final class PackGunCheck {
     private void judgeSecond() {
         judgeAny();
         same("the gun drawn from another display has that one's region", GUESSED + " full", WHOLE + " full");
-        same("so has its shell", GUESSED + " shell", WHOLE + " shell");
+        // an override file names a gun, not its display: the one it gives a shell leaves the other as its bones tell
+        same("so has its shell", GUESSED + " shell", WHOLE + (overridden() ? " full" : " shell"));
         same("the new gun has the region of the display it is drawn from", OTHER + " full", GUESSED + " full");
         same("so has its shell", OTHER + " shell", GUESSED + " shell");
         checks.check(name("no name is given twice"), old != null && PackGuns.named(old) == null, old);
+    }
+
+    /** Whether an override file gives the whole one a shell (selftest.sh thirdparty with OVERRIDE=1). */
+    private static boolean overridden() {
+        return Files.isRegularFile(FinishTables.folder().resolve("guns").resolve("minipack.json"));
     }
 
     private void same(String check, String now, String then) {
