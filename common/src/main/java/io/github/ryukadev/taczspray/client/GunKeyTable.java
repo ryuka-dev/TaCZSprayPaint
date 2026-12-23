@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.client;
 
+import io.github.ryukadev.taczspray.LookPicks;
 import io.github.ryukadev.taczspray.LookTable;
 import io.github.ryukadev.taczspray.UnlockRecord;
 
@@ -23,9 +24,11 @@ public final class GunKeyTable {
     /** At most this many guns (each with its display) and finishes are named on one server; the rest are drawn plain. */
     public static final int MOST_GUNS = 4096;
     public static final int MOST_FINISHES = 1 << 16;
-    /** The highest number given in a game: a name then still fits a finish's ({@link LookTable#PACK_LOOK}). */
+    /**
+     * The highest number given in a game: a name then still fits a finish's ({@link LookTable#PACK_LOOK}), and is one
+     * {@link LookPicks#isOwn} knows.
+     */
     private static final int LAST = 999_999;
-    private static final String PREFIX = "_pack";
     /** A look's name ({@code Finish}), as long as one on these guns may be. */
     private static final Pattern LOOK = Pattern.compile("[a-z0-9_]{1," + LookTable.PACK_LOOK + "}");
 
@@ -97,7 +100,7 @@ public final class GunKeyTable {
             if (named.size() >= MOST_FINISHES || !LOOK.matcher(look).matches()) {
                 return null;
             }
-            id = PREFIX + n.number + "_" + look;
+            id = LookPicks.OWN + n.number + "_" + look;
             n.ids.put(look, id);
             named.put(id, new Named(n.gun, look));
         }

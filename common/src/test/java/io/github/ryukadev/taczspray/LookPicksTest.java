@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -112,6 +113,35 @@ class LookPicksTest {
         assertNull(picks.finish(p, YOU, AK, new double[]{0.5, 1.0}));
         assertNull(picks.finish(p, YOU, AK, new double[]{0.2, 0.4, 0.6, 0.8, 0.9}));
         assertEquals(2, picks.finish(p, YOU, AK, Finish.defaultBandUppers()).band());
+    }
+
+    /** The names a client gives itself can be guessed before it gives them: they are known by their form alone. */
+    @Test
+    void aNameOfThisClientsOwnIsKnownBeforeItIsGiven() {
+        for (String own : new String[]{"_pack1_walnut", "_pack999999_gold", "_pack0_x", "_pack12_", "_pack7_a_b"}) {
+            assertTrue(LookPicks.isOwn(own), own);
+        }
+        for (String other : new String[]{"ak47_walnut", "_pack_walnut", "_pack1", "_packa_walnut", "_pack1234567_gold",
+                "pack1_walnut", "a_pack1_walnut", "_pack1walnut", "", "_pack"}) {
+            assertFalse(LookPicks.isOwn(other), other);
+        }
+    }
+
+    @Test
+    void aTableThatCallsAFinishSoGivesNone() {
+        String gun = "some:_pack1";
+        UnlockProjection p = new UnlockProjection();
+        p.acceptTable(UnlockWire.encodeTable(new LookTable(Map.of(), Map.of(
+                "walnut", new LookTable.Entry(Set.of(gun, AK, "tacz:m4"), false, 1, 0,
+                        Map.of("tacz:m4", new LookTable.Odd("_pack2_walnut", 0)))))));
+        p.acceptLooks(views(true, ME, new UnlockRecord.Look("walnut")));
+        LookPicks picks = new LookPicks();
+        double[] bands = Finish.defaultBandUppers();
+        assertEquals("_pack1_walnut", picks.pick(p, ME, gun).id(), "what the gun's name and the look's come to");
+        assertNull(picks.finish(p, ME, gun, bands));
+        assertEquals("_pack2_walnut", picks.pick(p, ME, "tacz:m4").id());
+        assertNull(picks.finish(p, ME, "tacz:m4", bands));
+        assertEquals("ak47_walnut", picks.finish(p, ME, AK, bands).id());
     }
 
     @Test

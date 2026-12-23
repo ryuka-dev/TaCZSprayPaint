@@ -47,11 +47,11 @@ final class LookResolver {
                 chooser != null, () -> chosen(gun, chooser));
     }
 
-    /** The finish on the gun; none for one that goes by a name this client gave ({@link PackGuns}): no gun holds one. */
+    /** The finish on the gun; none for one called as this client's own are ({@link LookPicks#isOwn}): no gun has one. */
     @Nullable
     private static Finish tagged(ItemStack gun) {
         Finish finish = FinishTag.of(gun);
-        return finish == null || PackGuns.named(finish.id()) != null ? null : finish;
+        return finish == null || LookPicks.isOwn(finish.id()) ? null : finish;
     }
 
     @Nullable
@@ -64,11 +64,8 @@ final class LookResolver {
             if (id == null) {
                 return null;
             }
-            Finish finish = PICKS.finish(ClientUnlocks.projection(), chooser, id, ClientCatalog.bandsAsKept(),
+            return PICKS.finish(ClientUnlocks.projection(), chooser, id, ClientCatalog.bandsAsKept(),
                     (g, look) -> PackGuns.id(gun, g, look));
-            // a finish of the server's table that is called as one of another gun's here would be drawn as that one
-            GunKeyTable.Named other = finish == null ? null : PackGuns.named(finish.id());
-            return other != null && !other.gun().gun().equals(id) ? null : finish;
         } catch (RuntimeException e) {
             broken = true;
             TaczSpray.LOG.error("Working out the look a player's choices give a gun failed; until restart guns are "

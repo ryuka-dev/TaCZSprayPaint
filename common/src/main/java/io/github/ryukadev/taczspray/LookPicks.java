@@ -18,6 +18,28 @@ import java.util.UUID;
 public final class LookPicks {
     public static final int MOST = 4096;
 
+    /** What this client's own names start with, a number and an underscore next: {@code _pack<number>_<look>}. */
+    public static final String OWN = "_pack";
+    /** The digits of the longest number in one. */
+    public static final int OWN_DIGITS = 6;
+
+    /**
+     * Whether a finish is called as this client calls those it names itself ({@link Names}), whether it has given that
+     * name yet or not. No gun holds such a finish and no table has one: the numbers are given in turn, so anyone can
+     * tell which come next, and what was drawn under one from elsewhere would be taken for the gun that gets it later.
+     */
+    public static boolean isOwn(String finish) {
+        if (!finish.startsWith(OWN)) {
+            return false;
+        }
+        int at = OWN.length();
+        while (at < finish.length() && finish.charAt(at) >= '0' && finish.charAt(at) <= '9') {
+            at++;
+        }
+        int digits = at - OWN.length();
+        return digits > 0 && digits <= OWN_DIGITS && at < finish.length() && finish.charAt(at) == '_';
+    }
+
     /** This client's names for the finishes of guns the table has no rows for ({@link LookPick.Pick#id}). */
     @FunctionalInterface
     public interface Names {
@@ -100,7 +122,7 @@ public final class LookPicks {
             return null;
         }
         String id = k.pick.id() != null ? k.pick.id() : names.id(gun, k.pick.look());
-        if (id == null) {
+        if (id == null || k.pick.id() != null && isOwn(id)) {
             return null;
         }
         if (k.finish == null || !k.finish.id().equals(id) || !Arrays.equals(k.bands, bandUppers)) {

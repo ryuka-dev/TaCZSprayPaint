@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.client;
 
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.LookPicks;
 import io.github.ryukadev.taczspray.LookTable;
 import org.junit.jupiter.api.Test;
 
@@ -11,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** What this client calls the finishes of other gun packs' guns. */
 class GunKeyTableTest {
@@ -28,6 +30,7 @@ class GunKeyTableTest {
             GunKeyTable.Named n = t.named(id);
             assertEquals(new GunKeyTable.Named(new GunKeyTable.Gun(a[0], a[1]), a[2]), n);
             ids.add(id);
+            assertTrue(LookPicks.isOwn(id), id);
             // a finish can be called that
             assertEquals(id, new Finish(id, a[2], 1, 1, 0, 0, 0).id());
         }
@@ -95,6 +98,7 @@ class GunKeyTableTest {
         GunKeyTable late = new GunKeyTable(999_998);
         String last = late.id("pack:a", "pack:d", "x".repeat(LookTable.PACK_LOOK));
         assertEquals(last, new Finish(last, "x", 1, 1, 0, 0, 0).id(), "the longest name fits a finish's");
+        assertTrue(LookPicks.isOwn(last), last);
         assertNull(late.id("pack:b", "pack:d", "gold"), "no number is given twice, so there is a last one");
     }
 }
