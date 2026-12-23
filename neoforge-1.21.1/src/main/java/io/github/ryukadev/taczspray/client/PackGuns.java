@@ -9,6 +9,7 @@ import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.PackPatterns;
 import io.github.ryukadev.taczspray.client.region.RegionNames;
+import io.github.ryukadev.taczspray.client.region.RegionService;
 import io.github.ryukadev.taczspray.region.GunSpec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -116,9 +117,10 @@ public final class PackGuns {
     }
 
     /**
-     * Whether this gun was found to take no finish at all, for its own files' sake (or because the player's override
-     * file says so): known once a finish of it was to be drawn (or was asked for ahead), and only for a gun of the
-     * server's table's {@code packGuns}. Asks for nothing.
+     * Whether this gun was found to take no finish at all, for its own files' sake or because the player's override
+     * file says so ({@link RegionService#refused}): known once a finish that paints its shell and one that paints the
+     * whole of it were to be drawn, and only for a gun of the server's table's {@code packGuns}. It is of the gun; what
+     * keeps one finish off one gun is asked of that finish. Asks for nothing.
      */
     public static boolean unsupported(ItemStack stack) {
         String gun = FinishTables.gunId(stack);
@@ -126,18 +128,15 @@ public final class PackGuns {
             return false;
         }
         String display = display(stack, gun);
-        if (display.isEmpty()) {
-            return false;
-        }
-        boolean refused = false;
-        for (GunSpec.Cover cover : GunSpec.Cover.values()) {
-            RegionSource.Result found = ClientRegions.peek(RegionNames.other(gun, display, cover));
-            if (found instanceof RegionSource.Ready) {
-                return false;
-            }
-            refused |= found instanceof RegionSource.Failed failed && failed.refused();
-        }
-        return refused;
+        return !display.isEmpty() && ClientRegions.refused(gun, display);
+    }
+
+    /** For checks: whether a finish of that cover was found not to go on this gun, for its own sake. */
+    public static boolean refused(ItemStack stack, GunSpec.Cover cover) {
+        String gun = FinishTables.gunId(stack);
+        String display = gun == null ? "" : display(stack, gun);
+        return !display.isEmpty() && ClientRegions.peek(RegionNames.other(gun, display, cover))
+                instanceof RegionSource.Failed failed && failed.refused();
     }
 
     /**

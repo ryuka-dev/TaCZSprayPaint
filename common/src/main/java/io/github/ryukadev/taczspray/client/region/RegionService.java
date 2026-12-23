@@ -404,6 +404,20 @@ public final class RegionService implements RegionSource {
         return othersBytes >= s.othersBytes();
     }
 
+    /**
+     * Whether a gun the mod has no rules for takes no finish at all, for its own files' or its override's sake: both
+     * its shell and the whole of it were refused. One of them refused says nothing of the gun yet, as the shell may be
+     * within the limits the whole gun is past; while the other was not asked for this is false. Asks for nothing.
+     */
+    public boolean refused(String gun, String display) {
+        for (GunSpec.Cover cover : GunSpec.Cover.values()) {
+            if (!(peek(RegionNames.other(gun, display, cover)) instanceof RegionSource.Failed f && f.refused())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** What the regions found of guns the mod has no rules for take, in bytes. */
     long othersBytes() {
         return othersBytes;

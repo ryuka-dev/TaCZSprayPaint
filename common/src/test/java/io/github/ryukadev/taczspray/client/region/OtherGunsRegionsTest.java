@@ -306,6 +306,29 @@ class OtherGunsRegionsTest {
         }
     }
 
+    @Test
+    void aGunTakesNoFinishOnlyWhenNeitherOfItsRegionsCanBe() {
+        pack.fault = path -> new BadModelException("past the limits");
+        RegionService s = service();
+        String display = "pack:m4_display";
+        assertFalse(s.refused("pack:m4", display), "nothing is known");
+        assertEquals(0, s.stats().known(), "and nothing was asked for");
+        await(s, FULL, RegionSource.Failed.class);
+        assertTrue(((RegionSource.Failed) s.peek(FULL)).refused());
+        assertFalse(s.refused("pack:m4", display), "the shell may be painted all the same");
+        pack.fault = path -> null;
+        await(s, SHELL, RegionSource.Ready.class);
+        assertFalse(s.refused("pack:m4", display));
+        RegionService other = service();
+        String odd = "pack:odd_display";
+        PackGuns.gun("odd", PackGuns.model("root - 0")).files.forEach(pack::put);
+        for (GunSpec.Cover cover : GunSpec.Cover.values()) {
+            assertFalse(other.refused("pack:odd", odd));
+            await(other, RegionNames.other("pack:odd", odd, cover), RegionSource.Failed.class);
+        }
+        assertTrue(other.refused("pack:odd", odd));
+    }
+
     private static RegionSource.Models models(RegionService s, String region) {
         return ((RegionSource.Ready) s.peek(region)).models();
     }

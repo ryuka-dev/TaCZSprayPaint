@@ -147,6 +147,11 @@ public final class ClientRegions {
         return s.peek(region);
     }
 
+    /** {@link RegionService#refused}: whether a gun the mod has no rules for takes no finish at all. Render thread. */
+    static boolean refused(String gun, String display) {
+        return service != null && service.refused(gun, display);
+    }
+
     /** The server left had guns the mod has no rules for: what was found for them is not kept. Render thread. */
     static void forgetOthers() {
         if (service != null) {
