@@ -23,10 +23,16 @@ public final class ShellGuess {
      * Raised whenever the guess changes: part of the cache key of the regions made from one, and of no other's.
      */
     public static final int VERSION = 1;
+    /**
+     * A rear sight as gun packs name it without the word: {@code rear}, numbered or in one of its states. Not
+     * {@code rear} anywhere in a name: {@code rear_part} and {@code rear_steel} are the receiver and stock of guns that
+     * break open.
+     */
+    private static final String REAR_SIGHT = "^rear\\d*(_(base|extd|folded|illuminated).*)?$";
     /** Bones not of the shell, by a part of their name. */
     static final Pattern NOT_SHELL = Pattern.compile("barrel|muzzle|mag|sight|scope|rail|bolt|trigger|safety|selector"
             + "|pull|charg|hammer|eject|bullet|mount|laser|flash|bipod|spring|screw|chamber|cylinder|drum|belt|rocket"
-            + "|grenade|suppress|silencer|foresight|iron|front_post|rear", Pattern.CASE_INSENSITIVE);
+            + "|grenade|suppress|silencer|foresight|iron|front_post|" + REAR_SIGHT, Pattern.CASE_INSENSITIVE);
     /**
      * A bone with this share of the gun under it or more is the gun, whatever it is called (a shotgun's whole model
      * under {@code mag7}): it is not taken out, and the bones under it are looked at.

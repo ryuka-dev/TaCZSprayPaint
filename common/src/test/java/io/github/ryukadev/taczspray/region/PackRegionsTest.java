@@ -66,6 +66,17 @@ class PackRegionsTest {
         assertEquals(List.of(), said);
     }
 
+    /** The receiver and stock of a gun that breaks open are its rear part; a rear sight is not. */
+    @Test
+    void theRearOfAGunIsOfItsShellAndARearSightIsNot() {
+        String model = PackGuns.model("root - 0", "front_part root 9", "rear_part root 14",
+                "rear_steel root 5", "rear root 1", "rear2 root 1", "REAR_base2 root 1", "rear_folded root 1",
+                "rear3_extd root 1", "rear_sight_2 root 1", "barrel root 6");
+        PackRegions.Chosen c = choose(model, null, GunSpec.Cover.SHELL);
+        assertEquals(PackRegions.By.GUESS, c.by());
+        assertEquals(List.of("front_part", "rear_part", "rear_steel", "root"), painted(model, c));
+    }
+
     @Test
     void aGunWhoseBonesSayNothingIsPaintedWhole() {
         PackRegions.Chosen c = choose(UNNAMED, null, GunSpec.Cover.SHELL);
