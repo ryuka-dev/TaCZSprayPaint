@@ -28,7 +28,11 @@ import java.util.regex.Pattern;
  * @param unread     an animation the display names was not read
  */
 public record PackGun(GunInputs files, String display, String texture, @Nullable String farTexture, boolean unread) {
-    /** Changes whenever what is read here, or what it is read as, changes: part of {@link #key} alone. */
+    /**
+     * Raised whenever what is read here, or what it is read as, changes, or what becomes of it: the steps of {@link
+     * PackRegions} and their order, what it leaves bare and what it refuses, {@link BoxUv}. Part of {@link #key} alone:
+     * the default guns' regions are not made again. The guess has its own ({@link ShellGuess#VERSION}).
+     */
     public static final int VERSION = 1;
     private static final Pattern ID = Pattern.compile("[a-z0-9_.-]{1,64}:[a-z0-9_./-]{1,128}");
     private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]{1,64}");
