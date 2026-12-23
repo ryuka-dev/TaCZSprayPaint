@@ -80,7 +80,8 @@ public final class PerfText {
                 + ms(m.mostNanos(Meter.Seg.COMPOSE)) + " ms; mean ms: read " + mean(m, Meter.Seg.READ) + ", prepare "
                 + mean(m, Meter.Seg.PREPARE) + ", draw up " + mean(m, Meter.Seg.DRAW_UP) + ", paint "
                 + mean(m, Meter.Seg.PAINT) + ", image " + mean(m, Meter.Seg.IMAGE) + ", upload "
-                + mean(m, Meter.Seg.UPLOAD) + ", extras " + mean(m, Meter.Seg.EXTRAS) + "; dropped "
+                + mean(m, Meter.Seg.UPLOAD) + ", extras " + mean(m, Meter.Seg.EXTRAS)
+                + (m.count(Meter.Seg.SPECULAR) == 0 ? "" : ", specular map " + mean(m, Meter.Seg.SPECULAR)) + "; dropped "
                 + m.count(Meter.Seg.DROPPED) + "; units before the last " + m.count(Meter.Seg.UNIT) + ", mean "
                 + mean(m, Meter.Seg.UNIT) + " ms, max " + ms(m.mostNanos(Meter.Seg.UNIT)) + " ms"
                 + (m.count(Meter.Seg.READ_IN_LINE) == 0 ? "" : "; read in line " + m.count(Meter.Seg.READ_IN_LINE)

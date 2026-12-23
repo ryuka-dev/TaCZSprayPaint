@@ -159,6 +159,12 @@ final class Composer {
             FinishTexture.specular(ownMap[0], ownMap[1][0], ownMap[1][1], width, height, showing,
                     job.description().material(), to);
         }
+
+        /** The same without the gun's own map, once its own is made of it: a large one is not held until all is uploaded. */
+        Composed withoutOwnMap() {
+            return new Composed(job, prepared, argb, width, height, times, showing, see, placed, looseTiles, solid,
+                    over, null);
+        }
     }
 
     /**
@@ -745,24 +751,24 @@ final class Composer {
 
     /**
      * About how many bytes a composed texture takes: the image kept in memory and its copy on the graphics card, as
-     * much again for the glass and, with {@code maps} ({@link Key#maps}), for the specular map, the gun's normal map
-     * on the graphics card, and a moving one's colours.
+     * much again for the glass and for the specular map, the gun's normal map on the graphics card, and a moving
+     * one's colours.
      */
-    static long bytes(int width, int height, boolean glass, boolean moving, boolean maps) {
+    static long bytes(int width, int height, boolean glass, boolean moving, boolean specular, boolean normal) {
         long one = 4L * width * height;
-        long copies = 2 + (glass ? 2 : 0) + (maps ? 3 : 0) + (moving ? 1 : 0);
+        long copies = 2 + (glass ? 2 : 0) + (specular ? 2 : 0) + (normal ? 1 : 0) + (moving ? 1 : 0);
         return one * copies;
     }
 
     /**
      * {@link #bytes} at most, for so many pixels ({@link #pixels}), without reading or unpacking anything: a picture is
-     * taken to have glass, and to move where it has any tile.
+     * taken to have glass, and to move where it has any tile; a gun to have both maps ({@link Key#maps}).
      */
     static long atMost(Key key, Description d, long pixels) {
         boolean near = !key.lod();
         boolean glass = near && (d.picture() != null || d.glass() != Layers.SOLID && !key.solid());
         boolean moving = !d.anim().isEmpty() || d.reactions().lights() || near && !d.tilings().isEmpty();
-        return pixels * bytes(1, 1, glass, moving, key.maps());
+        return pixels * bytes(1, 1, glass, moving, key.maps(), key.maps());
     }
 
     /**
@@ -803,7 +809,7 @@ final class Composer {
             }
         }
         boolean moving = !d.anim().isEmpty() || reactions.lights() || tilesMove;
-        return bytes(width * n, height * n, glass, moving, key.maps());
+        return bytes(width * n, height * n, glass, moving, key.maps(), key.maps());
     }
 
     /** Whether any of a finish's tiles has more than one frame. */

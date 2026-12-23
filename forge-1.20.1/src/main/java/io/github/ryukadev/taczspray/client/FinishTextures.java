@@ -863,9 +863,23 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     private static Composer.Key keyOf(Finish finish, ResourceLocation original, boolean lod) {
         return new Composer.Key(finish.id(), finish.look(), original, lod, Double.doubleToLongBits(finish.wear()),
-                finish.patternNo(), finish.wearNo(),
-                Layers.asPaint(lod, Shaders.inUse(), PlayerSettings.seeThroughGlass(), GunExtras.broken()),
-                ALWAYS_MAPS || Shaders.wantMaps());
+                finish.patternNo(), finish.wearNo(), asPaint(lod), maps());
+    }
+
+    private static boolean asPaint(boolean lod) {
+        return Layers.asPaint(lod, Shaders.inUse(), PlayerSettings.seeThroughGlass(), GunExtras.broken());
+    }
+
+    private static boolean maps() {
+        return ALWAYS_MAPS || Shaders.wantMaps();
+    }
+
+    /**
+     * What guns' full-detail textures are made for now, beside the guns themselves ({@link Composer.Key#solid}, {@link
+     * Composer.Key#maps}): once it is another, all of them are others.
+     */
+    static int drawnAs() {
+        return (asPaint(false) ? 1 : 0) | (maps() ? 2 : 0);
     }
 
     /**
@@ -1431,7 +1445,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
                 }
                 laps.lap(Meter.Seg.IMAGE);
                 if (composed.ownMap() != null) {
-                    specular = image(composed.width(), composed.height(), i -> composed.specular(i::setPixelRGBA));
+                    Composer.Composed from = composed;
+                    specular = image(from.width(), from.height(), i -> from.specular(i::setPixelRGBA));
+                    composed = from.withoutOwnMap();
                     laps.lap(Meter.Seg.SPECULAR);
                 }
                 if (composed.over() != null) {
@@ -2430,10 +2446,22 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         GunShapes added = key.lod() || d.shapes().isEmpty() ? null
                 : shapes(key.finish(), key.look(), d.shapes()).orElse(null);
         Moving moving = t.moves == null ? null : new Moving(c, t.moves, texture, glassTexture);
+        // what it takes: a gun pack may give its guns neither map
+        FinishTexture maps = key.maps() && texture instanceof FinishTexture f ? f : null;
+        boolean specular = maps != null && maps.specular() != null;
+        boolean normal = maps != null && normal(maps);
         Made made = new Made(id, moving, new GunTextures.Drawn(id, glass, inside, resting(c), added),
-                Composer.bytes(c.width(), c.height(), glass != null, moving != null, key.maps()));
+                Composer.bytes(c.width(), c.height(), glass != null, moving != null, specular, normal));
         lap(Meter.Seg.EXTRAS);
         return made;
+    }
+
+    private static boolean normal(FinishTexture texture) {
+        try {
+            return texture.normal(Minecraft.getInstance().getResourceManager()) != null;
+        } catch (RuntimeException e) {
+            return true;   // the packs are being reloaded, and all of it is composed anew after
+        }
     }
 
     /** A finish's shapes made ready to draw, the first time any of its textures asks for them. */

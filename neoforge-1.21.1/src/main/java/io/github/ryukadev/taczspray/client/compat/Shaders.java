@@ -9,7 +9,8 @@ import net.neoforged.fml.ModList;
  * where blending is whatever that pack makes of it: most draw a gun's glass as without one, some opaque. The player
  * can have glass drawn as solid paint while one is on ({@code PlayerSettings}).
  *
- * <p>Only Iris's public API is touched, and only once Iris is known to be there.
+ * <p>Only Iris's public API is touched here, and only once Iris is known to be there; what it does not say of the
+ * guns' maps {@link IrisPbr} finds out.
  */
 public final class Shaders {
     private static final String API = "net.irisshaders.iris.api.v0.IrisApi";
@@ -26,9 +27,23 @@ public final class Shaders {
         asked = true;
     }
 
-    /** Whether a painted gun's specular map is wanted now: a shader pack is in use and painted guns' maps are asked for. */
+    /**
+     * Whether a painted gun's specular map is wanted now: a shader pack is in use that draws with them, and the shader
+     * mod asks this one for painted guns'.
+     */
     public static boolean wantMaps() {
-        return asked && inUse();
+        return asked && inUse() && used();
+    }
+
+    private static boolean used() {
+        try {
+            return IrisPbr.used();
+        } catch (LinkageError | RuntimeException e) {
+            asked = false;
+            TaczSpray.LOG.warn("Could not ask Iris whether the shader pack draws with specular maps; painted guns have "
+                    + "none under one", e);
+            return false;
+        }
     }
 
     /** Whether a shader pack is in use now. */
