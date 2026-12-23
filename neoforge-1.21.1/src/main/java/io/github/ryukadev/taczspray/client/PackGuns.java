@@ -140,18 +140,18 @@ public final class PackGuns {
     }
 
     /**
-     * For checks: how many pixels of this gun's texture (its far model's) a finish of that cover paints; -1 where that
-     * is not known, or none.
+     * For checks: what of this gun (of its far model) a finish of that cover paints; null where that is not known, or
+     * none.
      */
-    public static int pixels(ItemStack stack, GunSpec.Cover cover, boolean far) {
+    @Nullable
+    public static SkinTexels region(ItemStack stack, GunSpec.Cover cover, boolean far) {
         String gun = FinishTables.gunId(stack);
         String display = gun == null ? "" : display(stack, gun);
         if (display.isEmpty()
                 || !(ClientRegions.peek(RegionNames.other(gun, display, cover)) instanceof RegionSource.Ready ready)) {
-            return -1;
+            return null;
         }
-        SkinTexels texels = far ? ready.models().lod() : ready.models().main();
-        return texels == null ? -1 : texels.count;
+        return far ? ready.models().lod() : ready.models().main();
     }
 
     /** TaCZ read its index of guns afresh: which display each is drawn from may be another. */

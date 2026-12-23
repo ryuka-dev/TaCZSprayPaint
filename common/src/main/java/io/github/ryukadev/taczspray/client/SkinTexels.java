@@ -242,6 +242,15 @@ public final class SkinTexels {
         }
     }
 
+    /** Where the middle of a texel is on the gun, by its own face. */
+    double[] place(int texel) {
+        int fa = face[texel];
+        double[] out = new double[3];
+        point(fa, (x[texel] + 0.5 - f(fa, 9)) / (f(fa, 11) - f(fa, 9)),
+                (y[texel] + 0.5 - f(fa, 10)) / (f(fa, 12) - f(fa, 10)), out);
+        return out;
+    }
+
     /**
      * Where p falls on the owner's fine grid: the centre of that sample on the owner (skinalgo.snap_to_owner).
      * Returns that sample's place on the drawn-up texture.

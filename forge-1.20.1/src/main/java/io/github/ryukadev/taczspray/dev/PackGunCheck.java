@@ -2,6 +2,9 @@ package io.github.ryukadev.taczspray.dev;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.tacz.guns.api.TimelessAPI;
+import com.tacz.guns.client.model.bedrock.BedrockModel;
+import com.tacz.guns.client.resource.GunDisplayInstance;
 import io.github.ryukadev.taczspray.Checks;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
@@ -12,10 +15,15 @@ import io.github.ryukadev.taczspray.UnlockRecord;
 import io.github.ryukadev.taczspray.UnlockStore;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
 import io.github.ryukadev.taczspray.client.ClientUnlocks;
+import io.github.ryukadev.taczspray.client.DrawnFaces;
+import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.GunKeyTable;
 import io.github.ryukadev.taczspray.client.GunTextures;
+import io.github.ryukadev.taczspray.client.Holder;
 import io.github.ryukadev.taczspray.client.PackGuns;
+import io.github.ryukadev.taczspray.client.SkinTexels;
 import io.github.ryukadev.taczspray.item.ModItems;
+import io.github.ryukadev.taczspray.mixin.BedrockModelAccess;
 import io.github.ryukadev.taczspray.region.GunSpec;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -23,6 +31,7 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.GenericDirtMessageScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -31,7 +40,10 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 
 import javax.annotation.Nullable;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,6 +52,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -55,6 +68,11 @@ import java.util.function.Consumer;
  * each, then in third person (TaCZ's far model, unless its LOD distance is raised), as {@code
  * taczspray-thirdparty-<n>-<gun>-<shot>.png}.
  *
+ * <p>Each region found is laid on the gun as TaCZ has loaded it ({@link DrawnFaces}): every pixel painted must be where
+ * TaCZ draws it, near and far. At least {@code -Dtaczspray.dev.thirdParty.least=<n>} guns (1) must be painted at all.
+ * The mini pack's guns have a colour of their own for each kind of part, which tells from the composed texture that the
+ * parts that must change did, and that no other did.
+ *
  * <p>With {@code minipack} the pack's index is then changed as another server's would be (one gun drawn from another
  * display file, one new, one gone), the world left and joined again, and what is drawn must be the new index's. In a
  * spray-mode world nothing at all is done for these guns, and a can leaves them as they are.
@@ -68,6 +86,14 @@ public final class PackGunCheck {
     private static final String WHOLE = "minipack:whole";
     private static final String LEGACY = "minipack:legacy";
     private static final String OTHER = "minipack:other";
+    /** The colours of the mini pack's parts: the shell, what it leaves bare, and a cartridge. */
+    private static final int BODY = 0xffc85096;
+    private static final int BARE = 0xff3c78c8;
+    private static final int ROUND = 0xffe6c83c;
+    /** A part painted is so nearly all over: what a finish wears off shows the gun's own colour. */
+    private static final double MOSTLY = 0.8;
+    /** The far model has no names to go by: where it touches the shell, some of what is not of it is painted too. */
+    private static final double TOUCHED = 0.12;
     private static final String[] LOOKS = System.getProperty(PROPERTY + ".looks", "tartan,hazard").split(",");
     /** Ticks in the world before anything, and at most until the client has the server's table. */
     private static final int SETTLE = 60;
@@ -78,6 +104,9 @@ public final class PackGunCheck {
 
     /** One gun held with one look: what came of it. */
     private record Step(String gun, String look, boolean full, String shot) {
+        GunSpec.Cover cover() {
+            return full ? GunSpec.Cover.FULL : GunSpec.Cover.SHELL;
+        }
     }
 
     private enum End {
@@ -89,6 +118,13 @@ public final class PackGunCheck {
     private final List<Step> steps = new ArrayList<>();
     private final Map<String, End> ends = new HashMap<>();
     private final Map<String, Integer> painted = new HashMap<>();
+    /** What is painted of each bone, and how much of each colour the finish changed. */
+    private final Map<String, Map<String, DrawnFaces.Share>> bones = new HashMap<>();
+    private final Map<String, Map<Integer, DrawnFaces.Share>> colours = new HashMap<>();
+    private final List<String> misplaced = new ArrayList<>();
+    /** The guns known to take no finish at all. */
+    private final Set<String> bare = new TreeSet<>();
+    private final List<String> onNobody = new ArrayList<>();
     private int ticks = -1;
     private int at = -1;
     /** Ticks into the step, and since its end was known. */
@@ -236,21 +272,26 @@ public final class PackGunCheck {
             if (mine && seen.drawn()) {
                 end = End.PAINTED;
                 old = second ? old : seen.finish();
-            } else if (mine && PackGuns.unsupported(held)) {
+            } else if (mine && PackGuns.refused(held, s.cover())) {
                 end = End.UNSUPPORTED;
             } else if (in >= PATIENCE) {
                 end = End.NOT_IN_TIME;
             } else {
                 return;
             }
-            GunSpec.Cover cover = s.full() ? GunSpec.Cover.FULL : GunSpec.Cover.SHELL;
-            int near = PackGuns.pixels(held, cover, false);
-            int far = PackGuns.pixels(held, cover, true);
+            if (PackGuns.unsupported(held)) {
+                bare.add(s.gun());
+            }
+            if (GunTextures.paints(held, Holder.NONE)) {
+                onNobody.add(key(s));
+            }
+            int near = laid(s, held, false);
+            int far = laid(s, held, true);
             ends.put(key(s), end);
             painted.put(key(s), near);
             painted.put(key(s) + " far", far);
             log("{} with {} ({}): {} after {} ticks, {} pixels painted, {} of the far model's", s.gun(), s.look(),
-                    cover.key(), end, in, near, far);
+                    s.cover().key(), end, in, near, far);
             return;
         }
         after++;
@@ -269,6 +310,62 @@ public final class PackGunCheck {
             mc.options.setCameraType(CameraType.FIRST_PERSON);
             mc.options.fov().set(fov);
             next();
+        }
+    }
+
+    /**
+     * Lays what the finish paints of this gun, or of its far model, on the model TaCZ draws.
+     *
+     * @return how many pixels are painted; -1 for none
+     */
+    private int laid(Step s, ItemStack held, boolean far) {
+        SkinTexels region = PackGuns.region(held, s.cover(), far);
+        GunDisplayInstance display = TimelessAPI.getGunDisplay(held).orElse(null);
+        if (region == null || display == null) {
+            return -1;
+        }
+        BedrockModel model = far ? display.getLodModel() == null ? null : display.getLodModel().getLeft()
+                : display.getGunModel();
+        String what = key(s) + (far ? " far" : "");
+        if (model == null) {
+            misplaced.add(what + " has no model here");
+            return region.count;
+        }
+        DrawnFaces.Found found = DrawnFaces.compare(region,
+                GunFaces.of(((BedrockModelAccess) model).taczspray$modelMap()));
+        if (found.astray() > 0) {
+            misplaced.add(what + ": " + found.astray() + " of " + region.count + ", " + found.first());
+        }
+        bones.put(what, found.bones());
+        if (!far && end == End.PAINTED) {
+            Map<Integer, DrawnFaces.Share> changed = changed(held, display.getModelTexture());
+            if (changed != null) {
+                colours.put(what, changed);
+            }
+        }
+        return region.count;
+    }
+
+    /** How much of each colour of the gun's texture the one it is drawn with changed; null when either does not read. */
+    @Nullable
+    private static Map<Integer, DrawnFaces.Share> changed(ItemStack held, ResourceLocation original) {
+        Minecraft mc = Minecraft.getInstance();
+        int[][] drawn = FinishTextures.instance().snapshot(held, Holder.own(mc.player.getUUID()), original, false, 0);
+        if (drawn == null) {
+            return null;
+        }
+        try (InputStream in = mc.getResourceManager().open(original)) {
+            BufferedImage image = ImageIO.read(in);
+            int w = image.getWidth();
+            int h = image.getHeight();
+            int[] before = new int[2 + w * h];
+            before[0] = w;
+            before[1] = h;
+            image.getRGB(0, 0, w, h, before, 2, w);
+            return DrawnFaces.changed(before, drawn[0]);
+        } catch (IOException | IllegalArgumentException e) {
+            TaczSpray.LOG.error("[thirdparty] {}", original, e);
+            return null;
         }
     }
 
@@ -305,6 +402,40 @@ public final class PackGunCheck {
         checks.check("a gun whose model cannot be read is known not to be painted",
                 ends.get(LEGACY + " shell") == End.UNSUPPORTED && ends.get(LEGACY + " full") == End.UNSUPPORTED,
                 ends.get(LEGACY + " shell") + ", " + ends.get(LEGACY + " full"));
+        checks.check("and it alone to take no finish at all", bare.equals(Set.of(LEGACY)), bare);
+        parts(GUESSED + " shell", 0, Set.of("body", "handguard", "stock", "grip"), Set.of("barrel", "magazine",
+                "iron_sight", "trigger", "ammo1"));
+        parts(GUESSED + " full", 0, Set.of("body", "handguard", "stock", "grip", "barrel", "magazine", "iron_sight",
+                "trigger"), Set.of("ammo1"));
+        parts(GUESSED + " shell far", TOUCHED, Set.of("body"), Set.of("part2", "part3"));
+        parts(GUESSED + " full far", 0, Set.of("body", "part2", "part3"), Set.of());
+        parts(WHOLE + " shell", 0, override ? Set.of("bone1") : Set.of("bone1", "bone2", "bone3"),
+                override ? Set.of("bone2", "bone3") : Set.of());
+        parts(WHOLE + " full", 0, Set.of("bone1", "bone2", "bone3"), Set.of());
+        colours(GUESSED + " shell", Set.of(BODY), Set.of(BARE, ROUND));
+        colours(GUESSED + " full", Set.of(BODY, BARE), Set.of(ROUND));
+        colours(WHOLE + " shell", override ? Set.of(BODY) : Set.of(BODY, BARE), override ? Set.of(BARE) : Set.of());
+        colours(WHOLE + " full", Set.of(BODY, BARE), Set.of());
+    }
+
+    /** The bones painted, by the model TaCZ draws: these all over, of those no more than so much. */
+    private void parts(String what, double most, Set<String> all, Set<String> none) {
+        Map<String, DrawnFaces.Share> found = bones.getOrDefault(what, Map.of());
+        checks.check(what + ": the parts painted are " + new TreeSet<>(all), told(found, all, none, most), found);
+    }
+
+    /** The colours the finish changed on the texture the gun is drawn with: these nearly all over, those not at all. */
+    private void colours(String what, Set<Integer> all, Set<Integer> none) {
+        Map<Integer, DrawnFaces.Share> found = colours.getOrDefault(what, Map.of());
+        Map<String, DrawnFaces.Share> shown = new TreeMap<>();
+        found.forEach((c, share) -> shown.put(Integer.toHexString(c), share));
+        checks.check(what + ": of the texture's colours those of the painted parts changed", told(found, all, none,
+                0), shown);
+    }
+
+    private static <K> boolean told(Map<K, DrawnFaces.Share> found, Set<K> all, Set<K> none, double most) {
+        return all.stream().allMatch(k -> found.containsKey(k) && found.get(k).part() >= MOSTLY)
+                && none.stream().allMatch(k -> found.containsKey(k) && found.get(k).part() <= most);
     }
 
     private void judgeAny() {
@@ -320,6 +451,14 @@ public final class PackGunCheck {
         checks.check(name("every gun is drawn with its finish or known not to be"), late.isEmpty() && !ends.isEmpty(),
                 late.isEmpty() ? (ends.size() - none.size()) + " painted, not to be painted: " + new TreeSet<>(none)
                         : "neither: " + new TreeSet<>(late));
+        Set<String> some = new TreeSet<>();
+        steps.stream().filter(s -> ends.get(key(s)) == End.PAINTED).forEach(s -> some.add(s.gun()));
+        int least = Integer.getInteger(PROPERTY + ".least", 1);
+        checks.check(name("at least " + least + " guns are painted"), some.size() >= least, some.size() + " of "
+                + steps.size() / 2);
+        checks.check(name("what is painted is where TaCZ draws it"), misplaced.isEmpty() && !bones.isEmpty(),
+                misplaced.isEmpty() ? bones.size() + " regions" : misplaced);
+        checks.check(name("with nobody holding it a gun is as it is"), onNobody.isEmpty(), onNobody);
         ItemStack held = Minecraft.getInstance().player.getMainHandItem();
         checks.check(name("nothing is written on the gun"), FinishTag.of(held) == null, FinishTag.of(held));
     }
@@ -343,6 +482,9 @@ public final class PackGunCheck {
         painted.forEach((k, n) -> log("in the first world {}: {}", k, n));
         first = Map.copyOf(painted);
         painted.clear();
+        bones.clear();
+        colours.clear();
+        bare.clear();
         ends.clear();
         steps.clear();
         at = -1;
@@ -396,8 +538,8 @@ public final class PackGunCheck {
         checks.check("spray mode: it is drawn as it is", seen != null && seen.finish() == null && !seen.drawn(), seen);
         ItemStack held = mc.player.getMainHandItem();
         checks.check("spray mode: nothing is worked out for it", !PackGuns.unsupported(held)
-                && PackGuns.pixels(held, GunSpec.Cover.SHELL, false) == -1
-                && PackGuns.pixels(held, GunSpec.Cover.FULL, false) == -1, FinishTables.gunId(held));
+                && PackGuns.region(held, GunSpec.Cover.SHELL, false) == null
+                && PackGuns.region(held, GunSpec.Cover.FULL, false) == null, FinishTables.gunId(held));
         shot(mc, "spray");
         finish(mc);
     }

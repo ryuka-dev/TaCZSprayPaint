@@ -1,5 +1,8 @@
 package io.github.ryukadev.taczspray.region;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import javax.annotation.Nullable;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -87,6 +90,13 @@ public final class PackGuns {
                         + "_geo\", \"texture\": \"pack:gun/uv/" + name + "\"}")
                 .put("pack:geo_models/gun/" + name + "_geo.json", model)
                 .put("pack:textures/gun/uv/" + name + ".png", png(256, 0xff808080));
+    }
+
+    /** A model's faces as a region is worked out from them. */
+    public static List<Face> faces(String model) {
+        JsonObject geometry = JsonParser.parseString(model).getAsJsonObject().getAsJsonArray("minecraft:geometry")
+                .get(0).getAsJsonObject();
+        return ModelFaces.load(BoxUv.perFace(geometry, RegionWork.unpaused()));
     }
 
     static PackGun read(Pack pack, String name) {
