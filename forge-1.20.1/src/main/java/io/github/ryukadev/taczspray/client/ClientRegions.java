@@ -228,7 +228,8 @@ public final class ClientRegions {
             OverrideFiles overrides = new OverrideFiles(FinishTables.folder().resolve(OVERRIDES), UnlockFacts::known,
                     EPOCH::now, events::warn);
             service = new RegionService(new RegionService.Settings(files, EPOCH, cache, spec, release, names,
-                    generator, overrides::of, new HeapWatch(), mc::tell, events, Util::getMillis, () -> false));
+                    generator, overrides::of, RegionService.othersMost(Runtime.getRuntime().maxMemory()),
+                    new HeapWatch(), mc::tell, events, Util::getMillis, () -> false));
             service.start();
             TaczSpray.LOG.info("Regions are worked out for TaCZ {} ({}), kept in {}", TaczRelease.version(),
                     release, dir);
@@ -285,6 +286,7 @@ public final class ClientRegions {
                 }
             }
         }
+        service.makeRoom(textures::regionsDrawn).forEach(textures::forgetRegion);
         if (check != null) {
             // a world's index read afresh forgets what was wanted: what is left is asked for again
             check.left.forEach(r -> service.want(r, RegionService.Priority.PREDICT));

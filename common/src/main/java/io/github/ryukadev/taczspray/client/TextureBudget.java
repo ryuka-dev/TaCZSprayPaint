@@ -105,6 +105,17 @@ public final class TextureBudget<K> {
         }
     }
 
+    /** The textures drawn of late, and those being composed: none of them is let go now. */
+    public List<K> drawn(long now) {
+        List<K> out = new ArrayList<>();
+        entries.forEach((key, entry) -> {
+            if (busy(entry, now)) {
+                out.add(key);
+            }
+        });
+        return out;
+    }
+
     /** Whether another texture may be made: {@link #roomFor(long, long)} within all the bytes there are. */
     public boolean roomFor(long now) {
         return roomFor(now, maxBytes);

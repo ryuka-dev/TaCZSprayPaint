@@ -55,6 +55,11 @@ class OtherGunsRegionsTest {
     }
 
     private RegionService service() {
+        return service(Long.MAX_VALUE / 2);
+    }
+
+    /** @param most what the regions of these guns may take together */
+    private RegionService service(long most) {
         RegionService.Events events = new RegionService.Events() {
             @Override
             public void changed(String region) {
@@ -72,7 +77,7 @@ class OtherGunsRegionsTest {
                 RegionNames.read(JsonParser.parseString("{\"tacz:ak47\": {\"full\": \"ak47_full\"}}").getAsJsonObject(),
                         f -> null), (in, cover, work) -> {
                     throw new AssertionError("a gun the mod has no rules for, worked out by them");
-                }, overrides::of, new HeapWatch(), Runnable::run, events,
+                }, overrides::of, most, new HeapWatch(), Runnable::run, events,
                 () -> System.currentTimeMillis() + skipped.get(), () -> true));
         services.add(s);
         s.start();
@@ -151,6 +156,7 @@ class OtherGunsRegionsTest {
         } while (now == guessed && System.currentTimeMillis() < until);
         assertTrue(now < guessed, now + " and " + guessed);
         assertEquals(1, changed.get(), "what was painted by the guess is made again");
+        assertEquals(models(s, SHELL).main().heapBytes(), s.othersBytes(), "counted as what it is now");
         assertEquals(2, s.stats().generated());
         // and back: what the guess gave is still kept
         Files.delete(dir.resolve("guns").resolve("mine.json"));
@@ -294,6 +300,146 @@ class OtherGunsRegionsTest {
             await(s, FULL, RegionSource.Ready.class);
             s.stop();
         }
+    }
+
+    private static RegionSource.Models models(RegionService s, String region) {
+        return ((RegionSource.Ready) s.peek(region)).models();
+    }
+
+    /** So many guns all alike, by the region of each. */
+    private List<String> guns(int count) {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            PackGuns.gun("g" + i, MODEL).files.forEach(pack::put);
+            out.add(RegionNames.other("pack:g" + i, "pack:g" + i + "_display", GunSpec.Cover.FULL));
+        }
+        return out;
+    }
+
+    /** What the region of one of {@link #guns} takes. */
+    private long one() {
+        RegionService s = service();
+        await(s, guns(1).get(0), RegionSource.Ready.class);
+        long bytes = s.othersBytes();
+        assertEquals(models(s, guns(1).get(0)).main().heapBytes(), bytes);
+        assertTrue(bytes > 22 * 256, "at least its texels: " + bytes);
+        s.stop();
+        return bytes;
+    }
+
+    @Test
+    void whenTheyTakeTooMuchTheOnesNotAskedForTheLongestGo() {
+        long one = one();
+        List<String> g = guns(6);
+        // room for four; those over three and a half go
+        RegionService s = service(4 * one);
+        for (int i = 0; i < 3; i++) {
+            await(s, g.get(i), RegionSource.Ready.class);
+            skipped.addAndGet(1_000);
+        }
+        assertEquals(3 * one, s.othersBytes());
+        assertEquals(List.of(), s.makeRoom(() -> fail("asked what is drawn while there is room")));
+        await(s, g.get(3), RegionSource.Ready.class);
+        // all of them were asked for of late: none goes, and no more come
+        assertEquals(List.of(), s.makeRoom(Set::of));
+        assertEquals(4 * one, s.othersBytes());
+        long reads = s.stats().reads();
+        assertInstanceOf(RegionSource.Pending.class, s.get(g.get(4)));
+        for (int i = 0; i < 40; i++) {
+            assertInstanceOf(RegionSource.Pending.class, s.get(g.get(4)));
+            assertEquals(List.of(), s.makeRoom(Set::of));
+            sleep();
+        }
+        assertEquals(reads, s.stats().reads(), "not even read");
+        assertEquals(1, warnings.size(), "said once: " + warnings);
+        // a while later: the first is drawn still, the second was asked for again, so the third is the eldest
+        skipped.addAndGet(RegionService.LATELY_MS + 5_000);
+        s.get(g.get(1));
+        s.get(g.get(4));
+        assertEquals(List.of(g.get(2)), s.makeRoom(() -> Set.of(g.get(0))));
+        assertNull(s.peek(g.get(2)));
+        for (int i : new int[]{0, 1, 3}) {
+            assertInstanceOf(RegionSource.Ready.class, s.peek(g.get(i)), "gun " + i);
+        }
+        await(s, g.get(4), RegionSource.Ready.class);
+        assertEquals(4 * one, s.othersBytes());
+        // the one let go comes back from the disk
+        long generated = s.stats().generated();
+        skipped.addAndGet(RegionService.LATELY_MS + 5_000);
+        s.get(g.get(2));
+        assertEquals(1, s.makeRoom(Set::of).size());
+        await(s, g.get(2), RegionSource.Ready.class);
+        assertEquals(generated, s.stats().generated());
+        assertEquals(1, warnings.size(), warnings.toString());
+        s.forgetOthers();
+        assertEquals(0, s.othersBytes());
+    }
+
+    /** Read while there was room and waiting to be worked out when it is gone: those wait too. */
+    @Test
+    void whatIsReadAlreadyWaitsForRoomAsWell() throws InterruptedException {
+        long one = one();
+        List<String> g = guns(7).subList(1, 7);   // the first is on disk by now
+        CountDownLatch go = new CountDownLatch(1);
+        // the files are read once more by the thread that works the region out: it waits there
+        pack.fault = path -> {
+            if (!Thread.currentThread().getName().contains("-io")) {
+                try {
+                    go.await();
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+            return null;
+        };
+        RegionService s = service(one);
+        g.forEach(s::get);
+        long until = System.currentTimeMillis() + 20_000;
+        while (s.stats().reads() < 6 && System.currentTimeMillis() < until) {
+            sleep();
+        }
+        assertEquals(6, s.stats().reads(), "all read while there is room");
+        go.countDown();
+        while (s.othersBytes() < one && System.currentTimeMillis() < until) {
+            sleep();
+        }
+        Thread.sleep(300);
+        g.forEach(s::get);
+        assertTrue(s.othersBytes() >= one && s.othersBytes() <= RegionService.GENERATORS * one,
+                "no more than were being worked out as it was spent: " + s.othersBytes() / one);
+        long left = g.stream().filter(r -> s.peek(r) instanceof RegionSource.Pending).count();
+        assertEquals(6 - s.othersBytes() / one, left);
+    }
+
+    /** All asked for at once: only what is under way as the bytes are spent still comes. */
+    @Test
+    void manyAskedForAtOnceComeInTurnsAndNeverFarOverWhatThereIs() {
+        long one = one();
+        List<String> g = guns(12);
+        long most = 3 * one;
+        RegionService s = service(most);
+        List<String> left = new ArrayList<>(g);
+        long until = System.currentTimeMillis() + 40_000;
+        while (!left.isEmpty() && System.currentTimeMillis() < until) {
+            left.removeIf(r -> s.get(r) instanceof RegionSource.Ready);
+            long bytes = s.othersBytes();
+            assertTrue(bytes <= most + (1 + RegionService.GENERATORS) * one, bytes + " of " + most);
+            if (bytes >= most) {
+                skipped.addAndGet(RegionService.LATELY_MS + 1);
+                left.forEach(s::get);
+                s.makeRoom(Set::of);
+            }
+            sleep();
+        }
+        assertEquals(List.of(), left, s.stats().toString());
+        assertEquals(12, s.stats().generated() + s.stats().cached());
+    }
+
+    @Test
+    void whatTheyMayTakeIsNoMoreThanAnEighthOfTheHeap() {
+        assertEquals(RegionService.OTHERS_BYTES, RegionService.othersMost(8L << 30));
+        assertEquals(128L << 20, RegionService.othersMost(1L << 30));
+        assertEquals(RegionService.OTHERS_BYTES, RegionService.othersMost(Long.MAX_VALUE));
     }
 
     @Test

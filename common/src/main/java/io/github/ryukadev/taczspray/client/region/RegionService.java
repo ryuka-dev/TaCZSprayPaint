@@ -14,6 +14,8 @@ import javax.annotation.Nullable;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,6 +28,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 /**
  * The regions of the guns being played with, worked out on this machine from the guns' files: the one owner of region
@@ -74,6 +77,18 @@ public final class RegionService implements RegionSource {
     static final long[] RETRY_MS = {1_000, 5_000, 30_000};
     /** How often a waiting thread looks again, at most. */
     private static final long POLL_MS = 20;
+    /**
+     * What the regions of guns the mod has no rules for may take together in memory ({@link #othersMost}). The guns of
+     * other packs measured take 0.2 to 0.3 MB for a region at the median, a little under 1 MB on average and 9 MB at
+     * most, so this holds some three hundred of them; one may come to 69 MB within {@link
+     * io.github.ryukadev.taczspray.region.RegionLimits}, and a server may have 4096 such guns.
+     */
+    static final long OTHERS_BYTES = 256L << 20;
+    /**
+     * How long a region is not let go after it was asked for: what is carried and what others hold is asked for twice
+     * a second, so one let go sooner would be read back at once.
+     */
+    static final long LATELY_MS = 10_000;
     /** The epoch of what holds for the rest of the game. */
     private static final long FOR_THIS_GAME = Long.MAX_VALUE;
     /** For a name no gun's region has: made once, its trace left out (asked for each frame). */
@@ -126,12 +141,14 @@ public final class RegionService implements RegionSource {
      *                       what the game threw)
      * @param generator      of the guns the mod has rules for ({@code spec}); the others' regions are {@link
      *                       io.github.ryukadev.taczspray.region.PackRegions}'s
+     * @param othersBytes    what the regions of those others may take together ({@link #othersMost})
      * @param main           where {@link Events#changed} runs: the render thread
      * @param prewarmAllowed whether regions wanted only ahead of time may be generated now
      */
     public record Settings(GunInputs.Files files, ResourceEpoch epoch, RegionCache cache, GunSpec spec,
-                           String release, RegionNames names, Generator generator, Overrides overrides, HeapWatch heap,
-                           Executor main, Events events, LongSupplier clock, BooleanSupplier prewarmAllowed) {
+                           String release, RegionNames names, Generator generator, Overrides overrides,
+                           long othersBytes, HeapWatch heap, Executor main, Events events, LongSupplier clock,
+                           BooleanSupplier prewarmAllowed) {
     }
 
     /** Counts, for {@code /taczspray perf}. */
@@ -154,6 +171,10 @@ public final class RegionService implements RegionSource {
     private long reserved;
     /** After a lack of memory, one region is generated at a time for the rest of the game. Guarded by {@link #lock}. */
     private boolean oneAtATime;
+    /** What the regions found of guns the mod has no rules for take. Written under {@link #lock}. */
+    private volatile long othersBytes;
+    /** It was said that they take all they may; once until the server is left. Guarded by {@link #lock}. */
+    private boolean saidFull;
     private volatile boolean stopped;
     private final List<Thread> threads = new ArrayList<>();
     private final AtomicLong reads = new AtomicLong();
@@ -299,6 +320,7 @@ public final class RegionService implements RegionSource {
     public List<String> forgetOthers() {
         List<String> gone = new ArrayList<>();
         synchronized (lock) {
+            saidFull = false;
             for (Entry en : entries.values()) {
                 if (en.target.display() != null) {
                     forget(en);
@@ -316,7 +338,95 @@ public final class RegionService implements RegionSource {
         toRead.remove(en);
         detach(en);
         en.forgetWishes();
+        hold(en, null);
         entries.remove(en.region, en);
+    }
+
+    /** What the regions of guns the mod has no rules for may take in a heap of at most so many bytes. */
+    public static long othersMost(long maxHeap) {
+        return Math.min(OTHERS_BYTES, maxHeap / 8);
+    }
+
+    /**
+     * Lets go of regions of guns the mod has no rules for, those not asked for the longest first, once they come near
+     * all they may take together ({@link Settings#othersBytes}): on one server a player may see any number of them.
+     * One asked for of late stays, as does one being drawn. When those alone take it all, no more are read or worked
+     * out until there is room, and the guns waiting for one are drawn as they are; said once. The one being read then
+     * and those being generated still come, so that it may be gone over by as many. What is let go stays on disk, and
+     * is read back once it is asked for again. The mod's own guns are not counted: there are only so many. Render
+     * thread, after what is drawn and carried was asked for.
+     *
+     * @param drawn the regions painted on guns drawn just now; asked for only when some are to go
+     * @return the regions let go, by name
+     */
+    public List<String> makeRoom(Supplier<Set<String>> drawn) {
+        long most = s.othersBytes();
+        // some room is kept free, so that a gun seen for the first time need not wait for the next look here
+        long aim = most - most / 8;
+        if (othersBytes <= aim) {
+            return List.of();
+        }
+        Set<String> stay = drawn.get();
+        List<String> gone = new ArrayList<>();
+        boolean say = false;
+        synchronized (lock) {
+            long now = s.clock().getAsLong();
+            List<Entry> idle = new ArrayList<>();
+            for (Entry en : entries.values()) {
+                if (en.target.display() != null && en.models != null && now - en.lastWanted() > LATELY_MS
+                        && !stay.contains(en.region)) {
+                    idle.add(en);
+                }
+            }
+            idle.sort(Comparator.comparingLong(Entry::lastWanted));
+            for (Entry en : idle) {
+                if (othersBytes <= aim) {
+                    break;
+                }
+                forget(en);
+                gone.add(en.region);
+            }
+            if (full() && !saidFull) {
+                saidFull = true;
+                say = true;
+            }
+            lock.notifyAll();
+        }
+        if (say) {
+            s.events().warn("the regions of the guns of other gun packs drawn or carried now take all the memory they "
+                    + "may (" + (most >> 20) + " MB); more such guns are drawn without a finish until some are put away");
+        }
+        return gone;
+    }
+
+    /** Whether no more regions of guns the mod has no rules for are taken in for now. */
+    private boolean full() {
+        return othersBytes >= s.othersBytes();
+    }
+
+    /** What the regions found of guns the mod has no rules for take, in bytes. */
+    long othersBytes() {
+        return othersBytes;
+    }
+
+    /** Sets the texels found for a region, counting what they take (guarded by {@link #lock}). */
+    private void hold(Entry en, @Nullable Models models) {
+        if (en.target.display() != null) {
+            othersBytes += bytes(models) - bytes(en.models);
+        }
+        en.models = models;
+    }
+
+    private static long bytes(@Nullable Models models) {
+        if (models == null) {
+            return 0;
+        }
+        long bytes = 0;
+        Set<SkinTexels> each = new HashSet<>(Arrays.asList(models.array()));   // painted may be main itself
+        for (SkinTexels t : each) {
+            bytes += t == null ? 0 : t.heapBytes();
+        }
+        return bytes;
     }
 
     /**
@@ -386,6 +496,9 @@ public final class RegionService implements RegionSource {
                     if (en.retryAt > now) {
                         nextRetry = Math.min(nextRetry, en.retryAt);
                         continue;
+                    }
+                    if (en.target.display() != null && en.models == null && full()) {
+                        continue;   // until there is room for it (makeRoom)
                     }
                     int rank = en.rank(now);
                     if (rank > bestRank) {
@@ -564,6 +677,9 @@ public final class RegionService implements RegionSource {
                     int rank = j.rank(now);
                     if (rank == Priority.PREWARM.ordinal() && !s.prewarmAllowed().getAsBoolean()) {
                         continue;
+                    }
+                    if (j.target.display() != null && full() && j.adds()) {
+                        continue;   // until there is room for it (makeRoom)
                     }
                     // given up for want of memory: not taken up again (its files read again) while another region
                     // still keeps it; and after a lack of memory, one region at a time
@@ -941,7 +1057,7 @@ public final class RegionService implements RegionSource {
             detach(en);
             // textures made with the old texels, or found to have none, are out of date
             replaced = (en.models != null && !key.equals(en.key)) || en.failure != null;
-            en.models = models;
+            hold(en, models);
             en.key = key;
             en.failure = null;
             en.failureKept = false;
@@ -972,7 +1088,7 @@ public final class RegionService implements RegionSource {
             en.refused = refused;
             en.key = key;
             hadModels = en.models != null;
-            en.models = null;
+            hold(en, null);
             en.epoch = e;
         }
         if (hadModels) {
@@ -1015,6 +1131,7 @@ public final class RegionService implements RegionSource {
         final RegionNames.Target target;
         final AtomicLongArray wanted = new AtomicLongArray(Priority.values().length);
         final AtomicBoolean queued = new AtomicBoolean();
+        /** Set by {@link #hold} only. */
         volatile Models models;
         volatile IOException failure;
         /** The failure is the generator's refusal of the files under {@link #key}, kept on disk. */
@@ -1044,6 +1161,15 @@ public final class RegionService implements RegionSource {
             this.region = region;
             this.target = target;
             forgetWishes();
+        }
+
+        /** When it was last asked for, for whatever reason. */
+        long lastWanted() {
+            long last = wanted.get(0);
+            for (int i = 1; i < wanted.length(); i++) {
+                last = Math.max(last, wanted.get(i));
+            }
+            return last;
         }
 
         void forgetWishes() {
@@ -1103,6 +1229,16 @@ public final class RegionService implements RegionSource {
                 }
             }
             return best;
+        }
+
+        /** Whether each region it is for has nothing yet: it takes the place of none. */
+        boolean adds() {
+            for (Entry en : wanters) {
+                if (en.models != null) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         /** No region waits for it any more (looked for again and found to be other files). */

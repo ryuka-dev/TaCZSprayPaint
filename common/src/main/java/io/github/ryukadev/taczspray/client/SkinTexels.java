@@ -61,6 +61,11 @@ public final class SkinTexels {
         faceTurned = new boolean[faceCount];
     }
 
+    /** What these take in memory, about: each texel's five numbers and two marks, and the faces. */
+    public long heapBytes() {
+        return count * 22L + faceAxis.length * (FACE * 8L + 5);
+    }
+
     /** Reads up to the texture's size: the magic and the version, which must be the ones this mod reads. */
     private static DataInputStream opened(InputStream in) throws IOException {
         // read in blocks: the file is read a few bytes at a time, and each read of a file outside a jar goes to the disk

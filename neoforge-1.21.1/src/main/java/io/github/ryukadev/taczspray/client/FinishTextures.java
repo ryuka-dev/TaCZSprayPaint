@@ -2641,6 +2641,18 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
     }
 
+    /** The regions of the textures drawn of late or being composed ({@link RegionService#makeRoom}). */
+    Set<String> regionsDrawn() {
+        Set<String> out = new HashSet<>();
+        for (Composer.Key key : budget.drawn(Util.getMillis())) {
+            String region = regionOf.get(key.finish());
+            if (region != null) {
+                out.add(region);
+            }
+        }
+        return out;
+    }
+
     /** How many finishes of guns not in a hand {@link #want} may read from now (a round of asking ahead). */
     public void allowReads(int finishes) {
         readsLeft = finishes;
