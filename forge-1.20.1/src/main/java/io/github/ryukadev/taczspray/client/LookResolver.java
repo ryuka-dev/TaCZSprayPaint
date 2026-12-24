@@ -14,7 +14,9 @@ import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -32,6 +34,11 @@ final class LookResolver {
     /** TaCZ's gun id for the id text a gun holds, as {@link FinishTables#gunId} makes it: made once, not each frame. */
     private static final Map<String, String> GUN_IDS = new HashMap<>();
     private static final int MOST_GUN_IDS = 1024;
+    /**
+     * The finishes read this tick, by the compound itself each is in: a gun is drawn several times a tick, and a gun
+     * whose finish changes has another compound. Emptied each tick ({@link #tick}).
+     */
+    private static final Map<CompoundTag, Optional<Finish>> ON_GUNS = new IdentityHashMap<>();
     private static boolean broken;
     /** Where TaCZ keeps a gun's id. */
     private static final String GUN_ID = "GunId";
@@ -42,15 +49,35 @@ final class LookResolver {
     @Nullable
     static Finish of(ItemStack gun, Holder holder) {
         UUID chooser = holder.chooser();
-        return LookOrder.resolve(ClientCatalog.mode(), () -> Studio.preview(gun), () -> tagged(gun),
+        return LookOrder.resolve(ClientCatalog.mode(), () -> Studio.preview(gun), () -> onGun(gun),
                 chooser != null, () -> chosen(gun, chooser));
     }
 
     /** The finish on the gun; none for one called as this client's own are ({@link LookPicks#isOwn}): no gun has one. */
     @Nullable
-    private static Finish tagged(ItemStack gun) {
+    private static Finish read(ItemStack gun) {
         Finish finish = FinishTag.of(gun);
         return finish == null || LookPicks.isOwn(finish.id()) ? null : finish;
+    }
+
+    /** {@link #read}, once a tick: the same finish each time, so that what it is drawn with is found by it. */
+    @Nullable
+    private static Finish onGun(ItemStack gun) {
+        CompoundTag at = FinishTag.peek(gun);
+        if (at == null || !Minecraft.getInstance().isSameThread()) {
+            return read(gun);
+        }
+        Optional<Finish> read = ON_GUNS.get(at);
+        if (read == null) {
+            read = Optional.ofNullable(read(gun));
+            ON_GUNS.put(at, read);
+        }
+        return read.orElse(null);
+    }
+
+    /** A tick begins. */
+    static void tick() {
+        ON_GUNS.clear();
     }
 
     @Nullable

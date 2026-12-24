@@ -84,6 +84,26 @@ final class RanksReference {
         }
     }
 
+    static double noise(int seed, double x, double y, double z, double cell) {
+        double g0 = x / cell, g1 = y / cell, g2 = z / cell;
+        double i0 = Math.floor(g0), i1 = Math.floor(g1), i2 = Math.floor(g2);
+        double f0 = g0 - i0, f1 = g1 - i1, f2 = g2 - i2;
+        f0 = f0 * f0 * (3 - 2 * f0);
+        f1 = f1 * f1 * (3 - 2 * f1);
+        f2 = f2 * f2 * (3 - 2 * f2);
+        int a = (int) i0, b = (int) i1, c = (int) i2;
+        double total = 0.0;
+        for (int dx = 0; dx <= 1; dx++) {
+            for (int dy = 0; dy <= 1; dy++) {
+                for (int dz = 0; dz <= 1; dz++) {
+                    double w = (dx == 1 ? f0 : 1 - f0) * (dy == 1 ? f1 : 1 - f1) * (dz == 1 ? f2 : 1 - f2);
+                    total += w * SkinAlgo.unit(SkinAlgo.h32(seed, a + dx, b + dy, c + dz));
+                }
+            }
+        }
+        return total;
+    }
+
     static int[][] wearRanks(SkinTexels.Samples t, double sampleSize, int skin, int wearNo) {
         Scratches scratches = new Scratches(skin, wearNo, Math.max(0.06, sampleSize));
         int seed = SkinAlgo.h32(skin, SkinAlgo.TAG_GRIME, wearNo);
@@ -99,10 +119,10 @@ final class RanksReference {
             if (o >= 0) {
                 raw[k] = 2 + (1 - o) * (0.4 + 0.6 * e);
             } else {
-                raw[k] = 0.6 * e + 0.4 * (0.6 * SkinAlgo.noise(seed, qx, qy, qz, 1.5)
-                        + 0.4 * SkinAlgo.noise(seed, qx, qy, qz, 0.5));
+                raw[k] = 0.6 * e + 0.4 * (0.6 * noise(seed, qx, qy, qz, 1.5)
+                        + 0.4 * noise(seed, qx, qy, qz, 0.5));
             }
-            dirt[k] = (int) (255 * SkinAlgo.noise(seed, qx + 100, qy + 100, qz + 100, 3.0) * (1 - 0.6 * e));
+            dirt[k] = (int) (255 * noise(seed, qx + 100, qy + 100, qz + 100, 3.0) * (1 - 0.6 * e));
         }
         return new int[][]{ranks(raw, t.standing), dirt};
     }

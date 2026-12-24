@@ -66,13 +66,24 @@ class MeterTest {
         assertEquals("none", PerfText.flags(List.of("-Dfoo=bar")));
     }
 
+    /** Work there was none of has no line of its own. */
     @Test
-    void atMostNineLines() {
+    void linesOnlyForWhatThereWas() {
         Meter m = new Meter();
-        SwapLog s = new SwapLog(8, System::nanoTime);
-        List<String> lines = PerfText.lines(m, s, new SwapLog(8, System::nanoTime), "h", "m", "g", "t", gun -> 0.5,
-                System.nanoTime());
-        assertTrue(lines.size() <= 9, lines.toString());
+        int none = lines(m).size();
+        assertTrue(none <= 9, lines(m).toString());
+        m.served();
+        assertEquals(none, lines(m).size());
+        m.shared();
+        m.add(Meter.Seg.PAGE, 1_000_000);
+        assertEquals(none + 1, lines(m).size());
+        assertTrue(lines(m).stream().anyMatch(l -> l.startsWith("drawn from textures they share: 1 of 1;")),
+                lines(m).toString());
+    }
+
+    private static List<String> lines(Meter m) {
+        return PerfText.lines(m, new SwapLog(8, System::nanoTime), new SwapLog(8, System::nanoTime), "h", "m", "g", "t",
+                gun -> 0.5, System.nanoTime());
     }
 
     @Test

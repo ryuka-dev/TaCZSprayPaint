@@ -150,6 +150,11 @@ public final class PerfText {
             out.add("each frame's turn: mean " + mean(m, Meter.Seg.TURN) + " ms, max "
                     + ms(m.mostNanos(Meter.Seg.TURN)) + " ms");
         }
+        if (m.sharedCount() > 0) {
+            out.add("drawn from textures they share: " + m.sharedCount() + " of " + m.servedCount()
+                    + "; copied into them in " + m.count(Meter.Seg.PAGE) + " ticks, mean "
+                    + mean(m, Meter.Seg.PAGE) + " ms, max " + ms(m.mostNanos(Meter.Seg.PAGE)) + " ms");
+        }
         long busy = m.busyFrames();
         out.add("render thread: timed work in " + busy + " of " + m.frames() + " frames, mean "
                 + (busy == 0 ? "0" : ms(m.busyNanos() / busy)) + " ms, worst " + ms(m.worstFrameNanos())
