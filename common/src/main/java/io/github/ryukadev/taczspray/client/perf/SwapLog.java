@@ -70,9 +70,9 @@ public final class SwapLog {
     private static final long MS = 1_000_000L;
 
     /**
-     * How many changes each log keeps: with {@code -Dtaczspray.dev.swaplog=<file>} as many as a measuring tool has
-     * written out in one run several times over (some 1,700), and no more: what the measuring holds in memory is
-     * measured with the rest.
+     * How many changes each log keeps: with {@code -Dtaczspray.dev.swaplog=<file>} twice what a measuring run has
+     * written at most (some 3,900), and no more: what the measuring holds in memory is measured with the rest. What
+     * writes it out says so when it kept fewer than there were.
      */
     private static final int KEPT = System.getProperty("taczspray.dev.swaplog") == null ? 256 : 8192;
     /** The render thread's. */

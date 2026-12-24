@@ -33,6 +33,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.fml.LogicalSide;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -122,7 +123,9 @@ public final class SwapCheck {
     }
     /** Of what is only described ({@link LookState}): a gun nobody carries or draws, asked about all along. */
     private ItemStack never;
-    private boolean neverMoved;
+    /** What was said of it when that was first something else than that nothing is made for it, and in which step. */
+    @Nullable
+    private String neverMoved;
     /** The gun given into the hand with a finish never made ({@link #NEW}), and what was said of it, in order. */
     private ItemStack watched;
     private final List<LookState> said = new ArrayList<>();
@@ -214,7 +217,8 @@ public final class SwapCheck {
             // the empty slot 9, so that the first change below is from an empty hand
             case 1 -> {
                 press(mc, 9);
-                never = painted(guns[0], 7);
+                // not one made as the player joined, with whatever they carried from before
+                never = unmade(mc, guns[0]);
                 states(mc);
             }
             case 2 -> {
@@ -337,7 +341,7 @@ public final class SwapCheck {
         }
     }
 
-    /** Slots 1 to 6 painted guns, 7 a gun whose finish does not exist, 8 a stick, 9 empty; slot 9 selected. */
+    /** Slots 1 to 6 painted guns, 7 a gun whose finish does not exist, 8 a stick, all else empty; slot 9 selected. */
     private void setUp(ServerPlayer player) {
         List<String> there = new ArrayList<>();
         for (String g : GUNS) {
@@ -358,9 +362,8 @@ public final class SwapCheck {
         }
         // neighbours differ, so that each change is to another gun
         var inv = player.getInventory();
-        for (int k = 0; k < 9; k++) {
-            inv.setItem(k, ItemStack.EMPTY);
-        }
+        // all of it: a painted gun left in the other hand by an earlier check is made ready too
+        inv.clearContent();
         for (int k = 0; k < 6; k++) {
             inv.setItem(k, painted(guns[k]));
         }
@@ -528,8 +531,9 @@ public final class SwapCheck {
         checks.check(NEW + ": said to be prepared, then ready", said.equals(inLine
                 ? List.of(LookState.IDLE, LookState.READY)
                 : List.of(LookState.IDLE, LookState.PREPARING, LookState.READY)), said.toString());
-        checks.check("asking about a gun has nothing made for it", !neverMoved
-                && FinishTextures.instance().madeAs(finishId(never)) == 0, "it did not stay as it was");
+        int made = FinishTextures.instance().madeAs(finishId(never));
+        checks.check("asking about a gun has nothing made for it", neverMoved == null && made == 0,
+                finishId(never) + ": " + neverMoved + ", made as " + made);
         checks.check("asking about a gun whose texture was let go of does not have it made again", letGo
                 && saidLeft.equals(List.of(LookState.IDLE))
                 && FinishTextures.instance().madeAs(finishId(left)) == leftAs, saidLeft.toString());
@@ -625,8 +629,9 @@ public final class SwapCheck {
             }
             drawn = null;
         }
-        if (never != null && mc.player != null && !neverMoved) {
-            neverMoved = FinishTextures.instance().state(never, Holder.NONE) != LookState.IDLE;
+        if (never != null && mc.player != null && neverMoved == null) {
+            LookState now = FinishTextures.instance().state(never, Holder.NONE);
+            neverMoved = now == LookState.IDLE ? null : now + " in step " + (ticks - SETTLE) / STEP;
         }
         if (leftAs > 0 && mc.player != null) {
             LookState now = FinishTextures.instance().state(left, Holder.NONE);
