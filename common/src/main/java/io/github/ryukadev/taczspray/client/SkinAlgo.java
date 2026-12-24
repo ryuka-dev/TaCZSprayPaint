@@ -78,24 +78,47 @@ public final class SkinAlgo {
         return h;
     }
 
-    static double noise(int seed, double x, double y, double z, double cell) {
-        double g0 = x / cell, g1 = y / cell, g2 = z / cell;
-        double i0 = Math.floor(g0), i1 = Math.floor(g1), i2 = Math.floor(g2);
-        double f0 = g0 - i0, f1 = g1 - i1, f2 = g2 - i2;
-        f0 = f0 * f0 * (3 - 2 * f0);
-        f1 = f1 * f1 * (3 - 2 * f1);
-        f2 = f2 * f2 * (3 - 2 * f2);
-        int a = (int) i0, b = (int) i1, c = (int) i2;
-        double total = 0.0;
-        for (int dx = 0; dx <= 1; dx++) {
-            for (int dy = 0; dy <= 1; dy++) {
-                for (int dz = 0; dz <= 1; dz++) {
-                    double w = (dx == 1 ? f0 : 1 - f0) * (dy == 1 ? f1 : 1 - f1) * (dz == 1 ? f2 : 1 - f2);
-                    total += w * unit(h32(seed, a + dx, b + dy, c + dz));
-                }
-            }
+    /**
+     * Smooth noise, 0 to 1, over cells of one size. Samples come many to a cell, so what the corners of the last cell
+     * asked for are worth is kept; it is the cell's alone, so keeping it changes nothing.
+     */
+    static final class Noise {
+        private final int seed;
+        private final double cell;
+        private final double[] corner = new double[8];
+        private boolean any;
+        private int atX;
+        private int atY;
+        private int atZ;
+
+        Noise(int seed, double cell) {
+            this.seed = seed;
+            this.cell = cell;
         }
-        return total;
+
+        double at(double x, double y, double z) {
+            double g0 = x / cell, g1 = y / cell, g2 = z / cell;
+            double i0 = Math.floor(g0), i1 = Math.floor(g1), i2 = Math.floor(g2);
+            double f0 = g0 - i0, f1 = g1 - i1, f2 = g2 - i2;
+            f0 = f0 * f0 * (3 - 2 * f0);
+            f1 = f1 * f1 * (3 - 2 * f1);
+            f2 = f2 * f2 * (3 - 2 * f2);
+            int a = (int) i0, b = (int) i1, c = (int) i2;
+            double[] of = corner;
+            if (!any || a != atX || b != atY || c != atZ) {
+                for (int k = 0; k < 8; k++) {
+                    of[k] = unit(h32(seed, a + (k >> 2), b + (k >> 1 & 1), c + (k & 1)));
+                }
+                any = true;
+                atX = a;
+                atY = b;
+                atZ = c;
+            }
+            double x0 = 1 - f0, y0 = 1 - f1, z0 = 1 - f2;
+            // from the left, each weight's product too: the order the sum is made in is part of what it comes to
+            return x0 * y0 * z0 * of[0] + x0 * y0 * f2 * of[1] + x0 * f1 * z0 * of[2] + x0 * f1 * f2 * of[3]
+                    + f0 * y0 * z0 * of[4] + f0 * y0 * f2 * of[5] + f0 * f1 * z0 * of[6] + f0 * f1 * f2 * of[7];
+        }
     }
 
     private static final int[] PLANE_X = {1, 2};
@@ -139,6 +162,13 @@ public final class SkinAlgo {
         private int[] colours = new int[0];
         /** The standing sample a rank starts at, for each rank from 1 to 255 that any sample reaches. */
         final double[] thresholds = new double[255];
+        /** The drawers values from 0 to {@value #DRAWERS_TO} are dealt into, each so wide. */
+        static final int DRAWERS_TO = 4;
+        static final int DRAWERS_A_UNIT = 1 << 10;
+        static final int DRAWERS = DRAWERS_TO * DRAWERS_A_UNIT;
+        /** Where each drawer's values start among those dealt, and two uses of a number for each drawer. */
+        final int[] start = new int[DRAWERS + 1];
+        final int[] next = new int[DRAWERS + 1];
         /** Above how many samples the arrays are not kept past the composition that needed them. */
         static final int KEPT = 1 << 20;
 
@@ -231,6 +261,16 @@ public final class SkinAlgo {
         private long[] keys = new long[1 << 10];
         private double[][][] lines = new double[1 << 10][][];
         private int kept;
+        /** How much farther than half its width a scratch is still looked at: far more than rounding is ever off by. */
+        private static final double MARGIN = 1e-6;
+        /** What {@link #near} holds of a scratch: its line, its order, then the box nothing outside of lies on it. */
+        private static final int STRIDE = 9;
+        /** The scratches of a cell and those round it, the cells last asked for: samples come many to a cell. */
+        private final double[] near = new double[9 * 2 * STRIDE];
+        private int nearEnd = -1;
+        private int nearAxis;
+        private int nearI;
+        private int nearJ;
 
         Scratches(int skin, int wearNo, double width) {
             this.skin = skin;
@@ -316,20 +356,45 @@ public final class SkinAlgo {
                 }
             }
             int ci = (int) Math.floor(x / CELL), cj = (int) Math.floor(y / CELL);
+            if (nearEnd < 0 || ci != nearI || cj != nearJ || axis != nearAxis) {
+                gather(axis, ci, cj, along);
+            }
+            double[] l = near;
             double best = -1;
-            for (int i = ci - 1; i <= ci + 1; i++) {
-                for (int j = cj - 1; j <= cj + 1; j++) {
-                    for (double[] l : cell(axis, i, j, along)) {
-                        double vx = l[2] - l[0], vy = l[3] - l[1];
-                        double u = Math.max(0.0, Math.min(1.0, ((x - l[0]) * vx + (y - l[1]) * vy) / (vx * vx + vy * vy)));
-                        double ex = x - l[0] - u * vx, ey = y - l[1] - u * vy;
-                        if (Math.sqrt(ex * ex + ey * ey) <= width / 2 && (best < 0 || l[4] < best)) {
-                            best = l[4];
-                        }
-                    }
+            for (int s = 0; s < nearEnd; s += STRIDE) {
+                if (x < l[s + 5] || x > l[s + 6] || y < l[s + 7] || y > l[s + 8] || best >= 0 && l[s + 4] >= best) {
+                    continue;
+                }
+                double vx = l[s + 2] - l[s], vy = l[s + 3] - l[s + 1];
+                double u = Math.max(0.0, Math.min(1.0, ((x - l[s]) * vx + (y - l[s + 1]) * vy) / (vx * vx + vy * vy)));
+                double ex = x - l[s] - u * vx, ey = y - l[s + 1] - u * vy;
+                if (Math.sqrt(ex * ex + ey * ey) <= width / 2) {
+                    best = l[s + 4];
                 }
             }
             return best;
+        }
+
+        /** Puts the scratches of this cell and the eight round it into {@link #near}. */
+        private void gather(int axis, int ci, int cj, double along) {
+            double reach = width / 2 + MARGIN;
+            int end = 0;
+            for (int i = ci - 1; i <= ci + 1; i++) {
+                for (int j = cj - 1; j <= cj + 1; j++) {
+                    for (double[] l : cell(axis, i, j, along)) {
+                        System.arraycopy(l, 0, near, end, 5);
+                        near[end + 5] = Math.min(l[0], l[2]) - reach;
+                        near[end + 6] = Math.max(l[0], l[2]) + reach;
+                        near[end + 7] = Math.min(l[1], l[3]) - reach;
+                        near[end + 8] = Math.max(l[1], l[3]) + reach;
+                        end += STRIDE;
+                    }
+                }
+            }
+            nearEnd = end;
+            nearAxis = axis;
+            nearI = ci;
+            nearJ = cj;
         }
     }
 
@@ -358,6 +423,9 @@ public final class SkinAlgo {
     static void wearRanks(SkinTexels.Samples t, double sampleSize, int skin, int wearNo, Work work) {
         Scratches scratches = new Scratches(skin, wearNo, Math.max(0.06, sampleSize));
         int seed = h32(skin, TAG_GRIME, wearNo);
+        Noise broad = new Noise(seed, 1.5);
+        Noise fine = new Noise(seed, 0.5);
+        Noise grime = new Noise(seed, 3.0);
         int n = t.count;
         double[] raw = work.raw(n);
         int[] dirt = work.dirt(n);
@@ -370,9 +438,9 @@ public final class SkinAlgo {
             if (o >= 0) {
                 raw[k] = 2 + (1 - o) * (0.4 + 0.6 * e);
             } else {
-                raw[k] = 0.6 * e + 0.4 * (0.6 * noise(seed, qx, qy, qz, 1.5) + 0.4 * noise(seed, qx, qy, qz, 0.5));
+                raw[k] = 0.6 * e + 0.4 * (0.6 * broad.at(qx, qy, qz) + 0.4 * fine.at(qx, qy, qz));
             }
-            dirt[k] = (int) (255 * noise(seed, qx + 100, qy + 100, qz + 100, 3.0) * (1 - 0.6 * e));
+            dirt[k] = (int) (255 * grime.at(qx + 100, qy + 100, qz + 100) * (1 - 0.6 * e));
         }
         ranks(raw, n, t.standing, work);
     }
@@ -382,6 +450,84 @@ public final class SkinAlgo {
      * {@code work}'s {@link Work#ranks()}: see {@link #wearRanks(SkinTexels.Samples, double, int, int, Work)}.
      */
     static void ranks(double[] raw, int n, int standing, Work work) {
+        if (!drawers(raw, n, standing, work)) {
+            sorted(raw, n, standing, work);
+        }
+    }
+
+    /**
+     * The ranks without sorting the samples: they are dealt into drawers by value (a drawer's are all below the next
+     * one's), and only the drawers a threshold is in are sorted. What the wear order gives is from 0 to 3; for values
+     * out of the drawers' range, or none, or more standing than there are, it does nothing and gives false.
+     */
+    private static boolean drawers(double[] raw, int n, int standing, Work work) {
+        if (standing > n || standing == 0) {
+            return false;
+        }
+        int[] start = work.start;
+        Arrays.fill(start, 0);
+        for (int k = 0; k < n; k++) {
+            // false for NaN too
+            if (!(raw[k] >= 0 && raw[k] < Work.DRAWERS_TO)) {
+                return false;
+            }
+            if (k < standing) {
+                start[drawer(raw[k]) + 1]++;
+            }
+        }
+        for (int d = 0; d < Work.DRAWERS; d++) {
+            start[d + 1] += start[d];
+        }
+        double[] dealt = work.ordered(standing);
+        int[] next = work.next;
+        System.arraycopy(start, 0, next, 0, Work.DRAWERS);
+        for (int k = 0; k < standing; k++) {
+            dealt[next[drawer(raw[k])]++] = raw[k];
+        }
+        // as in sorted(), a threshold's drawer put in order the first time one is in it; first: how many thresholds are
+        // in the drawers before
+        int[] first = next;
+        int span = Math.max(1, standing - 1);
+        double[] thresholds = work.thresholds;
+        int level = 1;
+        int d = 0;
+        first[0] = 0;
+        boolean inOrder = false;
+        for (int lb = 1; lb <= standing && level <= 255; lb++) {
+            int rank = (int) Math.min(255, 255.0 * lb / span);
+            if (level > rank) {
+                continue;
+            }
+            for (; start[d + 1] < lb; inOrder = false) {
+                first[++d] = level - 1;
+            }
+            if (!inOrder) {
+                Arrays.sort(dealt, start[d], start[d + 1]);
+                inOrder = true;
+            }
+            for (; level <= rank; level++) {
+                thresholds[level - 1] = dealt[lb - 1];
+            }
+        }
+        int levels = level - 1;
+        while (d < Work.DRAWERS) {
+            first[++d] = levels;
+        }
+        int[] ranks = work.ranks(n);
+        for (int k = 0; k < n; k++) {
+            int in = drawer(raw[k]);
+            int from = first[in];
+            ranks[k] = first[in + 1] == from ? from : lowerBound(thresholds, from, first[in + 1], raw[k]);
+        }
+        return true;
+    }
+
+    private static int drawer(double v) {
+        return (int) (v * Work.DRAWERS_A_UNIT);
+    }
+
+    /** The ranks by sorting the samples, whatever their values. */
+    private static void sorted(double[] raw, int n, int standing, Work work) {
         double[] ordered = work.ordered(standing);
         // as Arrays.copyOf(raw, standing) would have it, zeros past the samples
         System.arraycopy(raw, 0, ordered, 0, Math.min(n, standing));
@@ -401,13 +547,15 @@ public final class SkinAlgo {
         int levels = level - 1;
         int[] ranks = work.ranks(n);
         for (int k = 0; k < n; k++) {
-            ranks[k] = lowerBound(thresholds, levels, raw[k]);
+            ranks[k] = lowerBound(thresholds, 0, levels, raw[k]);
         }
     }
 
-    /** How many of the first {@code length} of a sorted array are below {@code v}. */
-    private static int lowerBound(double[] sorted, int length, double v) {
-        int lo = 0, hi = length;
+    /**
+     * How many of a sorted array are below {@code v}, when all before {@code from} are and none from {@code to} on is.
+     */
+    private static int lowerBound(double[] sorted, int from, int to, double v) {
+        int lo = from, hi = to;
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
             if (sorted[mid] < v) {
