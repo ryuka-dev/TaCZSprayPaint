@@ -17,6 +17,7 @@ public final class BetweenFrames {
     public static void tick(ClientTickEvent.Pre event) {
         GunTextures.settle();
         HeldGuns.settle();
+        LookResolver.tick();
         FinishTextures.instance().tidy();
         LaterReleases.settle();
     }
