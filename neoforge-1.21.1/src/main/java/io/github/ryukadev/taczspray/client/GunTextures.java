@@ -160,6 +160,8 @@ public final class GunTextures {
         /** What the gun was given when TaCZ last read its texture; null when it kept TaCZ's own. */
         @Nullable
         Drawn last;
+        /** Whether that was for its low-detail model. */
+        boolean far;
         /** Whether it is drawn in the player's own hand in first person. */
         final boolean firstPerson;
         /**
@@ -305,6 +307,7 @@ public final class GunTextures {
         }
         // whatever it was given before is over: TaCZ is choosing again (the far model first, then the gun's own)
         frame.last = null;
+        frame.far = lod;
         Drawn drawn = null;
         if (original != null && frame.finish != null && !frame.shownPlain) {
             try {
@@ -338,6 +341,17 @@ public final class GunTextures {
             }
         }
         return drawn == null ? original : drawn.texture();
+    }
+
+    /**
+     * The texture of this mod's the gun being drawn now was given for its low-detail model, when there is no more to
+     * how it is drawn; null otherwise.
+     */
+    @Nullable
+    static ResourceLocation far() {
+        Frame frame = drawing.peek();
+        return frame != null && frame.far && !frame.inMesh && frame.last != null && !frame.last.layered()
+                ? frame.last.texture() : null;
     }
 
     /** The gun being drawn now; empty when none is. */

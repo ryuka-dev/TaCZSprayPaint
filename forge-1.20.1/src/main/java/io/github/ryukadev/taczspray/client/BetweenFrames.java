@@ -21,6 +21,7 @@ public final class BetweenFrames {
             LookResolver.tick();
             FinishTextures.instance().tidy();
             LaterReleases.settle();
+            SharedPages.tick();
         }
     }
 
