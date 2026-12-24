@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.client;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.TextureUtil;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -15,10 +16,13 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.neoforged.fml.ModList;
 
+import org.lwjgl.opengl.GL11;
+
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Copies of the textures of painted guns' low-detail models, many in one page, while a shader pack draws the game.
@@ -55,6 +59,8 @@ public final class SharedPages {
     private static final int PLACED_A_TICK = 2;
     /** After how many ticks not drawn a copy makes room for others, once there is no more. */
     private static final int IDLE_TICKS = 100;
+    /** How many textures are to be wanted before there is a first page: one or two guns gain nothing from it. */
+    private static final int WORTH = 3;
     /** How many ticks after finding no room it is looked for again. */
     private static final int AGAIN_TICKS = 40;
     /** How far off its texture a coordinate may be, for rounding. */
@@ -106,9 +112,13 @@ public final class SharedPages {
     /** Development ({@link #ownOnly}). */
     private static boolean ownOnly;
     private static boolean failed;
+    /** Why no pages were used at the last look, as it was logged; empty before the first. */
+    @Nullable
+    private static String off = "";
     private static long ticks;
     private static long drawnFromPages;
     private static long drawnOnOwn;
+    private static long movedOut;
 
     private SharedPages() {
     }
@@ -157,8 +167,13 @@ public final class SharedPages {
     /** Between frames: whether pages are used now, and a few of the textures waiting are copied into them. */
     static void tick() {
         ticks++;
-        boolean use = !OFF && !failed && Shaders.inUse() && !Shaders.wantMaps() && !Others.gather();
-        if (!use) {
+        String why = whyNot();
+        if (!Objects.equals(why, off)) {
+            off = why;
+            TaczSpray.LOG.info("Painted guns far off are drawn with {}", why == null
+                    ? "textures they share" : "their own textures: " + why);
+        }
+        if (why != null) {
             if (on) {
                 on = false;
                 clear();
@@ -166,21 +181,39 @@ public final class SharedPages {
             return;
         }
         on = true;
+        if (waiting.isEmpty() || waiting.size() < WORTH && spots.values().stream().noneMatch(s -> s.page != null)) {
+            return;
+        }
+        long started = System.nanoTime();
         try {
             for (int placed = 0; placed < PLACED_A_TICK && !waiting.isEmpty(); ) {
                 ResourceLocation texture = waiting.poll();
                 Spot spot = spots.get(texture);
                 if (spot != null && spot.waiting) {
                     spot.waiting = false;
-                    placed += place(texture, spot) ? 1 : 0;
+                    if (place(texture, spot)) {
+                        placed++;
+                    } else if (!spot.unfit) {
+                        // no room: nor for the others, until something was not drawn for a while
+                        break;
+                    }
                 }
             }
+            Meter.RENDER.lap(Meter.Seg.PAGE, started);
         } catch (RuntimeException e) {
             failed = true;
             on = false;
             clear();
             TaczSpray.LOG.warn("Could not put painted guns' textures together; each is drawn on its own", e);
         }
+    }
+
+    /** Why no pages are used now; null while they are. */
+    @Nullable
+    private static String whyNot() {
+        return OFF ? "switched off" : failed ? "putting them together failed" : !Shaders.inUse() ? "no shader pack"
+                : Shaders.wantMaps() ? "the shader pack draws with specular maps"
+                : Others.gather() ? "Accelerated Rendering is installed" : null;
     }
 
     private static boolean place(ResourceLocation texture, Spot spot) {
@@ -212,6 +245,7 @@ public final class SharedPages {
         for (Spot other : spots.values()) {
             if (other.page != null && ticks - other.drawn > IDLE_TICKS) {
                 leave(other);
+                movedOut++;
             }
         }
         boolean found = roomInPages(spot, width, height);
@@ -227,7 +261,16 @@ public final class SharedPages {
         for (int i = 0; i < PAGES; i++) {
             if (pages[i] == null) {
                 Page page = new Page(TaczSpray.id("page/" + i));
+                // what went wrong before is not the page's
+                for (int k = 0; k < 8 && GlStateManager._getError() != GL11.GL_NO_ERROR; k++) {
+                }
                 TextureUtil.prepareImage(page.getId(), SIDE, SIDE);
+                int error = GlStateManager._getError();
+                if (error != GL11.GL_NO_ERROR) {
+                    page.releaseId();
+                    throw new IllegalStateException("the graphics card did not take a texture of " + SIDE + " a side ("
+                            + error + ")");
+                }
                 Minecraft.getInstance().getTextureManager().register(page.id, page);
                 pages[i] = page;
             }
@@ -287,15 +330,17 @@ public final class SharedPages {
 
     /**
      * Development: how many textures are in a page now, and so far how many guns were drawn from one and, while pages
-     * were used, how many with their own.
+     * were used, how many with their own, and how many copies made room for others.
      */
     public static long[] counts() {
-        return new long[]{spots.values().stream().filter(s -> s.page != null).count(), drawnFromPages, drawnOnOwn};
+        return new long[]{spots.values().stream().filter(s -> s.page != null).count(), drawnFromPages, drawnOnOwn,
+                movedOut};
     }
 
     /**
      * Development: what is not as it should be: a copy the graphics card does not hold as the gun's own texture is, or
-     * that is drawn from elsewhere than it lies, a copy of a texture that is gone, a page kept with nothing in it or there with none kept. Null when nothing.
+     * that is drawn from elsewhere than it lies, a copy of a texture that is gone, a page kept with nothing in it or
+     * registered and not kept. Null when nothing.
      */
     @Nullable
     public static String wrong() {

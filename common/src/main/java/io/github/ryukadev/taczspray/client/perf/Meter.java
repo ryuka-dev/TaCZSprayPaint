@@ -62,7 +62,9 @@ public final class Meter {
          * As a frame starts: looking at what is carried, taking back what was composed and handing over what is next.
          * Every frame has it, so it is not counted among the frames with work in them.
          */
-        TURN(false);
+        TURN(false),
+        /** Between frames, textures copied into the pages they share. */
+        PAGE(true);
 
         final boolean inFrame;
 
@@ -242,6 +244,11 @@ public final class Meter {
     /** A gun was drawn from a page its texture shares with others. */
     public void shared() {
         shared++;
+    }
+
+    /** How many guns were drawn from a page their texture shares with others. */
+    public long sharedCount() {
+        return shared;
     }
 
     /** What the last ask was told: null when it got its texture. */

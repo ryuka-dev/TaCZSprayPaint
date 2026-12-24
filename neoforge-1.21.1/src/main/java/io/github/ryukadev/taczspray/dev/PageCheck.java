@@ -190,6 +190,8 @@ public final class PageCheck {
             gathering = true;
         }
         if (at < PICTURE) {
+            // their arms sway by their age: held at one, so that only what the guns are drawn from differs
+            crowd.forEach(one -> one.tickCount = 100);
             return;
         }
         at -= PICTURE;
@@ -214,6 +216,8 @@ public final class PageCheck {
             case 0 -> {
                 checks.check("each copy is as the gun's own texture while guns come and go", wrong == null && looked > 20,
                         wrong == null ? looked + " looks, at most " + most + " copies at once" : wrong);
+                long out = SharedPages.counts()[3];
+                checks.check("copies no longer drawn made room for others", out > 0, out + " copies");
                 wrong = null;
             }
             case 200 -> before = SharedPages.counts();
@@ -275,7 +279,9 @@ public final class PageCheck {
         int same = pictures[0].apart(pictures[2]);
         int pages = Math.max(pictures[1].apart(pictures[0]), pictures[1].apart(pictures[2]));
         int all = pictures[0].sum.length / 3;
-        checks.check("guns look the same drawn from pages", wrong == null && pages <= same * 1.5 + all / 20_000,
+        // two pictures of one scene that are this far apart show nothing of what is looked for
+        checks.check("guns look the same drawn from pages", wrong == null && same < all / 400
+                        && pages <= same * 1.5 + all / 20_000,
                 pages + " of " + all + " pixels are of another colour, " + same + " between two pictures without pages; "
                         + wrong);
         wrong = null;
