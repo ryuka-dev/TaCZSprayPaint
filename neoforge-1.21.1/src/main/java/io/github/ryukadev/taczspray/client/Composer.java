@@ -767,7 +767,7 @@ final class Composer {
     static long atMost(Key key, Description d, long pixels) {
         boolean near = !key.lod();
         boolean glass = near && (d.picture() != null || d.glass() != Layers.SOLID && !key.solid());
-        boolean moving = !d.anim().isEmpty() || d.reactions().lights() || near && !d.tilings().isEmpty();
+        boolean moving = near && (!d.anim().isEmpty() || d.reactions().lights() || !d.tilings().isEmpty());
         return pixels * bytes(1, 1, glass, moving, key.maps(), key.maps());
     }
 
