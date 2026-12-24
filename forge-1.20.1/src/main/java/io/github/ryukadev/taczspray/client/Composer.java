@@ -803,7 +803,7 @@ final class Composer {
     static long atMost(Key key, Description d, long pixels) {
         boolean near = !key.lod();
         boolean glass = near && (d.picture() != null || d.glass() != Layers.SOLID && !key.solid());
-        boolean moving = !d.anim().isEmpty() || d.reactions().lights() || near && !d.tilings().isEmpty();
+        boolean moving = near && (!d.anim().isEmpty() || d.reactions().lights() || !d.tilings().isEmpty());
         return pixels * bytes(1, 1, glass, moving, key.maps(), key.maps());
     }
 
@@ -822,7 +822,6 @@ final class Composer {
         int n = texels.scale;
         boolean glass;
         boolean tilesMove = false;
-        Reactions reactions = key.lod() ? new Reactions(d.reactions().lit(), Map.of()) : d.reactions();
         Picture of = d.picture();
         if (of == null) {
             glass = d.glass() != Layers.SOLID && !key.lod() && !key.solid();
@@ -844,7 +843,7 @@ final class Composer {
                 return 0;
             }
         }
-        boolean moving = !d.anim().isEmpty() || reactions.lights() || tilesMove;
+        boolean moving = !key.lod() && (!d.anim().isEmpty() || d.reactions().lights() || tilesMove);
         return bytes(width * n, height * n, glass, moving, key.maps(), key.maps());
     }
 

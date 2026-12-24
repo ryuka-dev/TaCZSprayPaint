@@ -243,13 +243,20 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             this.y1 = by;
         }
 
-        /** Null for a texture that stays as it was composed. */
+        /**
+         * Null for a texture that stays as it was composed: always the low-detail model's, which is never painted
+         * again. What a texture is painted again by is kept in memory as long as the texture is, about ten times the
+         * bytes of its paint: for a crowd at a distance that was tens of megabytes the garbage collector copied over
+         * and over, for nothing.
+         */
         @Nullable
         static Moves of(Composer.Composed c) {
-            boolean lod = c.job().key().lod();
-            // tiles move on the full-detail model only, and only when one of their textures has more than one frame; a
-            // texture painted again for anything else is painted with its tiles, moving or not
-            TilingFrames.Placed[] tiles = lod ? null : c.placed();
+            if (c.job().key().lod()) {
+                return null;
+            }
+            // tiles move only when one of their textures has more than one frame; a texture painted again for anything
+            // else is painted with its tiles, moving or not
+            TilingFrames.Placed[] tiles = c.placed();
             boolean tilesMove = tiles != null && TilingFrames.moves(tiles);
             Reactions reactions = resting(c);
             return c.job().description().anim().isEmpty() && !reactions.lights() && !tilesMove ? null
