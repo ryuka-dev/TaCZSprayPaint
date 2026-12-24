@@ -22,7 +22,6 @@ import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Copies of the textures of painted guns' low-detail models, many in one page, while a shader pack draws the game.
@@ -112,9 +111,10 @@ public final class SharedPages {
     /** Development ({@link #ownOnly}). */
     private static boolean ownOnly;
     private static boolean failed;
-    /** Why no pages were used at the last look, as it was logged; empty before the first. */
-    @Nullable
-    private static String off = "";
+    /** What was logged last ({@link #say}). */
+    private static String said = "";
+    /** {@link #drawnFromPages} when pages came into use. */
+    private static long drawnBefore;
     private static long ticks;
     private static long drawnFromPages;
     private static long drawnOnOwn;
@@ -168,25 +168,29 @@ public final class SharedPages {
     static void tick() {
         ticks++;
         String why = whyNot();
-        if (!Objects.equals(why, off)) {
-            off = why;
-            TaczSpray.LOG.info("Painted guns far off are drawn with {}", why == null
-                    ? "textures they share" : "their own textures: " + why);
-        }
         if (why != null) {
+            say("their own textures: " + why);
             if (on) {
                 on = false;
                 clear();
             }
             return;
         }
-        on = true;
+        if (!on) {
+            on = true;
+            drawnBefore = drawnFromPages;
+        }
+        if (drawnFromPages > drawnBefore) {
+            // only once one was: whether TaCZ's models come here is not known before
+            say("textures they share");
+        }
         if (waiting.isEmpty() || waiting.size() < WORTH && spots.values().stream().noneMatch(s -> s.page != null)) {
             return;
         }
         long started = System.nanoTime();
         try {
-            for (int placed = 0; placed < PLACED_A_TICK && !waiting.isEmpty(); ) {
+            int placed = 0;
+            while (placed < PLACED_A_TICK && !waiting.isEmpty()) {
                 ResourceLocation texture = waiting.poll();
                 Spot spot = spots.get(texture);
                 if (spot != null && spot.waiting) {
@@ -199,12 +203,22 @@ public final class SharedPages {
                     }
                 }
             }
-            Meter.RENDER.lap(Meter.Seg.PAGE, started);
+            if (placed > 0) {
+                Meter.RENDER.lap(Meter.Seg.PAGE, started);
+            }
         } catch (RuntimeException e) {
             failed = true;
             on = false;
             clear();
             TaczSpray.LOG.warn("Could not put painted guns' textures together; each is drawn on its own", e);
+        }
+    }
+
+    /** Logs what painted guns' low-detail models are drawn with, when it is another than was logged last. */
+    private static void say(String drawnWith) {
+        if (!drawnWith.equals(said)) {
+            said = drawnWith;
+            TaczSpray.LOG.info("Painted guns far off are drawn with {}", drawnWith);
         }
     }
 
@@ -294,7 +308,13 @@ public final class SharedPages {
     /** Between frames: a texture is given back to the game, and its copy goes with it, and a page left empty. */
     static void forget(ResourceLocation texture) {
         Spot spot = spots.remove(texture);
-        if (spot == null || spot.page == null) {
+        if (spot == null) {
+            return;
+        }
+        if (spot.waiting) {
+            waiting.remove(texture);
+        }
+        if (spot.page == null) {
             return;
         }
         Page page = spot.page;
