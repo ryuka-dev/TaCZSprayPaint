@@ -20,6 +20,16 @@ public final class FinishTag {
         return tag == null || !tag.contains(TAG, Tag.TAG_COMPOUND) ? null : fromTag(tag.getCompound(TAG));
     }
 
+    /**
+     * The compound itself the gun's finish is in, not a copy: only to tell by it whether it is the one read before.
+     * Null when there is none.
+     */
+    @Nullable
+    public static CompoundTag peek(ItemStack gun) {
+        CompoundTag tag = gun.getTag();
+        return tag != null && tag.get(TAG) instanceof CompoundTag finish ? finish : null;
+    }
+
     /** A finish as {@link #toTag} wrote it, or null when it is not one this version reads. */
     @Nullable
     public static Finish fromTag(CompoundTag t) {

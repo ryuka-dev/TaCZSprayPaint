@@ -34,6 +34,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -111,6 +112,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private static final long GUESSED_BYTES = 8L << 20;
     /** How long after it was last drawn a texture counts as being drawn, and is not let go of. */
     static final long BUSY_MS = 1000;
+    /** For how long at most what a finish was drawn with is taken for granted, where a tick is longer than that. */
+    private static final long GIVEN_MS = 250;
     /** How much the kept textures may take together, in memory and on the graphics card, before new ones wait. */
     static final long BUDGET_MB = 512;
     /**
@@ -194,6 +197,24 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      * @param drawn how the gun is drawn with it; null for {@link #NOTHING}
      */
     private record Made(ResourceLocation id, @Nullable Moving moving, @Nullable GunTextures.Drawn drawn, long bytes) {
+    }
+
+    /** What a finish was last drawn with ({@link #given}), and what it was asked for. */
+    private static final class Given {
+        final ResourceLocation original;
+        final boolean lod;
+        final TextureBudget.Group group;
+        final GunTextures.Drawn drawn;
+        /** Whether {@link #readyByName} came to it, and what it was asked: nothing of the gun's is looked up again. */
+        boolean named;
+        boolean beyond;
+
+        Given(ResourceLocation original, boolean lod, TextureBudget.Group group, GunTextures.Drawn drawn) {
+            this.original = original;
+            this.lod = lod;
+            this.group = group;
+            this.drawn = drawn;
+        }
     }
 
     /**
@@ -433,6 +454,15 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     private static final Made PENDING = new Made(NONE, null, null, 0);
 
     private final Map<Composer.Key, Made> made = new HashMap<>();
+    /**
+     * What guns were drawn with this tick, by their finish itself (a gun has the same one all through a tick, {@link
+     * LookResolver}): each is asked for more than once every time it is drawn, and is drawn several times a tick.
+     * Emptied each tick, so that a texture is told to {@link #budget} as drawn at least once in each, and whenever
+     * one goes. Only finishes with nothing to do as they are drawn are in it.
+     */
+    private final Map<Finish, Given> given = new IdentityHashMap<>();
+    /** When {@link #given} was last emptied by the clock. */
+    private long givenSince;
     private final TextureBudget<Composer.Key> budget = new TextureBudget<>(BUDGET_MB << 20, IDLE_BYTES, EASY_BYTES,
             BUSY_MS);
     /** Each finish read, by finish: empty for one that cannot be drawn. */
@@ -732,6 +762,13 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
         asking = onDisplay ? Rank.WORLD : rank(holder, beyond);
         askingDistanceSq = onDisplay ? distanceSq : HeldGuns.distanceSq();
+        Given before = given.get(finish);
+        if (before != null && before.named && before.beyond == beyond && before.group == group(asking)) {
+            if (onDisplay) {
+                Meter.RENDER.served();
+            }
+            return true;
+        }
         if (ComposeService.INLINE) {
             // its finish may be read only as its texture is composed, in this frame: by TaCZ's own texture, as before
             return null;
@@ -756,7 +793,13 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (original == null) {
             return null;
         }
-        return onDisplay ? ready(finish, original, far, distanceSq) : readyAhead(finish, holder, original, far);
+        boolean ready = onDisplay ? ready(finish, original, far, distanceSq) : readyAhead(finish, holder, original, far);
+        Given now = ready ? given.get(finish) : null;
+        if (now != null && now.lod == far) {
+            now.named = true;
+            now.beyond = beyond;
+        }
+        return ready;
     }
 
     @Nullable
@@ -819,13 +862,24 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         if (stale) {
             forget();
         }
+        Given before = given.get(finish);
+        if (before != null && before.lod == lod && before.group == group(rank) && before.original.equals(original)) {
+            if (served) {
+                Meter.RENDER.served();
+            }
+            return before.drawn;
+        }
         Composer.Key key = keyOf(finish, original, lod);
         Made found = made.get(key);
         long now = Util.getMillis();
         asking = rank;
         askingDistanceSq = distanceSq;
         if (COMPOSE_STUB) {
-            return stubbed(key, found, now, served);
+            GunTextures.Drawn stub = stubbed(key, found, now, served);
+            if (stub != null) {
+                given.put(finish, new Given(original, lod, group(rank), stub));
+            }
+            return stub;
         }
         if (found == null && ComposeService.INLINE) {
             found = composeHere(key, now);
@@ -887,8 +941,13 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         }
         if (found.drawn() == null) {
             Meter.RENDER.waited(Meter.Wait.FAILED);
-        } else if (served) {
-            Meter.RENDER.served();
+        } else {
+            if (served) {
+                Meter.RENDER.served();
+            }
+            if (found.moving() == null) {
+                given.put(finish, new Given(original, lod, group(rank), found.drawn()));
+            }
         }
         return found.drawn();
     }
@@ -1095,6 +1154,9 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             forget();
         }
         long now = Util.getMillis();
+        if (now - givenSince > GIVEN_MS) {
+            forgetGiven(now);
+        }
         long started = Meter.RENDER.begin();
         frames++;
         receive();
@@ -2694,7 +2756,8 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     }
 
     /** Gives a composed texture's textures back to the game, once this frame is drawn. */
-    private static void release(Made made) {
+    private void release(Made made) {
+        given.clear();
         GunTextures.Drawn drawn = made.drawn();
         // a stub's texture is the gun's own, not this mod's to give back
         if (drawn == null || COMPOSE_STUB) {
@@ -2716,10 +2779,16 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
     /** Between frames: lets go of the textures over what is kept that have gone idle since one was last composed. */
     public void tidy() {
         long now = Util.getMillis();
+        forgetGiven(now);
         evict(now);
         readsPutOff.tidy(now);
         readsShort.tidy(now);
         composingPutOff.tidy(now);
+    }
+
+    private void forgetGiven(long now) {
+        given.clear();
+        givenSince = now;
     }
 
     private void evict(long now) {
@@ -3047,7 +3116,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         readsPutOff.clear();
         readsShort.clear();
         composingPutOff.clear();
-        made.values().forEach(FinishTextures::release);
+        made.values().forEach(this::release);
         made.clear();
         makings.clear();
         readTimes.clear();

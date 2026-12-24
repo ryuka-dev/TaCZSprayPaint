@@ -62,7 +62,9 @@ public final class Meter {
          * As a frame starts: looking at what is carried, taking back what was composed and handing over what is next.
          * Every frame has it, so it is not counted among the frames with work in them.
          */
-        TURN(false);
+        TURN(false),
+        /** Between frames, textures copied into the pages they share. */
+        PAGE(true);
 
         final boolean inFrame;
 
@@ -113,6 +115,8 @@ public final class Meter {
     private final long[] pending = new long[SEGS];
     private final boolean[] touched = new boolean[SEGS];
     private long served;
+    /** Of the guns drawn, how many from a page their texture shares with others. */
+    private long shared;
     /** What the last ask was told: the ordinal of a {@link Wait}, or -1 when it got a texture. */
     private int lastWait = -1;
 
@@ -237,6 +241,16 @@ public final class Meter {
         lastWait = -1;
     }
 
+    /** A gun was drawn from a page its texture shares with others. */
+    public void shared() {
+        shared++;
+    }
+
+    /** How many guns were drawn from a page their texture shares with others. */
+    public long sharedCount() {
+        return shared;
+    }
+
     /** What the last ask was told: null when it got its texture. */
     public Wait lastWait() {
         return lastWait < 0 ? null : WAITS[lastWait];
@@ -285,6 +299,7 @@ public final class Meter {
         java.util.Arrays.fill(most, 0);
         java.util.Arrays.fill(waits, 0);
         served = 0;
+        shared = 0;
         frames = 0;
         frameNanos = 0;
         busyFrames = 0;
@@ -367,6 +382,7 @@ public final class Meter {
             out.append("wait_").append(why).append('\t').append(waits[why.ordinal()]).append("\t0\t0\n");
         }
         out.append("served\t").append(served).append("\t0\t0\n");
+        out.append("shared\t").append(shared).append("\t0\t0\n");
         if (this == RENDER) {
             // composing done elsewhere, after everything of the render thread's
             for (Seg seg : SEG_VALUES) {

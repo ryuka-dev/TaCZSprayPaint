@@ -40,6 +40,7 @@ public final class LaterReleases {
         List<ResourceLocation> now = new ArrayList<>(pending);
         pending.clear();
         for (ResourceLocation id : now) {
+            SharedPages.forget(id);
             Minecraft.getInstance().getTextureManager().release(id);
         }
     }
