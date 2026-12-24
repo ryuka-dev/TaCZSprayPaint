@@ -6,6 +6,7 @@ import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.client.model.bedrock.BedrockModel;
 import com.tacz.guns.client.resource.GunDisplayInstance;
 import io.github.ryukadev.taczspray.Checks;
+import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.LookTable;
@@ -20,6 +21,7 @@ import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.GunKeyTable;
 import io.github.ryukadev.taczspray.client.GunTextures;
 import io.github.ryukadev.taczspray.client.Holder;
+import io.github.ryukadev.taczspray.client.LookState;
 import io.github.ryukadev.taczspray.client.PackGuns;
 import io.github.ryukadev.taczspray.client.SkinTexels;
 import io.github.ryukadev.taczspray.item.ModItems;
@@ -68,7 +70,9 @@ import java.util.function.Consumer;
  * paints the shell chosen for it, then with one that paints the whole gun ({@code -Dtaczspray.dev.thirdParty.looks=
  * <one>,<other>}), waited for until it is drawn so or known not to be painted, and photographed: in the hand with
  * each, then in third person (TaCZ's far model, unless its LOD distance is raised), as {@code
- * taczspray-thirdparty-<n>-<gun>-<shot>.png}.
+ * taczspray-thirdparty-<n>-<gun>-<shot>.png}. A gun TaCZ draws nothing of, its files being missing, is known not to be
+ * painted all the same. {@code -Dtaczspray.dev.thirdParty.part=1/2} takes the first of every two guns, in their order,
+ * for two games to share them ({@code minipack} is never shared: its guns are judged together).
  *
  * <p>Each region found is laid on the gun as TaCZ has loaded it ({@link DrawnFaces}): every pixel painted must be where
  * TaCZ draws it, near and far. At least {@code -Dtaczspray.dev.thirdParty.least=<n>} guns (1) must be painted at all.
@@ -100,8 +104,13 @@ public final class PackGunCheck {
     /** Ticks in the world before anything, and at most until the client has the server's table. */
     private static final int SETTLE = 60;
     private static final int WAIT = 1200;
-    /** Ticks a gun may take to be drawn with its finish (or to be known not to be), and then before it is photographed. */
+    /**
+     * Ticks a gun may take to be drawn with its finish (or to be known not to be) with nothing under way for it; while
+     * the mod is still making it, many more: the slowest guns measured take a fast processor 15 to 20 s for a region,
+     * most of it their far models, and the most a region may take is some 100 s. Then ticks before it is photographed.
+     */
     private static final int PATIENCE = 400;
+    private static final int LONGEST = 2400;
     private static final int STEADY = 12;
 
     /** One gun held with one look: what came of it. */
@@ -239,12 +248,19 @@ public final class PackGunCheck {
         }
         boolean ours = table.packGuns().stream().anyMatch(FinishTables.current()::paints);
         checks.check(name("no gun of the finish table's is among them"), !ours, table.packGuns().size() + " guns");
-        for (String gun : guns) {
+        List<String> all = List.copyOf(guns);
+        String part = MINIPACK.equals(which) ? null : System.getProperty(PROPERTY + ".part");
+        List<String> taken = Checks.part(all, part);
+        if (part != null) {
+            log("part {}: {} of {} guns", part, taken.size(), all.size());
+        }
+        for (String gun : taken) {
             if (!DevGuns.exists(gun)) {
                 checks.check(name(gun + " is a gun here"), false, "not in TaCZ's index");
                 continue;
             }
-            String shot = (second ? "second-" : "") + String.format("%03d-", steps.size() / 2 + 1)
+            // numbered as in the whole list, so that the parts' shots go together
+            String shot = (second ? "second-" : "") + String.format("%03d-", all.indexOf(gun) + 1)
                     + gun.replace(':', '-').replace('/', '-');
             steps.add(new Step(gun, LOOKS[0], false, shot + "-shell"));
             steps.add(new Step(gun, LOOKS[1], true, shot + "-full"));
@@ -273,16 +289,22 @@ public final class PackGunCheck {
             GunTextures.note(true);   // what was drawn before the change does not count
         }
         if (end == null) {
-            GunTextures.Seen seen = in < 8 ? null : GunTextures.seen();
-            GunKeyTable.Named named = seen == null || seen.finish() == null ? null : PackGuns.named(seen.finish());
-            boolean mine = named != null && named.gun().gun().equals(s.gun()) && named.look().equals(s.look())
-                    && s.gun().equals(FinishTables.gunId(held));
-            if (mine && seen.drawn()) {
+            if (in < 8) {
+                return;
+            }
+            Holder own = Holder.own(mc.player.getUUID());
+            GunTextures.Seen seen = GunTextures.seen();
+            boolean drawn = seen != null && of(s, held, seen.finish());
+            // a gun its files are missing of is not drawn at all: what it is to be drawn with is asked of the mod
+            Finish now = FinishTextures.finishOf(held, own);
+            boolean chosen = now != null && of(s, held, now.id());
+            LookState said = FinishTextures.instance().state(held, own);
+            if (drawn && seen.drawn()) {
                 end = End.PAINTED;
                 old = second ? old : seen.finish();
-            } else if (mine && PackGuns.refused(held, s.cover())) {
+            } else if (chosen && PackGuns.refused(held, s.cover())) {
                 end = End.UNSUPPORTED;
-            } else if (in >= PATIENCE) {
+            } else if (in >= (chosen && said == LookState.PREPARING ? LONGEST : PATIENCE)) {
                 end = End.NOT_IN_TIME;
             } else {
                 return;
@@ -298,8 +320,9 @@ public final class PackGunCheck {
             ends.put(key(s), end);
             painted.put(key(s), near);
             painted.put(key(s) + " far", far);
-            log("{} with {} ({}): {} after {} ticks, {} pixels painted, {} of the far model's", s.gun(), s.look(),
-                    s.cover().key(), end, in, near, far);
+            log("{} with {} ({}): {} after {} ticks, {} pixels painted, {} of the far model's{}", s.gun(), s.look(),
+                    s.cover().key(), end, in, near, far, end == End.NOT_IN_TIME ? "; the mod says " + said + (chosen ? ""
+                            : ", its finish is not the one given") : drawn ? "" : "; TaCZ did not draw it");
             return;
         }
         after++;
@@ -319,6 +342,13 @@ public final class PackGunCheck {
             mc.options.fov().set(fov);
             next();
         }
+    }
+
+    /** Whether a finish's name is that of the step's look on the step's gun, and that gun is held. */
+    private static boolean of(Step s, ItemStack held, @Nullable String finish) {
+        GunKeyTable.Named named = finish == null ? null : PackGuns.named(finish);
+        return named != null && named.gun().gun().equals(s.gun()) && named.look().equals(s.look())
+                && s.gun().equals(FinishTables.gunId(held));
     }
 
     /**

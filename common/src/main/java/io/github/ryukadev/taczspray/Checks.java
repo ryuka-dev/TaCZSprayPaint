@@ -1,5 +1,9 @@
 package io.github.ryukadev.taczspray;
 
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -15,6 +19,39 @@ public final class Checks {
 
     public Checks(Consumer<String> log) {
         this.log = log;
+    }
+
+    /**
+     * What one of several runs that share a long list takes of it: {@code 2/3} is the second of every three, in the
+     * list's order; null or empty is all of it. The runs together take each once.
+     *
+     * @throws IllegalArgumentException for a part that is none
+     */
+    public static <T> List<T> part(Collection<T> all, @Nullable String part) {
+        if (part == null || part.isEmpty()) {
+            return List.copyOf(all);
+        }
+        String[] of = part.split("/", -1);
+        int which;
+        int parts;
+        try {
+            which = Integer.parseInt(of[0]);
+            parts = of.length == 2 ? Integer.parseInt(of[1]) : 0;
+        } catch (NumberFormatException e) {
+            parts = 0;
+            which = 0;
+        }
+        if (which < 1 || which > parts) {
+            throw new IllegalArgumentException("\"" + part + "\" is no part: write 1/2 for the first of every two");
+        }
+        List<T> out = new ArrayList<>();
+        int i = 0;
+        for (T t : all) {
+            if (i++ % parts == which - 1) {
+                out.add(t);
+            }
+        }
+        return out;
     }
 
     /** Logs the verdict; returns {@code ok}. */
