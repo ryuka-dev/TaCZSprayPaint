@@ -74,8 +74,9 @@ class RegionServiceTest {
                 }
                 if (path.startsWith("display/guns/")) {
                     String gun = path.substring("display/guns/".length(), path.length() - "_display.json".length());
-                    return ("{\"model\":\"tacz:gun/" + gun + "_geo\",\"texture\":\"tacz:gun/uv/" + gun + "\"}")
-                            .getBytes(StandardCharsets.UTF_8);
+                    return ("{\"model\":\"tacz:gun/" + gun + "_geo\",\"texture\":\"tacz:gun/uv/" + gun
+                            + "\",\"lod\":{\"model\":\"tacz:gun/" + gun + "_geo\",\"texture\":\"tacz:gun/uv/" + gun
+                            + "_lod\"}}").getBytes(StandardCharsets.UTF_8);
                 }
                 if (path.startsWith("geo_models/")) {
                     return geo.getBytes(StandardCharsets.UTF_8);
@@ -139,6 +140,14 @@ class RegionServiceTest {
         });
         fail(region + " is still " + r + ", not " + kind.getSimpleName() + dump);
         return r;
+    }
+
+    /** A texture of that size: the made-up regions are of a 16x8 one, and an 8x4 far one. */
+    private static byte[] png(int width, int height) throws IOException {
+        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(width, height,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", png);
+        return png.toByteArray();
     }
 
     private static void sleep(long ms) {
@@ -291,22 +300,96 @@ class RegionServiceTest {
         }
     }
 
+    /** A model of one cube, so that a far model is one. */
+    private static final String CUBE = """
+            {"format_version": "1.12.0", "minecraft:geometry": [{
+              "description": {"identifier": "geometry.x", "texture_width": 16, "texture_height": 16},
+              "bones": [{"name": "body", "pivot": [0, 0, 0], "cubes": [
+                {"origin": [0, 0, 0], "size": [2, 3, 4], "uv": {"north": {"uv": [0, 0], "uv_size": [2, 3]}}}]}]}]}
+            """;
+
+    /** Texels of a texture that is not the gun's, near or far, are not its region: dropped, and made again. */
+    @Test
+    void aCachedRegionOfATextureOfAnotherSizeIsDroppedAndGeneratedAgain() throws IOException {
+        geo = CUBE;
+        textures.put("ak47", png(16, 8));
+        textures.put("ak47_lod", png(8, 4));
+        AtomicInteger count = new AtomicInteger();
+        RegionService a = service(counting(count));
+        await(a, AK, RegionSource.Ready.class);
+        a.stop();
+        Path kept;
+        try (var files = Files.list(dir)) {
+            kept = files.filter(f -> f.toString().endsWith(".region")).findFirst().orElseThrow();
+        }
+        String key = kept.getFileName().toString().replace(".region", "");
+        RegionGenerator.Bins good = shipped("ak47");
+        int made = 1;
+        for (RegionGenerator.Bins odd : List.of(
+                new RegionGenerator.Bins(sized(good.main(), 16, 16), good.lod(), null, good.layout()),
+                new RegionGenerator.Bins(good.main(), sized(good.lod(), 8, 8), null, good.layout()))) {
+            Files.write(kept, RegionCache.encode(key, odd));
+            RegionService b = service(counting(count));
+            RegionSource.Ready ready = (RegionSource.Ready) await(b, AK, RegionSource.Ready.class);
+            assertEquals(++made, count.get(), "generated again");
+            assertEquals(8, ready.models().main().height);
+            assertEquals(4, ready.models().lod().height);
+            b.stop();
+        }
+        // and texels of a far texture the gun does not have
+        textures.remove("ak47_lod");
+        RegionService c = service(counting(new AtomicInteger()));
+        RegionSource.Failed none = (RegionSource.Failed) await(c, AK, RegionSource.Failed.class);
+        assertTrue(none.cause().getMessage().contains("texture"), none.cause().getMessage());
+    }
+
+    /** The same texels, said to be of a texture of that size. */
+    private static byte[] sized(byte[] texels, int width, int height) {
+        byte[] b = texels.clone();
+        java.nio.ByteBuffer.wrap(b).putShort(6, (short) width).putShort(8, (short) height);
+        return b;
+    }
+
+    /** Each part within what one marking may paint, and together more than a region has. */
+    @Test
+    void moreTexelsThanARegionHasAreNotOne() throws IOException {
+        byte[] near = many(2048, 1 << 21);
+        byte[] far = many(1024, 1 << 20);
+        LayoutKey.Keys keys = new LayoutKey.Keys("e".repeat(64), null);
+        RegionService.Textures any = new RegionService.Textures("a", "b", null, null);
+        assertEquals(1 << 21, RegionService.models(new RegionGenerator.Bins(near, far, null, keys), GunSpec.Cover.FULL,
+                any).main().count);
+        byte[] mags = many(2048, 1);
+        IOException e = org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> RegionService.models(
+                new RegionGenerator.Bins(near, far, mags, keys), GunSpec.Cover.FULL, any));
+        assertTrue(e.getMessage().contains("more than a region has"), e.getMessage());
+    }
+
+    /** So many texels in the order of their places on a square texture, on one face over all of it. */
+    private static byte[] many(int side, int count) {
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(22 + 53 + count * 10);
+        b.put("DSK1".getBytes(StandardCharsets.US_ASCII)).putShort((short) 3).putShort((short) side)
+                .putShort((short) side).put((byte) 1).put((byte) 0).putFloat(1f).putShort((short) 1).putInt(count);
+        for (float v : new float[]{0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, side, side}) {
+            b.putFloat(v);
+        }
+        b.put((byte) 2);
+        for (int k = 0; k < count; k++) {
+            b.putShort((short) (k % side)).putShort((short) (k / side)).putShort((short) 0).putShort((short) -1)
+                    .put((byte) 0).put((byte) 0);
+        }
+        return b.array();
+    }
+
     /**
      * A region kept with layout keys of another version is the same region: only its keys are worked out again, from
      * the gun's files, and it is kept with them; it is not generated again.
      */
     @Test
     void aRegionKeptWithOlderKeysHasOnlyItsKeysWorkedOutAgain() throws IOException {
-        geo = """
-                {"format_version": "1.12.0", "minecraft:geometry": [{
-                  "description": {"identifier": "geometry.x", "texture_width": 16, "texture_height": 16},
-                  "bones": [{"name": "body", "pivot": [0, 0, 0], "cubes": [
-                    {"origin": [0, 0, 0], "size": [2, 3, 4], "uv": {"north": {"uv": [0, 0], "uv_size": [2, 3]}}}]}]}]}
-                """;
-        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16, 16,
-                java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", png);
-        textures.put("ak47", png.toByteArray());
+        geo = CUBE;
+        textures.put("ak47", png(16, 8));
+        textures.put("ak47_lod", png(8, 4));
         AtomicInteger count = new AtomicInteger();
         RegionService a = service(counting(count));
         await(a, AK, RegionSource.Ready.class);
@@ -339,16 +422,9 @@ class RegionServiceTest {
      */
     @Test
     void aRegionKeptWithOlderKeysMeanwhileHasOnlyItsKeysWorkedOutAgain() throws IOException {
-        geo = """
-                {"format_version": "1.12.0", "minecraft:geometry": [{
-                  "description": {"identifier": "geometry.x", "texture_width": 16, "texture_height": 16},
-                  "bones": [{"name": "body", "pivot": [0, 0, 0], "cubes": [
-                    {"origin": [0, 0, 0], "size": [2, 3, 4], "uv": {"north": {"uv": [0, 0], "uv_size": [2, 3]}}}]}]}]}
-                """;
-        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16, 16,
-                java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", png);
-        textures.put("ak47", png.toByteArray());
+        geo = CUBE;
+        textures.put("ak47", png(16, 8));
+        textures.put("ak47_lod", png(8, 4));
         AtomicInteger count = new AtomicInteger();
         RegionService a = service(counting(count));
         await(a, AK, RegionSource.Ready.class);

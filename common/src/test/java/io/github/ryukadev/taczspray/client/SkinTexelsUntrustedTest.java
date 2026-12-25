@@ -92,19 +92,25 @@ class SkinTexelsUntrustedTest {
     }
 
     /**
-     * Drawn up, a file's texels may not come to more samples than the most texels a file holds: a texture as large as
-     * any (4096) with as many texels as a file holds, drawn up 8 times, would be 2^27 samples, gigabytes for one
-     * composition (the generator never draws a texture up past 1024 a side, so it never writes one).
+     * Drawn up, a texture may not come to more than 1024 a side, however few of its texels are painted: composing makes
+     * all of it. 1024 a side drawn up 8 times would be 2^26 pixels for one composition, 4096 a side gigabytes (the
+     * generator never writes one).
      */
     @Test
-    void moreSamplesThanAnyRegionDrawsUpToAreRefusedBeforeAnythingIsMade() throws IOException {
-        IOException refused = assertThrows(IOException.class, () -> read(full(4096, 8, RegionLimits.TEXELS)));
-        assertTrue(refused.getMessage().contains("samples"), refused.getMessage());
-        assertThrows(IOException.class, () -> read(full(1024, 2, 1 << 20)));
-        // the largest that are taken: as many texels as a file holds, not drawn up; a 1024 texture drawn up from 512
+    void aTextureDrawnUpPastWhatTheGeneratorWritesIsRefusedBeforeAnythingIsMade() throws IOException {
+        for (int[] bad : new int[][]{{1024, 8, 1}, {2048, 8, 1}, {1024, 2, 1}, {512, 4, 1 << 17}, {1024, 2, 1 << 20},
+                {4096, 8, RegionLimits.TEXELS}}) {
+            IOException refused = assertThrows(IOException.class, () -> read(full(bad[0], bad[1], bad[2])),
+                    java.util.Arrays.toString(bad));
+            assertTrue(refused.getMessage().contains("drawn up"), refused.getMessage());
+        }
+        // whichever side is the longer
+        assertThrows(IOException.class, () -> read(file(16, 1024, 2, 1, 0, 0, null, null)));
+        assertThrows(IOException.class, () -> read(file(1024, 16, 2, 1, 0, 0, null, null)));
+        // the largest that are taken: as many texels as a file holds, not drawn up; and textures drawn up to 1024
         assertEquals(RegionLimits.TEXELS, samples(read(full(4096, 1, RegionLimits.TEXELS))));
         assertEquals(1 << 20, read(full(512, 2, 1 << 18)).expand().count);
-        assertEquals(RegionLimits.TEXELS, samples(read(full(512, 4, 1 << 17))));
+        assertEquals(1 << 20, samples(read(full(128, 8, 1 << 14))));
     }
 
     private static long samples(SkinTexels t) {

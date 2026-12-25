@@ -8,7 +8,9 @@ import io.github.ryukadev.taczspray.region.GunSpec;
 import io.github.ryukadev.taczspray.region.OverrideFile;
 import io.github.ryukadev.taczspray.region.RegionCheckpoint;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
+import io.github.ryukadev.taczspray.region.RegionLimits;
 import io.github.ryukadev.taczspray.region.RegionWork;
+import io.github.ryukadev.taczspray.region.TextureAlpha;
 
 import javax.annotation.Nullable;
 import java.io.ByteArrayInputStream;
@@ -655,7 +657,7 @@ public final class RegionService implements RegionSource {
         }
         String refusal = s.cache().failed(key);
         if (refusal != null) {
-            bindFailure(en, e, key, refusal, null);
+            bindFailure(en, e, key, in.told(refusal), null);
             return;
         }
         RegionGenerator.Bins bins = rekeyed(s.cache().get(key), key, in);
@@ -878,11 +880,12 @@ public final class RegionService implements RegionSource {
                 bins = in.generate(new RegionWork(checkpoint), said -> s.events().warn("region " + job.target.gun()
                         + " " + job.target.cover().key() + ": " + said));
             } catch (BadModelException ex) {
+                String why = in.told(ex.getMessage());
                 in = null;
                 refused.incrementAndGet();
                 s.cache().fail(job.key, ex.getMessage());
                 for (Entry en : job.wantersNow()) {
-                    bindFailure(en, e, job.key, ex.getMessage(), job.key);
+                    bindFailure(en, e, job.key, why, job.key);
                 }
                 return;
             }
@@ -1204,20 +1207,58 @@ public final class RegionService implements RegionSource {
     }
 
     /**
-     * Where TaCZ binds a gun's textures, as its files name them ({@link GunInputs#textureName}): the full-detail
-     * model's, and the far model's where the generator reads one.
+     * Where TaCZ binds a gun's textures, as its files name them ({@link GunInputs#textureName}), and their sizes: the
+     * full-detail model's, and the far model's where the generator reads one.
+     *
+     * @param nearSize null for a texture whose header does not read: the generator gives such a gun no region, so there
+     *                 is none to hold to it
      */
-    record Textures(String near, @Nullable String far) {
+    record Textures(String near, @Nullable String far, @Nullable Size nearSize, @Nullable Size farSize) {
+        record Size(int width, int height) {
+            @Nullable
+            private static Size of(@Nullable byte[] png) {
+                try {
+                    int[] size = png == null ? null : TextureAlpha.size(png);
+                    return size == null ? null : new Size(size[0], size[1]);
+                } catch (BadModelException e) {
+                    return null;
+                }
+            }
+
+            private boolean fits(SkinTexels t) {
+                return t.width == width && t.height == height;
+            }
+        }
+
+        static Textures of(String near, byte[] nearPng, @Nullable String far, @Nullable byte[] farPng) {
+            return new Textures(near, far, Size.of(nearPng), Size.of(farPng));
+        }
     }
 
-    /** A region's texels as the textures index them, from what the generator wrote. */
+    /**
+     * A region's texels as the textures index them, from what the generator wrote; it may have been kept on disk since,
+     * so it is held to what the generator gives for these textures.
+     *
+     * @throws IOException for texels that do not read, more of them than any region has, or ones of other textures
+     */
     static Models models(RegionGenerator.Bins bins, GunSpec.Cover cover, Textures textures) throws IOException {
         SkinTexels main = read(bins.main());
         SkinTexels lod = bins.lod() == null ? null : read(bins.lod());
+        SkinTexels mags = bins.mags() == null ? null : read(bins.mags());
+        long texels = (long) main.count + (lod == null ? 0 : lod.count) + (mags == null ? 0 : mags.count);
+        if (texels > RegionLimits.REGION_PIXELS) {
+            throw new IOException(texels + " texels, more than a region has");
+        }
+        if (textures.nearSize() != null && !(textures.nearSize().fits(main)
+                && (lod == null || textures.farSize() != null && textures.farSize().fits(lod)))) {
+            throw new IOException("texels of a " + main.width + "x" + main.height + " texture"
+                    + (lod == null ? "" : " and a " + lod.width + "x" + lod.height + " far one") + ", for "
+                    + textures.nearSize() + " and " + textures.farSize());
+        }
         SkinTexels painted = main;
-        if (bins.mags() != null) {
+        if (mags != null) {
             try {
-                painted = main.with(read(bins.mags()));
+                painted = main.with(mags);
                 main = painted.standingAlone();
             } catch (IllegalArgumentException e) {
                 throw new IOException("the longer magazines' texels do not fit: " + e.getMessage());

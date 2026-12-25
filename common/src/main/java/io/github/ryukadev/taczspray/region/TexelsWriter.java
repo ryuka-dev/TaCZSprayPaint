@@ -26,8 +26,8 @@ public final class TexelsWriter {
     public static final int FORMAT = 3;
     /** The target size of one sample on the model: the texture is magnified until a sample is no larger. */
     static final double SAMPLE_SIZE = 0.25;
-    /** No magnified texture past this on a side. */
-    static final int MAX_SIZE = 1024;
+    /** No magnified texture past this on a side; one larger is not magnified. The client takes no other. */
+    public static final int MAX_SIZE = 1024;
     /**
      * The most the client takes ({@code SkinTexels.read}). The generator knew no such bound: a texture under 128 on a
      * side could be magnified 16 times or more, into a file no client reads. No default gun pack's region comes near

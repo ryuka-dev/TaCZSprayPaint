@@ -60,6 +60,8 @@ public final class RegionCache implements RegionStore {
     /** As large a texel file as the generator can write: the most faces a file holds and {@link RegionLimits#TEXELS}. */
     static final int MAX_PART = SkinTexels.HEAD + 65535 * SkinTexels.FACE_BYTES
             + RegionLimits.TEXELS * SkinTexels.TEXEL_BYTES;
+    /** The layout keys, of whatever version, at the end of a region: this version's take about 140 bytes. */
+    private static final int MAX_LAYOUT = 4096;
     /** A refusal's reason, as kept. */
     static final int MAX_REASON = 400;
     /** Temporary files older than this are left over from a game that stopped while writing, and are deleted. */
@@ -443,8 +445,10 @@ public final class RegionCache implements RegionStore {
                 }
             }
             if (body.readInt() != LayoutKey.VERSION) {
-                // keys of another version: the region stands, its keys are worked out again before it is used
-                return new RegionGenerator.Bins(parts[0], parts[1], parts[2], null);
+                // keys of another version: the region stands, its keys are worked out again before it is used. Read to
+                // the stream's end all the same: only there is its checksum looked at
+                return body.readNBytes(MAX_LAYOUT + 1).length > MAX_LAYOUT ? null
+                        : new RegionGenerator.Bins(parts[0], parts[1], parts[2], null);
             }
             String near = body.readUTF();
             String far = body.readUTF();

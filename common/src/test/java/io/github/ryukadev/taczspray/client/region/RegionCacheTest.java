@@ -142,6 +142,56 @@ class RegionCacheTest {
         assertThrows(IllegalArgumentException.class, () -> cache.get("../x"));
     }
 
+    /**
+     * One bit wrong anywhere in what is kept is found out, by the checksum its stream ends with if by nothing else: in a
+     * region kept with this version's layout keys and in one with another's, whose keys are not looked at.
+     */
+    @Test
+    void aBitWrongAnywhereIsFoundOut() {
+        String key = "a".repeat(64);
+        byte[] main = new byte[3000];
+        new java.util.Random(7).nextBytes(main);   // kept nearly as it is, so that most bits are the region's own
+        RegionGenerator.Bins bins = new RegionGenerator.Bins(main, null, null, LAYOUT);
+        for (int version : new int[]{LayoutKey.VERSION, LayoutKey.VERSION - 1}) {
+            byte[] good = RegionCache.encode(key, bins, version);
+            assertArrayEquals(main, RegionCache.decode(good, key).main());
+            int taken = 0;
+            for (int at = 0; at < good.length; at += 7) {
+                RegionGenerator.Bins back = RegionCache.decode(withByte(good, at, (byte) (good[at] ^ 1 << at % 8)), key);
+                // zlib's own head has bits that say nothing of what is in it
+                if (back != null) {
+                    assertArrayEquals(main, back.main(), "byte " + at + ", keys of version " + version);
+                    taken++;
+                }
+            }
+            assertTrue(taken <= 1, taken + " of them taken");
+        }
+    }
+
+    /** Keys of another version may be laid out otherwise, but not take any amount of room. */
+    @Test
+    void whatFollowsARegionWithKeysOfAnotherVersionIsBounded() throws IOException {
+        String key = "a".repeat(64);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        for (int more : new int[]{100, 1 << 26}) {
+            out.reset();
+            out.write(RegionCache.encode(key, new RegionGenerator.Bins(new byte[1], null, null, LAYOUT)), 0, 72);
+            try (java.io.DataOutputStream body = new java.io.DataOutputStream(
+                    new java.util.zip.DeflaterOutputStream(out))) {
+                body.writeInt(1);
+                body.writeByte(5);
+                body.writeInt(-1);
+                body.writeInt(-1);
+                body.writeInt(LayoutKey.VERSION + 1);
+                byte[] zeros = new byte[1 << 16];
+                for (int left = more; left > 0; left -= zeros.length) {
+                    body.write(zeros, 0, Math.min(left, zeros.length));
+                }
+            }
+            assertEquals(more == 100, RegionCache.decode(out.toByteArray(), key) != null, more + " bytes");
+        }
+    }
+
     private static byte[] withByte(byte[] b, int at, byte v) {
         byte[] c = b.clone();
         c[at] = v;

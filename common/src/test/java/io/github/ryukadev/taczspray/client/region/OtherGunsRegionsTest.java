@@ -206,6 +206,34 @@ class OtherGunsRegionsTest {
         await(c, FULL, RegionSource.Ready.class);
     }
 
+    /** Two guns drawn from one display file have one region, worked out once; each keeps what its own override says. */
+    @Test
+    void gunsOfOneDisplayShareWhatIsWorkedOut() throws IOException {
+        String twin = RegionNames.other("pack:m5", "pack:m4_display", GunSpec.Cover.FULL);
+        RegionService a = service();
+        int count = await(a, FULL, RegionSource.Ready.class).models().main().count;
+        assertEquals(count, await(a, twin, RegionSource.Ready.class).models().main().count);
+        assertEquals(1, a.stats().generated());
+        assertEquals(1, kept(".region"));
+        a.stop();
+        override("{\"pack:m5\": false}");
+        RegionService b = service();
+        await(b, FULL, RegionSource.Ready.class);
+        String why = await(b, twin, RegionSource.Failed.class).cause().getMessage();
+        assertTrue(why.contains("pack:m5") && why.contains("mine.json"), why);
+        // kept for every gun of these files and rules, so without the name of this player's file
+        try (var files = Files.list(dir.resolve("cache"))) {
+            for (Path f : files.filter(f -> f.toString().endsWith(".failed")).toList()) {
+                assertFalse(Files.readString(f).contains("mine.json"), Files.readString(f));
+            }
+        }
+        assertEquals(1, kept(".failed"));
+        b.stop();
+        Files.move(dir.resolve("guns").resolve("mine.json"), dir.resolve("guns").resolve("yours.json"));
+        why = await(service(), twin, RegionSource.Failed.class).cause().getMessage();
+        assertTrue(why.contains("yours.json"), "read back, and told as it is now: " + why);
+    }
+
     @Test
     void aFileThatIsNotThereIsRefusedWhileItIsNotAndNotKept() throws IOException {
         byte[] model = pack.files.remove("pack:geo_models/gun/m4_geo.json");

@@ -152,7 +152,11 @@ public record PackGun(GunInputs files, String display, String texture, @Nullable
         return all;
     }
 
-    /** A digest of everything here, for {@code RegionCache}: never one of {@link GunInputs#key}'s. */
+    /**
+     * A digest of everything here but the gun's id, for {@code RegionCache}: never one of {@link GunInputs#key}'s. Two
+     * guns drawn from one display file have the same regions, and what an override says of either is in the rules
+     * ({@link PackRegions#rules}).
+     */
     public String key() {
         MessageDigest d;
         try {
@@ -161,7 +165,7 @@ public record PackGun(GunInputs files, String display, String texture, @Nullable
             throw new IllegalStateException(e);
         }
         for (String part : new String[]{"taczspray pack gun", Integer.toString(VERSION), display,
-                Boolean.toString(unread), files.key()}) {
+                Boolean.toString(unread), files.filesKey()}) {
             byte[] b = part.getBytes(StandardCharsets.UTF_8);
             d.update(ByteBuffer.allocate(4).putInt(b.length).array());
             d.update(b);
