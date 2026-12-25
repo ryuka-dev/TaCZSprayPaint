@@ -100,7 +100,7 @@ public final class PreviewedGun {
     }
 
     /** {@link GunModel#drawNear} of it. */
-    boolean draw(GuiGraphics g, float x, float y, float w, float h, float yaw, float lean) {
-        return LookResolver.shownAs(gun, finish, () -> GunModel.drawNear(g, gun, mounted, x, y, w, h, yaw, lean));
+    boolean draw(GuiGraphics g, float x, float y, float w, float h, float yaw) {
+        return LookResolver.shownAs(gun, finish, () -> GunModel.drawNear(g, gun, mounted, x, y, w, h, yaw));
     }
 }

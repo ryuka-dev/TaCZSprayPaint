@@ -42,6 +42,10 @@ final class Notes {
         }
         if (ui.note() instanceof Ui.Note.Unlocked u && pen.facts.has(u.look())) {
             boolean onAll = Chosen.look(u.look()).equals(explained.choice(Layer.DEFAULT, gun));
+            String its = pen.facts.boundTo(u.look());
+            if (its != null && Chosen.look(u.look()).equals(explained.choice(Layer.GUN, its))) {
+                return new Said(pen.say(Texts.ON_ITS_GUN, pen.words.gun(its)), null);
+            }
             return new Said(pen.say(onAll ? Texts.NOTE_BOUGHT : Texts.NOTE_BOUGHT_IDLE, pen.look(u.look())), null);
         }
         if (pen.facts.painted().containsKey(gun)) {

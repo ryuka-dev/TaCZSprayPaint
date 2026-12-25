@@ -3,9 +3,9 @@ package io.github.ryukadev.taczspray.client;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.GunTabType;
 import com.tacz.guns.api.item.builder.GunItemBuilder;
-import com.tacz.guns.api.item.gun.FireMode;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.NewGuns;
 import io.github.ryukadev.taczspray.RulesWire;
 import io.github.ryukadev.taczspray.UnlockOutcome;
 import io.github.ryukadev.taczspray.UnlockProjection;
@@ -158,7 +158,7 @@ final class ScreenFacts implements Host {
     }
 
     /**
-     * A gun of that kind to show: the player's own, the very stack, or one as crafted when they carry none; empty for a
+     * A gun of that kind to show: the player's own, the very stack, or a new one when they carry none; empty for a
      * kind this game has not. Not to be changed.
      */
     static ItemStack gun(String gun) {
@@ -170,12 +170,9 @@ final class ScreenFacts implements Host {
         if (!gun.equals(craftedOf)) {
             craftedOf = gun;
             crafted = TimelessAPI.getCommonGunIndex(id).map(index -> {
-                GunItemBuilder builder = GunItemBuilder.create().setId(id);
-                // on the first way of firing its data lists: some guns are held by it
-                List<FireMode> modes = index.getGunData().getFireModeSet();
-                if (modes != null && !modes.isEmpty()) {
-                    builder.setFireMode(modes.get(0));
-                }
+                // loaded: a finish may have an item in place of a cartridge
+                GunItemBuilder builder = NewGuns.start(id).setAmmoCount(index.getGunData().getAmmoAmount())
+                        .setAmmoInBarrel(true);
                 ItemStack built = builder.build();
                 return built.isEmpty() ? builder.forceBuild() : built;
             }).orElse(ItemStack.EMPTY);

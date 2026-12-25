@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.dev;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.api.item.builder.GunItemBuilder;
+import io.github.ryukadev.taczspray.NewGuns;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
@@ -20,9 +21,9 @@ final class DevGuns {
     }
 
     /**
-     * A gun as crafted: on the first fire mode its data lists. Left on {@code UNKNOWN} (the builder's default), guns
-     * whose animation scripts pick their idle pose by fire mode, such as the SPAS-12, hold their arms in the model's
-     * rest pose.
+     * A gun as crafted: with the parts it comes with, on the first fire mode its data lists. Left on {@code UNKNOWN}
+     * (the builder's default), guns whose animation scripts pick their idle pose by fire mode, such as the SPAS-12,
+     * hold their arms in the model's rest pose.
      */
     static ItemStack make(String gunId) {
         return make(gunId, Map.of());
@@ -31,18 +32,13 @@ final class DevGuns {
     /** A gun as crafted, with these attachments on it; nothing checks that the gun takes them. */
     static ItemStack make(String gunId, Map<AttachmentType, ResourceLocation> attachments) {
         ResourceLocation id = ResourceLocation.tryParse(gunId);
-        GunItemBuilder builder = GunItemBuilder.create().setId(id);
+        GunItemBuilder builder = NewGuns.start(id);
         attachments.forEach(builder::putAttachment);
         // -Dtaczspray.dev.ammo=<rounds>: a loaded gun, one round chambered, so that its cartridges are drawn
         int rounds = Integer.getInteger("taczspray.dev.ammo", 0);
         if (rounds > 0) {
             builder.setAmmoCount(rounds).setAmmoInBarrel(true);
         }
-        TimelessAPI.getCommonGunIndex(id)
-                .map(index -> index.getGunData().getFireModeSet())
-                .filter(modes -> !modes.isEmpty())
-                .map(modes -> modes.get(0))
-                .ifPresent(builder::setFireMode);
         ItemStack stack = builder.build();
         return stack.isEmpty() ? builder.forceBuild() : stack;
     }

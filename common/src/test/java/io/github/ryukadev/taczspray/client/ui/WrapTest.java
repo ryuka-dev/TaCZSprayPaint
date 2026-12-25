@@ -73,6 +73,23 @@ class WrapTest {
         }
     }
 
+    /** A quote or a colon is not left alone at the end of a line or the start of the next, with its space or not. */
+    @Test
+    void frenchMarksStayWithTheirWords() {
+        String s = "Dans l'onglet « Tirage » : la finition « Vagues » est débloquée ! Continuer ?";
+        int widest = Math.max(Widths.FONT.width("« Tirage » :"), Widths.FONT.width("débloquée !"));
+        for (int w = widest; w < 300; w++) {
+            List<String> lines = wrap.wrap(s, w);
+            assertEquals(s, String.join(" ", lines), "at " + w);
+            for (String l : lines) {
+                assertFalse(l.endsWith("«") || ":;!?»".indexOf(l.charAt(0)) >= 0, l + " at " + w);
+                assertTrue(Widths.FONT.width(l) <= w, l + " at " + w);
+            }
+        }
+        // the space after a closing quote is one between words
+        assertEquals(List.of("« Vagues »", "est"), wrap.wrap("« Vagues » est", Widths.FONT.width("« Vagues » e")));
+    }
+
     @Test
     void aLongLatinWordIsHyphenated() {
         List<String> lines = wrap.wrap("Golddurchzogener Marmor", 74);
