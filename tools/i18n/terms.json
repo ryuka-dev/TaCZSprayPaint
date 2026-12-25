@@ -5,7 +5,9 @@
     "used_in": [
       "item.taczspray.paint_remover.desc",
       "item.taczspray.spray_can.desc",
+      "item.taczspray.spray_can.desc_unlock",
       "item.taczspray.spray_case.desc",
+      "item.taczspray.spray_case.desc_unlock",
       "taczspray.command.no_pending",
       "taczspray.message.choice_gone",
       "taczspray.message.gun_in_off_hand",
@@ -17,10 +19,19 @@
       "taczspray.pick.link.hover",
       "taczspray.studio.no_files",
       "taczspray.studio.no_gun",
+      "taczspray.studio.other_far",
+      "taczspray.studio.other_far_release",
+      "taczspray.studio.other_model",
       "taczspray.studio.other_texture",
+      "taczspray.studio.own_model",
       "taczspray.studio.started",
       "taczspray.studio.too_detailed",
-      "taczspray.studio.unsupported"
+      "taczspray.studio.unsupported",
+      "taczspray.unlock.request.bound",
+      "taczspray.unlock.request.full",
+      "taczspray.unlock.request.no_gun",
+      "taczspray.unlock.request.no_type",
+      "taczspray.unlock.request.not_on_gun"
     ],
     "seen": {
       "ca_es": "Arma de foc",
