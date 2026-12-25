@@ -260,8 +260,12 @@ final class UnlockCommands {
     }
 
     private static Component currency(String currency, CommandSourceStack source) {
+        return currency(currency, source.getEntity() instanceof ServerPlayer p ? p.getLanguage() : "en_us");
+    }
+
+    /** A currency by the owner's name for it, or the mod's own. */
+    static Component currency(String currency, String language) {
         UnlockRules rules = FinishTables.unlock();
-        String language = source.getEntity() instanceof ServerPlayer p ? p.getLanguage() : "en_us";
         String own = UnlockRules.nameFor(currency.equals(Wallet.CREDITS) ? rules.creditsNames() : rules.pigmentNames(),
                 language);
         return own != null ? Component.literal(own) : Component.translatable("taczspray.currency." + currency);

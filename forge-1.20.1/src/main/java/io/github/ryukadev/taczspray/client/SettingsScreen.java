@@ -29,18 +29,21 @@ import java.util.List;
 
 /**
  * The mod's page behind the button in the mod list: the few settings that matter in a single-player game, where no one
- * looks for a file. The rest stay in {@code settings.toml}, which the page names. It edits a {@link SettingsForm};
- * Done writes what was changed, Cancel and Esc nothing.
+ * looks for a file. The rest stay in the two files, which the page names. It edits a {@link SettingsForm}; Done writes
+ * what was changed, Cancel and Esc nothing.
  *
  * <p>A list of the game's own with rows of one height: a row is a setting (its name on the left, two lines at most,
- * the control on the right) or two lines of text, and a longer text takes more rows, so that no language runs out of
- * room.
+ * the control on the right) or two lines of text, and a longer text runs on through more rows, so that no language runs
+ * out of room.
  */
 public final class SettingsScreen extends Screen {
     private static final int TOP = 24;
     private static final int BOTTOM = 32;
     private static final int ROW = 24;
-    private static final int LINE = 10;
+    /** Two to a row, so that lines run on evenly from one row into the next. */
+    private static final int LINE = ROW / 2;
+    /** Where one line stands in a row of its own: beside the middle of a control. */
+    private static final int MIDDLE = LINE / 2;
     private static final int WIDEST = 340;
     private static final int CONTROL = 96;
     private static final int GAP = 8;
@@ -158,7 +161,7 @@ public final class SettingsScreen extends Screen {
             w.said = now;
             w.below = now == SettingsForm.Problem.NONE ? List.of() : wrap(now == SettingsForm.Problem.BAD_IN_FILE
                     ? Component.translatable("taczspray.settings.bad_in_file")
-                    : Component.translatable("taczspray.settings.out_of_range", SettingsForm.MOST_GUNS), RED);
+                    : Component.translatable("taczspray.settings.out_of_range", SettingsForm.MOST_GUNS), RED, false);
             rows.children().addAll(rows.children().indexOf(w.setting) + 1, w.below);
         }
         rows.setScrollAmount(rows.getScrollAmount());
@@ -199,10 +202,7 @@ public final class SettingsScreen extends Screen {
     // --- rows
 
     private void heading(String key) {
-        for (FormattedCharSequence line : font.split(Component.translatable(key).withStyle(ChatFormatting.BOLD),
-                rows.getRowWidth())) {
-            rows.children().add(new Row(List.of(line), WHITE, true, null, Component.translatable(key)));
-        }
+        rows.children().addAll(wrap(Component.translatable(key).withStyle(ChatFormatting.BOLD), WHITE, true));
     }
 
     private void note(String key) {
@@ -210,15 +210,16 @@ public final class SettingsScreen extends Screen {
     }
 
     private void text(Component text, int color) {
-        rows.children().addAll(wrap(text, color));
+        rows.children().addAll(wrap(text, color, false));
     }
 
-    /** A text, two lines to a row. */
-    private List<Row> wrap(Component text, int color) {
+    /** A text, two lines to a row, from the top of the first; one line alone in the middle of its row. */
+    private List<Row> wrap(Component text, int color, boolean centered) {
         List<FormattedCharSequence> lines = font.split(text, rows.getRowWidth());
         List<Row> out = new ArrayList<>();
         for (int i = 0; i < lines.size(); i += 2) {
-            out.add(new Row(lines.subList(i, Math.min(i + 2, lines.size())), color, false, null, text));
+            out.add(new Row(lines.subList(i, Math.min(i + 2, lines.size())), lines.size() == 1 ? MIDDLE : 0, color,
+                    centered, null, text));
         }
         return out;
     }
@@ -227,12 +228,15 @@ public final class SettingsScreen extends Screen {
                          java.util.function.Function<Component, AbstractWidget> control) {
         Component name = Component.translatable(key);
         List<FormattedCharSequence> lines = font.split(name, rows.getRowWidth() - CONTROL - GAP);
-        // the last two lines beside the control; what a long name has before them, above
+        // the last two lines beside the control; what a long name has before them, above, an odd line at the bottom of
+        // its row to run on into the next
         int above = Math.max(0, lines.size() - 2);
-        for (int i = 0; i < above; i += 2) {
-            rows.children().add(new Row(lines.subList(i, Math.min(i + 2, above)), WHITE, false, null, name));
+        for (int i = -(above % 2); i < above; i += 2) {
+            rows.children().add(new Row(lines.subList(Math.max(0, i), i + 2), i < 0 ? LINE : 0, WHITE, false, null,
+                    name));
         }
-        Row row = new Row(lines.subList(above, lines.size()), WHITE, false, control.apply(name), name);
+        Row row = new Row(lines.subList(above, lines.size()), lines.size() == 1 ? MIDDLE : 0, WHITE, false,
+                control.apply(name), name);
         rows.children().add(row);
         watched.add(new Watched(row, field));
     }
@@ -256,15 +260,18 @@ public final class SettingsScreen extends Screen {
     /** Up to two lines of text, with a control beside them or alone. */
     private final class Row extends ContainerObjectSelectionList.Entry<Row> {
         private final List<FormattedCharSequence> lines;
+        /** How far below the top of the row the first line is. */
+        private final int down;
         private final int color;
         private final boolean centered;
         @Nullable
         private final AbstractWidget control;
         private final Component said;
 
-        Row(List<FormattedCharSequence> lines, int color, boolean centered, @Nullable AbstractWidget control,
-            Component said) {
+        Row(List<FormattedCharSequence> lines, int down, int color, boolean centered,
+            @Nullable AbstractWidget control, Component said) {
             this.lines = List.copyOf(lines);
+            this.down = down;
             this.color = color;
             this.centered = centered;
             this.control = control;
@@ -274,7 +281,7 @@ public final class SettingsScreen extends Screen {
         @Override
         public void render(GuiGraphics g, int index, int top, int left, int rowWidth, int rowHeight, int mouseX,
                            int mouseY, boolean hovered, float partialTick) {
-            int y = top + (rowHeight - lines.size() * LINE) / 2 + 1;
+            int y = top + down;
             for (FormattedCharSequence line : lines) {
                 g.drawString(font, line, centered ? left + (rowWidth - font.width(line)) / 2 : left, y, color);
                 y += LINE;
