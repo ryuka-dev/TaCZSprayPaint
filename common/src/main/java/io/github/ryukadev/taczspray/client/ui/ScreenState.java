@@ -48,6 +48,8 @@ public final class ScreenState {
     private long boxPrice;
     private boolean guarded;
     private long guardUntil;
+    private boolean returned;
+    private long spendFrom;
     @Nullable
     private String said;
     private int laid;
@@ -152,7 +154,8 @@ public final class ScreenState {
                     ? then.box(new Ui.Box.Trade(Math.max(0, facts.pigment()))) : then;
         }
         if (then.asking()) {
-            return then;
+            // what was asked is still answered; without rules there is nothing for the box to say
+            return facts.rules() == null ? then.box(null) : then;
         }
         if (box instanceof Ui.Box.Unlock u && facts.has(u.look())) {
             return unlocked(then.box(null), u.look());
@@ -225,6 +228,15 @@ public final class ScreenState {
     }
 
     // --- what the player does
+
+    /**
+     * The screen is seen again after another that was over it, the results of a draw. What spends is not pressed for
+     * {@link #GUARD} from then: it still has the focus, and a key pressed twice to leave the results would pay again.
+     */
+    public void returned(long now) {
+        returned = true;
+        spendFrom = now + GUARD;
+    }
 
     /** The mouse is there. To be called every frame. */
     public void point(double x, double y, long now) {
@@ -345,6 +357,9 @@ public final class ScreenState {
             return false;
         }
         if (n.act().kind() == Act.Kind.CLEAR && guarded && now - guardUntil < 0) {
+            return false;
+        }
+        if (n.spends() && returned && now - spendFrom < 0) {
             return false;
         }
         String on = n.act().on();

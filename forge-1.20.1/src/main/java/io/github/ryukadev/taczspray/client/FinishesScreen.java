@@ -34,6 +34,8 @@ public final class FinishesScreen extends SceneScreen implements Endings.Screen 
     private final StageGun stage = new StageGun();
     @Nullable
     private EditBox search;
+    /** Another screen was over it. */
+    private boolean away;
 
     private FinishesScreen() {
         super(Component.translatable(Texts.TAB_LOOKS));
@@ -78,7 +80,16 @@ public final class FinishesScreen extends SceneScreen implements Endings.Screen 
     }
 
     @Override
+    public void added() {
+        super.added();
+        if (away) {
+            state.returned(now());
+        }
+    }
+
+    @Override
     public void removed() {
+        away = true;
         last = state.last();
         ClientUnlocks.endings().closed(this);
     }
