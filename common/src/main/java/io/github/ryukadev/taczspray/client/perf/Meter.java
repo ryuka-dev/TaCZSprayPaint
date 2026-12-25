@@ -13,7 +13,11 @@ package io.github.ryukadev.taczspray.client.perf;
 public final class Meter {
     /** The kinds of timed work. Those {@link #inFrame} count towards the frame's total; the parts of one do not. */
     public enum Seg {
-        /** A texture composed, whole: the sum of the six below and whatever fell between them. */
+        /**
+         * A texture composed, whole: the sum of the parts below and whatever fell between them. On {@link #ELSEWHERE},
+         * composed on its own thread; on {@link #RENDER}, made a texture of the game's (composed there too only in
+         * line).
+         */
         COMPOSE(true),
         /** Reading the finish's data and the gun's own texture. */
         READ(false),
@@ -25,16 +29,42 @@ public final class Meter {
         PAINT(false),
         /** The pixels put into the game's images. */
         IMAGE(false),
-        /** The images made textures of the game's: given to the graphics card and registered. */
+        /** The images made textures of the game's: given to the graphics card and registered; its shapes' too. */
         UPLOAD(false),
-        /** What else the texture brings: its shapes, what it needs to move. */
+        /** What else the texture brings: where its glass shows, what it needs to move. */
         EXTRAS(false),
+        /** Under a shader pack, the texture's specular map made of the gun's own and the paint. */
+        SPECULAR(false),
         /** A moving finish painted again. */
         REPAINT(true),
         /** A moving finish's painted box given to the graphics card again. */
         REPAINT_UPLOAD(true),
-        /** A shader pack's maps for a painted gun made the first time it is drawn under one. */
-        PBR(true);
+        /** A painted gun's maps handed to the shader mod, the first time it is drawn under a shader pack. */
+        PBR(true),
+        /** Of that, the gun's own normal map read and uploaded, where it has one. */
+        NORMAL(false),
+        /**
+         * Reading or composing whose result could not be used: the resources would not give a file, or were swapped
+         * meanwhile. Tried again later.
+         */
+        DROPPED(true),
+        /**
+         * A unit of a composed texture made the game's in a frame before the one it was registered in (its making, a
+         * band of rows, its glass, its shapes); the last one is counted with {@link #COMPOSE}.
+         */
+        UNIT(true),
+        /**
+         * Development, composing in line: a finish read on the render thread, apart from any texture composed. Unlike
+         * {@link #READ} it is time of the frame it fell in.
+         */
+        READ_IN_LINE(true),
+        /**
+         * As a frame starts: looking at what is carried, taking back what was composed and handing over what is next.
+         * Every frame has it, so it is not counted among the frames with work in them.
+         */
+        TURN(false),
+        /** Between frames, textures copied into the pages they share. */
+        PAGE(true);
 
         final boolean inFrame;
 
@@ -57,7 +87,9 @@ public final class Meter {
          */
         NONE,
         /** The gun's region is being worked out (or its files read); the gun is drawn as it is meanwhile. */
-        PENDING
+        PENDING,
+        /** Its texture is being composed elsewhere, or waits its turn to be; the gun is drawn as it is meanwhile. */
+        COMPOSING
     }
 
     private static final int SEGS = Seg.values().length;
@@ -66,8 +98,14 @@ public final class Meter {
     private static final Seg[] SEG_VALUES = Seg.values();
     private static final long MS = 1_000_000L;
 
-    /** The render thread's: the only one this mod does such work on today. */
+    /** The render thread's. */
     public static final Meter RENDER = new Meter();
+    /**
+     * Composing done off the render thread, each texture's parts and whole counted by the render thread as it comes
+     * back ({@link #composedElsewhere}); {@link #RENDER}'s table lists it after its own rows, and its reset starts it
+     * afresh. Its frames are never counted: none of it is in a frame.
+     */
+    public static final Meter ELSEWHERE = new Meter();
 
     private final long[] count = new long[SEGS];
     private final long[] total = new long[SEGS];
@@ -77,6 +115,8 @@ public final class Meter {
     private final long[] pending = new long[SEGS];
     private final boolean[] touched = new boolean[SEGS];
     private long served;
+    /** Of the guns drawn, how many from a page their texture shares with others. */
+    private long shared;
     /** What the last ask was told: the ordinal of a {@link Wait}, or -1 when it got a texture. */
     private int lastWait = -1;
 
@@ -153,6 +193,42 @@ public final class Meter {
         add(Seg.COMPOSE, now - start);
     }
 
+    /**
+     * A texture composed elsewhere came back: its parts as they were timed there ({@code parts} in nanoseconds, where
+     * {@code timed}), and the whole.
+     */
+    public void composedElsewhere(long[] parts, boolean[] timed, long nanos) {
+        for (int s = 0; s < SEGS; s++) {
+            if (timed[s]) {
+                add(SEG_VALUES[s], parts[s]);
+            }
+        }
+        add(Seg.COMPOSE, nanos);
+    }
+
+    /**
+     * The composition that began at {@code start} is over, and was composed earlier on this thread as one task
+     * ({@code parts}, {@code timed}, {@code nanos} as for {@link #composedElsewhere}): counted as one composition, its
+     * parts with this one's.
+     */
+    public void composed(long start, long[] parts, boolean[] timed, long nanos) {
+        for (int s = 0; s < SEGS; s++) {
+            if (timed[s]) {
+                pending[s] += parts[s];
+                touched[s] = true;
+            }
+        }
+        long now = System.nanoTime();
+        for (int s = 0; s < SEGS; s++) {
+            if (touched[s]) {
+                add(SEG_VALUES[s], pending[s]);
+                touched[s] = false;
+                pending[s] = 0;
+            }
+        }
+        add(Seg.COMPOSE, nanos + now - start);
+    }
+
     /** A gun with a finish was drawn with its own texture, for this reason. */
     public void waited(Wait why) {
         waits[why.ordinal()]++;
@@ -163,6 +239,16 @@ public final class Meter {
     public void served() {
         served++;
         lastWait = -1;
+    }
+
+    /** A gun was drawn from a page its texture shares with others. */
+    public void shared() {
+        shared++;
+    }
+
+    /** How many guns were drawn from a page their texture shares with others. */
+    public long sharedCount() {
+        return shared;
     }
 
     /** What the last ask was told: null when it got its texture. */
@@ -213,6 +299,7 @@ public final class Meter {
         java.util.Arrays.fill(most, 0);
         java.util.Arrays.fill(waits, 0);
         served = 0;
+        shared = 0;
         frames = 0;
         frameNanos = 0;
         busyFrames = 0;
@@ -222,6 +309,9 @@ public final class Meter {
         over5 = 0;
         over16 = 0;
         since = System.nanoTime();
+        if (this == RENDER) {
+            ELSEWHERE.reset();
+        }
     }
 
     public long count(Seg seg) {
@@ -274,7 +364,10 @@ public final class Meter {
         };
     }
 
-    /** Every kind of work as a table (segment, count, total and most in ns), for the measuring tools. */
+    /**
+     * Every kind of work as a table (segment, count, total and most in ns), then the frames, each reason a gun waited
+     * ({@code wait_<reason>}) and the textures served, as counts; for the measuring tools.
+     */
     public String table() {
         StringBuilder out = new StringBuilder("segment\tcount\ttotal_ns\tmax_ns\n");
         for (Seg seg : SEG_VALUES) {
@@ -283,6 +376,23 @@ public final class Meter {
         }
         out.append("frames\t").append(frames).append("\t").append(busyNanos).append('\t').append(worstFrame)
                 .append('\n');
+        // after the segments, in the same four columns (readers that take every row as a segment read these too):
+        // how often a gun was drawn as it is and why, and how often it was given its texture
+        for (Wait why : WAITS) {
+            out.append("wait_").append(why).append('\t').append(waits[why.ordinal()]).append("\t0\t0\n");
+        }
+        out.append("served\t").append(served).append("\t0\t0\n");
+        out.append("shared\t").append(shared).append("\t0\t0\n");
+        if (this == RENDER) {
+            // composing done elsewhere, after everything of the render thread's
+            for (Seg seg : SEG_VALUES) {
+                if (ELSEWHERE.count(seg) > 0) {
+                    out.append("elsewhere_").append(seg).append('\t').append(ELSEWHERE.count(seg)).append('\t')
+                            .append(ELSEWHERE.totalNanos(seg)).append('\t').append(ELSEWHERE.mostNanos(seg))
+                            .append('\n');
+                }
+            }
+        }
         return out.toString();
     }
 

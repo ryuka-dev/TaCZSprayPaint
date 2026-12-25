@@ -20,7 +20,8 @@
     "LivingEntityRendererMixin",
     "ReloadableResourceManagerMixin",
     "RenderBuffersAccess",
-    "RenderSystemAccess"
+    "RenderSystemAccess",
+    "SharedPagesMixin"
   ],
   "injectors": {
     "defaultRequire": 1

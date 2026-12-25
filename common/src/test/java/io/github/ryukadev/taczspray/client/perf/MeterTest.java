@@ -66,13 +66,24 @@ class MeterTest {
         assertEquals("none", PerfText.flags(List.of("-Dfoo=bar")));
     }
 
+    /** Work there was none of has no line of its own. */
     @Test
-    void atMostNineLines() {
+    void linesOnlyForWhatThereWas() {
         Meter m = new Meter();
-        SwapLog s = new SwapLog(8, System::nanoTime);
-        List<String> lines = PerfText.lines(m, s, new SwapLog(8, System::nanoTime), "h", "m", "g", "t", gun -> 0.5,
-                System.nanoTime());
-        assertTrue(lines.size() <= 9, lines.toString());
+        int none = lines(m).size();
+        assertTrue(none <= 9, lines(m).toString());
+        m.served();
+        assertEquals(none, lines(m).size());
+        m.shared();
+        m.add(Meter.Seg.PAGE, 1_000_000);
+        assertEquals(none + 1, lines(m).size());
+        assertTrue(lines(m).stream().anyMatch(l -> l.startsWith("drawn from textures they share: 1 of 1;")),
+                lines(m).toString());
+    }
+
+    private static List<String> lines(Meter m) {
+        return PerfText.lines(m, new SwapLog(8, System::nanoTime), new SwapLog(8, System::nanoTime), "h", "m", "g", "t",
+                gun -> 0.5, System.nanoTime());
     }
 
     @Test
@@ -108,5 +119,24 @@ class MeterTest {
         }
         // the ring of 8 keeps the player's change, and the W4 beside it are not counted
         assertEquals(alone, PerfText.swapLine(c.log, gun -> 0.5));
+    }
+
+    @Test
+    void whatIsUnderWayIsOneLine() {
+        SwapLogTest.Clocked c = new SwapLogTest.Clocked(8);
+        c.log.makings(k -> MakingTest.of(5, 1320, 1, false, 10, 2, 13, 2, 1290, 20));
+        long f = SwapLog.finishKey("a", "a", 0, 0, 0);
+        c.frame(0, 0, new SwapLogTest.Stack("tacz:ak47", f));
+        SwapLogTest.Stack m4 = new SwapLogTest.Stack("tacz:m4a1", f);
+        for (int at = 1000; at <= 1320; at += 10) {
+            c.frame(at, 1, m4);
+            if (at >= 1300) {
+                c.drawn(at, "tacz:m4a1", f, at == 1320, false);
+            }
+        }
+        assertEquals("under way: 1 finishes to read, 2 textures to compose, 3 handed over, 4 to upload (5 MB); swaps "
+                + "shown: 1, 0 composed before, 1 could be painted at once, of those 1 were not; 1 made to wait, "
+                + "0 never painted, 0 put off for memory or a file",
+                PerfText.underWay(new PerfText.Queue(1, 2, 3, 4, 5L << 20), c.log));
     }
 }

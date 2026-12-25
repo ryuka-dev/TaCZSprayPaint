@@ -220,7 +220,7 @@ public final class Studio {
      */
     private static StudioWork.Model model(ResourceManager resources, String[] named) throws IOException {
         ResourceLocation texture = located(named[1], "textures/", ".png");
-        int[][] image = FinishTextures.readImage(resources, texture).orElseThrow(() -> new IOException("no " + texture));
+        int[][] image = Composer.readImage(resources, texture).orElseThrow(() -> new IOException("no " + texture));
         return new StudioWork.Model(text(resources, located(named[0], "geo_models/", ".json")), image[0],
                 image[1][0], image[1][1]);
     }

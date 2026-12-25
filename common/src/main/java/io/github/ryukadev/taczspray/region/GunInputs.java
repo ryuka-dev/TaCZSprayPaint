@@ -297,6 +297,32 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
     }
 
     /**
+     * The full-detail texture where TaCZ binds it, the file {@link #texture} was read from ({@code
+     * tacz:textures/gun/uv/ak47.png}: TaCZ's display loader turns {@code tacz:gun/uv/ak47} into that). A function of
+     * {@link #display}, which {@link #key} covers.
+     */
+    public String textureName() {
+        String path = displayPath(gun);
+        JsonObject disp = object(json(display, path), path);
+        return NAMESPACE + ":" + resourcePath(field(disp, "texture"), "textures", ".png");
+    }
+
+    /**
+     * The far model's texture as {@link #textureName}, the file {@link #farTexture} was read from; null when there is
+     * no far model the generator would read.
+     */
+    @Nullable
+    public String farTextureName() {
+        if (farTexture == null) {
+            return null;
+        }
+        String path = displayPath(gun);
+        JsonObject disp = object(json(display, path), path);
+        String texture = farPath(object(disp.get("lod"), "the display's lod").get("texture"), "textures", ".png");
+        return texture == null ? null : NAMESPACE + ":" + texture;
+    }
+
+    /**
      * A digest of everything here (SHA-256, hex): equal for equal contents, to key a cache of what is computed from
      * them by.
      */

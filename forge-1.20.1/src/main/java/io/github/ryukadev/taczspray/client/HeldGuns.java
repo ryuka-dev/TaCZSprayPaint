@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client;
 import io.github.ryukadev.taczspray.PlayerSettings;
 import io.github.ryukadev.taczspray.TaczSpray;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
@@ -12,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
@@ -50,6 +52,8 @@ public final class HeldGuns {
     /** How deep {@link #scopes} was as each entity being drawn now began, innermost last ({@link #beginEntity}). */
     private static final int[] marks = new int[HolderScopes.DEEPEST];
     private static int marked;
+    /** The entities being drawn now, as {@link #marks}: how far the outermost is orders what is composed first. */
+    private static final Entity[] drawnNow = new Entity[HolderScopes.DEEPEST];
     private static final DisplayAdmission<Object> admission = new DisplayAdmission<>();
     /**
      * Each thing's slots, while it is there. Entities are equal by their id: one that takes the id of another gone
@@ -92,11 +96,12 @@ public final class HeldGuns {
      * is entered inside it: a living thing whose drawing someone else cut short at its start (its end never reached)
      * is left as the entity's drawing ends, not carried on to what is drawn after it. Never throws.
      */
-    public static void beginEntity() {
+    public static void beginEntity(Entity entity) {
         if (marked == marks.length) {
             // ends that never came: forget them, the frame's start would anyway
             marked = 0;
         }
+        drawnNow[marked] = entity;
         marks[marked++] = scopes.depth();
     }
 
@@ -104,7 +109,23 @@ public final class HeldGuns {
     public static void endEntity() {
         if (marked > 0) {
             scopes.truncate(marks[--marked]);
+            drawnNow[marked] = null;
         }
+    }
+
+    /** How far the entity being drawn now is from the camera, squared; 0 when none is. */
+    static double distanceSq() {
+        Entity entity = marked > 0 ? drawnNow[0] : null;
+        return entity == null ? 0
+                : entity.position().distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
+    }
+
+    /**
+     * Whether the gun being drawn now is in the hands of what it is on; so is one whose place there is not known, on
+     * what is no player.
+     */
+    static boolean seatInHand() {
+        return seatSlot == MAIN || seatSlot == OFF || seatSlot == ELSEWHERE && !(seatOn instanceof Player);
     }
 
     /**
@@ -113,6 +134,7 @@ public final class HeldGuns {
      */
     public static void frame() {
         marked = 0;
+        Arrays.fill(drawnNow, null);
         boolean left = scopes.settle();
         left |= GunTextures.settle();
         if (left) {
@@ -129,6 +151,7 @@ public final class HeldGuns {
     /** Between ticks: as at a frame's start, nothing is being drawn. */
     public static void settle() {
         marked = 0;
+        Arrays.fill(drawnNow, null);
         scopes.settle();
     }
 

@@ -22,11 +22,21 @@ public interface RegionSource {
      * @param layout  how the textures of the gun the region was worked out from are laid out
      *                ({@link io.github.ryukadev.taczspray.region.LayoutKey}): a picture painted by hand is drawn
      *                only where its paper is this one, and its far picture only where the far one is
+     * @param nearTexture where TaCZ binds the full-detail model's texture, as the region's files named it ({@code
+     *                    tacz:textures/gun/uv/ak47.png}); null where not known
+     * @param farTexture  the low-detail model's, as the same files named it; null where the region has none
      */
     record Models(@Nullable SkinTexels main, @Nullable SkinTexels lod, @Nullable SkinTexels painted,
-                  io.github.ryukadev.taczspray.region.LayoutKey.Keys layout) {
+                  io.github.ryukadev.taczspray.region.LayoutKey.Keys layout, @Nullable String nearTexture,
+                  @Nullable String farTexture) {
         public Models {
             java.util.Objects.requireNonNull(layout, "layout");
+        }
+
+        /** Where TaCZ binds the texture of that model, as the region's files named it; null where not known. */
+        @Nullable
+        public String texture(boolean lod) {
+            return lod ? farTexture : nearTexture;
         }
 
         /** In the order the textures index them: full detail, low detail, painted by hand. */

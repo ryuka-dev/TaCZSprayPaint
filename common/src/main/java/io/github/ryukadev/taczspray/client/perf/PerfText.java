@@ -9,7 +9,7 @@ import java.util.function.ToDoubleFunction;
 
 /**
  * The lines {@code /taczspray perf} shows, in English only: they are pasted into reports and read by scripts, and the
- * documentation explains each. At most nine.
+ * documentation explains each. At most nine of the meter's, then the regions' and what is under way.
  */
 public final class PerfText {
     /**
@@ -45,6 +45,52 @@ public final class PerfText {
     }
 
     /**
+     * What waits to be composed, and what is under way, now.
+     *
+     * @param reads       finishes waiting to be read
+     * @param textures    textures waiting to be composed
+     * @param handed      of either, handed to composing and not back
+     * @param uploading   textures composed and not all uploaded
+     * @param uploadBytes about how much those take
+     */
+    public record Queue(int reads, int textures, int handed, int uploading, long uploadBytes) {
+    }
+
+    /**
+     * The composing's line: what is under way now, and of the player's own changes of gun those whose paint was made
+     * before, those whose paint could have been there and was not ({@link SwapLog#missed}); of those shown plain, in
+     * time or not, those whose paint was made more than a frame later than it could have been
+     * ({@link SwapLog#lateBy}), and those whose paint was not made at all by the time they were closed
+     * ({@link SwapLog#unmade}).
+     */
+    public static String underWay(Queue q, SwapLog swaps) {
+        int n = 0;
+        int ahead = 0;
+        int could = 0;
+        int missed = 0;
+        int late = 0;
+        int unmade = 0;
+        int putOff = 0;
+        for (int k = 0; k < swaps.size(); k++) {
+            if (!swaps.judged(k)) {
+                continue;
+            }
+            n++;
+            ahead += swaps.ahead(k) ? 1 : 0;
+            could += swaps.could(k) ? 1 : 0;
+            missed += swaps.missed(k) ? 1 : 0;
+            late += swaps.lateBy(k) > 1 ? 1 : 0;
+            unmade += swaps.unmade(k) ? 1 : 0;
+            putOff += swaps.putOff(k) ? 1 : 0;
+        }
+        return "under way: " + q.reads() + " finishes to read, " + q.textures() + " textures to compose, " + q.handed()
+                + " handed over, " + q.uploading() + " to upload (" + (q.uploadBytes() >> 20) + " MB); swaps shown: "
+                + n + ", " + ahead + " composed before, " + could + " could be painted at once, of those " + missed
+                + " were not; " + late + " made to wait, " + unmade + " never painted, " + putOff
+                + " put off for memory or a file";
+    }
+
+    /**
      * @param header     the mod's version and where it runs
      * @param machine    the computer: processor, threads, heap, Java, garbage collector, options
      * @param graphics   the graphics card, shader pack, frame limit
@@ -70,19 +116,45 @@ public final class PerfText {
         out.add(header + "; counting for " + f1(seconds) + " s, " + m.frames() + " frames");
         out.add("machine: " + machine);
         out.add("graphics: " + graphics);
-        out.add("textures: " + textures + "; painted guns drawn plain: " + m.waits(Meter.Wait.GAP)
-                + " times waiting their turn, " + m.waits(Meter.Wait.BUDGET) + " waiting for memory, "
-                + m.waits(Meter.Wait.FAILED) + " with a finish that cannot be drawn, " + m.waits(Meter.Wait.PENDING)
-                + " waiting for their region");
-        out.add("composed: " + m.count(Meter.Seg.COMPOSE) + ", mean " + mean(m, Meter.Seg.COMPOSE) + " ms, max "
+        out.add("textures: " + textures + "; painted guns drawn plain: " + m.waits(Meter.Wait.COMPOSING)
+                + " times being composed, " + m.waits(Meter.Wait.GAP) + " waiting their turn, "
+                + m.waits(Meter.Wait.BUDGET) + " waiting for memory, " + m.waits(Meter.Wait.FAILED)
+                + " with a finish that cannot be drawn, " + m.waits(Meter.Wait.PENDING) + " waiting for their region");
+        // on the render thread: textures made the game's (composed there too only in line); composing's own thread
+        // is the line after
+        out.add("made textures: " + m.count(Meter.Seg.COMPOSE) + ", mean " + mean(m, Meter.Seg.COMPOSE) + " ms, max "
                 + ms(m.mostNanos(Meter.Seg.COMPOSE)) + " ms; mean ms: read " + mean(m, Meter.Seg.READ) + ", prepare "
                 + mean(m, Meter.Seg.PREPARE) + ", draw up " + mean(m, Meter.Seg.DRAW_UP) + ", paint "
                 + mean(m, Meter.Seg.PAINT) + ", image " + mean(m, Meter.Seg.IMAGE) + ", upload "
-                + mean(m, Meter.Seg.UPLOAD) + ", extras " + mean(m, Meter.Seg.EXTRAS));
+                + mean(m, Meter.Seg.UPLOAD) + ", extras " + mean(m, Meter.Seg.EXTRAS)
+                + (m.count(Meter.Seg.SPECULAR) == 0 ? "" : ", specular map " + mean(m, Meter.Seg.SPECULAR)) + "; dropped "
+                + m.count(Meter.Seg.DROPPED) + "; units before the last " + m.count(Meter.Seg.UNIT) + ", mean "
+                + mean(m, Meter.Seg.UNIT) + " ms, max " + ms(m.mostNanos(Meter.Seg.UNIT)) + " ms"
+                + (m.count(Meter.Seg.READ_IN_LINE) == 0 ? "" : "; read in line " + m.count(Meter.Seg.READ_IN_LINE)
+                + ", mean " + mean(m, Meter.Seg.READ_IN_LINE) + " ms"));
+        if (m == Meter.RENDER) {
+            Meter e = Meter.ELSEWHERE;
+            out.add("composing thread: composed " + e.count(Meter.Seg.COMPOSE) + ", mean " + mean(e, Meter.Seg.COMPOSE)
+                    + " ms, max " + ms(e.mostNanos(Meter.Seg.COMPOSE)) + " ms; mean ms: read " + mean(e, Meter.Seg.READ)
+                    + ", prepare " + mean(e, Meter.Seg.PREPARE) + ", draw up " + mean(e, Meter.Seg.DRAW_UP)
+                    + ", paint " + mean(e, Meter.Seg.PAINT) + ", image " + mean(e, Meter.Seg.IMAGE)
+                    + ", specular map " + mean(e, Meter.Seg.SPECULAR) + "; dropped "
+                    + e.count(Meter.Seg.DROPPED) + ", mean " + mean(e, Meter.Seg.DROPPED) + " ms");
+        }
         out.add("moving: " + m.count(Meter.Seg.REPAINT) + " repaints (" + perSecond(m.count(Meter.Seg.REPAINT), seconds)
                 + "/s), mean " + mean(m, Meter.Seg.REPAINT) + " ms; " + m.count(Meter.Seg.REPAINT_UPLOAD)
-                + " uploads, mean " + mean(m, Meter.Seg.REPAINT_UPLOAD) + " ms; shader maps: "
-                + m.count(Meter.Seg.PBR) + ", max " + ms(m.mostNanos(Meter.Seg.PBR)) + " ms");
+                + " uploads, mean " + mean(m, Meter.Seg.REPAINT_UPLOAD) + " ms; shader maps handed over: "
+                + m.count(Meter.Seg.PBR) + ", max " + ms(m.mostNanos(Meter.Seg.PBR)) + " ms, normal maps read: "
+                + m.count(Meter.Seg.NORMAL) + ", max " + ms(m.mostNanos(Meter.Seg.NORMAL)) + " ms");
+        if (m.count(Meter.Seg.TURN) > 0) {
+            out.add("each frame's turn: mean " + mean(m, Meter.Seg.TURN) + " ms, max "
+                    + ms(m.mostNanos(Meter.Seg.TURN)) + " ms");
+        }
+        if (m.sharedCount() > 0) {
+            out.add("drawn from textures they share: " + m.sharedCount() + " of " + m.servedCount()
+                    + "; copied into them in " + m.count(Meter.Seg.PAGE) + " ticks, mean "
+                    + mean(m, Meter.Seg.PAGE) + " ms, max " + ms(m.mostNanos(Meter.Seg.PAGE)) + " ms");
+        }
         long busy = m.busyFrames();
         out.add("render thread: timed work in " + busy + " of " + m.frames() + " frames, mean "
                 + (busy == 0 ? "0" : ms(m.busyNanos() / busy)) + " ms, worst " + ms(m.worstFrameNanos())

@@ -67,6 +67,11 @@ public final class EpochCheck {
         return true;
     }
 
+    /** The next swap of the game's packs throws, as a pack that would not open does ({@link ComposeLife}). */
+    static void failNextSwap() {
+        failSwap = true;
+    }
+
     public static void start() {
         EpochCheck c = new EpochCheck();
         NeoForge.EVENT_BUS.addListener(c::tick);

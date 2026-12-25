@@ -28,37 +28,86 @@ public final class SkinTexels {
      * {@link #with} and are of parts that show only at times. Wear is ranked among the first.
      */
     public final int standing;
-    final int[] x;
-    final int[] y;
-    final int[] face;
-    final int[] owner;
-    final boolean[] shared;
-    final boolean[] hidden;
-    final int[] exposure;
-    private final double[] faces;
-    private final int[] faceAxis;
+    // A gun held once keeps its texels in memory, some ten thousand of them: each number is kept as wide as the file
+    // has it, and no wider. The arrays may be longer than what is these texels' ({@link #standingAlone}).
+    private final char[] x;
+    private final char[] y;
+    /** The face each lies on, counted among the faces of what it came with: see {@link #face(int)}. */
+    private final char[] face;
+    /** The face each borrows from, counted likewise; {@link #NONE} for one that borrows from none. */
+    private final char[] owner;
+    private final boolean[] shared;
+    private final boolean[] hidden;
+    private final byte[] exposure;
+    private final float[] faces;
+    private final byte[] faceAxis;
     /** Which way along its axis each face is turned: the two sides of a part are turned opposite ways. */
     private final boolean[] faceTurned;
+    /** How many of the faces, the first ones, came with the standing texels: the joined ones' are counted from there. */
+    private final int standingFaces;
 
     private static final int FACE = 13;
+    /** The owner of a texel without one, in the file as here. */
+    private static final char NONE = 65535;
 
-    private SkinTexels(int width, int height, int scale, double texelSize, int faceCount, int count, int standing) {
+    private SkinTexels(int width, int height, int scale, double texelSize, int faceCount, int standingFaces, int count,
+                       int standing) {
         this.width = width;
         this.height = height;
         this.scale = scale;
         this.texelSize = texelSize;
         this.count = count;
         this.standing = standing;
-        x = new int[count];
-        y = new int[count];
-        face = new int[count];
-        owner = new int[count];
+        this.standingFaces = standingFaces;
+        x = new char[count];
+        y = new char[count];
+        face = new char[count];
+        owner = new char[count];
         shared = new boolean[count];
         hidden = new boolean[count];
-        exposure = new int[count];
-        faces = new double[faceCount * FACE];
-        faceAxis = new int[faceCount];
+        exposure = new byte[count];
+        faces = new float[faceCount * FACE];
+        faceAxis = new byte[faceCount];
         faceTurned = new boolean[faceCount];
+    }
+
+    /** The first texels of those, in the same arrays. */
+    private SkinTexels(SkinTexels all) {
+        width = all.width;
+        height = all.height;
+        scale = all.scale;
+        texelSize = all.texelSize;
+        count = all.standing;
+        standing = all.standing;
+        standingFaces = all.standingFaces;
+        x = all.x;
+        y = all.y;
+        face = all.face;
+        owner = all.owner;
+        shared = all.shared;
+        hidden = all.hidden;
+        exposure = all.exposure;
+        faces = all.faces;
+        faceAxis = all.faceAxis;
+        faceTurned = all.faceTurned;
+    }
+
+    /**
+     * The gun's texels as it always stands, without those joined on ({@link #with}): what {@code with} was called on,
+     * but in these texels' own arrays, so that keeping both costs no more than keeping these.
+     */
+    public SkinTexels standingAlone() {
+        return standing == count ? this : new SkinTexels(this);
+    }
+
+    /** The face a texel lies on. */
+    private int face(int k) {
+        return k < standing ? face[k] : standingFaces + face[k];
+    }
+
+    /** The face a texel borrows from, or -1. */
+    private int owner(int k) {
+        return owner[k] == NONE ? -1 : k < standing ? owner[k] : standingFaces + owner[k];
     }
 
     /** Reads up to the texture's size: the magic and the version, which must be the ones this mod reads. */
@@ -89,6 +138,16 @@ public final class SkinTexels {
     public static final int FACE_BYTES = FACE * 4 + 1;
     /** A texel's bytes. */
     public static final int TEXEL_BYTES = 10;
+    /**
+     * The most samples a file's texels come to drawn up ({@code count * scale * scale}), each of which costs a
+     * composition about 130 bytes: as many as a file holds texels ({@link RegionLimits#TEXELS}, 2^21). The generator
+     * never draws a texture up past 1024 a side, so a file it writes with {@code scale} above 1 comes to 2^20 at most;
+     * the default gun packs' largest comes to 133,224 (hm50b's far model), about a sixteenth of this. A file from
+     * elsewhere (the region cache on disk) that says more is refused before anything is made: 4096 a side drawn up 8
+     * times would be 2^27 samples, gigabytes. A gun's texels joined with its longer magazines' come to twice this at
+     * most.
+     */
+    public static final int MAX_SAMPLES = RegionLimits.TEXELS;
 
     /** A texel file from anywhere (a resource pack, the region cache): every number in it is checked before use. */
     public static SkinTexels read(InputStream in) throws IOException {
@@ -114,7 +173,11 @@ public final class SkinTexels {
                 || HEAD + (long) faceCount * FACE_BYTES + (long) count * TEXEL_BYTES > available) {
             throw new IOException("bad texel file header");
         }
-        SkinTexels t = new SkinTexels(width, height, scale, texelSize, faceCount, count, count);
+        if ((long) count * scale * scale > MAX_SAMPLES) {
+            throw new IOException("the texels drawn up " + scale + " times come to " + (long) count * scale * scale
+                    + " samples, more than " + MAX_SAMPLES);
+        }
+        SkinTexels t = new SkinTexels(width, height, scale, texelSize, faceCount, faceCount, count, count);
         for (int f = 0; f < faceCount; f++) {
             for (int k = 0; k < FACE; k++) {
                 float v = data.readFloat();
@@ -123,8 +186,8 @@ public final class SkinTexels {
                 }
                 t.faces[f * FACE + k] = v;
             }
-            t.faceAxis[f] = data.readUnsignedByte();
-            if (t.faceAxis[f] > 2) {
+            t.faceAxis[f] = data.readByte();
+            if (t.faceAxis[f] < 0 || t.faceAxis[f] > 2) {
                 throw new IOException("face " + f + " has no axis");
             }
             // where it lies on the texture: on it (a face whose texels are borrowed is looked up there)
@@ -141,16 +204,15 @@ public final class SkinTexels {
             t.faceTurned[f] = t.f(f, 3 + b) * t.f(f, 6 + c) - t.f(f, 3 + c) * t.f(f, 6 + b) > 0;
         }
         for (int k = 0; k < count; k++) {
-            t.x[k] = data.readUnsignedShort();
-            t.y[k] = data.readUnsignedShort();
-            t.face[k] = data.readUnsignedShort();
-            int o = data.readUnsignedShort();
-            t.owner[k] = o == 65535 ? -1 : o;
+            t.x[k] = data.readChar();
+            t.y[k] = data.readChar();
+            t.face[k] = data.readChar();
+            t.owner[k] = data.readChar();
             int flags = data.readUnsignedByte();
             t.shared[k] = (flags & 1) != 0;
             t.hidden[k] = (flags & 2) != 0;
-            t.exposure[k] = data.readUnsignedByte();
-            if (t.x[k] >= width || t.y[k] >= height || t.face[k] >= faceCount || t.owner[k] >= faceCount) {
+            t.exposure[k] = data.readByte();
+            if (t.x[k] >= width || t.y[k] >= height || t.face[k] >= faceCount || t.owner(k) >= faceCount) {
                 throw new IOException("texel " + k + " is outside the texture or names no face");
             }
         }
@@ -162,9 +224,13 @@ public final class SkinTexels {
      * (the longer magazines), which a finish painted by hand paints and a pattern does not. A place on the texture
      * both name stays this one's. The joined texels are not {@link #standing}.
      *
-     * @throws IllegalArgumentException when the two are not of one texture drawn up alike
+     * @throws IllegalArgumentException when the two are not of one texture drawn up alike, or either has texels joined
+     *                                  on already
      */
     public SkinTexels with(SkinTexels more) {
+        if (standing != count || more.standing != more.count) {
+            throw new IllegalArgumentException("texels are joined on once");
+        }
         if (more.width != width || more.height != height || more.scale != scale) {
             throw new IllegalArgumentException("texels of a " + more.width + "x" + more.height + " texture drawn up "
                     + more.scale + " times do not join those of a " + width + "x" + height + " one drawn up " + scale);
@@ -179,15 +245,15 @@ public final class SkinTexels {
                 extra++;
             }
         }
-        int faceCount = faceAxis.length;
-        SkinTexels t = new SkinTexels(width, height, scale, texelSize, faceCount + more.faceAxis.length, count + extra,
-                standing);
-        System.arraycopy(faces, 0, t.faces, 0, faces.length);
-        System.arraycopy(more.faces, 0, t.faces, faces.length, more.faces.length);
-        System.arraycopy(faceAxis, 0, t.faceAxis, 0, faceCount);
-        System.arraycopy(more.faceAxis, 0, t.faceAxis, faceCount, more.faceAxis.length);
-        System.arraycopy(faceTurned, 0, t.faceTurned, 0, faceCount);
-        System.arraycopy(more.faceTurned, 0, t.faceTurned, faceCount, more.faceTurned.length);
+        int own = standingFaces;
+        int joined = more.standingFaces;
+        SkinTexels t = new SkinTexels(width, height, scale, texelSize, own + joined, own, count + extra, standing);
+        System.arraycopy(faces, 0, t.faces, 0, own * FACE);
+        System.arraycopy(more.faces, 0, t.faces, own * FACE, joined * FACE);
+        System.arraycopy(faceAxis, 0, t.faceAxis, 0, own);
+        System.arraycopy(more.faceAxis, 0, t.faceAxis, own, joined);
+        System.arraycopy(faceTurned, 0, t.faceTurned, 0, own);
+        System.arraycopy(more.faceTurned, 0, t.faceTurned, own, joined);
         System.arraycopy(x, 0, t.x, 0, count);
         System.arraycopy(y, 0, t.y, 0, count);
         System.arraycopy(face, 0, t.face, 0, count);
@@ -202,8 +268,8 @@ public final class SkinTexels {
             }
             t.x[at] = more.x[k];
             t.y[at] = more.y[k];
-            t.face[at] = more.face[k] + faceCount;
-            t.owner[at] = more.owner[k] < 0 ? -1 : more.owner[k] + faceCount;
+            t.face[at] = more.face[k];
+            t.owner[at] = more.owner[k];
             t.shared[at] = more.shared[k];
             t.hidden[at] = more.hidden[k];
             t.exposure[at] = more.exposure[k];
@@ -271,8 +337,8 @@ public final class SkinTexels {
         double[] p = new double[3];
         int k = 0;
         for (int t = 0; t < count; t++) {
-            int fa = face[t];
-            int o = owner[t];
+            int fa = face(t);
+            int o = owner(t);
             double u1 = f(fa, 9);
             double v1 = f(fa, 10);
             double u2 = f(fa, 11);
@@ -299,7 +365,7 @@ public final class SkinTexels {
                     s.pos[k * 3 + 2] = p[2];
                     s.axis[k] = axis;
                     s.turned[k] = turned;
-                    s.exposure[k] = exposure[t];
+                    s.exposure[k] = exposure[t] & 0xFF;
                     s.shared[k] = shared[t];
                     s.hidden[k] = hidden[t];
                     k++;

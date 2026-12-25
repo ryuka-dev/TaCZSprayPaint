@@ -45,15 +45,29 @@ final class PbrProbe {
         TaczSpray.LOG.info("[pbr] vanilla texture without one {}: {}", NO_SPECULAR, specular(NO_SPECULAR));
     }
 
+    /** The specular map the shader mod draws this texture with: {@link #standIn} where it was given none. */
+    static Object given(ResourceLocation texture) throws ReflectiveOperationException {
+        return specularTexture("getOrLoadHolder", Minecraft.getInstance().getTextureManager().getTexture(texture)
+                .getId());
+    }
+
+    /** What the shader mod draws a texture without a specular map with. */
+    static Object standIn() throws ReflectiveOperationException {
+        return specularTexture("getHolder", -1);
+    }
+
+    private static Object specularTexture(String how, int gl) throws ReflectiveOperationException {
+        Class<?> manager = Class.forName("net.irisshaders.iris.pbr.texture.PBRTextureManager");
+        Object instance = manager.getField("INSTANCE").get(null);
+        Object holder = manager.getMethod(how, int.class).invoke(instance, gl);
+        Method specularTexture = holder.getClass().getMethod("specularTexture");
+        specularTexture.setAccessible(true);
+        return specularTexture.invoke(holder);
+    }
+
     private static String specular(ResourceLocation texture) {
         try {
-            int gl = Minecraft.getInstance().getTextureManager().getTexture(texture).getId();
-            Class<?> manager = Class.forName("net.irisshaders.iris.pbr.texture.PBRTextureManager");
-            Object instance = manager.getField("INSTANCE").get(null);
-            Object holder = manager.getMethod("getOrLoadHolder", int.class).invoke(instance, gl);
-            Method specularTexture = holder.getClass().getMethod("specularTexture");
-            specularTexture.setAccessible(true);
-            Object specular = specularTexture.invoke(holder);
+            Object specular = given(texture);
             return specular.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(specular))
                     + (specular instanceof net.minecraft.client.renderer.texture.SimpleTexture ? " (read from a file)" : "");
         } catch (ReflectiveOperationException | RuntimeException e) {

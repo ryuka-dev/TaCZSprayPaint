@@ -165,10 +165,14 @@ class RegionServiceTest {
         RegionSource.Ready ready = (RegionSource.Ready) await(a, AK, RegionSource.Ready.class);
         assertEquals(1, count.get());
         assertTrue(ready.models().painted() != ready.models().main(), "the longer magazines are joined on");
+        assertEquals("tacz:textures/gun/uv/ak47.png", ready.models().texture(false),
+                "the texture where TaCZ binds it, as the display names it");
         a.stop();
         RegionService b = service(counting(count));
-        await(b, AK, RegionSource.Ready.class);
+        RegionSource.Ready cached = (RegionSource.Ready) await(b, AK, RegionSource.Ready.class);
         assertEquals(1, count.get(), "the second game takes it from the cache");
+        assertEquals("tacz:textures/gun/uv/ak47.png", cached.models().texture(false),
+                "named the same when taken from the cache");
         assertEquals(1, b.stats().cached());
     }
 
@@ -580,5 +584,48 @@ class RegionServiceTest {
     void noRegionByThatNameFails() throws IOException {
         RegionService a = service(counting(new AtomicInteger()));
         assertInstanceOf(RegionSource.Failed.class, a.get("nothing_full"));
+    }
+
+    @Test
+    void lookingAtARegionDoesNotAskForIt() throws IOException {
+        textures.put("ak47", new byte[]{21});
+        AtomicInteger count = new AtomicInteger();
+        RegionService a = service(counting(count));
+        assertNull(a.peek(AK));
+        assertEquals(-1, a.foundAt(AK));
+        sleep(100);
+        assertNull(a.peek(AK));
+        assertEquals(0, count.get());
+        assertEquals(0, a.stats().known());
+        assertInstanceOf(RegionSource.Failed.class, a.peek("nothing_full"));
+        long before = System.nanoTime();
+        assertInstanceOf(RegionSource.Pending.class, a.get(AK));
+        await(a, AK, RegionSource.Ready.class);
+        assertInstanceOf(RegionSource.Ready.class, a.peek(AK));
+        long found = a.foundAt(AK);
+        assertTrue(found >= before && found <= System.nanoTime(), "found while it was waited for");
+        // another world's wishes forgotten, what was found stays, and one only asked for is asked for no more
+        a.forgetWishes();
+        assertInstanceOf(RegionSource.Ready.class, a.peek(AK));
+        assertEquals(found, a.foundAt(AK));
+    }
+
+    @Test
+    void lookingAtARegionBeingWorkedOutKeepsNoWishForIt() throws IOException {
+        textures.put("ak47", new byte[]{22});
+        AtomicBoolean release = new AtomicBoolean();
+        RegionService a = service((in, cover, work) -> {
+            while (!release.get()) {
+                work.add(RegionWork.Kind.SOLVE, 20_000);
+                sleep(1);
+            }
+            return shipped(in.gun());
+        });
+        assertInstanceOf(RegionSource.Pending.class, a.get(AK));
+        assertInstanceOf(RegionSource.Pending.class, a.peek(AK));
+        a.forgetWishes();
+        assertNull(a.peek(AK), "asked for by nobody any more");
+        assertNull(a.peek(AK), "nor by having been looked at");
+        release.set(true);
     }
 }

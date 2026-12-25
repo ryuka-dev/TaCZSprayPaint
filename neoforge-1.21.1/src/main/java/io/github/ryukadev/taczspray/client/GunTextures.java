@@ -63,12 +63,6 @@ public final class GunTextures {
         Finish finish(ItemStack gun, Holder holder);
 
         /**
-         * Cheap: whether a gun of this finish is known to be drawn with glass or an item inside it. Such a gun has to
-         * be drawn at once, part by part, for those to come after it.
-         */
-        boolean layered(Finish finish);
-
-        /**
          * How a gun of this finish is drawn for this holder, or null to keep TaCZ's own texture: on someone else
          * ({@link Holder.Hands#OTHER}) it is given less room among the textures kept, and a moving finish does not move
          * on.
@@ -77,8 +71,22 @@ public final class GunTextures {
         Drawn drawn(Finish finish, Holder holder, ResourceLocation original, boolean lod);
 
         /** Whether {@link #drawn} would draw it now, for a gun on a display block, which may wait longer. */
-        default boolean ready(Finish finish, ResourceLocation original, boolean lod) {
+        default boolean ready(Finish finish, ResourceLocation original, boolean lod, double distanceSq) {
             return drawn(finish, Holder.NONE, original, lod) != null;
+        }
+
+        /**
+         * {@link #readyAhead} or {@link #ready} (the latter {@code onDisplay}), without the texture TaCZ would draw it
+         * with being known: by the names in the gun pack's files, so that TaCZ, which may not have loaded the gun's
+         * model yet, is not made to load it now.
+         *
+         * @param beyond whether the gun is as far as its low-detail model is drawn at, if it has one
+         * @return null when those names are not to go by: to be asked with TaCZ's own texture
+         */
+        @Nullable
+        default Boolean readyByName(Finish finish, Holder holder, boolean beyond, boolean onDisplay,
+                                    double distanceSq) {
+            return null;
         }
 
         /**
@@ -94,11 +102,6 @@ public final class GunTextures {
         @Override
         public Finish finish(ItemStack gun, Holder holder) {
             return null;
-        }
-
-        @Override
-        public boolean layered(Finish finish) {
-            return false;
         }
 
         @Override
@@ -144,8 +147,11 @@ public final class GunTextures {
     /** One gun being drawn. */
     private static final class Frame {
         final ItemStack gun;
-        /** Whether TaCZ's accelerated drawing was switched off for this gun, to be switched back on after it. */
-        final boolean plain;
+        /**
+         * Whether TaCZ's accelerated drawing was switched off for this gun, to be switched back on after it: from when
+         * it was given a texture that has more drawn after it ({@link #resolve}).
+         */
+        boolean plain;
         /** For whom it is drawn, as the hook that entered it worked out before it did. */
         final Holder holder;
         /** The finish it is drawn with, for that holder; null when it keeps TaCZ's own texture. */
@@ -154,6 +160,8 @@ public final class GunTextures {
         /** What the gun was given when TaCZ last read its texture; null when it kept TaCZ's own. */
         @Nullable
         Drawn last;
+        /** Whether that was for its low-detail model. */
+        boolean far;
         /** Whether it is drawn in the player's own hand in first person. */
         final boolean firstPerson;
         /**
@@ -173,10 +181,9 @@ public final class GunTextures {
         int ours;
         int own;
 
-        Frame(ItemStack gun, boolean plain, Holder holder, @Nullable Finish finish, boolean firstPerson,
+        Frame(ItemStack gun, Holder holder, @Nullable Finish finish, boolean firstPerson,
               boolean beyondLimit, @Nullable Object on) {
             this.gun = gun;
-            this.plain = plain;
             this.holder = holder;
             this.finish = finish;
             this.firstPerson = firstPerson;
@@ -242,15 +249,17 @@ public final class GunTextures {
         Finish finish = finish(gun, holder);
         // asked before anything is done for it: one beyond the limit is drawn as it is, so it is not drawn in layers
         boolean beyond = finish != null && admitted != null && !admitted.getAsBoolean();
-        boolean plain = false;
-        if (finish != null && !beyond && layered(finish)) {
-            plain = Acceleration.off();
-        }
         ItemStack stack = gun == null ? ItemStack.EMPTY : gun;
-        drawing.push(new Frame(stack, plain, holder, finish, firstPerson, beyond, on));
+        drawing.push(new Frame(stack, holder, finish, firstPerson, beyond, on));
         if (watch != null) {
             watch.entered(stack, holder, finish, firstPerson);
         }
+    }
+
+    /** Whether the gun being drawn now is in the player's own hand in first person. */
+    static boolean firstPerson() {
+        Frame frame = drawing.peek();
+        return frame != null && frame.firstPerson;
     }
 
     /** Whether a gun is being drawn now: one that begins now is drawn inside it. */
@@ -298,6 +307,7 @@ public final class GunTextures {
         }
         // whatever it was given before is over: TaCZ is choosing again (the far model first, then the gun's own)
         frame.last = null;
+        frame.far = lod;
         Drawn drawn = null;
         if (original != null && frame.finish != null && !frame.shownPlain) {
             try {
@@ -309,6 +319,10 @@ public final class GunTextures {
             }
         }
         if (drawn != null) {
+            if (drawn.layered() && !frame.plain) {
+                // TaCZ asks for a gun's texture, then draws its model, and asks as it does whether to be accelerated
+                frame.plain = Acceleration.off();
+            }
             frame.ours++;
             if (frame.inMesh) {
                 // never so while shownPlain keeps it TaCZ's own: a regression to be seen in every check
@@ -327,6 +341,17 @@ public final class GunTextures {
             }
         }
         return drawn == null ? original : drawn.texture();
+    }
+
+    /**
+     * The texture of this mod's the gun being drawn now was given for its low-detail model, when there is no more to
+     * how it is drawn; null otherwise.
+     */
+    @Nullable
+    static ResourceLocation far() {
+        Frame frame = drawing.peek();
+        return frame != null && frame.far && !frame.inMesh && frame.last != null && !frame.last.layered()
+                ? frame.last.texture() : null;
     }
 
     /** The gun being drawn now; empty when none is. */
@@ -377,6 +402,36 @@ public final class GunTextures {
             return MeshCase.KEEP;
         }
         return MeshCase.ASK;
+    }
+
+    /** {@link #readyAsDrawn} by the names in the gun pack's files ({@link Source#readyByName}); null: not by those. */
+    @Nullable
+    public static Boolean readyByName(boolean beyond) {
+        Frame frame = drawing.peek();
+        if (frame == null || frame.finish == null || frame.shownPlain) {
+            return false;
+        }
+        try {
+            return source.readyByName(frame.finish, frame.holder, beyond, false, 0);
+        } catch (RuntimeException e) {
+            disable(e);
+            return false;
+        }
+    }
+
+    /** {@link #ready} by the names in the gun pack's files ({@link Source#readyByName}); null: not by those. */
+    @Nullable
+    public static Boolean readyByName(ItemStack gun, Holder holder, boolean beyond, double distanceSq) {
+        Finish finish = finish(gun, holder);
+        if (finish == null) {
+            return false;
+        }
+        try {
+            return source.readyByName(finish, holder, beyond, true, distanceSq);
+        } catch (RuntimeException e) {
+            disable(e);
+            return false;
+        }
     }
 
     /**
@@ -472,15 +527,17 @@ public final class GunTextures {
      * Whether this gun's texture for that model of it is composed and kept, asking for it to be composed when not:
      * TaCZ's display blocks draw a gun the regular way only once its texture is ready ({@link PaintedDisplays}).
      *
-     * @param original TaCZ's own texture for that model
+     * @param original   TaCZ's own texture for that model
+     * @param distanceSq how far the gun is from the camera, squared: the nearer is composed first
      */
-    public static boolean ready(ItemStack gun, Holder holder, @Nullable ResourceLocation original, boolean lod) {
+    public static boolean ready(ItemStack gun, Holder holder, @Nullable ResourceLocation original, boolean lod,
+                                double distanceSq) {
         Finish finish = original == null ? null : finish(gun, holder);
         if (finish == null) {
             return false;
         }
         try {
-            return source.ready(finish, original, lod);
+            return source.ready(finish, original, lod, distanceSq);
         } catch (RuntimeException e) {
             disable(e);
             return false;
@@ -497,15 +554,6 @@ public final class GunTextures {
         } catch (RuntimeException e) {
             disable(e);
             return null;
-        }
-    }
-
-    private static boolean layered(Finish finish) {
-        try {
-            return source.layered(finish);
-        } catch (RuntimeException e) {
-            disable(e);
-            return false;
         }
     }
 

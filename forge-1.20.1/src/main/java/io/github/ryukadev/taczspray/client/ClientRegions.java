@@ -55,7 +55,8 @@ public final class ClientRegions {
     static final String HASHES = "taczspray.dev.regionCheck.hashes";
     /** Development: makes the service fail as given ({@link #faults}). */
     static final String FAIL = "taczspray.dev.regionFail";
-    private static final int PREDICT_EVERY = 10;
+    /** Development: {@code taczspray.dev.predictEvery} ticks, to try reading ahead in every tick. */
+    private static final int PREDICT_EVERY = Math.max(1, Integer.getInteger("taczspray.dev.predictEvery", 10));
 
     private static final AtomicBoolean LOADED = new AtomicBoolean();
     /** How many times TaCZ has read its index of guns afresh: what a world wants is that world's. */
@@ -126,6 +127,23 @@ public final class ClientRegions {
         if (s != null) {
             s.want(region, priority);
         }
+    }
+
+    /** What a region came to so far, without asking for it; null for nothing, asked for by nobody. Render thread. */
+    @Nullable
+    static io.github.ryukadev.taczspray.client.RegionSource.Result peek(String region) {
+        RegionService s = service;
+        if (s == null) {
+            return unsupported == null ? null
+                    : new io.github.ryukadev.taczspray.client.RegionSource.Failed(new IOException(unsupported));
+        }
+        return s.peek(region);
+    }
+
+    /** {@link System#nanoTime} when a region's texels were found; -1 for one that has none so far. For timing. */
+    static long foundAt(String region) {
+        RegionService s = service;
+        return s == null ? -1 : s.foundAt(region);
     }
 
     /** For {@code /taczspray perf}: what the service has done; null before it starts. */
@@ -233,12 +251,12 @@ public final class ClientRegions {
             if (stack.isEmpty() || i == inv.selected) {
                 continue;
             }
-            textures.want(stack, own, Inventory.isHotbarSlot(i) ? RegionService.Priority.DRAWN
-                    : RegionService.Priority.PREDICT);
+            textures.want(stack, own, Inventory.isHotbarSlot(i) ? ComposeQueue.Rank.HOTBAR
+                    : ComposeQueue.Rank.PACK);
         }
         for (ItemStack stack : new ItemStack[]{mc.player.getMainHandItem(), mc.player.getOffhandItem()}) {
             if (!stack.isEmpty()) {
-                textures.want(stack, own, RegionService.Priority.HELD);
+                textures.want(stack, own, ComposeQueue.Rank.HAND);
             }
         }
         if (mc.level != null) {
@@ -251,7 +269,7 @@ public final class ClientRegions {
                 }
                 for (ItemStack stack : new ItemStack[]{other.getMainHandItem(), other.getOffhandItem()}) {
                     if (!stack.isEmpty()) {
-                        textures.want(stack, HeldGuns.holderOf(other, stack), RegionService.Priority.PREDICT);
+                        textures.want(stack, HeldGuns.holderOf(other, stack), ComposeQueue.Rank.AHEAD);
                     }
                 }
             }

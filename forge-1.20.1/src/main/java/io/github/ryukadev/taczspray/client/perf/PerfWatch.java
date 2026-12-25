@@ -168,8 +168,8 @@ public final class PerfWatch {
         if (!SwapLog.RENDER.waiting()) {
             return;
         }
-        boolean unsupported = drawn == null && Meter.RENDER.lastWait() == Meter.Wait.FAILED;
-        SwapLog.RENDER.drawn(gunId(gun), finishKey(finish), drawn != null, unsupported);
+        Meter.Wait wait = drawn == null ? Meter.RENDER.lastWait() : null;
+        SwapLog.RENDER.drawn(gunId(gun), finishKey(finish), drawn != null, wait == Meter.Wait.FAILED, wait);
     }
 
     /**
@@ -213,6 +213,7 @@ public final class PerfWatch {
                 header(), machine(), graphics(), FinishTextures.instance().textures(), PerfWatch::drawSeconds,
                 System.nanoTime()));
         lines.add(PerfText.regions(io.github.ryukadev.taczspray.client.ClientRegions.stats()));
+        lines.add(PerfText.underWay(FinishTextures.instance().queue(), SwapLog.RENDER));
         return lines;
     }
 
@@ -253,17 +254,34 @@ public final class PerfWatch {
     /** Development: every change kept, as a table, when the game ends: the player's own, then others' (W4). */
     private static void dump(Path file) {
         try (PrintWriter out = new PrintWriter(Files.newBufferedWriter(file, StandardCharsets.UTF_8))) {
-            out.println("kind\toutcome\tgun\tknown_ns\tshown_ns\tdone_ns\tplain_frames\tdraw_s");
+            // new columns only ever at the end: scripts read them by place
+            out.println("kind\toutcome\tgun\tknown_ns\tshown_ns\tdone_ns\tplain_frames\tdraw_s\tahead\tcould"
+                    + "\tmissed\tlate_by\tunmade\tput_off\twaited_for\tcould_ns\tregion_ns\tbegan_ns\twork_ns\tmade_ns"
+                    + "\tunits");
             for (SwapLog log : new SwapLog[]{SwapLog.RENDER, SwapLog.OTHERS}) {
+                if (log.written() > log.size()) {
+                    TaczSpray.LOG.warn("The swap log kept the last {} of {} changes: the first are not in {}",
+                            log.size(), log.written(), file);
+                }
                 for (int k = 0; k < log.size(); k++) {
                     out.println(log.kind(k) + "\t" + log.outcome(k) + "\t" + log.gun(k) + "\t" + log.knownAt(k)
                             + "\t" + log.shownAt(k) + "\t" + log.doneAt(k) + "\t" + log.plainFrames(k) + "\t"
-                            + String.format(Locale.ROOT, "%.3f", safeDrawSeconds(log.gun(k))));
+                            + String.format(Locale.ROOT, "%.3f", safeDrawSeconds(log.gun(k))) + "\t" + made(log, k));
                 }
             }
         } catch (IOException | RuntimeException e) {
             TaczSpray.LOG.warn("Could not write the swap log to {}", file, e);
         }
+    }
+
+    /** The columns of how its paint's texture was made; 0 and -1 where that is not known. */
+    private static String made(SwapLog log, int k) {
+        Making m = log.making(k);
+        return (log.ahead(k) ? 1 : 0) + "\t" + (log.could(k) ? 1 : 0) + "\t" + (log.missed(k) ? 1 : 0) + "\t"
+                + log.lateBy(k) + "\t" + (log.unmade(k) ? 1 : 0) + "\t" + (log.putOff(k) ? 1 : 0) + "\t"
+                + (log.waitedFor(k) == null ? "-" : log.waitedFor(k)) + "\t"
+                + log.couldAt(k) + "\t" + (m == null ? "-1\t-1\t-1\t-1\t-1" : m.regionAt() + "\t"
+                + m.began()[Making.COMPOSE] + "\t" + m.work() + "\t" + m.madeAt() + "\t" + m.units());
     }
 
     private static double safeDrawSeconds(String gun) {
