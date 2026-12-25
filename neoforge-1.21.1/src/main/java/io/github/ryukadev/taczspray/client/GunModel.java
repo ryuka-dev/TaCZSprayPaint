@@ -16,10 +16,13 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
+import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
+import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +37,8 @@ final class GunModel {
     /** By the gun's id; on a stage by {@link #mounted}, which is always longer. */
     private static final Map<String, Bounds> BOUNDS = new HashMap<>();
     private static final int MOST_BOUNDS = 512;
+    /** How far a gun is tipped towards the player, in degrees: a little of its top is seen. */
+    private static final float TIP = 12;
     private static boolean measuring;
     /** How deep in drawing a gun for a screen ({@link #draw}): such a gun is never left to TaCZ's cached meshes. */
     private static int drawing;
@@ -43,8 +48,16 @@ final class GunModel {
     private GunModel() {
     }
 
-    /** The model's extent in the item frame pose, in blocks. */
-    private record Bounds(float minX, float maxX, float minY, float maxY, float minZ, float maxZ) {
+    /** How far a gun on a stage reaches from its middle as it is seen there, wherever in its swing it is; in blocks. */
+    private record Seen(float minX, float maxX, float minY, float maxY) {
+    }
+
+    /**
+     * The model's extent in the item frame pose, in blocks.
+     *
+     * @param seen for a gun on a stage; else null
+     */
+    private record Bounds(float minX, float maxX, float minY, float maxY, float minZ, float maxZ, @Nullable Seen seen) {
         float width() {
             return maxX - minX;
         }
@@ -79,16 +92,16 @@ final class GunModel {
     }
 
     /**
-     * The same on a screen's stage: with the model it has in the hand, which TaCZ keeps for guns nearby, and fitted
-     * with what is mounted on it.
+     * The same on a screen's stage: with the model it has in the hand, which TaCZ keeps for guns nearby, and as large
+     * as fits the box, with what is mounted on it, all through the swing of {@link StageGun}.
      *
      * @param mounted {@link #mounted} of it, told once for as long as it stays the same
      */
     static boolean drawNear(GuiGraphics g, ItemStack gun, @Nullable String mounted, float x, float y, float w, float h,
-                            float yaw, float lean) {
+                            float yaw) {
         near = true;
         try {
-            return draw(g, gun, mounted == null ? null : bounds(gun, mounted), x, y, w, h, yaw, lean);
+            return draw(g, gun, mounted == null ? null : bounds(gun, mounted), x, y, w, h, yaw, 0);
         } finally {
             near = false;
         }
@@ -102,6 +115,10 @@ final class GunModel {
         float c = Math.abs((float) Math.cos(Math.toRadians(lean)));
         float s = Math.abs((float) Math.sin(Math.toRadians(lean)));
         float size = Math.min(w / (b.width() * c + b.height() * s), h / (b.width() * s + b.height() * c));
+        Seen seen = b.seen();
+        if (seen != null) {
+            size = Math.min(w / (seen.maxX() - seen.minX()), h / (seen.maxY() - seen.minY()));
+        }
         Minecraft mc = Minecraft.getInstance();
         // what the screen drew so far goes out first; TaCZ's model may leave the matrices changed, so they are put
         // back after it
@@ -115,9 +132,12 @@ final class GunModel {
             pose.translate(x, y, 150);
             // screens count y downwards, models upwards
             pose.scale(size, -size, size);
+            if (seen != null) {
+                pose.translate(-(seen.minX() + seen.maxX()) / 2, -(seen.minY() + seen.maxY()) / 2, 0);
+            }
             // drawn from its side the muzzle is on the left
             pose.mulPose(Axis.ZP.rotationDegrees(-lean));
-            pose.mulPose(Axis.XP.rotationDegrees(12));
+            pose.mulPose(Axis.XP.rotationDegrees(TIP));
             pose.mulPose(Axis.YP.rotationDegrees(yaw));
             pose.translate(-(b.minX() + b.maxX()) / 2, -(b.minY() + b.maxY()) / 2, -(b.minZ() + b.maxZ()) / 2);
             Lighting.setupFor3DItems();
@@ -229,6 +249,7 @@ final class GunModel {
     private static final class Corners implements VertexConsumer {
         /** Spans closer than this share of the whole extent count as touching. */
         private static final float TOUCH = 0.01f;
+        /** Of each: least and most on each axis, then its four corners. */
         private final List<float[]> faces = new ArrayList<>();
         private float[] face;
         private int corners;
@@ -241,7 +262,36 @@ final class GunModel {
             float[] x = run(0);
             float[] y = run(1);
             float[] z = run(2);
-            return x[1] > x[0] && y[1] > y[0] ? new Bounds(x[0], x[1], y[0], y[1], z[0], z[1]) : null;
+            return x[1] > x[0] && y[1] > y[0] ? new Bounds(x[0], x[1], y[0], y[1], z[0], z[1],
+                    near ? seen(x, y, z) : null) : null;
+        }
+
+        /** Of the corners within these spans, turned about their middle as {@link #draw} turns a gun on a stage. */
+        private Seen seen(float[] x, float[] y, float[] z) {
+            float minX = Float.MAX_VALUE;
+            float maxX = -Float.MAX_VALUE;
+            float minY = Float.MAX_VALUE;
+            float maxY = -Float.MAX_VALUE;
+            Vector3f p = new Vector3f();
+            for (int step = -2; step <= 2; step++) {
+                Matrix4f turn = new Matrix4f().rotate(Axis.XP.rotationDegrees(TIP))
+                        .rotate(Axis.YP.rotationDegrees(StageGun.ANGLE + StageGun.SWING * step / 2))
+                        .translate(-(x[0] + x[1]) / 2, -(y[0] + y[1]) / 2, -(z[0] + z[1]) / 2);
+                for (float[] f : faces) {
+                    for (int i = 6; i < f.length; i += 3) {
+                        if (f[i] < x[0] || f[i] > x[1] || f[i + 1] < y[0] || f[i + 1] > y[1]
+                                || f[i + 2] < z[0] || f[i + 2] > z[1]) {
+                            continue;
+                        }
+                        turn.transformPosition(f[i], f[i + 1], f[i + 2], p);
+                        minX = Math.min(minX, p.x);
+                        maxX = Math.max(maxX, p.x);
+                        minY = Math.min(minY, p.y);
+                        maxY = Math.max(maxY, p.y);
+                    }
+                }
+            }
+            return maxX > minX && maxY > minY ? new Seen(minX, maxX, minY, maxY) : null;
         }
 
         /** On one axis: the joined spans with the most faces. */
@@ -280,10 +330,11 @@ final class GunModel {
         public VertexConsumer addVertex(float x, float y, float z) {
             count++;
             if (face == null) {
-                face = new float[]{Float.MAX_VALUE, -Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE,
-                        Float.MAX_VALUE, -Float.MAX_VALUE};
+                face = Arrays.copyOf(new float[]{Float.MAX_VALUE, -Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE,
+                        Float.MAX_VALUE, -Float.MAX_VALUE}, 18);
             }
             float[] v = {x, y, z};
+            System.arraycopy(v, 0, face, 6 + corners * 3, 3);
             for (int a = 0; a < 3; a++) {
                 face[a * 2] = Math.min(face[a * 2], v[a]);
                 face[a * 2 + 1] = Math.max(face[a * 2 + 1], v[a]);
