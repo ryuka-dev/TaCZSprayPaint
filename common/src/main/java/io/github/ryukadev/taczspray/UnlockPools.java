@@ -18,7 +18,7 @@ import java.util.function.Consumer;
 public final class UnlockPools {
     /** Words the commands use where a pool's name goes. */
     public static final Set<String> RESERVED = Set.of("plain", "ten", "admin", "export", "all");
-    public static final UnlockPools NONE = new UnlockPools(Map.of(), Set.of(), null);
+    public static final UnlockPools NONE = new UnlockPools(Map.of(), Set.of(), null, Map.of());
 
     /**
      * A pool, whether its duplicates may give pigment, and what drawing from it costs in credits.
@@ -32,11 +32,14 @@ public final class UnlockPools {
     private final Set<String> empty;
     @Nullable
     private final String missingPlainSeries;
+    private final Map<String, String> bound;
 
-    private UnlockPools(Map<String, Entry> pools, Set<String> empty, @Nullable String missingPlainSeries) {
+    private UnlockPools(Map<String, Entry> pools, Set<String> empty, @Nullable String missingPlainSeries,
+                        Map<String, String> bound) {
         this.pools = Collections.unmodifiableMap(new LinkedHashMap<>(pools));
         this.empty = Set.copyOf(empty);
         this.missingPlainSeries = missingPlainSeries;
+        this.bound = Map.copyOf(bound);
     }
 
     /** Problems are told to {@code problems}, one sentence each: a pool that could be farmed, a pity that never acts. */
@@ -68,7 +71,7 @@ public final class UnlockPools {
                 }
             });
         }
-        return new UnlockPools(pools, empty, offer.plain().missingSeries());
+        return new UnlockPools(pools, empty, offer.plain().missingSeries(), UnlockPool.bound(table));
     }
 
     /** Pigment per credit once everything is had, at the pool's own prices (the cheaper of one and a tenth of ten). */
@@ -122,5 +125,10 @@ public final class UnlockPools {
 
     public Map<String, Entry> all() {
         return pools;
+    }
+
+    /** The looks of the whole finish table that are on one gun only, to that gun, in a pool here or not. */
+    public Map<String, String> bound() {
+        return bound;
     }
 }

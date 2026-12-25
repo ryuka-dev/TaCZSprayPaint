@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.DoubleSupplier;
 
@@ -74,15 +75,17 @@ public final class UnlockDraw {
     }
 
     /**
+     * @param bound   the looks bound to one gun, to that gun: the whole table's ({@link UnlockPools#bound}), not the
+     *                pool's, since what the player has already may come from another
      * @param count   1 or 10 (any count from 1 works; the price is {@code price} for 1, {@code ten_price} for 10, and
      *                {@code price} each otherwise)
      * @param refunds whether the pool's duplicates give pigment at all ({@link FarmCheck})
      * @param random  two numbers per pattern drawn, each from 0 to 1 (1 left out): the grade, then the pattern
      *                within it; one outside is taken as the nearest end
      */
-    public static Result draw(UnlockRecord record, UnlockPool pool, UnlockRules rules, int count, Payment payment,
-                              boolean refunds, DoubleSupplier random) {
-        return draw(record, pool, rules, rules.price(), rules.tenPrice(), count, payment, refunds, true, random);
+    public static Result draw(UnlockRecord record, UnlockPool pool, Map<String, String> bound, UnlockRules rules,
+                              int count, Payment payment, boolean refunds, DoubleSupplier random) {
+        return draw(record, pool, bound, rules, rules.price(), rules.tenPrice(), count, payment, refunds, true, random);
     }
 
     /**
@@ -90,8 +93,9 @@ public final class UnlockDraw {
      * false the pigment each pull gives is in the pulls but not yet in the record, for the caller to add (after
      * telling other mods, which may change it).
      */
-    public static Result draw(UnlockRecord record, UnlockPool pool, UnlockRules rules, long price, long tenPrice,
-                              int count, Payment payment, boolean refunds, boolean payPigment, DoubleSupplier random) {
+    public static Result draw(UnlockRecord record, UnlockPool pool, Map<String, String> bound, UnlockRules rules,
+                              long price, long tenPrice, int count, Payment payment, boolean refunds,
+                              boolean payPigment, DoubleSupplier random) {
         if (count < 1) {
             throw new IllegalArgumentException("count " + count);
         }
@@ -155,7 +159,7 @@ public final class UnlockDraw {
             pulls.add(new Pull(look, grade, fresh, pigment, forced));
             counter = grade >= rules.pity().grade() ? 0 : counter + 1;
             if (fresh) {
-                r = place(r.unlock(look), look, pool);
+                r = place(r.unlock(look), look, bound);
             }
             if (pigment > 0 && payPigment) {
                 r = r.withBalance("pigment", Math.min(UnlockRecord.MOST, r.balance("pigment") + pigment));
@@ -174,15 +178,23 @@ public final class UnlockDraw {
      * a gun in that gun's choice when the gun has none; the player's first one that is not bound as the choice for
      * every gun (the first unlock, or the first after unlocks that were each bound to a gun). A player who chose to see
      * the guns as they are later is not overruled. A player whose guns' choices are full gets none for this gun.
+     *
+     * @param bound the looks bound to one gun, to that gun, of the whole table: a pool knows only its own, and would
+     *              take a bound look another pool gave for the player's first one for every gun
      */
-    public static UnlockRecord place(UnlockRecord r, String look, UnlockPool pool) {
-        String gun = pool.boundGuns().get(look);
+    public static UnlockRecord place(UnlockRecord r, String look, Map<String, String> bound) {
+        String gun = bound.get(look);
         if (gun != null) {
             return r.guns().containsKey(gun) || r.guns().size() >= UnlockRecord.MAX_GUNS ? r
                     : r.withGun(gun, new UnlockRecord.Look(look));
         }
-        boolean first = r.unlocked().stream().allMatch(l -> l.equals(look) || pool.boundGuns().containsKey(l));
+        boolean first = r.unlocked().stream().allMatch(l -> l.equals(look) || bound.containsKey(l));
         return r.fallback() != null || !first ? r : r.withFallback(new UnlockRecord.Look(look));
+    }
+
+    /** The same, what is bound taken from {@code every}: a pool of every look of the table, at any grade. */
+    public static UnlockRecord place(UnlockRecord r, String look, UnlockPool every) {
+        return place(r, look, every.boundGuns());
     }
 
     /** A random number as a draw takes it: from 0 to just under 1 (NaN as 0). */

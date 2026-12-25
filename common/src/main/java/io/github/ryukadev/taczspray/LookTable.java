@@ -274,8 +274,7 @@ public final class LookTable {
                 grade.merge(e.look(), e.grade(), Math::min);
             }
         }
-        Map<String, String> bound = UnlockPool.of("look", table, new FinishTable.Pool(null, ANY_GRADE), p -> { })
-                .boundGuns();
+        Map<String, String> bound = UnlockPool.bound(table);
         Map<String, Entry> looks = new LinkedHashMap<>();
         Set<String> onTable = new TreeSet<>();
         boolean[] anyOnPack = {false};
@@ -324,8 +323,6 @@ public final class LookTable {
         }
         return out;
     }
-
-    private static final double[] ANY_GRADE = {1, 1, 1, 1, 1};
 
     static double mostCommonWear(Iterable<FinishTable.Entry> rows) {
         Map<Long, Integer> count = new TreeMap<>();

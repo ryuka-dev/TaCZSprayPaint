@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray;
 
 import java.math.BigInteger;
+import java.util.Map;
 
 /**
  * What pigment buys, unlock mode: credits at the owner's rate, or a pattern of the player's choice at its grade's price.
@@ -67,8 +68,10 @@ public final class Exchange {
     /**
      * @param pool a pool patterns may be chosen from: the plain pool, or a series whose file allows it (the caller
      *             decides which)
+     * @param bound the looks bound to one gun, to that gun, of the whole table ({@link UnlockPools#bound})
      */
-    public static Result toPattern(UnlockRecord r, UnlockRules rules, UnlockPool pool, String look) {
+    public static Result toPattern(UnlockRecord r, UnlockRules rules, UnlockPool pool, Map<String, String> bound,
+                                   String look) {
         if (!rules.patternExchange()) {
             return new Refused(Refusal.OFF);
         }
@@ -87,6 +90,6 @@ public final class Exchange {
         if (paid == null) {
             return new Refused(Refusal.PIGMENT);
         }
-        return new Done(UnlockDraw.place(paid.unlock(look), look, pool), price, 0);
+        return new Done(UnlockDraw.place(paid.unlock(look), look, bound), price, 0);
     }
 }

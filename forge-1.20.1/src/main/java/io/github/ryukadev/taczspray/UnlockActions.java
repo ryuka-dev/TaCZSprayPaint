@@ -48,8 +48,8 @@ public final class UnlockActions {
         UnlockDraw.Result[] result = new UnlockDraw.Result[1];
         DrawRandom.Stream random = DrawRandom.next();
         Optional<Bank.Change> done = Bank.change(player.getUUID(), r -> {
-            result[0] = UnlockDraw.draw(r, entry.pool(), rules, prices.price(), prices.tenPrice(), count,
-                    UnlockDraw.Payment.CREDITS, entry.refunds(), false, random);
+            result[0] = UnlockDraw.draw(r, entry.pool(), pools.bound(), rules, prices.price(), prices.tenPrice(),
+                    count, UnlockDraw.Payment.CREDITS, entry.refunds(), false, random);
             return result[0] instanceof UnlockDraw.Done d ? d.record() : r;
         });
         if (done.isEmpty()) {
@@ -94,6 +94,7 @@ public final class UnlockActions {
     }
 
     public static UnlockOutcome toPattern(ServerPlayer player, String look) {
+        UnlockPools pools = FinishTables.pools();
         UnlockPool from = choosableFrom(look);
         if (from == null) {
             return new Refused("taczspray.unlock.exchange.not_here", List.of(new Look(look)));
@@ -101,7 +102,7 @@ public final class UnlockActions {
         UnlockRules rules = FinishTables.unlock();
         Exchange.Result[] result = new Exchange.Result[1];
         Optional<Bank.Change> done = Bank.change(player.getUUID(), r -> {
-            result[0] = Exchange.toPattern(r, rules, from, look);
+            result[0] = Exchange.toPattern(r, rules, from, pools.bound(), look);
             return result[0] instanceof Exchange.Done d ? d.record() : r;
         });
         if (done.isEmpty()) {

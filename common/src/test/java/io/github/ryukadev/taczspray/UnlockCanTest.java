@@ -116,4 +116,16 @@ class UnlockCanTest {
         r = ((UnlockCan.Done) use(r.withFallback(null), "plainy", null, 1, table, pools)).record();
         assertNull(r.fallback());
     }
+
+    /** A painted finish from the plain pool, then the first pattern from a series that does not have it. */
+    @Test
+    void aSeriesTakesALookOfAnotherPoolThatIsBoundToOneGunAsSuch() {
+        FinishTable table = table(entry("tacz:ak47", "plainx", 1), entry("tacz:m4a1", "plainx", 1),
+                entry("tacz:ak47", "solo", 5));
+        Series series = new Series("metal", Map.of(), Set.of("plainx"), null);
+        UnlockPools pools = pools(table, List.of(series), new ArrayList<>());
+        UnlockRecord r = UnlockRecord.empty(ME).unlock("solo");
+        r = ((UnlockCan.Done) use(r, null, "metal", 1, table, pools)).record();
+        assertEquals(new UnlockRecord.Look("plainx"), r.fallback());
+    }
 }
