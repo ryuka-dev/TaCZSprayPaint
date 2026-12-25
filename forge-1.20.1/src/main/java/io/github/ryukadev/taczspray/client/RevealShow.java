@@ -1,7 +1,6 @@
 package io.github.ryukadev.taczspray.client;
 
 import io.github.ryukadev.taczspray.ResultLine;
-import io.github.ryukadev.taczspray.net.RevealMessage;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -10,9 +9,8 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.item.ItemStack;
 
-import java.util.ArrayList;
+import javax.annotation.Nullable;
 import java.util.List;
 
 /**
@@ -40,40 +38,49 @@ public final class RevealShow {
     private static final int GOLD = 0xF2C14E;
     private static final int STAGE_W = 300;
     private static final int STAGE_H = 96;
+    private static final int UNDER = 0x9A9A9A;
+    private static final int SAID = 0xB4B4B4;
 
-    /** Draws the gun on the stage: its middle, the room it has, and which way it is turned. */
-    interface OnStage {
-        void draw(GuiGraphics g, float x, float y, float w, float h, float yaw);
+    /** Draws what stands for a finish as a square. */
+    interface Picture {
+        void draw(GuiGraphics g, int x, int y, int size);
     }
 
-    private final List<RevealMessage.Cell> reel;
+    record Cell(String name, int grade, Picture picture) {
+    }
+
+    /**
+     * Draws the gun on the stage: its middle, the room it has, and which way it is turned. What it gives back is said
+     * under the gun; null for nothing.
+     */
+    interface OnStage {
+        @Nullable
+        String draw(GuiGraphics g, float x, float y, float w, float h, float yaw);
+    }
+
+    private final List<Cell> reel;
     private final int winAt;
     private final double land;
     private final int grade;
-    private final List<Preview> previews = new ArrayList<>();
-    /** The gun as each cell's finish would have it, for the cells shown by the gun itself; empty for the others. */
-    private final List<ItemStack> shown = new ArrayList<>();
-    private final List<String> names = new ArrayList<>();
     private final float power;
     private final long reelMs;
     private final long landedAt;
     private final long revealAt;
     private final long textAt;
-    private final long start = Util.getMillis();
+    private long start = Util.getMillis();
     private int ticks = -1;
     private boolean landed;
     private boolean twinkled;
 
     /**
-     * @param gun   the gun that cells of finishes shown by a gun show
      * @param reel  the cells it scrolls past; one alone is shown at once
      * @param winAt the cell it stops on
      * @param land  how far from that cell's middle the marker stops, as a share of a cell
      * @param grade of the finish that was got: the stage's colour, and the landing's sound
      * @param u     0 to 1: how long it takes and how it ends, from a crisp stop to a long creep
      */
-    RevealShow(ItemStack gun, List<RevealMessage.Cell> reel, int winAt, double land, int grade, float u) {
-        this.reel = reel;
+    RevealShow(List<Cell> reel, int winAt, double land, int grade, float u) {
+        this.reel = List.copyOf(reel);
         this.winAt = winAt;
         this.land = land;
         this.grade = grade;
@@ -83,26 +90,26 @@ public final class RevealShow {
         landedAt = DIM_MS + reelMs;
         revealAt = landedAt + 150;
         textAt = revealAt + 300;
-        for (RevealMessage.Cell c : reel) {
-            Preview preview = ClientCatalog.preview(c.id(), c.look());
-            previews.add(preview);
-            shown.add(preview.drawsGun() ? Preview.carrying(gun, c.id(), c.look(), c.grade()) : ItemStack.EMPTY);
-            names.add(ClientCatalog.lookName(c.look()).getString());
-        }
     }
 
-    /** The gun the winning cell is shown by; empty when it is shown by a picture. */
-    ItemStack winnersGun() {
-        return shown.get(winAt);
-    }
-
-    String winnersName() {
-        return names.get(winAt);
+    /** What the cell it stops on is called. */
+    String winner() {
+        return reel.get(winAt).name();
     }
 
     /** Milliseconds since it began. A screen asks once a frame and draws all of it as of then. */
     long elapsed() {
         return Util.getMillis() - start;
+    }
+
+    /** Goes on from where the reel has stopped, and the finish grows onto its stage; nothing once it has. */
+    void skip() {
+        start = Math.min(start, Util.getMillis() - revealAt);
+    }
+
+    /** Whether the reel stands still on what was got. */
+    public boolean stopped() {
+        return elapsed() >= landedAt;
     }
 
     /** Whether the finish has begun to grow onto its stage by then. */
@@ -164,12 +171,12 @@ public final class RevealShow {
     private void drawCell(GuiGraphics g, int i, int x, int y, int size, boolean named) {
         int colour = ResultLine.gradeColour(reel.get(i).grade());
         g.fill(x - 1, y - 1, x + size + 1, y + size + 1, opaque(0x000000));
-        previews.get(i).draw(g, shown.get(i), x, y, size);
+        reel.get(i).picture().draw(g, x, y, size);
         int bar = size >= 50 ? 5 : 3;
         g.fill(x, y + size - bar, x + size, y + size, opaque(colour));
         if (named) {
             Font font = Minecraft.getInstance().font;
-            String name = fit(font, names.get(i), size - 6);
+            String name = fit(font, reel.get(i).name(), size - 6);
             g.drawString(font, name, x + 4, y + 3, 0xFFFFFF, true);
         }
     }
@@ -183,8 +190,12 @@ public final class RevealShow {
         return font.plainSubstrByWidth(s, Math.max(0, width - font.width(more))) + more;
     }
 
-    /** Once {@link #onStage}: rings of the grade's colour, and the winning cell growing into the stage. */
-    void drawStage(GuiGraphics g, long t, int width, int ry, OnStage gun) {
+    /**
+     * Once {@link #onStage}: rings of the grade's colour, and the winning cell growing into the stage.
+     *
+     * @param under written in the stage's corner under the gun, which makes room for it; null for nothing
+     */
+    void drawStage(GuiGraphics g, long t, int width, int ry, @Nullable OnStage gun, @Nullable String under) {
         int colour = ResultLine.gradeColour(grade);
         int cx = width / 2;
         int cy = ry + REEL_H / 2;
@@ -206,11 +217,22 @@ public final class RevealShow {
         g.fill(x, y, x + sw, y + sh, opaque(BACKGROUND));
         int swatch = sh - 12;
         drawCell(g, winAt, x + 6, y + 6, swatch, false);
-        if (p > 0.6f) {
+        if (p > 0.6f && gun != null) {
             int gx = x + 6 + swatch + (sw - swatch - 6) / 2;
             float yaw = (float) Math.sin((t - revealAt) / 1100.0) * 28;
             g.enableScissor(x, y, x + sw, y + sh);
-            gun.draw(g, gx, cy, sw - swatch - 30, sh - 20, yaw);
+            if (under == null) {
+                gun.draw(g, gx, cy, sw - swatch - 30, sh - 20, yaw);
+            } else {
+                String said = gun.draw(g, gx, cy - 4, sw - swatch - 30, sh - 24, yaw);
+                Font font = Minecraft.getInstance().font;
+                if (said != null) {
+                    said = fit(font, said, sw - swatch - 17);
+                    g.drawString(font, said, gx - font.width(said) / 2, y + sh - 24, SAID, true);
+                }
+                String name = fit(font, under, sw - swatch - 17);
+                g.drawString(font, name, x + sw - 5 - font.width(name), y + sh - 12, UNDER, true);
+            }
             g.disableScissor();
         }
     }

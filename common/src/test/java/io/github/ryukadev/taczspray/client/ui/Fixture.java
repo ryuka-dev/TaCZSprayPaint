@@ -147,7 +147,7 @@ final class Fixture {
         };
     }
 
-    private List<Got> pulls() {
+    List<Got> pulls() {
         List<Got> out = new ArrayList<>();
         for (JsonElement e : json.getAsJsonArray("pulls")) {
             JsonObject o = e.getAsJsonObject();

@@ -13,17 +13,26 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 
 /**
- * What the player got in unlock mode, told to them in the chat: from a can or a case, a line for each finish; and what
- * a draw or an exchange came to when no screen is open to show it. Game thread.
+ * What the player got in unlock mode, told to them: from a can or a case, on {@link UnlockResultScreen} where
+ * it can open; and in the chat what a draw or an exchange came to when no screen is open to show it. Game thread.
  */
 public final class CanResults {
     private CanResults() {
     }
 
+    /** On a screen of its own, unless another is open that it would close; then in the chat. */
     public static void show(UnlockWire.CanResult result) {
-        for (UnlockWire.Pull p : result.pulls()) {
-            say(line(p));
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null && mc.player.isAlive() && (mc.screen == null || mc.screen instanceof FinishesScreen)) {
+            UnlockResultScreen.open(result.pool(), result.pulls(), true, mc.screen);
+        } else {
+            tell(result.pulls());
         }
+    }
+
+    /** In the chat, a line for each. */
+    static void tell(List<UnlockWire.Pull> pulls) {
+        pulls.forEach(p -> say(line(p)));
     }
 
     /** What a request that spends came to: asked from a screen that has closed since. */
@@ -44,7 +53,7 @@ public final class CanResults {
                     say(Component.translatable("taczspray.unlock.exchanged_credits", e.pigment(),
                             currency(Wallet.PIGMENT), e.seen(), currency(Wallet.CREDITS)));
                 } else {
-                    reply.pulls().forEach(p -> say(line(p)));
+                    tell(reply.pulls());
                 }
             }
         }

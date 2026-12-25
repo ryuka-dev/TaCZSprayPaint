@@ -12,6 +12,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The reveal after a spray: the screen dims and a reel of finishes scrolls, easing out over six to seven and a half
@@ -37,6 +41,8 @@ public final class RevealScreen extends Screen {
 
     private final RevealMessage reveal;
     private final RevealShow show;
+    /** The gun the winning cell is shown by; empty when it is shown by a picture. */
+    private ItemStack winnersGun = ItemStack.EMPTY;
     private int lastHurt = -1;
     private final HeldKeys held = HeldKeys.now();
 
@@ -44,8 +50,22 @@ public final class RevealScreen extends Screen {
         super(Component.translatable("taczspray.reveal.title"));
         this.reveal = reveal;
         // how long it takes and how it ends is only the show, so drawn here; the reel and where it stops are the server's
-        show = new RevealShow(reveal.gun(), reveal.reel(), reveal.winAt(), reveal.land(), reveal.won().grade(),
-                (float) Math.random());
+        show = new RevealShow(cells(reveal), reveal.winAt(), reveal.land(), reveal.won().grade(), (float) Math.random());
+    }
+
+    private List<RevealShow.Cell> cells(RevealMessage reveal) {
+        List<RevealShow.Cell> cells = new ArrayList<>();
+        for (RevealMessage.Cell c : reveal.reel()) {
+            Preview preview = ClientCatalog.preview(c.id(), c.look());
+            ItemStack gun = preview.drawsGun() ? Preview.carrying(reveal.gun(), c.id(), c.look(), c.grade())
+                    : ItemStack.EMPTY;
+            if (cells.size() == reveal.winAt()) {
+                winnersGun = gun;
+            }
+            cells.add(new RevealShow.Cell(ClientCatalog.lookName(c.look()).getString(), c.grade(),
+                    (g, x, y, size) -> preview.draw(g, gun, x, y, size)));
+        }
+        return cells;
     }
 
     @Override
@@ -60,8 +80,8 @@ public final class RevealScreen extends Screen {
      */
     private void wantWinner() {
         FinishTextures.instance().want(reveal.gun(), Holder.NONE, ComposeQueue.Rank.SCREEN);
-        if (!show.winnersGun().isEmpty()) {
-            FinishTextures.instance().want(show.winnersGun(), Holder.NONE, ComposeQueue.Rank.SCREEN);
+        if (!winnersGun.isEmpty()) {
+            FinishTextures.instance().want(winnersGun, Holder.NONE, ComposeQueue.Rank.SCREEN);
         }
     }
 
@@ -166,7 +186,10 @@ public final class RevealScreen extends Screen {
             // above the reel's names: text sits a little in front of the fills drawn at the same depth
             g.pose().pushPose();
             g.pose().translate(0, 0, 100);
-            show.drawStage(g, t, width, ry, (on, x, y, w, h, yaw) -> GunModel.draw(on, reveal.gun(), x, y, w, h, yaw));
+            show.drawStage(g, t, width, ry, (on, x, y, w, h, yaw) -> {
+                GunModel.draw(on, reveal.gun(), x, y, w, h, yaw);
+                return null;
+            }, null);
             if (show.told(t)) {
                 drawText(g, ry);
             }
@@ -184,7 +207,7 @@ public final class RevealScreen extends Screen {
         g.fill(cx - back / 2, ry + 94, cx + back / 2, hintY(ry) + 12, 0xB0000000);
         // twice the size, unless that is too wide (a long name in some languages); then cut if still too wide
         int room = width - 16;
-        String title = show.winnersName();
+        String title = show.winner();
         int scale = font.width(title) * 2 <= room ? 2 : 1;
         title = RevealShow.fit(font, title, room / scale);
         g.pose().pushPose();
