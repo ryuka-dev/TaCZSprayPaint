@@ -83,6 +83,7 @@ class AheadServiceTest {
     private long onDisk = 1 << 30;
     private long parked = 1 << 20;
     private long othersMost = Long.MAX_VALUE / 2;
+    private Path last;
     private Supplier<RegionStore> loop;
     private RegionStore store;
 
@@ -179,6 +180,7 @@ class AheadServiceTest {
     }
 
     private RegionService service(Path cache) {
+        last = last == null ? dir.resolve("last-guns.txt") : last;
         RegionService.Events events = new RegionService.Events() {
             @Override
             public void changed(String region) {
@@ -209,7 +211,7 @@ class AheadServiceTest {
                     }
                     return System.currentTimeMillis();
                 }, () -> generates),
-                new RegionService.Ahead(gate, new LastGuns(dir.resolve("last-guns.txt"), Set.copyOf(OWN)),
+                new RegionService.Ahead(gate, new LastGuns(last, Set.copyOf(OWN)),
                         () -> pack.files.keySet().stream().filter(f -> f.startsWith("pack:display/guns/"))
                                 .map(f -> f.replace("display/guns/", "").replace(".json", "")).toList(),
                         () -> threads, onDisk, parked, loop));
@@ -1032,16 +1034,41 @@ class AheadServiceTest {
     }
 
     @Test
-    void thoseOfTheLastGameComeBeforeTheOthers() {
+    void thoseOfTheLastGameComeBeforeTheOthers() throws InterruptedException {
         RegionService a = service();
         ready(a, region("ai_awp"));
         ready(a, region("m16a1"));
         a.stop();
+        assertTrue(a.awaitStopped(10_000));
         gen.done.clear();
         RegionService b = service(dir.resolve("another"));
         open(b, "ak47", "m4a1", "m16a1", "ai_awp");
         over(b);
         assertEquals(List.of("ai_awp", "m16a1", "ak47", "m4a1"), gen.done, "then the smallest first");
+    }
+
+    /** Which guns are asked for is written down after the region was looked for, and whatever comes of that. */
+    @Test
+    void writingDownWhatIsAskedForIsInNoRegionsWay() throws InterruptedException {
+        AtomicInteger before = new AtomicInteger();
+        pack.fault = path -> {
+            if (Thread.currentThread().getName().equals("taczspray-region-io") && Files.exists(last)) {
+                before.incrementAndGet();
+            }
+            return null;
+        };
+        RegionService s = service();
+        ready(s, region("ak47"));
+        s.stop();
+        assertTrue(s.awaitStopped(10_000));
+        assertTrue(Files.exists(last));
+        assertEquals(0, before.get(), "while its files were looked at");
+
+        // a file in no folder has the writing fail as it never should
+        last = Path.of("last-guns-of-no-folder.txt");
+        RegionService next = service(dir.resolve("another"));
+        ready(next, region("m4a1"));
+        assertEquals(List.of(), warnings);
     }
 
     /** Development: the list is gone through again and again, each time with nothing kept. */

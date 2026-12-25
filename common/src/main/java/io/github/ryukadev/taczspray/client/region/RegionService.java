@@ -691,19 +691,32 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                     continue;
                 }
                 try {
-                    if (ahead != null && en.target.display() == null) {
-                        ahead.last().asked(en.target.gun());
-                    }
                     resolve(en);
                 } catch (Throwable t) {
                     // whatever went wrong costs this region, for this epoch, and the thread goes on
                     bindFailure(en, s.epoch().now(), null, "could not be looked for: " + t, null);
                     s.events().warn("region " + en.region + ": " + t);
                 }
+                noteAsked(en);
             } catch (Throwable t) {
                 // even what handles a failure may fail (short of memory): the thread is never lost
                 pause();
             }
+        }
+    }
+
+    /**
+     * Notes what is asked for, which the next game works out first: once the region was looked for, so that neither the
+     * writing nor a fault in it is in the region's way.
+     */
+    private void noteAsked(Entry en) {
+        if (ahead == null || en.target.display() != null) {
+            return;
+        }
+        try {
+            ahead.last().asked(en.target.gun());
+        } catch (Throwable t) {
+            // the next game begins with another gun
         }
     }
 
