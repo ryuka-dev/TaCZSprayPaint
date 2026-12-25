@@ -51,7 +51,7 @@ import java.util.function.Supplier;
  * <p>Only the generator's refusal of a gun's files is kept as a reason it has no region. A file that could not be read,
  * one past a limit as it was read, a lack of memory, a region given up: none of these is kept on disk.
  */
-public final class RegionService implements RegionSource {
+public final class RegionService implements RegionSource, RegionBake.Room {
     /** How much a region is wanted, least first. */
     public enum Priority {
         /** Worked out ahead, for guns that may come. Only while {@link Settings#prewarmAllowed} says. */
@@ -1103,7 +1103,27 @@ public final class RegionService implements RegionSource {
         }
     }
 
-    private boolean alone(Job job) {
+    /** Room for a region worked out beside this service's own ({@link RegionBake}), in the same book. */
+    @Override
+    public boolean reserve(long bytes, boolean first) {
+        synchronized (lock) {
+            if (reserved + bytes > s.heap().room() && !(first && alone(null))) {
+                return false;
+            }
+            reserved += bytes;
+            return true;
+        }
+    }
+
+    @Override
+    public void release(long bytes) {
+        synchronized (lock) {
+            reserved -= bytes;
+            lock.notifyAll();
+        }
+    }
+
+    private boolean alone(@Nullable Job job) {
         for (Job a : alive) {
             if (a != job && a.reserved > 0) {
                 return false;

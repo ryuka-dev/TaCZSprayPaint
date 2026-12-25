@@ -53,13 +53,30 @@ public final class OverrideFiles {
     public synchronized OverrideFile.Gun of(String gun) {
         long now = epoch.getAsLong();
         if (guns == null || readIn != now) {
-            guns = read();
+            guns = read(said);
             readIn = now;
         }
         return guns.get(gun);
     }
 
-    private Map<String, OverrideFile.Gun> read() {
+    /**
+     * Whether the files say something else now than what is in use since they were read: a player's game, which reads
+     * them as it starts, would then ask for other regions than this one does. Reads them again and says nothing.
+     */
+    public synchronized boolean stale() {
+        if (guns == null || readIn != epoch.getAsLong()) {
+            return false;   // read afresh before anything is made of them
+        }
+        return !rules(guns).equals(rules(read(why -> { })));
+    }
+
+    private static Map<String, String> rules(Map<String, OverrideFile.Gun> guns) {
+        Map<String, String> out = new HashMap<>();
+        guns.forEach((gun, says) -> out.put(gun, says.rules()));
+        return out;
+    }
+
+    private Map<String, OverrideFile.Gun> read(Consumer<String> said) {
         TreeSet<Path> files = new TreeSet<>();
         try (DirectoryStream<Path> in = Files.newDirectoryStream(dir, "*.json")) {
             in.forEach(files::add);

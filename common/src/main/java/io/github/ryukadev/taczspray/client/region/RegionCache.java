@@ -16,6 +16,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileSystemException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -29,6 +30,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
@@ -300,6 +302,35 @@ public final class RegionCache implements RegionStore {
         }
     }
 
+    /**
+     * The bytes of what is kept under {@code key}, as they are on disk.
+     *
+     * @throws IOException when it is not kept
+     */
+    byte[] raw(String key, boolean refusal) throws IOException {
+        return Files.readAllBytes(file(key, refusal ? FAILED : REGION));
+    }
+
+    /** Deletes what is kept under any other key. */
+    void keepOnly(Set<String> keys) {
+        if (!usable()) {
+            return;
+        }
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*{" + REGION + "," + FAILED + "}")) {
+            for (Path f : files) {
+                String name = f.getFileName().toString();
+                if (!keys.contains(name.substring(0, name.lastIndexOf('.')))) {
+                    long bytes = sizeOf(f);
+                    if (delete(f)) {
+                        size.addAndGet(-bytes);
+                    }
+                }
+            }
+        } catch (IOException | DirectoryIteratorException e) {
+            // it stays, and only takes room
+        }
+    }
+
     /** The bytes the kept regions take, as counted when the directory was looked through and since. */
     public long size() {
         open();
@@ -334,7 +365,8 @@ public final class RegionCache implements RegionStore {
         }
     }
 
-    private static void move(Path temp, Path f) throws IOException {
+    /** Puts a file in the place of another, at once where the disk can. */
+    static void move(Path temp, Path f) throws IOException {
         try {
             Files.move(temp, f, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException e) {
