@@ -71,8 +71,8 @@ public record UnlockRules(boolean craftCans, boolean duplicates, long price, lon
         pigmentNames = Collections.unmodifiableMap(new LinkedHashMap<>(pigmentNames));
     }
 
-    private static final Pattern LANGUAGE = Pattern.compile("\\*|[a-z0-9_]{2,16}");
-    private static final int LONGEST_NAME = 32;
+    static final Pattern LANGUAGE = Pattern.compile("\\*|[a-z0-9_]{2,16}");
+    static final int LONGEST_NAME = 32;
 
     /**
      * The rules from the file's values, keyed as the file has them under {@code [unlock]} ({@code "price"},
@@ -232,7 +232,7 @@ public record UnlockRules(boolean craftCans, boolean duplicates, long price, lon
         return null;
     }
 
-    private static boolean printable(String name) {
+    static boolean printable(String name) {
         return name.codePoints().noneMatch(c -> Character.isISOControl(c) || c == '§'
                 || Character.getType(c) == Character.FORMAT);
     }

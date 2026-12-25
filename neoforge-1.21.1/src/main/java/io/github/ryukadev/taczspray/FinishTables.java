@@ -61,6 +61,9 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     private static volatile UnlockHooks hooks = UnlockHooks.DEFAULT;
     /** The unlock-mode pools, with the rules: worked out at every load, used only in unlock mode. */
     private static volatile UnlockPools pools = UnlockPools.NONE;
+    /** The rules and the pools as clients are told them, once for each {@link #pools}. Server thread only. */
+    private static byte[] rulesBytes = new byte[0];
+    private static UnlockPools rulesOf = UnlockPools.NONE;
     /** What was wrong with them, told when the world is in unlock mode (a spray-mode owner need not hear it). */
     private static volatile List<String> poolProblems = List.of();
     /** The owner's finishes on their way to each player. Server thread only. */
@@ -149,14 +152,23 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     private static Object reportedTable;
     private static Object reportedOffer;
 
-    private static void tableTooLarge(String problem) {
+    private static void tooLarge(List<String> problems) {
         Object table = UnlockSync.table();
-        if (table == reportedTable && offer == reportedOffer) {
+        if (problems.isEmpty() || table == reportedTable && offer == reportedOffer) {
             return;
         }
         reportedTable = table;
         reportedOffer = offer;
-        TaczSpray.LOG.error("Unlock mode: {} (told again after a reload)", problem);
+        problems.forEach(p -> TaczSpray.LOG.error("Unlock mode: {} (told again after a reload)", p));
+    }
+
+    private static byte[] rulesBytes() {
+        UnlockPools now = pools;
+        if (rulesOf != now) {
+            rulesBytes = RulesWire.encode(unlock, now);
+            rulesOf = now;
+        }
+        return rulesBytes;
     }
 
     @SubscribeEvent
@@ -168,12 +180,15 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
             UnlockSync.reloaded();
         }
         double[] bands = now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers();
-        if (WorldMode.current() == Mode.UNLOCK && UnlockSync.tableProblem() != null) {
-            tableTooLarge(UnlockSync.tableProblem() + CatalogMessage.NO_TABLE);
+        boolean unlockMode = WorldMode.current() == Mode.UNLOCK;
+        List<String> problems = new ArrayList<>();
+        if (unlockMode && UnlockSync.tableProblem() != null) {
+            problems.add(UnlockSync.tableProblem() + CatalogMessage.NO_TABLE);
         }
         CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(), bands, WorldMode.current(),
-                WorldMode.current() == Mode.UNLOCK ? UnlockSync.table() : new byte[0],
-                UnlockSync::tableWithoutPackGuns, wear, FinishTables::tableTooLarge);
+                unlockMode ? UnlockSync.table() : new byte[0], UnlockSync::tableWithoutPackGuns, wear,
+                unlockMode ? rulesBytes() : new byte[0], problems::add);
+        tooLarge(problems);
         List<CustomPacketPayload> messages = new ArrayList<>();
         for (CustomFinish c : now.custom().values()) {
             messages.add(CustomLookMessage.of(c.look()));

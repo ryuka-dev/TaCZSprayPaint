@@ -13,11 +13,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 
 /**
  * A client's copy of the unlock views the server sent: every player's round, choices and (while a choice needs them)
- * looks, the player's own balances, pity and looks, and which guns each look of the server's table goes on. Read only:
- * what the server says is taken as it is, nothing here is an authority. The client's game thread's.
+ * looks, the player's own balances, pity and looks, which guns each look of the server's table goes on, and the rules
+ * and pools draws go by there. Read only: what the server says is taken as it is, nothing here is an authority. The
+ * client's game thread's.
  *
  * <p>The answer to a request comes after what it changed ({@code UnlockSync}): on {@code DONE} this holds the new state.
  * {@link #version} changes with anything here, for whoever keeps what they worked out from it.
@@ -32,6 +34,8 @@ public final class UnlockProjection {
     @Nullable
     private UnlockWire.Mine mine;
     private LookTable table = LookTable.NONE;
+    @Nullable
+    private RulesWire.Rules rules;
     private long version;
 
     /** A {@link UnlockWire#encode(UnlockWire.Looks) Looks} message: decoded and taken, or refused whole. */
@@ -72,11 +76,33 @@ public final class UnlockProjection {
         }
     }
 
+    /**
+     * What the catalog has of unlock mode, taken together, so that nobody sees the new table with the rules before it:
+     * the table ({@link #acceptTable}) and the rules ({@link RulesWire#encode}, empty bytes for none). One that does
+     * not read is left out alone and told to {@code refused}, with what it is.
+     */
+    public void acceptCatalog(byte[] tableBytes, byte[] rulesBytes, BiConsumer<String, UnlockWire.Bad> refused) {
+        rules = null;
+        try {
+            acceptTable(tableBytes);
+        } catch (UnlockWire.Bad e) {
+            refused.accept("table of guns", e);
+        }
+        if (rulesBytes.length > 0) {
+            try {
+                rules = RulesWire.decode(rulesBytes, table.bound());
+            } catch (UnlockWire.Bad e) {
+                refused.accept("rules", e);
+            }
+        }
+    }
+
     /** Forgets everything the server sent (leaving it, or a server in spray mode). */
     public void clear() {
         views.clear();
         mine = null;
         table = LookTable.NONE;
+        rules = null;
         version++;
     }
 
@@ -88,6 +114,15 @@ public final class UnlockProjection {
     /** The server's table of which looks go on which guns; {@link LookTable#NONE} in spray mode. */
     public LookTable table() {
         return table;
+    }
+
+    /**
+     * What draws and exchanges go by on this server; null in spray mode, and when the server could not send them. Each
+     * catalog's is a new one, even when it says the same.
+     */
+    @Nullable
+    public RulesWire.Rules rules() {
+        return rules;
     }
 
     /** A number that changes whenever anything here does. */

@@ -71,13 +71,9 @@ public final class ClientUnlocks {
         }
     }
 
-    /** The table of {@code CatalogMessage}: empty when the server sent none (spray mode). */
-    public static void table(byte[] bytes) {
-        try {
-            PROJECTION.acceptTable(bytes);
-        } catch (UnlockWire.Bad e) {
-            warn("table of guns", e);
-        }
+    /** The table and the rules of a {@code CatalogMessage}: empty when the server sent none (spray mode). */
+    public static void catalog(byte[] table, byte[] rules) {
+        PROJECTION.acceptCatalog(table, rules, ClientUnlocks::warn);
     }
 
     /** The server is in spray mode (a server behind a proxy, joined without leaving the last): nothing of it is kept. */

@@ -95,10 +95,11 @@ public final class UnlockActions {
 
     public static UnlockOutcome toPattern(ServerPlayer player, String look) {
         UnlockPools pools = FinishTables.pools();
-        UnlockPool from = choosableFrom(look);
-        if (from == null) {
+        UnlockPools.Choosable choosable = pools.choosableFrom(look);
+        if (choosable == null) {
             return new Refused("taczspray.unlock.exchange.not_here", List.of(new Look(look)));
         }
+        UnlockPool from = choosable.pool();
         UnlockRules rules = FinishTables.unlock();
         Exchange.Result[] result = new Exchange.Result[1];
         Optional<Bank.Change> done = Bank.change(player.getUUID(), r -> {
@@ -128,16 +129,7 @@ public final class UnlockActions {
     /** The pool a pattern can be chosen from: the plain pool, else a series credits can draw from; null when none. */
     @Nullable
     public static UnlockPool choosableFrom(String look) {
-        UnlockPools pools = FinishTables.pools();
-        UnlockPools.Entry plain = pools.plain();
-        if (plain != null && plain.pool().gradeOf(look) > 0) {
-            return plain.pool();
-        }
-        for (UnlockPools.Entry e : pools.all().values()) {
-            if (e.prices() != null && e.pool().gradeOf(look) > 0) {
-                return e.pool();
-            }
-        }
-        return null;
+        UnlockPools.Choosable from = FinishTables.pools().choosableFrom(look);
+        return from == null ? null : from.pool();
     }
 }

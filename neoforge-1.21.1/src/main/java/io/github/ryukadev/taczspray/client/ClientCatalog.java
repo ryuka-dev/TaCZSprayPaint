@@ -64,7 +64,8 @@ public final class ClientCatalog {
         if (mode == Mode.SPRAY) {
             ClientUnlocks.sprayMode();
         }
-        ClientUnlocks.table(message.table());
+        // a server in spray mode has no rules of unlock mode, whatever it sent
+        ClientUnlocks.catalog(message.table(), mode == Mode.UNLOCK ? message.rules() : new byte[0]);
         inbox.list(message.custom());
         // one still listed stays as it was until the server sends it again
         List.copyOf(custom.keySet()).stream().filter(look -> !inbox.lists(look)).forEach(ClientCatalog::drop);

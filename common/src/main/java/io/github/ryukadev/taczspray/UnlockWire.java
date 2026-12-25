@@ -2,6 +2,8 @@ package io.github.ryukadev.taczspray;
 
 import javax.annotation.Nullable;
 import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -16,9 +18,8 @@ import java.util.regex.Pattern;
 /**
  * The bytes of the unlock-mode messages: players' views (to every client), a player's own balances (to that player),
  * requests from a client and the server's replies, what a can gave, and which looks each gun can show (with the
- * catalog). The loaders
- * carry these bytes as they are and decode them on the main thread, so a bad message is refused alone rather than
- * dropping the connection.
+ * catalog; the rules that go with it are {@link RulesWire}'s). The loaders carry these bytes as they are and decode
+ * them on the main thread, so a bad message is refused alone rather than dropping the connection.
  *
  * <p>Decoding is for outside input: every count is checked against its limit before anything is allocated for it,
  * every text against the pattern the record allows, and anything left over is wrong. It gives a value or throws
@@ -725,6 +726,13 @@ public final class UnlockWire {
             out.writeBytes(b);
         }
 
+        /** Text a person wrote: {@link #text} is for ids. */
+        void utf8(String s) {
+            byte[] b = s.getBytes(StandardCharsets.UTF_8);
+            varInt(b.length);
+            out.writeBytes(b);
+        }
+
         void list(List<String> l) {
             varInt(l.size());
             l.forEach(this::text);
@@ -816,17 +824,43 @@ public final class UnlockWire {
             return n;
         }
 
-        /** A number from 0 to 1, as a wear is. */
-        double dbl() {
+        private double anyDbl() {
             long bits = 0;
             for (int i = 0; i < 8; i++) {
                 bits = bits << 8 | raw();
             }
-            double d = Double.longBitsToDouble(bits);
+            return Double.longBitsToDouble(bits);
+        }
+
+        /** A number from 0 to 1, as a wear is. */
+        double dbl() {
+            double d = anyDbl();
             if (!(d >= 0 && d <= 1)) {
                 throw new Bad("a wear outside 0 to 1");
             }
             return d;
+        }
+
+        /** A number of 0 or more, as what something weighs in a draw is. */
+        double weight() {
+            double d = anyDbl();
+            if (!(d >= 0 && d <= Double.MAX_VALUE)) {
+                throw new Bad("a weight that is none");
+            }
+            return d;
+        }
+
+        /** Text a person wrote, of at most so many bytes. */
+        String utf8(int most) {
+            int n = count(most, 1);
+            try {
+                // a new decoder reports what is not UTF-8, where a String made of the bytes would hide it
+                String s = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(b, at, n)).toString();
+                at += n;
+                return s;
+            } catch (CharacterCodingException e) {
+                throw new Bad("text that is not UTF-8");
+            }
         }
 
         UUID uuid() {
