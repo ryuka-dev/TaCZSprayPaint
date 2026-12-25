@@ -45,8 +45,8 @@ public final class PlayerSettings {
         PAINTED_HELD_GUNS = b.comment("Guns with a finish on other players and on mobs and armor stands (in either hand, or on",
                 "their back): how many of the nearest are drawn with their finish. One drawn with its finish costs the",
                 "game more than a plain one, so the rest are drawn plain. Counted gun by gun, in spray mode and in",
-                "unlock mode alike. Your own guns are never counted and always show their finish. Lower it if a crowd",
-                "with painted guns makes the game stutter, or raise it on a fast computer; 0 draws them all plain.",
+                "unlock mode alike. The player's own guns are never counted and always show their finish.",
+                "Lower it if a crowd with painted guns makes the game stutter, or raise it on a fast computer; 0 draws them all plain.",
                 "Guns on the ground, in item frames and on display blocks are not counted.")
                 .defineInRange("painted_held_guns", PAINTED_HELD_GUNS_DEFAULT, 0, 4096);
         b.pop();

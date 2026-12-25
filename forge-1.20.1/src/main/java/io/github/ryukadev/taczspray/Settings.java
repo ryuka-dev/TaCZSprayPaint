@@ -98,10 +98,11 @@ public final class Settings {
                 "to unique); 0: that grade cannot be chosen (unique, by default).")
                 .<Object>defineList("pattern_prices", List.of(20, 50, 150, 600, 0), Settings::anything));
         b.pop().push("names");
-        UNLOCK.put("names.credits", b.comment("Your own name for paint credits, by language: [\"*=Coins\", \"zh_cn=金币\"]",
+        UNLOCK.put("names.credits", b.comment("The server's name for paint credits, by language:",
+                "[\"*=Coins\", \"zh_cn=金币\"]",
                 "(* for every language without its own). Empty: the translations.")
                 .<Object>defineList("credits", List.of(), Settings::anything));
-        UNLOCK.put("names.pigment", b.comment("Your own name for pigment, the same way.")
+        UNLOCK.put("names.pigment", b.comment("The server's name for pigment, the same way.")
                 .<Object>defineList("pigment", List.of(), Settings::anything));
         b.pop().push("deposit");
         b.comment("/taczspray deposit <players> <objective> turns scores in an objective into paint credits, taking",
