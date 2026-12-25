@@ -156,9 +156,27 @@ public final class ScreenState {
             return then;
         }
         if (box instanceof Ui.Box.Unlock u && facts.has(u.look())) {
-            return then.box(null).note(new Ui.Note.Unlocked(u.look()));
+            return unlocked(then.box(null), u.look());
         }
         return then.box(null).note(told(Texts.NOTE_PRICE));
+    }
+
+    /**
+     * Says that the look is unlocked. Its preview stays for the player to choose what to put it on, but not where the
+     * gun wears it already: the server puts the first look for every gun on all of them, and one bound to a gun on
+     * that gun.
+     */
+    private Ui unlocked(Ui then, String look) {
+        String gun = then.gun();
+        Chosen it = Chosen.look(look);
+        if (gun != null && it.equals(then.preview()) && !facts.painted().containsKey(gun)) {
+            Layer by = explained.of(gun).decided();
+            // a random choice that happens to pick it is another matter: it may pick another the next time
+            if (by != null && it.equals(explained.choice(by, gun))) {
+                then = then.preview(null);
+            }
+        }
+        return then.note(new Ui.Note.Unlocked(look));
     }
 
     /** What the box would take, or give for it: whether a change of the server's rules concerns it. */
@@ -181,11 +199,11 @@ public final class ScreenState {
         Ui then = ui.asking(host.asking(), false).box(null);
         String look = result.asked() instanceof UnlockWire.ExchangePattern p ? p.look() : null;
         if (result.unknown()) {
-            then = then.note(look != null && facts.has(look) ? new Ui.Note.Unlocked(look) : told(Texts.NOTE_CHECK));
+            then = look != null && facts.has(look) ? unlocked(then, look) : then.note(told(Texts.NOTE_CHECK));
         } else {
             UnlockWire.Reply reply = Objects.requireNonNull(result.reply());
             then = switch (reply.status()) {
-                case DONE -> then.note(look == null ? null : new Ui.Note.Unlocked(look));
+                case DONE -> look == null ? then.note(null) : unlocked(then, look);
                 case LIMITED -> then.note(told(Texts.NOTE_LIMITED));
                 case REFUSED -> then.note(new Ui.Note.Told(reply.reason(), reply.args()));
                 case UNAVAILABLE -> throw new AssertionError();

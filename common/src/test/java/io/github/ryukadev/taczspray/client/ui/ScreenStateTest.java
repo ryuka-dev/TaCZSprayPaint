@@ -256,6 +256,83 @@ class ScreenStateTest {
         assertEquals(1, server.asked.size());
     }
 
+    /** The player of picture 06 before the exchange: nothing yet that goes on every gun. */
+    private static PlayServer beginner() {
+        PlayServer server = new PlayServer(Fixture.read("06"));
+        server.record = UnlockRecord.empty(server.record.player()).unlock("amethyst")
+                .withGun(GUN, new UnlockRecord.Look("amethyst"))
+                .withBalance(Wallet.CREDITS, 240).withBalance(Wallet.PIGMENT, 640);
+        return server;
+    }
+
+    private void unlock(PlayServer server, ScreenState s, String look) {
+        click(s, "look:" + look);
+        click(s, "stage:unlock");
+        click(s, Dialogs.YES);
+        s.ended(server.answer(), now);
+        assertEquals(new Ui.Note.Unlocked(look), s.ui().note());
+    }
+
+    @Test
+    void theFirstLookForEveryGunIsWornAtOnceAndNoLongerAPreview() {
+        PlayServer server = beginner();
+        ScreenState s = open(server);
+        assertEquals("tacz:m1911", s.ui().gun());
+        unlock(server, s, "violetscale");
+        assertEquals(new UnlockRecord.Look("violetscale"), server.record.fallback());
+        assertNull(s.ui().preview());
+        assertNotNull(s.scene().node(Notes.NOTE));
+    }
+
+    @Test
+    void aLookUnlockedIsStillPreviewedWhereTheGunWearsAnother() {
+        PlayServer server = beginner();
+        server.carried = List.of(GUN);
+        ScreenState s = open(server);
+        assertEquals(GUN, s.ui().gun());
+        String look = lacked(server, 1);
+        unlock(server, s, look);
+        assertEquals(new UnlockRecord.Look(look), server.record.fallback());
+        assertEquals(Chosen.look(look), s.ui().preview());
+    }
+
+    @Test
+    void aLookBoundToTheGunIsWornAtOnceToo() {
+        PlayServer server = new PlayServer(Fixture.read("01"));
+        UnlockRules d = UnlockRules.DEFAULT;
+        server.rules = Fixture.rules(new UnlockRules(d.craftCans(), d.duplicates(), d.price(), d.tenPrice(), d.pity(),
+                d.pigment(), d.creditsExchange(), d.creditsPercent(), true, List.of(20L, 50L, 150L, 600L, 2000L),
+                Map.of(), Map.of()));
+        server.record = UnlockRecord.empty(server.record.player()).withBalance(Wallet.PIGMENT, 2000);
+        ScreenState s = open(server);
+        unlock(server, s, "amethyst");
+        assertEquals(Map.of(GUN, new UnlockRecord.Look("amethyst")), server.record.guns());
+        assertNull(s.ui().preview());
+        assertEquals(server.facts().words().say(Texts.ON_ITS_GUN, server.facts().words().gun(GUN)),
+                s.scene().node(Notes.NOTE).speech());
+    }
+
+    @Test
+    void aLookThatOnlyChancePicksIsStillPreviewed() {
+        PlayServer server = beginner();
+        UnlockRecord.Choice chance = new PlayServer(Fixture.read("26")).record.types().get("pistol");
+        server.record = server.record.withFallback(chance);
+        ScreenState s = open(server);
+        // the only one had that goes on this gun, so chance picks it
+        unlock(server, s, "violetscale");
+        assertEquals(chance, server.record.fallback());
+        assertEquals(Chosen.look("violetscale"), s.ui().preview());
+    }
+
+    @Test
+    void aLookUnlockedIsStillPreviewedOnAGunThatIsPainted() {
+        PlayServer server = beginner();
+        server.painted = Map.of("tacz:m1911", "gold");
+        ScreenState s = open(server);
+        unlock(server, s, "violetscale");
+        assertEquals(Chosen.look("violetscale"), s.ui().preview());
+    }
+
     private static String lacked(PlayServer server, int grade) {
         return server.facts().table().looks().keySet().stream().sorted()
                 .filter(l -> !server.record.has(l) && server.rules.price(l) > 0
