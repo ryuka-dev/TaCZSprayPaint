@@ -28,13 +28,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * The language files: English is the source. English and Simplified Chinese have every string; another language may
- * leave some out (the game shows the English), but what it has must match: no key English lacks, the same
- * arguments, nothing empty.
+ * The language files: English is the source, and every language matches it: the same keys, the same arguments, nothing
+ * empty.
  */
 class LangTest {
     private static final Path DIR = Path.of("src/main/resources/assets/taczspray/lang");
-    private static final Set<String> COMPLETE = Set.of("en_us", "zh_cn");
     /** The game's own argument syntax (TranslatableContents): %s, %1$s, %%. */
     private static final Pattern ARG = Pattern.compile("%(?:(\\d+)\\$)?([A-Za-z%]|$)");
     private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}_[a-z]{2,3}");
@@ -85,10 +83,11 @@ class LangTest {
     @Test
     void everyLanguageMatchesEnglish() throws IOException {
         Map<String, String> english = read(DIR.resolve("en_us.json"));
-        Map<String, Integer> missing = new TreeMap<>();
         List<String> wrong = new ArrayList<>();
+        Set<String> languages = new TreeSet<>();
         for (Path file : files()) {
             String language = file.getFileName().toString().replace(".json", "");
+            languages.add(language);
             assertTrue(LANGUAGE.matcher(language).matches(), file + ": not a language code the game uses");
             Map<String, String> strings = read(file);
             for (Map.Entry<String, String> e : strings.entrySet()) {
@@ -102,17 +101,11 @@ class LangTest {
                             + ", English " + args(source));
                 }
             }
-            int lacks = (int) english.keySet().stream().filter(k -> !strings.containsKey(k)).count();
-            if (lacks > 0) {
-                if (COMPLETE.contains(language)) {
-                    wrong.add(language + ": lacks " + lacks + " strings");
-                }
-                missing.put(language, lacks);
-            }
+            // the game shows what a language lacks in English
+            english.keySet().stream().filter(k -> !strings.containsKey(k))
+                    .forEach(k -> wrong.add(language + ": lacks " + k));
         }
-        if (!missing.isEmpty()) {
-            System.out.println("[lang] shown in English for now: " + missing);
-        }
+        assertEquals(SPOKEN.keySet(), languages);
         assertEquals(List.of(), wrong);
     }
 

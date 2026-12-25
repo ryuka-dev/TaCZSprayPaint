@@ -22,7 +22,6 @@ class SceneWidthTest {
 
     @Test
     void everyLanguageFits() {
-        Map<String, Integer> lacking = Languages.lacking();
         Set<String> tried = new TreeSet<>();
         Widths.FONT.unknown.clear();
         for (String number : Fixture.numbers()) {
@@ -30,7 +29,7 @@ class SceneWidthTest {
             if (f.scene() == null) {
                 continue;
             }
-            for (Map.Entry<String, Words> words : Languages.words(f, lacking).entrySet()) {
+            for (Map.Entry<String, Words> words : Languages.words(f).entrySet()) {
                 tried.add(words.getKey());
                 for (int[] size : SIZES) {
                     Fixture as = f.as(words.getValue(), size[0], size[1]);
@@ -38,7 +37,6 @@ class SceneWidthTest {
                 }
             }
         }
-        System.out.println("laid out in " + tried + "; keys not in the language files yet: " + lacking);
         assertEquals(Languages.all(), tried);
         assertEquals(Set.of(), Widths.FONT.unknown, "how wide the game's font draws these is not in ui/widths.json");
         assertEquals("", String.join("\n", problems));
@@ -48,7 +46,7 @@ class SceneWidthTest {
     @Test
     void whatACellSaysFitsIt() {
         Fixture f = Fixture.read("01");
-        for (Map.Entry<String, Words> words : Languages.words(f, Languages.lacking()).entrySet()) {
+        for (Map.Entry<String, Words> words : Languages.words(f).entrySet()) {
             for (int[] size : SIZES) {
                 Fixture as = f.as(words.getValue(), size[0], size[1]);
                 float cell = (float) as.scene().nodes().stream().filter(n -> n.key().startsWith(LooksPage.CELL))

@@ -13,11 +13,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
-/** The screens' texts in each language: the mod's language file once it has them all, till then the pictures'. */
+/** The screens' texts in each language, from the mod's language files. */
 public final class Languages {
     private static final Path DIR = Path.of("src/main/resources/assets/taczspray/lang");
 
@@ -75,37 +74,24 @@ public final class Languages {
         return out;
     }
 
-    /**
-     * By language. Those whose file does not have every key yet are as the pictures have them; if there is no picture in
-     * them, their own names of looks and grades in English sentences.
-     */
-    static Map<String, Words> words(Fixture of, Map<String, Integer> lacking) {
+    /** By language. */
+    static Map<String, Words> words(Fixture of) {
         Map<String, Words> out = new LinkedHashMap<>();
-        Set<String> keys = keys();
         for (String language : all()) {
-            Map<String, String> file = read(language);
-            int lacks = (int) keys.stream().filter(k -> !file.containsKey(k)).count();
-            if (lacks == 0) {
-                out.put(language, new Told(file, new Fixture.Named("en_us", of.json)));
-            } else {
-                lacking.put(language, lacks);
-                out.put(language, Files.exists(Widths.DIR.resolve("text-" + language + ".json"))
-                        ? new Fixture.Named(language, of.json) : new Told(file, new Fixture.Named("en_us", of.json)));
-            }
+            out.put(language, new Told(language, read(language), new Fixture.Named("en_us", of.json)));
         }
         return out;
     }
 
-    static Map<String, Integer> lacking() {
-        return new TreeMap<>();
-    }
-
     /** @param names for the guns, which are the gun packs' to name */
-    private record Told(Map<String, String> file, Words names) implements Words {
+    private record Told(String language, Map<String, String> file, Words names) implements Words {
         @Override
         public String say(String key, Object... args) {
             String own = file.get(key);
-            return own == null ? names.say(key, args) : String.format(own, args);
+            if (own == null) {
+                throw new AssertionError(language + " has no " + key);
+            }
+            return String.format(own, args);
         }
 
         @Override
