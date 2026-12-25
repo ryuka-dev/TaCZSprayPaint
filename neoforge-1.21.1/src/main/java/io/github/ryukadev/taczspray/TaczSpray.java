@@ -74,6 +74,12 @@ public final class TaczSpray {
             io.github.ryukadev.taczspray.dev.PageCheck.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.SettingsCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.SettingsCheck.start();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.ScreensCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.ScreensCheck.begin();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.KeysCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.KeysCheck.begin();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.FramesCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.FramesCheck.begin();
         }
         if (MultiplayerCheck.enabled()) {
             MultiplayerCheck.start();
