@@ -25,24 +25,29 @@ final class GunFilesReader implements GunInputs.Files {
 
     @Override
     public byte[] pack(String path, int maxBytes) {
-        return read(path, maxBytes);
+        return read(GunInputs.NAMESPACE, path, maxBytes);
+    }
+
+    @Override
+    public byte[] pack(String namespace, String path, int maxBytes) {
+        return read(namespace, path, maxBytes);
     }
 
     @Override
     public byte[] internalAnimation(String name, int maxBytes) {
-        return read("animations/" + name, maxBytes);
+        return read(GunInputs.NAMESPACE, "animations/" + name, maxBytes);
     }
 
-    private byte[] read(String path, int maxBytes) {
+    private byte[] read(String namespace, String path, int maxBytes) {
         // the threads are never interrupted; should anything have, the flag goes before a zipped pack's channel sees
         // it (an interrupt closes the channel for every reader until the next reload)
         Thread.interrupted();
         if (epoch.swapping()) {
             throw new ResourceUnavailable(path, new IllegalStateException("the resources are being reloaded"));
         }
-        ResourceLocation at = ResourceLocation.tryBuild(GunInputs.NAMESPACE, path);
+        ResourceLocation at = ResourceLocation.tryBuild(namespace, path);
         if (at == null) {
-            throw new BadModelException("not a resource path: " + path);
+            throw new BadModelException("not a resource path: " + namespace + ":" + path);
         }
         try {
             Optional<Resource> r = Minecraft.getInstance().getResourceManager().getResource(at);

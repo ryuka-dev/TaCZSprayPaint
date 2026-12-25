@@ -97,7 +97,9 @@ class RegionServiceTest {
         RegionNames names = RegionNames.read(JsonParser.parseString(
                 "{\"ak47\":{\"full\":\"" + AK + "\"},\"m4a1\":{\"full\":\"" + M4 + "\"}}").getAsJsonObject(), f -> null);
         RegionService s = new RegionService(new RegionService.Settings(files(), epoch, new RegionCache(dir, 1 << 30),
-                GunSpec.shipped(), "1.2.0", names, generator, new HeapWatch(), Runnable::run,
+                GunSpec.shipped(), "1.2.0", names, generator, RegionService.Overrides.NONE,
+                0,   // for guns the mod has no rules for: what those it has take is no matter
+                new HeapWatch(), Runnable::run,
                 new RegionService.Events() {
                     @Override
                     public void changed(String region) {

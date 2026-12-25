@@ -58,12 +58,14 @@ final class LookResolver {
     /**
      * The finish on the gun, at the wear this server has it drawn at ({@link ClientCatalog#wear}): the one place that is
      * worked out, so that what is asked for, kept and drawn is one finish. A choice starts at its least wear already,
-     * and the studio previews the wear the painter asked for.
+     * and the studio previews the wear the painter asked for. None for a finish called as this client's own are
+     * ({@link LookPicks#isOwn}): no gun has one.
      */
     @Nullable
     private static Finish read(ItemStack gun) {
         Finish on = FinishTag.of(gun);
-        return on == null ? null : ClientCatalog.wear().drawn(on, ClientCatalog.bandsAsKept());
+        return on == null || LookPicks.isOwn(on.id()) ? null
+                : ClientCatalog.wear().drawn(on, ClientCatalog.bandsAsKept());
     }
 
     /** {@link #read}, once a tick: the same finish each time, so that what it is drawn with is found by it. */
@@ -93,8 +95,11 @@ final class LookResolver {
         }
         try {
             String id = gunId(gun);
-            return id == null ? null
-                    : PICKS.finish(ClientUnlocks.projection(), chooser, id, ClientCatalog.bandsAsKept());
+            if (id == null) {
+                return null;
+            }
+            return PICKS.finish(ClientUnlocks.projection(), chooser, id, ClientCatalog.bandsAsKept(),
+                    (g, look) -> PackGuns.id(gun, g, look));
         } catch (RuntimeException e) {
             broken = true;
             TaczSpray.LOG.error("Working out the look a player's choices give a gun failed; until restart guns are "
@@ -103,12 +108,12 @@ final class LookResolver {
         }
     }
 
-    /** The id text a TaCZ gun holds, as it is held; null for a stack that is no TaCZ gun or holds none. */
+    /** The text a TaCZ gun holds under {@code key}, as it is held; null for a stack that is no TaCZ gun or holds none. */
     @Nullable
-    private static String heldId(ItemStack gun) {
+    static String held(ItemStack gun, String key) {
         CustomData data = gun.get(DataComponents.CUSTOM_DATA);
         return data != null && IGun.getIGunOrNull(gun) != null
-                && data.getUnsafe().get(GUN_ID) instanceof StringTag text ? text.getAsString() : null;
+                && data.getUnsafe().get(key) instanceof StringTag text ? text.getAsString() : null;
     }
 
     /**
@@ -117,7 +122,7 @@ final class LookResolver {
      */
     @Nullable
     private static String gunId(ItemStack gun) {
-        String held = heldId(gun);
+        String held = held(gun, GUN_ID);
         if (held == null) {
             return FinishTables.gunId(gun);
         }

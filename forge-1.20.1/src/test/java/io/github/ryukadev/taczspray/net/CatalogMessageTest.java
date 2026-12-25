@@ -100,21 +100,43 @@ class CatalogMessageTest {
     void aTableThatDoesNotFitIsLeftOutAndTheCatalogStillGoes() {
         List<String> problems = new ArrayList<>();
         CatalogMessage alone = CatalogMessage.fitted(series(1, 1), custom(), Finish.defaultBandUppers(), Mode.UNLOCK,
-                new byte[CatalogMessage.MAX_TABLE + 1], MOST_WEARS, problems::add);
+                new byte[CatalogMessage.MAX_TABLE + 1], () -> null, MOST_WEARS, problems::add);
         assertArrayEquals(new byte[0], alone.table());
         assertEquals(MOST_WEARS, alone.wear(), "whether wear shows still goes");
         assertEquals(1, problems.size());
         CatalogMessage withTheRest = CatalogMessage.fitted(series(CatalogMessage.MAX_SERIES,
                 CatalogMessage.MAX_LANGUAGES), custom(), Finish.defaultBandUppers(), Mode.UNLOCK,
-                new byte[200 * 1024], MOST_WEARS, problems::add);
+                new byte[200 * 1024], () -> new byte[190 * 1024], MOST_WEARS, problems::add);
         assertArrayEquals(new byte[0], withTheRest.table());
         assertEquals(MOST_WEARS, withTheRest.wear());
         assertEquals(2, problems.size());
         assertTrue(withTheRest.size() < CatalogMessage.MOST);
         byte[] small = {1, 2, 3};
         assertArrayEquals(small, CatalogMessage.fitted(series(1, 1), custom(), Finish.defaultBandUppers(), Mode.UNLOCK,
-                small, WearDisplay.SHOWN, problems::add).table());
+                small, () -> {
+                    throw new AssertionError("the whole fits");
+                }, WearDisplay.SHOWN, problems::add).table());
         assertEquals(2, problems.size());
+        problems.forEach(p -> assertTrue(p.contains("random looks"), p));
+    }
+
+    /** Hundreds of guns of other packs never cost the mod's own guns their looks. */
+    @Test
+    void whatDoesNotFitGoesWithoutTheGunsOfOtherPacksFirst() {
+        List<String> problems = new ArrayList<>();
+        byte[] less = new byte[40 * 1024];
+        for (int size : new int[]{CatalogMessage.MAX_TABLE + 1, 200 * 1024}) {
+            problems.clear();
+            CatalogMessage m = CatalogMessage.fitted(series(size > CatalogMessage.MAX_TABLE ? 1
+                    : CatalogMessage.MAX_SERIES, CatalogMessage.MAX_LANGUAGES), custom(), Finish.defaultBandUppers(),
+                    Mode.UNLOCK, new byte[size], () -> less, MOST_WEARS, problems::add);
+            assertArrayEquals(less, m.table(), size + " bytes");
+            assertEquals(MOST_WEARS, m.wear());
+            assertTrue(m.size() <= CatalogMessage.MOST);
+            assertEquals(1, problems.size());
+            assertTrue(problems.get(0).contains("other gun packs") && !problems.get(0).contains("random looks"),
+                    problems.get(0));
+        }
     }
 
     @Test

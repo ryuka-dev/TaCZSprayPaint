@@ -169,6 +169,19 @@ class TextureBudgetTest {
     }
 
     @Test
+    void whatIsDrawnOfLateOrBeingComposedIsTold() {
+        TextureBudget<String> budget = budget(1000, 100);
+        budget.add("a", 10, Group.OWN, 0);
+        budget.add("b", 10, Group.WORLD, 0);
+        budget.reserve("c", 10, Group.OTHERS, 0);
+        assertEquals(List.of("a", "b", "c"), budget.drawn(BUSY - 1));
+        budget.used("a", Group.OTHERS, BUSY);
+        assertEquals(java.util.Set.of("a", "c"), java.util.Set.copyOf(budget.drawn(BUSY)));
+        assertEquals(List.of("c"), budget.drawn(10 * BUSY));
+        assertEquals(3, budget.size(), "told only");
+    }
+
+    @Test
     void badSettingsAreRefused() {
         long[] some = {1, 1, 1};
         assertThrows(IllegalArgumentException.class, () -> new TextureBudget<>(0, some, 0, 1));

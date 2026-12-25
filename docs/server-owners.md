@@ -12,6 +12,7 @@ The files are in `config/taczspray/`: under the server's folder on a dedicated s
 config/taczspray/
   settings.toml          settings: crafting switches, odds, what plain spray cans draw from
   client.toml            a player's own settings, only in a game with a screen (see Player settings)
+  guns/<any name>.json   how guns of other gun packs are painted, on the player's side (see Guns of other gun packs)
   series/<id>.json       series (like weapon cases)
   finishes/<id>/         custom finishes, one folder each (see Making your own finishes)
   studio/<name>/         work folders of finishes being painted by hand (not loaded)
@@ -22,7 +23,7 @@ When a player joins, the server sends them the series names and the names and pi
 
 ## Applying changes
 
-Run `/reload` or restart after a change (a player's `client.toml` is the exception, see [Player settings](#player-settings-clienttoml)). A file with an error is skipped, and the log gives the file and the reason. The other files load as normal.
+Run `/reload` or restart after a change. A player's `client.toml` and `guns/` are the exception: see [Player settings](#player-settings-clienttoml) and [Guns of other gun packs](#guns-of-other-gun-packs-experimental). A file with an error is skipped, and the log gives the file and the reason. The other files load as normal.
 
 ## Examples
 
@@ -123,6 +124,50 @@ In testing, Complementary Reimagined, BSL and MakeUp draw the glass correctly, a
 TaCZ draws plain guns on pegboards and in display cases in a way that costs very little, and a gun with a finish cannot be drawn that way, so each painted gun costs more. In testing, 32 painted guns took about 2.5 ms more per frame with TaCZ's default settings. With TaCZ's `GunLodRenderDistance` raised, guns near the player are drawn with the full model, and each one costs about 0.6 ms. On a server with a shop wall of many painted guns, a player whose game stutters in front of it lowers `painted_display_guns`; a player with a fast computer can raise it. When a wall first comes into view, the finishes come on one gun at a time over a few seconds, and the game may stutter briefly while they do.
 
 `painted_held_guns` does the same for guns on others. A player whose game stutters in a crowd of players with painted guns lowers it. With TaCZ 1.2.0, a painted gun on someone, on the ground or in an item frame shows plain until its finish is ready, and the first time TaCZ draws a gun of that kind this way it may be missing for a few frames, as TaCZ's own plain guns are.
+
+## Guns of other gun packs (experimental)
+
+In unlock mode, guns the mod has no finishes of its own for show finishes too: the guns of other gun packs, and guns that a later version of TaCZ adds. Only patterns go on them: the built-in patterns, and a server's custom finishes made of a pattern, when the finish does not list its `guns`. A finish painted by hand is made for one gun and never shows on another. The finish goes with the player who holds the gun and is not written on it: in an item frame, on a pegboard, in a display case or on the ground these guns show plain. In spray mode nothing changes, and a spray can does not work on these guns.
+
+There is nothing to set up. The first time a gun is needed, each player's own game works out from the gun pack's files which parts to paint, and keeps the result. Until it is done, which can take a few seconds, the gun shows plain. For each gun it uses the first of these that it can:
+
+1. **What a file in `config/taczspray/guns/` says**, if there is one for the gun (below).
+2. **The names of the model's parts.** Some patterns paint only the shell: the body of the gun with its stock and grip. The game leaves out the parts named as a barrel, a magazine, a sight, a rail, a bolt, a trigger and so on, and takes the rest as the shell.
+3. **The whole gun**, when the names tell nothing.
+
+Some guns cannot be painted, and show plain with every finish: those with a model in a format other than Bedrock's 1.12 geometry or later, those that take all their colours from a few pixels of their texture (unless a file has an entry for the gun), those whose texture is not of the proportions the model file gives, and pairs held one in each hand whose whole model hangs from the hands. The player's log says which gun it is and why, once. If only the far model cannot be painted, the gun shows its finish up close and is plain at a distance, and the log says so as well.
+
+### Choosing the painted parts (`guns/*.json`)
+
+When a gun is painted in the wrong places, a file says what to paint. The player's game reads it, not the server, so a modpack includes it with the client. The file can have any name ending in `.json`, and holds any number of guns:
+
+```json
+{
+  "examplepack:rifle": {
+    "shell": {"include": ["body", "stock"], "exclude": ["side_rail"]},
+    "full": {"exclude": ["scope_glass"]},
+    "note": "the side rail is under the body"
+  },
+  "examplepack:laser_pointer": false
+}
+```
+
+Each entry is a gun's id with either `false`, for a gun that is never painted, or any of these:
+
+| Field | Description |
+|---|---|
+| `shell` | What the patterns that paint the shell cover. `include` lists the parts to paint, `exclude` the parts under those to leave out. |
+| `full` | What the patterns that paint the whole gun leave out, in `exclude`. |
+| `lod` | For a gun whose far model (seen in other players' hands, and on the player's own gun in third person) is painted out of place with a shell pattern. The two models are lined up by their outer size; `{"scale": "none"}` takes them as they are. `{"facing": 0.7}` only matches surfaces that face the same way, from `0` (loosely) to `1` (exactly). |
+| `note` | A note for people. The game does not read it. |
+
+A part is a bone of the gun's model, by its name in the model file (`assets/<gun pack>/geo_models/gun/` in the gun pack; Blockbench opens it and lists the bones). A bone stands for everything under it as well. Hands, ammunition, muzzle flash and parts TaCZ lights up are never painted and do not need to be listed.
+
+Ammunition is known by the bone's name: one that starts with `bullet`, `shell` or `rocket`, one that contains `ammo`, `cartridge` or `casing`, and `case` or `round`, with or without a number. Ammunition under any other name has to be listed in `exclude`. A part whose name contains `ammo`, `cartridge` or `casing`, or is `case` or `round`, without being ammunition (`ammo_counter`, for example) is painted by shell patterns once `include` of `shell` names it, and never by patterns that cover the whole gun. A name that starts with `bullet`, `shell` or `rocket` is never painted, listed or not.
+
+Press F3+T after a change, or restart the game. The files are read when one of these guns first shows a finish, and again after each F3+T. Mistakes are in the player's log from then on, with the file, the gun and the reason, and only the gun they are about loses its entry. If a part is not in the model, that field is skipped and the next step above is used. The log says this once, when the painted parts are worked out: the result is kept, and is not worked out again until the entry or the gun's files change. The guns the mod has finishes for cannot be changed this way.
+
+The game reads up to 64 files of up to 256 KiB, with 4096 guns in all and 512 parts in one list.
 
 ## Commands
 

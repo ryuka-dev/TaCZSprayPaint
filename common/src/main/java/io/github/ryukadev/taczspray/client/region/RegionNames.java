@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client.region;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.ryukadev.taczspray.region.GunSpec;
+import io.github.ryukadev.taczspray.region.PackGun;
 
 import javax.annotation.Nullable;
 import java.util.Collections;
@@ -15,10 +16,23 @@ import java.util.function.Function;
  * Which gun and cover each region's directory name stands for, as {@code finishes/regions.json} names them for the
  * TaCZ release being played: a gun's shell and full regions, one name for every release or one for each family of
  * releases whose models differ.
+ *
+ * <p>The guns that file does not know have no directories: a region of one is called what it is ({@link #other}), which
+ * no directory can be, and is read back out of its name.
  */
 public final class RegionNames {
-    /** What a region is: a gun and how much of it is painted. */
-    public record Target(String gun, GunSpec.Cover cover) {
+    private static final String OTHER = "pack ";
+
+    /**
+     * What a region is: a gun and how much of it is painted.
+     *
+     * @param gun     its short name ({@code ak47}); its whole id for one the mod has no rules for
+     * @param display null for a gun the mod has rules for; the id of the display file such another is drawn from
+     */
+    public record Target(String gun, GunSpec.Cover cover, @Nullable String display) {
+        public Target(String gun, GunSpec.Cover cover) {
+            this(gun, cover, null);
+        }
     }
 
     private final Map<String, Target> targets;
@@ -61,12 +75,36 @@ public final class RegionNames {
         return new RegionNames(Collections.unmodifiableMap(out));
     }
 
-    /** The gun and cover a region's directory stands for in this release; null for a name not among them. */
-    @Nullable
-    public Target target(String region) {
-        return targets.get(region);
+    /**
+     * What the region of a gun the mod has no rules for is called.
+     *
+     * @param gun     the gun's id, {@code <namespace>:<path>}
+     * @param display the id of the display file it is drawn from
+     */
+    public static String other(String gun, String display, GunSpec.Cover cover) {
+        return OTHER + cover.key() + " " + gun + " " + display;
     }
 
+    /** What a region is, by what it is called; null for a name that is none of this release's. */
+    @Nullable
+    public Target target(String region) {
+        Target known = targets.get(region);
+        if (known != null || !region.startsWith(OTHER)) {
+            return known;
+        }
+        String[] parts = region.split(" ", -1);
+        if (parts.length != 4 || !PackGun.isId(parts[2]) || !PackGun.isId(parts[3])) {
+            return null;
+        }
+        for (GunSpec.Cover cover : GunSpec.Cover.values()) {
+            if (cover.key().equals(parts[1])) {
+                return new Target(parts[2], cover, parts[3]);
+            }
+        }
+        return null;
+    }
+
+    /** Every region of the guns the mod has rules for. */
     public Set<String> names() {
         return targets.keySet();
     }

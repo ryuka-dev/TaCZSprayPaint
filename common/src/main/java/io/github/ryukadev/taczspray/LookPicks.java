@@ -18,6 +18,36 @@ import java.util.UUID;
 public final class LookPicks {
     public static final int MOST = 4096;
 
+    /** What this client's own names start with, a number and an underscore next: {@code _pack<number>_<look>}. */
+    public static final String OWN = "_pack";
+    /** The digits of the longest number in one. */
+    public static final int OWN_DIGITS = 6;
+
+    /**
+     * Whether a finish is called as this client calls those it names itself ({@link Names}), whether it has given that
+     * name yet or not. No gun holds such a finish and no table has one: the numbers are given in turn, so anyone can
+     * tell which come next, and what was drawn under one from elsewhere would be taken for the gun that gets it later.
+     */
+    public static boolean isOwn(String finish) {
+        if (!finish.startsWith(OWN)) {
+            return false;
+        }
+        int at = OWN.length();
+        while (at < finish.length() && finish.charAt(at) >= '0' && finish.charAt(at) <= '9') {
+            at++;
+        }
+        int digits = at - OWN.length();
+        return digits > 0 && digits <= OWN_DIGITS && at < finish.length() && finish.charAt(at) == '_';
+    }
+
+    /** This client's names for the finishes of guns the table has no rows for ({@link LookPick.Pick#id}). */
+    @FunctionalInterface
+    public interface Names {
+        /** What the finish of the look on the gun is called; null when it has no name, and so is not drawn. */
+        @Nullable
+        String id(String gun, String look);
+    }
+
     private record Key(UUID player, String gun) {
     }
 
@@ -76,16 +106,31 @@ public final class LookPicks {
      */
     @Nullable
     public Finish finish(UnlockProjection projection, UUID player, String gun, double[] bandUppers) {
+        return finish(projection, player, gun, bandUppers, (g, look) -> null);
+    }
+
+    /**
+     * {@link #finish(UnlockProjection, UUID, String, double[])}, on a gun the table has no rows for too.
+     *
+     * @param names what the finish is called there: asked each time, since one gun id may be drawn from one display file
+     *              in this hand and another in that
+     */
+    @Nullable
+    public Finish finish(UnlockProjection projection, UUID player, String gun, double[] bandUppers, Names names) {
         Kept k = kept(projection, player, gun);
         if (k == null || k.pick == null) {
             return null;
         }
-        if (k.finish == null || !Arrays.equals(k.bands, bandUppers)) {
+        String id = k.pick.id() != null ? k.pick.id() : names.id(gun, k.pick.look());
+        if (id == null || k.pick.id() != null && isOwn(id)) {
+            return null;
+        }
+        if (k.finish == null || !k.finish.id().equals(id) || !Arrays.equals(k.bands, bandUppers)) {
             if (!Finish.validBandUppers(bandUppers)) {
                 return null;
             }
             k.bands = bandUppers.clone();
-            k.finish = k.pick.finish(bandUppers);
+            k.finish = k.pick.finish(id, bandUppers);
         }
         return k.finish;
     }

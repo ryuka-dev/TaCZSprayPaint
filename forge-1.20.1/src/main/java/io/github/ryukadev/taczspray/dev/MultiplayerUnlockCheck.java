@@ -203,7 +203,7 @@ public final class MultiplayerUnlockCheck {
             String gun = stack.isEmpty() ? null : io.github.ryukadev.taczspray.FinishTables.gunId(stack);
             if (gun != null) {
                 LookPick.Pick pick = LookPick.pick(view, facts.table(), who, gun);
-                want.put(gun, pick == null ? "none" : pick.id());
+                want.put(gun, pick == null ? "none" : pick.id() == null ? pick.look() : pick.id());
             }
         }
         String name = name(p);

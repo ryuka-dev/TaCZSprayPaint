@@ -76,6 +76,7 @@ public final class ClientUnlocks {
         PROJECTION.clear();
         REPLIED.clear();
         LookResolver.forget();
+        PackGuns.forget();
     }
 
     private static void warn(String what, UnlockWire.Bad e) {
@@ -114,6 +115,7 @@ public final class ClientUnlocks {
         PROJECTION.clear();
         REPLIED.clear();
         LookResolver.forget();
+        PackGuns.forget();
         warned = false;
     }
 }

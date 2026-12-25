@@ -105,6 +105,17 @@ public final class TextureBudget<K> {
         }
     }
 
+    /** The textures drawn of late, and those being composed: none of them is let go now. */
+    public List<K> drawn(long now) {
+        List<K> out = new ArrayList<>();
+        entries.forEach((key, entry) -> {
+            if (busy(entry, now)) {
+                out.add(key);
+            }
+        });
+        return out;
+    }
+
     /** Whether a texture is kept that was not drawn of late: one that may go for another. For a check. */
     public boolean idle(K key, long now) {
         for (Map.Entry<K, Entry> e : entries.entrySet()) {

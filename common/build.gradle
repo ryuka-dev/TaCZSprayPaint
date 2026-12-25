@@ -199,6 +199,24 @@ tasks.register('finishCorpus', JavaExec) {
     }
 }
 
+// How the guns of the gun packs (zips) in -Ppacks=<folder> would be painted, one line a gun in build/pack-survey.tsv
+// (-PsurveyOut=<file>), with the regions of every -PregionsOf=<n>th of them
+tasks.register('packSurvey', JavaExec) {
+    description = 'Tables how the guns of other gun packs would be painted'
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.ryukadev.taczspray.region.PackSurvey'
+    maxHeapSize = '1g'
+    doFirst {
+        if (!project.findProperty('packs')) {
+            throw new GradleException('-Ppacks=<folder of gun pack zips> is needed')
+        }
+        args = [rootProject.projectDir.absolutePath, rootProject.file(project.findProperty('packs')).absolutePath,
+                rootProject.file(project.findProperty('surveyOut') ?: 'build/pack-survey.tsv').absolutePath,
+                (project.findProperty('regionsOf') ?: '0').toString()]
+    }
+}
+
 // the tools/tacz-releases.json the tests that read default gun packs go by (Releases)
 tasks.withType(Test).configureEach {
     systemProperty 'taczspray.repo', rootProject.projectDir.path

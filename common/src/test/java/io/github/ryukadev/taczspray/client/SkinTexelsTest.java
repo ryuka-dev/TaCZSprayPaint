@@ -101,6 +101,9 @@ class SkinTexelsTest {
         assertEquals(3, alone.standing);
         assertSamples(gun.expand(), alone.expand());
         assertSamples(gun.expand(3), alone.expand(3));
+        // in the same arrays, which count once
+        assertEquals(0, alone.heapBytes());
+        assertTrue(both.heapBytes() > gun.heapBytes());
         // and may be joined to others again, as the gun itself
         SkinTexels others = flat(16, 8, 2, 9f, 4, 0, 4, 0, 128);
         assertSamples(gun.with(others).expand(), alone.with(others).expand());

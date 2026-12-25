@@ -110,6 +110,14 @@ public final class SkinTexels {
         return owner[k] == NONE ? -1 : k < standing ? owner[k] : standingFaces + owner[k];
     }
 
+    /**
+     * What these take in memory, about: each texel's numbers and marks, and the faces. Nothing for those that are only
+     * a part of others ({@link #standingAlone}): the others are counted with all of it.
+     */
+    public long heapBytes() {
+        return x.length != count ? 0 : count * 11L + faceAxis.length * (FACE * 4L + 2);
+    }
+
     /** Reads up to the texture's size: the magic and the version, which must be the ones this mod reads. */
     private static DataInputStream opened(InputStream in) throws IOException {
         // read in blocks: the file is read a few bytes at a time, and each read of a file outside a jar goes to the disk
@@ -287,6 +295,20 @@ public final class SkinTexels {
         for (int k = 0; k < 3; k++) {
             out[k] = f(face, k) + a * f(face, 3 + k) + b * f(face, 6 + k);
         }
+    }
+
+    /** Which pixel of the texture a texel is: row by row, {@link #width} to a row. */
+    int pixel(int texel) {
+        return y[texel] * width + x[texel];
+    }
+
+    /** Where the middle of a texel is on the gun, by its own face. */
+    double[] place(int texel) {
+        int fa = face(texel);
+        double[] out = new double[3];
+        point(fa, (x[texel] + 0.5 - f(fa, 9)) / (f(fa, 11) - f(fa, 9)),
+                (y[texel] + 0.5 - f(fa, 10)) / (f(fa, 12) - f(fa, 10)), out);
+        return out;
     }
 
     /**

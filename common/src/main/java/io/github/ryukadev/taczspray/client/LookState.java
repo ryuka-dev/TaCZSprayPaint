@@ -5,6 +5,10 @@ import javax.annotation.Nullable;
 /**
  * What can be said now of a gun's finish on this computer, for where a gun is only described (a tooltip, a screen):
  * asked each frame, it reads no file and asks for nothing to be made. Of the full-detail model alone.
+ *
+ * <p>It is of one finish on one gun. {@link #UNSUPPORTED} says nothing of the gun: a server owner's picture that does
+ * not read gives it too. Whether a gun of another gun pack takes no finish at all is asked of the gun ({@code
+ * PackGuns.unsupported}).
  */
 public enum LookState {
     /** The gun is drawn as it is: it has no finish for this holder. */

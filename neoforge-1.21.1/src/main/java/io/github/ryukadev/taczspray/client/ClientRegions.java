@@ -1,10 +1,14 @@
 package io.github.ryukadev.taczspray.client;
 
 import com.google.gson.JsonParser;
+import io.github.ryukadev.taczspray.FinishTables;
+import io.github.ryukadev.taczspray.PackPatterns;
 import io.github.ryukadev.taczspray.ReleaseFamily;
 import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.UnlockFacts;
 import io.github.ryukadev.taczspray.client.region.HeapWatch;
+import io.github.ryukadev.taczspray.client.region.OverrideFiles;
 import io.github.ryukadev.taczspray.client.region.RegionCache;
 import io.github.ryukadev.taczspray.client.region.RegionNames;
 import io.github.ryukadev.taczspray.client.region.RegionService;
@@ -47,6 +51,8 @@ public final class ClientRegions {
     public static final ResourceEpoch EPOCH = new ResourceEpoch();
     /** The regions kept on this machine, under the game's directory: deleting it only costs working them out again. */
     static final String CACHE_DIR = "taczspray-cache/regions";
+    /** Where a player or a modpack says how guns of other gun packs are painted, under the mod's configuration. */
+    static final String OVERRIDES = "guns";
     /** What the kept regions may take on disk: far above the default gun packs' (about 60 MB unpacked). */
     static final long CACHE_BYTES = 512L << 20;
     /** Development: checks every region worked out against its frozen hashes, in the log only. */
@@ -89,6 +95,7 @@ public final class ClientRegions {
     public static void indexReloaded() {
         Minecraft.getInstance().execute(() -> {
             index++;
+            PackGuns.indexReloaded();
             RegionService s = service;
             if (s != null) {
                 s.forgetWishes();
@@ -140,6 +147,18 @@ public final class ClientRegions {
         return s.peek(region);
     }
 
+    /** {@link RegionService#refused}: whether a gun the mod has no rules for takes no finish at all. Render thread. */
+    static boolean refused(String gun, String display) {
+        return service != null && service.refused(gun, display);
+    }
+
+    /** The server left had guns the mod has no rules for: what was found for them is not kept. Render thread. */
+    static void forgetOthers() {
+        if (service != null) {
+            service.forgetOthers().forEach(FinishTextures.instance()::forgetRegion);
+        }
+    }
+
     /** {@link System#nanoTime} when a region's texels were found; -1 for one that has none so far. For timing. */
     static long foundAt(String region) {
         RegionService s = service;
@@ -169,6 +188,7 @@ public final class ClientRegions {
         }
         try {
             GunSpec spec = GunSpec.shipped();
+            PackPatterns.shipped();   // read now, not by the first frame that draws one of another pack's guns
             RegionNames names;
             try (InputStream in = ClientRegions.class.getResourceAsStream(
                     "/assets/" + TaczSpray.MOD_ID + "/finishes/regions.json")) {
@@ -216,8 +236,11 @@ public final class ClientRegions {
                 }
             };
             Minecraft mc = Minecraft.getInstance();
+            OverrideFiles overrides = new OverrideFiles(FinishTables.folder().resolve(OVERRIDES), UnlockFacts::known,
+                    EPOCH::now, events::warn);
             service = new RegionService(new RegionService.Settings(files, EPOCH, cache, spec, release, names,
-                    generator, new HeapWatch(), mc::tell, events, Util::getMillis, () -> false));
+                    generator, overrides::of, RegionService.othersMost(Runtime.getRuntime().maxMemory()),
+                    new HeapWatch(), mc::tell, events, Util::getMillis, () -> false));
             service.start();
             TaczSpray.LOG.info("Regions are worked out for TaCZ {} ({}), kept in {}", TaczRelease.version(),
                     release, dir);
@@ -274,6 +297,7 @@ public final class ClientRegions {
                 }
             }
         }
+        service.makeRoom(textures::regionsDrawn).forEach(textures::forgetRegion);
         if (check != null) {
             // a world's index read afresh forgets what was wanted: what is left is asked for again
             check.left.forEach(r -> service.want(r, RegionService.Priority.PREDICT));
@@ -311,6 +335,12 @@ public final class ClientRegions {
             public byte[] pack(String path, int maxBytes) {
                 fault(path);
                 return files.pack(path, maxBytes);
+            }
+
+            @Override
+            public byte[] pack(String namespace, String path, int maxBytes) {
+                fault(path);
+                return files.pack(namespace, path, maxBytes);
             }
 
             @Override

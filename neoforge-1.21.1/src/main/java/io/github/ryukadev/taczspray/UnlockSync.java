@@ -53,6 +53,9 @@ public final class UnlockSync {
     /** The facts' table of which guns each look goes on, as the catalog sends it; null with the facts. */
     @Nullable
     private static byte[] table;
+    /** {@link #table} without the guns of other gun packs, once a catalog needed it. */
+    @Nullable
+    private static byte[] lessTable;
     /** Why the table is not sent, when it is not; told with the catalog ({@link FinishTables}). */
     @javax.annotation.Nullable
     private static String tableProblem;
@@ -78,8 +81,13 @@ public final class UnlockSync {
         if (f == null) {
             Map<String, String> guns = new LinkedHashMap<>();
             TimelessAPI.getAllCommonGunIndex().forEach(e -> guns.put(e.getKey().toString(), e.getValue().getType()));
-            f = UnlockFacts.of(FinishTables.current(), guns);
+            f = UnlockFacts.of(FinishTables.current(), guns, PackPatterns.looks(FinishTables.custom().values()));
             facts = f;
+            if (!f.table().packGuns().isEmpty() || f.gunsWithoutLooks() > 0) {
+                TaczSpray.LOG.info("Unlock mode: {} guns of other gun packs may show the {} patterns (experimental); "
+                        + "{} guns of the server's can show no finish", f.table().packGuns().size(),
+                        f.table().packLooks().size(), f.gunsWithoutLooks());
+            }
             if (f.table().pairs() > UnlockWire.MOST_TABLE_PAIRS) {
                 // a new array each time: the problem is told once for each table worked out
                 table = new byte[0];
@@ -101,6 +109,16 @@ public final class UnlockSync {
         return table;
     }
 
+    /** {@link #table} without the guns of other gun packs, for a catalog it does not fit in; null when it has none. */
+    @Nullable
+    public static byte[] tableWithoutPackGuns() {
+        LookTable all = facts().table();
+        if (lessTable == null && table.length > 0 && !all.packGuns().isEmpty()) {
+            lessTable = UnlockWire.encodeTable(all.withoutPackGuns());
+        }
+        return lessTable;
+    }
+
     /** Why {@link #table} is empty though the server has looks; null when it is not left out. */
     @javax.annotation.Nullable
     public static String tableProblem() {
@@ -112,6 +130,7 @@ public final class UnlockSync {
     public static void reloaded() {
         facts = null;
         table = null;
+        lessTable = null;
         tableProblem = null;
         if (WorldMode.current() == Mode.UNLOCK) {
             facts();

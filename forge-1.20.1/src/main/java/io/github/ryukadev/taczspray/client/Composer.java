@@ -88,7 +88,28 @@ final class Composer {
      * @param lookGeneration how many times this look was forgotten (saved in the studio, sent again by the server)
      */
     record Source(String finish, String look, Kind kind, @Nullable CustomLook content, long generation,
-                  long lookGeneration) {
+                  long lookGeneration, @Nullable OnPack pack) {
+        /** Of a finish on one of the guns the mod has finishes for. */
+        Source(String finish, String look, Kind kind, @Nullable CustomLook content, long generation,
+               long lookGeneration) {
+            this(finish, look, kind, content, generation, lookGeneration, null);
+        }
+
+        /** What a pattern is laid out by: the same for the same finish on every client. */
+        int seed() {
+            return SkinAlgo.strHash(pack == null ? finish : pack.seed());
+        }
+    }
+
+    /**
+     * A finish on a gun the mod has none of its own for ({@link PackGuns}): what its name and its files say of any
+     * other finish is said here.
+     *
+     * @param region the region it paints
+     * @param files  the finish whose files hold the pattern, for one of the mod's patterns; null for a server's look
+     * @param seed   what the pattern is laid out by, the finish's name being this client's own
+     */
+    record OnPack(String region, @Nullable String files, String seed) {
     }
 
     /**
@@ -265,7 +286,7 @@ final class Composer {
 
     private static Optional<Head> patternHead(Source source, Warnings said) {
         String finish = source.finish();
-        String dir = DATA + finish + "/";
+        String dir = patternDir(source);
         try {
             byte[] meta = ComposeFiles.read(TaczSpray.id(dir + "finish.json"), ComposeFiles.JSON_BYTES);
             if (meta == null) {
@@ -276,6 +297,9 @@ final class Composer {
             if (json.get("v").getAsInt() != 1) {
                 said.report(finish, "finish.json version " + json.get("v") + " is newer than this mod reads");
                 return Optional.empty();
+            }
+            if (source.pack() != null) {
+                return Optional.of(new Head(source, source.pack().region(), json, null));
             }
             // the region every finish on that gun and cover paints (first, so that a finish whose region is being worked
             // out reads no more than its finish.json until it is ready)
@@ -298,9 +322,14 @@ final class Composer {
         }
     }
 
+    /** Where a pattern's files are: under the finish's own name, unless it is on a gun the mod has none for. */
+    private static String patternDir(Source source) {
+        return DATA + (source.pack() == null ? source.finish() : source.pack().files()) + "/";
+    }
+
     private static Optional<Description> patternDescription(Head head, Warnings said) {
         String finish = head.source().finish();
-        String dir = DATA + finish + "/";
+        String dir = patternDir(head.source());
         JsonObject json = head.json();
         try {
             int[][] tile = readImage(TaczSpray.id(dir + "pattern.png"), ComposeFiles.PATTERN_BYTES)
@@ -326,6 +355,13 @@ final class Composer {
         String finish = source.finish();
         String look = source.look();
         CustomLook c = source.content();
+        if (source.pack() != null) {
+            if (c.picture() != null) {
+                said.report(finish, look + " is painted for one gun, and this is another");
+                return Optional.empty();
+            }
+            return Optional.of(new Head(source, source.pack().region(), null, null));
+        }
         String suffix = "_" + look;
         if (!finish.endsWith(suffix)) {
             said.report(finish, "not a finish of " + look);
@@ -539,7 +575,7 @@ final class Composer {
         // the gun as it was; TaCZ takes a texture's coordinates as fractions, so a larger one fits the same model
         int n = texels.scale;
         SkinAlgo.Prepared prepared = SkinAlgo.prepare(base, width, texels.expand(), texels.texelSize / n,
-                d.tileSize(), key.lod() ? d.lodPixel() : d.pixel(), SkinAlgo.strHash(key.finish()), job.wear(),
+                d.tileSize(), key.lod() ? d.lodPixel() : d.pixel(), d.head().source().seed(), job.wear(),
                 key.pattern(), key.wearNo(), d.side(), work);
         laps.lap(Meter.Seg.PREPARE);
         int[] argb = SkinAlgo.drawUp(base, width, height, n);
@@ -620,7 +656,7 @@ final class Composer {
         }
         // worn as a pattern on this gun is, however finely the picture is drawn
         SkinAlgo.Prepared prepared = SkinAlgo.preparePicture(base, samples, texels.texelSize / texels.scale, picture,
-                pictureWidth, readiness, lit, tiling, tilingShade, SkinAlgo.strHash(key.finish()), job.wear(),
+                pictureWidth, readiness, lit, tiling, tilingShade, d.head().source().seed(), job.wear(),
                 key.wearNo(), caches.work);
         laps.lap(Meter.Seg.PREPARE);
         int[] argb = SkinAlgo.drawUp(base, width, height, n);

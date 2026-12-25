@@ -156,8 +156,7 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         }
         reportedTable = table;
         reportedOffer = offer;
-        TaczSpray.LOG.error("Unlock mode: {}. Players' random looks have nothing to pick from on any client until the "
-                + "server has fewer guns or looks (told again after a reload)", problem);
+        TaczSpray.LOG.error("Unlock mode: {} (told again after a reload)", problem);
     }
 
     @SubscribeEvent
@@ -170,11 +169,11 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         }
         double[] bands = now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers();
         if (WorldMode.current() == Mode.UNLOCK && UnlockSync.tableProblem() != null) {
-            tableTooLarge(UnlockSync.tableProblem());
+            tableTooLarge(UnlockSync.tableProblem() + CatalogMessage.NO_TABLE);
         }
         CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(), bands, WorldMode.current(),
-                WorldMode.current() == Mode.UNLOCK ? UnlockSync.table() : new byte[0], wear,
-                FinishTables::tableTooLarge);
+                WorldMode.current() == Mode.UNLOCK ? UnlockSync.table() : new byte[0],
+                UnlockSync::tableWithoutPackGuns, wear, FinishTables::tableTooLarge);
         List<CustomPacketPayload> messages = new ArrayList<>();
         for (CustomFinish c : now.custom().values()) {
             messages.add(CustomLookMessage.of(c.look()));

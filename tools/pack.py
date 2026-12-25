@@ -9,6 +9,8 @@ Writes (and owns) these in common/src/main/resources:
   directory, or {family: directory} where TaCZ releases differ), as regions.json has it
 - assets/taczspray/lang/en_us.json, zh_cn.json: the pattern names (taczspray.pattern.<pattern>); other keys are kept
 - assets/taczspray/finishes/guns.json: the guns that have finishes, so that a client knows when to start spraying
+- assets/taczspray/finishes/patterns.json: each pattern, the finish whose files it is read from on a gun of another gun
+  pack (a pattern's files are the same on every gun but for the region), and how much of a gun it covers
 - data/taczspray/finish_table.json: which finishes each gun can get, their grades and wear ranges, and the odds; the
   server rolls from it
 
@@ -73,7 +75,7 @@ def frozen_regions():
 
 def clear_finishes():
     """Removes the finish folders the last run wrote (each has a finish.json), and nothing else under finishes/:
-    regions.json, layouts.json, guns.json and the hand-written NOTICE.txt stay."""
+    regions.json, layouts.json, guns.json, patterns.json and the hand-written NOTICE.txt stay."""
     for d in (ASSETS / "finishes").iterdir():
         if d.is_dir() and (d / "finish.json").exists():
             shutil.rmtree(d)
@@ -140,6 +142,13 @@ def write(mapping):
     # the guns a spray can works on, for the client to decide whether to start spraying; the server's table decides
     guns = sorted({r["gun"] for r in table})
     (ASSETS / "finishes" / "guns.json").write_text(json.dumps(guns, indent=1) + "\n", encoding="utf-8")
+    # a pattern on a gun with no finishes of its own is read from the first gun's that has it
+    first = {}
+    for r in sorted(table, key=lambda r: r["id"]):
+        first.setdefault(r["look"], r["id"])
+    (ASSETS / "finishes" / "patterns.json").write_text(json.dumps(
+        {p: {"files": f, "cover": patterns[p]["cover"]} for p, f in sorted(first.items())}, indent=1) + "\n",
+        encoding="utf-8")
     # regions.json (frozen, not written here) is where a server owner's own finishes are painted: every gun with
     # finishes has its two regions there, and no other gun
     named = {key.rsplit("_", 1)[0] for key in mapping}

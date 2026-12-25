@@ -45,7 +45,7 @@ public final class UnlockWire {
      * The table's version: also that of how clients pick from it ({@link LookPick}), the hash and which looks are
      * candidates in each layer alike. Once a release has it, a change to either is a new version.
      */
-    static final int TABLE_VERSION = 2;
+    static final int TABLE_VERSION = 3;
     /** A finish id as the table may send it: anything else is refused before it is matched as a finish name. */
     private static final Pattern ODD_ID = Pattern.compile("[a-z0-9_]{1,64}");
     private static final Pattern REASON = Pattern.compile("[a-z0-9_.]{0,96}");
@@ -469,9 +469,10 @@ public final class UnlockWire {
     // --- which looks each gun can show
 
     /**
-     * The table of which looks go on which guns ({@link LookTable}): a version, every gun id once, the gun types and each
-     * gun's, then each look with a mark for "every gun in the list" or a bitset of the list, whether it is bound to its
-     * gun, its grade and starting wear, and the guns its finish is odd on. A look costs its id, at most
+     * The table of which looks go on which guns ({@link LookTable}): a version, every gun id once (first those looks have
+     * rows for, then the {@link LookTable#packGuns} without), the gun types and each gun's, then each look with a mark
+     * for "every gun in the first list" or a bitset of that list, whether it is bound to its gun, whether it goes on
+     * the second list too, its grade and starting wear, and the guns its finish is odd on. A look costs its id, at most
      * {@code guns/8 + 12} bytes and its odd guns, so the table is about {@code guns * (id + 2) + looks * (id + 12 +
      * guns / 8)} bytes: 2000 guns and 300 looks, ids of about 60 characters, come to under 220 KiB
      * ({@code UnlockSyncTest}). The catalog that carries it holds it to its bound ({@code CatalogMessage.MOST}).
@@ -490,7 +491,9 @@ public final class UnlockWire {
         Map<String, Integer> index = new LinkedHashMap<>();
         table.looks().values().forEach(e -> e.guns().forEach(g -> index.putIfAbsent(g, index.size())));
         Map<String, Integer> types = new LinkedHashMap<>();
-        index.keySet().forEach(g -> {
+        List<String> every = new ArrayList<>(index.keySet());
+        every.addAll(table.packGuns());
+        every.forEach(g -> {
             String t = table.typeOf(g);
             if (t != null) {
                 types.putIfAbsent(t, types.size());
@@ -499,8 +502,9 @@ public final class UnlockWire {
         Out o = new Out();
         o.raw(TABLE_VERSION);
         o.list(new ArrayList<>(index.keySet()));
+        o.list(new ArrayList<>(table.packGuns()));
         o.list(new ArrayList<>(types.keySet()));
-        index.keySet().forEach(g -> {
+        every.forEach(g -> {
             String t = table.typeOf(g);
             o.varInt(t == null ? 0 : types.get(t) + 1);
         });
@@ -509,7 +513,7 @@ public final class UnlockWire {
         table.looks().forEach((look, e) -> {
             o.text(look);
             boolean some = e.guns().size() != index.size();
-            o.raw((some ? 1 : 0) | (e.bound() ? 2 : 0));
+            o.raw((some ? 1 : 0) | (e.bound() ? 2 : 0) | (e.onPackGuns() ? 4 : 0));
             if (some) {
                 java.util.Arrays.fill(bits, (byte) 0);
                 e.guns().forEach(g -> {
@@ -542,12 +546,15 @@ public final class UnlockWire {
             throw new Bad("not this version of the table");
         }
         List<String> guns = in.list(UnlockRecord.GUN, MOST_TABLE_GUNS);
-        List<String> types = in.list(UnlockRecord.TYPE, MOST_TABLE_GUNS);
+        List<String> packGuns = in.list(UnlockRecord.GUN, LookTable.MOST_PACK_GUNS);
+        List<String> types = in.list(UnlockRecord.TYPE, MOST_TABLE_GUNS + LookTable.MOST_PACK_GUNS);
         Map<String, String> typeOf = new LinkedHashMap<>();
-        for (String g : guns) {
-            int t = in.varInt(0, types.size());
-            if (t > 0) {
-                typeOf.put(g, types.get(t - 1));
+        for (List<String> some : List.of(guns, packGuns)) {
+            for (String g : some) {
+                int t = in.varInt(0, types.size());
+                if (t > 0) {
+                    typeOf.put(g, types.get(t - 1));
+                }
             }
         }
         int n = in.count(MOST_TABLE_LOOKS, 13);
@@ -560,7 +567,7 @@ public final class UnlockWire {
             for (int i = 0; i < n; i++) {
                 String look = in.text(UnlockRecord.LOOK);
                 int flags = in.raw();
-                if ((flags & ~3) != 0) {
+                if ((flags & ~7) != 0) {
                     throw new Bad("unknown kind of look");
                 }
                 Set<String> on;
@@ -599,12 +606,13 @@ public final class UnlockWire {
                     last = at;
                     odd.put(guns.get(at), new LookTable.Odd(in.text(ODD_ID), in.dbl()));
                 }
-                if (out.put(look, new LookTable.Entry(on, (flags & 2) != 0, grade, wearMin, odd)) != null) {
+                if (out.put(look, new LookTable.Entry(on, (flags & 2) != 0, grade, wearMin, odd, (flags & 4) != 0))
+                        != null) {
                     throw new Bad("a look twice");
                 }
             }
             in.end();
-            return new LookTable(typeOf, out);
+            return new LookTable(typeOf, out, new LinkedHashSet<>(packGuns));
         } catch (IllegalArgumentException e) {
             // a value no finish could be made of: the whole table is refused
             throw new Bad("a table that gives no finish: " + e.getMessage());
