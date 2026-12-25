@@ -30,6 +30,7 @@ public final class FinishesScreen extends SceneScreen {
 
     private final ScreenState state = new ScreenState(ScreenFacts.host(), Minecraft.getInstance().font::width, last);
     private final Play play = new Playing();
+    private final StageGun stage = new StageGun();
     @Nullable
     private EditBox search;
 
@@ -142,6 +143,13 @@ public final class FinishesScreen extends SceneScreen {
             search.tick();
         }
         super.tick();
+        stage.tick();
+    }
+
+    @Override
+    public String gun(GuiGraphics g, Op.Gun at) {
+        stage.show(state.scene().stage());
+        return stage.draw(g, at);
     }
 
     @Override
