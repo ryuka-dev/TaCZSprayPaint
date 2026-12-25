@@ -55,6 +55,6 @@ class TextsTest {
             }
         }
         // these a loader asks for: the action bar in spray mode, one of ten there
-        assertEquals(Set.of("KEEP", "KEEP_SURE", "SPRAY_ADMIN", "SPRAY_WORLD"), unused);
+        assertEquals(Set.of("KEEP", "KEEP_NONE", "KEEP_SURE", "SPRAY_ADMIN", "SPRAY_WORLD"), unused);
     }
 }

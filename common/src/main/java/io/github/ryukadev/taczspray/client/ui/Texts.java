@@ -205,6 +205,7 @@ public final class Texts {
     public static final String TEN_AT = S + "ten.at";
     public static final String KEEP = S + "keep";
     public static final String KEEP_SURE = S + "keep.sure";
+    public static final String KEEP_NONE = S + "keep.none";
 
     // --- beside the mouse, on items
     public static final String TIP_PAINTED = S + "tip.painted";
