@@ -79,6 +79,7 @@
   "taczspray.pick.skip": "Tryk på en vilkårlig tast for at vende dem alle",
   "taczspray.pick.title": "Vælg én af ti",
   "taczspray.reveal.chat": "Ny lakering: %1$s · %2$s · %3$s %4$s",
+  "taczspray.reveal.chat.no_wear": "Ny lakering: %1$s · %2$s",
   "taczspray.reveal.continue": "Klik for at fortsætte",
   "taczspray.reveal.skip": "Tryk på en vilkårlig tast for at springe over",
   "taczspray.reveal.title": "Ny lakering",

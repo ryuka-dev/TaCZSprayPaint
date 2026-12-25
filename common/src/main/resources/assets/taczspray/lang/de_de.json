@@ -79,6 +79,7 @@
   "taczspray.pick.skip": "Beliebige Taste drücken, um alle aufzudecken",
   "taczspray.pick.title": "Wähle eine von zehn",
   "taczspray.reveal.chat": "Neue Lackierung: %1$s · %2$s · %3$s %4$s",
+  "taczspray.reveal.chat.no_wear": "Neue Lackierung: %1$s · %2$s",
   "taczspray.reveal.continue": "Zum Fortfahren klicken",
   "taczspray.reveal.skip": "Beliebige Taste drücken, um zu überspringen",
   "taczspray.reveal.title": "Neue Lackierung",

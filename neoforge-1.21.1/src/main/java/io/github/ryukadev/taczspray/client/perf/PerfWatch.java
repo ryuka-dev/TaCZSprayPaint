@@ -6,6 +6,7 @@ import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.ItemData;
 import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.WearDisplay;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
 import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.GunTextures;
@@ -123,6 +124,8 @@ public final class PerfWatch {
 
     /** The player the hand was last read from, by identity. */
     private static LocalPlayer lastPlayer;
+    /** What wear was shown as when the hands were last read. */
+    private static WearDisplay lastWear = WearDisplay.SHOWN;
 
     private PerfWatch() {
     }
@@ -132,12 +135,15 @@ public final class PerfWatch {
     public static void frame(RenderFrameEvent.Pre event) {
         Meter.RENDER.frame();
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player != lastPlayer) {
-            // another world, a rejoin, a respawn: what was in the hand before is not a change
+        WearDisplay wear = ClientCatalog.wear();
+        if (player != lastPlayer || wear != lastWear && !wear.equals(lastWear)) {
+            // another world, a rejoin, a respawn: what was in the hand before is not a change; nor is it one that the
+            // server now has the same finish drawn at another wear
             lastPlayer = player;
             SwapLog.RENDER.forget();
             OTHERS.forget();
         }
+        lastWear = wear;
         if (player == null) {
             return;
         }
@@ -195,8 +201,11 @@ public final class PerfWatch {
         if (f == null) {
             return 0;
         }
-        return SwapLog.finishKey(f.getString("id"), f.getString("look"), f.getDouble("wear"), f.getInt("pattern_no"),
-                f.getInt("wear_no"));
+        String id = f.getString("id");
+        String look = f.getString("look");
+        // the wear it is drawn at, as LookResolver has it: the key is held against that of the finish drawn
+        return SwapLog.finishKey(id, look, ClientCatalog.wear().wear(id, look, f.getDouble("wear")),
+                f.getInt("pattern_no"), f.getInt("wear_no"));
     }
 
     private static long finishKey(@Nullable Finish f) {

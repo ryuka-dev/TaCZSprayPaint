@@ -55,16 +55,27 @@ final class LookResolver {
                 chooser != null, () -> chosen(gun, chooser));
     }
 
-    /** {@link FinishTag#of}, read once a tick. */
+    /**
+     * The finish on the gun, at the wear this server has it drawn at ({@link ClientCatalog#wear}): the one place that is
+     * worked out, so that what is asked for, kept and drawn is one finish. A choice starts at its least wear already,
+     * and the studio previews the wear the painter asked for.
+     */
+    @Nullable
+    private static Finish read(ItemStack gun) {
+        Finish on = FinishTag.of(gun);
+        return on == null ? null : ClientCatalog.wear().drawn(on, ClientCatalog.bandsAsKept());
+    }
+
+    /** {@link #read}, once a tick: the same finish each time, so that what it is drawn with is found by it. */
     @Nullable
     private static Finish onGun(ItemStack gun) {
         CompoundTag at = FinishTag.peek(gun);
         if (at == null || !Minecraft.getInstance().isSameThread()) {
-            return FinishTag.of(gun);
+            return read(gun);
         }
         Optional<Finish> read = ON_GUNS.get(at);
         if (read == null) {
-            read = Optional.ofNullable(FinishTag.of(gun));
+            read = Optional.ofNullable(read(gun));
             ON_GUNS.put(at, read);
         }
         return read.orElse(null);

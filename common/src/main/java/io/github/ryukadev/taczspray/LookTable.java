@@ -243,7 +243,7 @@ public final class LookTable {
 
     private static final double[] ANY_GRADE = {1, 1, 1, 1, 1};
 
-    private static double mostCommonWear(Iterable<FinishTable.Entry> rows) {
+    static double mostCommonWear(Iterable<FinishTable.Entry> rows) {
         Map<Long, Integer> count = new TreeMap<>();
         for (FinishTable.Entry e : rows) {
             count.merge(Double.doubleToLongBits(plain(e.wearMin())), 1, Integer::sum);

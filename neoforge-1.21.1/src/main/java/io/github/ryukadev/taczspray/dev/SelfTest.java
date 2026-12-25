@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.dev;
 
+import com.tacz.guns.api.item.IGun;
 import io.github.ryukadev.taczspray.Checks;
 import java.nio.file.Path;
 import java.nio.file.Files;
@@ -17,9 +18,14 @@ import io.github.ryukadev.taczspray.ShippedPaintings;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.TenPull;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
+import io.github.ryukadev.taczspray.client.FinishText;
 import io.github.ryukadev.taczspray.client.FinishTextures;
+import io.github.ryukadev.taczspray.client.LookState;
 import io.github.ryukadev.taczspray.client.PickScreen;
 import io.github.ryukadev.taczspray.client.RevealScreen;
+import io.github.ryukadev.taczspray.client.WearBar;
+import io.github.ryukadev.taczspray.client.perf.Meter;
+import io.github.ryukadev.taczspray.client.perf.SwapLog;
 import io.github.ryukadev.taczspray.item.CanLabel;
 import io.github.ryukadev.taczspray.item.ModItems;
 import net.minecraft.client.Minecraft;
@@ -189,8 +195,17 @@ public final class SelfTest {
                 showTooltip(mc, can);
             }
             case 550 -> shot(mc, "tooltip-can");
-            case 551 -> showTooltip(mc, mc.player.getMainHandItem().copy());
-            case 556 -> shot(mc, "tooltip-gun");
+            case 551 -> {
+                showTooltip(mc, mc.player.getMainHandItem().copy());
+                watch();
+            }
+            case 556 -> {
+                if (noFrameYet()) {
+                    return;
+                }
+                wearBar("a tooltip", true, mc.screen != null);
+                shot(mc, "tooltip-gun");
+            }
             // skipping a reveal, and being hurt during one: both close it and put the result in the chat
             case 560 -> onServer(mc, SelfTest::sprayOnce);
             case 572 -> {
@@ -231,8 +246,15 @@ public final class SelfTest {
                 if (mc.screen instanceof PickScreen pick) {
                     pick.pick(3);
                 }
+                watch();
             }
-            case 628 -> shot(mc, "pick-3");
+            case 628 -> {
+                if (noFrameYet()) {
+                    return;
+                }
+                wearBar("the case screen", true, mc.screen instanceof PickScreen pick && pick.picked() == 3);
+                shot(mc, "pick-3");
+            }
             case 630 -> {
                 if (mc.screen != null) {
                     mc.screen.onClose();
@@ -313,8 +335,14 @@ public final class SelfTest {
                 CHECKS.check("the rig lands", got != null && RIGGED.equals(got.look()), got);
                 commands.performPrefixedCommand(player.createCommandSourceStack(), "taczspray_dev rig off");
             });
-            case 705 -> shot(mc, "rigged-scrolling");
-            case 880 -> shot(mc, "rigged-landed");
+            case 705 -> {
+                watch();
+                shot(mc, "rigged-scrolling");
+            }
+            case 880 -> {
+                wearBar("the reveal", true, mc.screen instanceof RevealScreen);
+                shot(mc, "rigged-landed");
+            }
             case 885 -> {
                 mc.setScreen(null);
                 onServer(mc, player -> {
@@ -327,7 +355,91 @@ public final class SelfTest {
             case 890 -> mc.setScreen(null);
             case 895 -> pickWithPaintings(mc);
             case 915 -> shot(mc, "pick-painted");
-            case 920 -> {
+            // the owner turns wear off and on again: what is drawn and told changes, what the gun stores does not
+            case 920 -> holdWornGun(mc, 9);
+            case 930 -> {
+                worn(mc, true);
+                wearSwitch = WearSwitch.to(false);
+            }
+            case 931 -> awaitWearSwitch(mc);
+            case 935 -> {
+                worn(mc, false);
+                showTooltip(mc, mc.player.getMainHandItem().copy());
+                watch();
+                // the same gun handed back with another count of rounds, as on firing: no change of gun, though its
+                // finish has been drawn at another wear since it was last read
+                changes = SwapLog.RENDER.written();
+                onServer(mc, player -> {
+                    ItemStack gun = player.getInventory().getItem(0).copy();
+                    IGun of = IGun.getIGunOrNull(gun);
+                    of.setCurrentAmmoCount(gun, of.getCurrentAmmoCount(gun) + 1);
+                    player.getInventory().setItem(0, gun);
+                });
+            }
+            case 940 -> {
+                if (noFrameYet()) {
+                    return;
+                }
+                wearBar("a tooltip", false, mc.screen != null);
+                shot(mc, "tooltip-no-wear");
+            }
+            case 942 -> {
+                pickWithPaintings(mc);
+                watch();
+            }
+            case 956 -> {
+                if (noFrameYet()) {
+                    return;
+                }
+                CHECKS.check("wear not shown: the same gun handed back is no change of gun",
+                        !SwapLog.RENDER.waiting() && SwapLog.RENDER.written() == changes
+                                && rounds(mc.player.getMainHandItem()) > 0,
+                        SwapLog.RENDER.written() - changes + " recorded, waiting " + SwapLog.RENDER.waiting()
+                                + ", rounds " + rounds(mc.player.getMainHandItem()));
+                if (mc.screen instanceof PickScreen) {
+                    mc.screen.keyPressed(GLFW.GLFW_KEY_SPACE, 0, 0);
+                }
+            }
+            case 960 -> {
+                if (mc.screen instanceof PickScreen pick) {
+                    pick.pick(1);
+                }
+                watch();
+            }
+            case 963 -> {
+                if (noFrameYet()) {
+                    return;
+                }
+                wearBar("the case screen", false, mc.screen instanceof PickScreen pick && pick.picked() == 1);
+                shot(mc, "pick-no-wear");
+            }
+            case 964 -> {
+                mc.setScreen(null);
+                watch();
+                onServer(mc, SelfTest::sprayOnce);
+            }
+            case 1160 -> {
+                wearBar("the reveal", false, mc.screen instanceof RevealScreen);
+                shot(mc, "reveal-no-wear");
+            }
+            // never held with wear shown: only at its least wear was its texture ever made
+            case 1165 -> holdWornGun(mc, 10);
+            case 1195 -> {
+                worn(mc, false);
+                // the change of gun is told from the gun's own data and closed by what is drawn: both of one wear
+                SwapLog log = SwapLog.RENDER;
+                SwapLog.Outcome outcome = log.size() == 0 ? null : log.outcome(log.size() - 1);
+                CHECKS.check("wear not shown: the gun change log saw the gun painted", !log.waiting()
+                        && (outcome == SwapLog.Outcome.PAINTED_AT_ONCE || outcome == SwapLog.Outcome.PAINTED_LATER),
+                        outcome + (log.waiting() ? ", and one not closed" : ""));
+                LookState state = FinishTextures.instance().state(mc.player.getMainHandItem(),
+                        io.github.ryukadev.taczspray.client.Holder.own(mc.player.getUUID()));
+                CHECKS.check("wear not shown: the texture asked about is the one drawn", state == LookState.READY, state);
+                wearSwitch = WearSwitch.to(true);
+            }
+            case 1196 -> awaitWearSwitch(mc);
+            case 1200 -> worn(mc, true);
+            case 1205 -> {
                 // every image made for a texture is one kept or one let go of, also when a registration failed
                 String leaks = FinishTextures.instance().leaks();
                 TaczSpray.LOG.info("[selftest] composed textures add up: {} (expect null)", leaks);
@@ -628,6 +740,117 @@ public final class SelfTest {
         } else {
             TaczSpray.LOG.info("[selftest] old finish written again: no old finish in the off hand ({})", f);
         }
+    }
+
+    /** How worn the gun is that wear is turned off for: more than the finish it has can start at. */
+    private static final double WORN = 0.62;
+    private WearSwitch wearSwitch;
+    /** {@link WearBar#drawn} and {@link Meter#frames} as what is now looked at came up ({@link #watch}). */
+    private int bars;
+    private long framesBefore;
+    /** How many more ticks {@link #noFrameYet} waits. */
+    private int patience;
+    /** {@link SwapLog#written} before the gun was handed back. */
+    private long changes;
+
+    /**
+     * A finish of the script's own that starts above 0, on a gun the installed TaCZ has: that it is drawn at its least
+     * wear is then not the same as at none.
+     */
+    private static io.github.ryukadev.taczspray.FinishTable.Entry startsWorn() {
+        return FinishTables.current().entries().stream()
+                .filter(e -> e.wearMin() > 0 && e.wearMin() < WORN && DevGuns.exists(e.gun())).findFirst().orElse(null);
+    }
+
+    private static void holdWornGun(Minecraft mc, int wearNo) {
+        mc.setScreen(null);
+        mc.player.getInventory().selected = 0;
+        onServer(mc, player -> {
+            var e = startsWorn();
+            ItemStack gun = gun(e == null ? "tacz:ak47" : e.gun());
+            if (e != null) {
+                FinishTag.write(new Finish(e.id(), e.look(), e.grade(), Finish.band(WORN, Finish.defaultBandUppers()),
+                        WORN, 7, wearNo), gun);
+            }
+            player.getInventory().setItem(0, gun);
+            player.getInventory().selected = 0;
+        });
+    }
+
+    /** What the client draws and tells of that gun, and what it and the server have stored on it. */
+    private static void worn(Minecraft mc, boolean shown) {
+        String when = shown ? "wear shown" : "wear not shown";
+        ItemStack held = mc.player.getMainHandItem();
+        Finish on = FinishTag.of(held);
+        var e = startsWorn();
+        CHECKS.check(when + ": a gun with a finish that starts above 0 is held", e != null && on != null, on);
+        if (e == null || on == null) {
+            return;
+        }
+        Finish drawn = FinishTextures.finishOf(held, io.github.ryukadev.taczspray.client.Holder.own(mc.player.getUUID()));
+        CHECKS.check(when + ": the wear it is drawn at", drawn != null && drawn.wear() == (shown ? WORN : e.wearMin()),
+                drawn);
+        String wear = FinishText.wear(WORN);
+        String band = FinishText.band(on.band()).getString();
+        java.util.List<String> lines = held.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player,
+                TooltipFlag.NORMAL).stream().map(Component::getString).toList();
+        CHECKS.check(when + ": in the tooltip", lines.contains(band + " " + wear) == shown
+                && lines.stream().anyMatch(l -> l.contains(wear)) == shown, lines.stream().limit(4).toList());
+        CHECKS.check(when + ": in the chat line", RevealScreen.resultLine(on).getString().contains(wear) == shown,
+                RevealScreen.resultLine(on).getString());
+        String line = RevealScreen.summary(on).getString();
+        CHECKS.check(when + ": in the case screen's line", line.contains(band) == shown && line.contains(wear) == shown,
+                line);
+        CHECKS.check(when + ": in the reveal's text", RevealScreen.worn(on).equals(shown ? band + " " + wear : ""),
+                RevealScreen.worn(on));
+        CHECKS.check(when + ": the wear the client has stored", on.wear() == WORN, on.wear());
+        onServer(mc, player -> {
+            Finish stored = FinishTag.of(player.getMainHandItem());
+            CHECKS.check(when + ": the wear the server has stored", stored != null && stored.wear() == WORN, stored);
+        });
+    }
+
+    /** A tooltip or screen came up, or shows another thing: what is drawn from here on is its. */
+    private void watch() {
+        bars = WearBar.drawn();
+        framesBefore = Meter.RENDER.frames();
+        patience = 100;
+    }
+
+    /**
+     * Stays on this step while no frame was drawn since {@link #watch}, up to a point: after a stall several ticks come
+     * between two frames.
+     */
+    private boolean noFrameYet() {
+        if (Meter.RENDER.frames() > framesBefore || patience-- <= 0) {
+            return false;
+        }
+        ticks--;
+        return true;
+    }
+
+    /** Whether a wear bar was drawn since {@link #watch}; {@code open}: what it is about is still there. */
+    private void wearBar(String where, boolean expected, boolean open) {
+        int drawn = WearBar.drawn() - bars;
+        long frames = Meter.RENDER.frames() - framesBefore;
+        CHECKS.check((expected ? "wear shown" : "wear not shown") + ": the wear bar in " + where,
+                open && frames > 0 && drawn > 0 == expected,
+                "drawn " + drawn + " times in " + frames + " frames, open " + open);
+    }
+
+    private static int rounds(ItemStack gun) {
+        IGun of = IGun.getIGunOrNull(gun);
+        return of == null ? -1 : of.getCurrentAmmoCount(gun);
+    }
+
+    /** Stays on this step until the client has been told, or it was not in time. */
+    private void awaitWearSwitch(Minecraft mc) {
+        WearSwitch.State state = wearSwitch.tick(mc);
+        if (state == WearSwitch.State.WAITING) {
+            ticks--;
+            return;
+        }
+        CHECKS.check("the wear setting taken up by /reload", state == WearSwitch.State.DONE, ClientCatalog.wear());
     }
 
     private static void onServer(Minecraft mc, Consumer<ServerPlayer> work) {

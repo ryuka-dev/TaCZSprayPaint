@@ -79,6 +79,7 @@
   "taczspray.pick.skip": "아무 키나 눌러 모두 뒤집기",
   "taczspray.pick.title": "10개 중 하나 선택",
   "taczspray.reveal.chat": "새 도색: %1$s · %2$s · %3$s %4$s",
+  "taczspray.reveal.chat.no_wear": "새 도색: %1$s · %2$s",
   "taczspray.reveal.continue": "클릭하여 계속",
   "taczspray.reveal.skip": "아무 키나 눌러 건너뛰기",
   "taczspray.reveal.title": "새 도색",

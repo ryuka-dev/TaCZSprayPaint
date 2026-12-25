@@ -79,6 +79,7 @@
   "taczspray.pick.skip": "いずれかのキーで全部めくる",
   "taczspray.pick.title": "10個から1つ選ぶ",
   "taczspray.reveal.chat": "新しい塗装：%1$s · %2$s · %3$s %4$s",
+  "taczspray.reveal.chat.no_wear": "新しい塗装：%1$s · %2$s",
   "taczspray.reveal.continue": "クリックで続ける",
   "taczspray.reveal.skip": "いずれかのキーでスキップ",
   "taczspray.reveal.title": "新しい塗装",

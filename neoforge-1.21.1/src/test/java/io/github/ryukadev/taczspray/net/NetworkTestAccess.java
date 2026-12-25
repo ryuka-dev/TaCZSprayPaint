@@ -45,17 +45,22 @@ public final class NetworkTestAccess {
         return whole;
     }
 
-    /** The table of a catalog after it has been sent and read. */
-    static byte[] roundTripTable(CatalogMessage m) {
+    /** A catalog as a client reads it once it has been sent. */
+    static CatalogMessage roundTrip(CatalogMessage m) {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         m.encode(buf);
-        return CatalogMessage.decode(buf).table();
+        CatalogMessage back = CatalogMessage.decode(buf);
+        if (buf.readableBytes() != 0) {
+            throw new AssertionError(buf.readableBytes() + " bytes left over");
+        }
+        return back;
     }
 
     public static Set<String> roundTripCatalog(Set<String> custom) {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         new CatalogMessage(Map.of("metal", Map.of("en_us", "Metal")), custom,
-                io.github.ryukadev.taczspray.Finish.defaultBandUppers(), io.github.ryukadev.taczspray.Mode.UNLOCK, new byte[] {1, 2, 3})
+                io.github.ryukadev.taczspray.Finish.defaultBandUppers(), io.github.ryukadev.taczspray.Mode.UNLOCK, new byte[] {1, 2, 3},
+                io.github.ryukadev.taczspray.WearDisplay.SHOWN)
                 .encode(buf);
         CatalogMessage back = CatalogMessage.decode(buf);
         if (back.mode() != io.github.ryukadev.taczspray.Mode.UNLOCK) {

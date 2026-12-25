@@ -165,6 +165,11 @@ public final class PickScreen extends Screen {
         }
     }
 
+    /** The one picked, counted from 0, or -1. */
+    public int picked() {
+        return picked;
+    }
+
     /** Taking damage closes it (the ten stay on the gun). */
     @Override
     public void tick() {
@@ -228,7 +233,8 @@ public final class PickScreen extends Screen {
         Component line = shown >= 0 ? RevealScreen.summary(finishes.get(shown)) : Component.empty();
         // a darker backing, so the chat behind the screen does not show through the text
         int back = Math.min(width - 4, Math.max(sw + 4, font.width(line) + 12));
-        g.fill(cx - back / 2, textY - 3, cx + back / 2, textY + 22, 0xB0000000);
+        boolean wear = ClientCatalog.wear().shown();
+        g.fill(cx - back / 2, textY - 3, cx + back / 2, textY + (wear ? 22 : 12), 0xB0000000);
         if (shown >= 0) {
             g.enableScissor(cx - sw / 2, stageY, cx + sw / 2, stageY + STAGE_H);
             float yaw = (float) Math.sin(t / 1100.0) * 28;
@@ -236,7 +242,9 @@ public final class PickScreen extends Screen {
             g.disableScissor();
             Finish f = finishes.get(shown);
             g.drawString(font, line, cx - font.width(line) / 2, textY, SUB, true);
-            WearBar.draw(g, cx - WEAR_W / 2, textY + 14, WEAR_W, 4, f.band(), f.wear(), ClientCatalog.bands());
+            if (wear) {
+                WearBar.draw(g, cx - WEAR_W / 2, textY + 14, WEAR_W, 4, f.band(), f.wear(), ClientCatalog.bands());
+            }
         } else {
             Component hint = Component.translatable(allTurned() ? "taczspray.pick.hint" : "taczspray.pick.skip");
             g.drawString(font, hint, cx - font.width(hint) / 2, stageY + STAGE_H / 2 - 4, HINT, true);

@@ -20,6 +20,7 @@ public final class Settings {
     private static final ForgeConfigSpec.ConfigValue<List<?>> GRADES;
     private static final ForgeConfigSpec.ConfigValue<List<?>> WEAR_BANDS;
     private static final ForgeConfigSpec.ConfigValue<String> PLAIN_SERIES;
+    private static final ForgeConfigSpec.ConfigValue<Object> WEAR_SHOW;
     private static final ForgeConfigSpec.ConfigValue<Object> DEFAULT_MODE;
     /** The {@code [unlock]} values, keyed as {@link UnlockRules#read} takes them. */
     private static final Map<String, ForgeConfigSpec.ConfigValue<?>> UNLOCK = new LinkedHashMap<>();
@@ -53,6 +54,11 @@ public final class Settings {
                 "from: crafted ones and those given without a series or a finish. Empty: every finish, except",
                 "your own finishes marked \"plain_cans\": false.")
                 .define("series", "", o -> o instanceof String);
+        b.pop().push("wear");
+        WEAR_SHOW = b.comment("Whether painted guns show how worn they are, in both modes. Off: everyone sees every",
+                "painted gun as new as its finish gets, and the wear is not told. The guns keep their wear, and spray",
+                "cans still roll it: on again, it shows as before.")
+                .define("show", (Object) true, Settings::present);
         b.pop().push("unlock");
         b.comment("Unlock mode: cans and credits unlock finishes for the player, who picks what their guns show",
                 "(for servers and modpacks). A world's mode is in <world>/taczspray/mode.toml; the rest of this part",
@@ -235,6 +241,12 @@ public final class Settings {
     @Nullable
     public static double[] wearBands() {
         return loaded() ? weights(WEAR_BANDS.get(), "wear_bands") : null;
+    }
+
+    /** Whether wear shows; a wrong value is logged, at every load, and shows it. */
+    public static boolean wearShown() {
+        return !loaded() || WearDisplay.shown(WEAR_SHOW.get(),
+                problem -> TaczSpray.LOG.error("settings.toml {}", problem));
     }
 
     /**

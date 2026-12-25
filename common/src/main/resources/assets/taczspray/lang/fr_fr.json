@@ -79,6 +79,7 @@
   "taczspray.pick.skip": "Appuyez sur une touche pour toutes les retourner",
   "taczspray.pick.title": "Choisissez-en une sur dix",
   "taczspray.reveal.chat": "Nouvelle finition : %1$s · %2$s · %3$s %4$s",
+  "taczspray.reveal.chat.no_wear": "Nouvelle finition : %1$s · %2$s",
   "taczspray.reveal.continue": "Cliquez pour continuer",
   "taczspray.reveal.skip": "Appuyez sur une touche pour passer",
   "taczspray.reveal.title": "Nouvelle finition",

@@ -77,8 +77,9 @@ The file is created on the first start, with a comment on each setting.
 | `[odds] grades` | `[]` | Weights for the five grades, Standard to Unique. Empty uses the default, `[79.92, 15.98, 3.2, 0.64, 0.26]`. A weight can be 0, and the weights need not add up to 100. A grade weighted 0 never comes from plain spray cans, or from series without their own `grades`. Cans for one specific finish are not affected. |
 | `[odds] wear_bands` | `[]` | Weights for the five wear levels, Factory New to Battle-Scarred. Empty uses the default, `[3, 24, 33, 24, 16]`. For example, `[3, 24, 33, 0, 0]` never gives the two most worn. A custom finish with a `wear` range only comes out within that range, by these weights. If the whole range falls in levels weighted 0, the range takes precedence. |
 | `[plain_can] series` | `""` | The series plain spray cans and plain cases draw from. "Plain" means crafted, or given without a series or a finish. Empty draws from every finish, except custom finishes with `"plain_cans": false`. With a series set, only the patterns that series lists count, the series' own `grades` (if it has any) are used in place of `[odds] grades`, and `plain_cans` no longer has any effect. If the series does not exist, plain cans cannot be used and show the reason. |
+| `[wear] show` | `true` | Whether painted guns show how worn they are. When off, every player sees every painted gun at the least wear of its finish: normally 0, and for a custom finish with a `wear` range the lowest value of that range. The wear level, the number and the wear bar are not shown either, in tooltips, when a finish is revealed or when picking from a case. The guns keep their wear, and spraying still gives them one, so turning it on again restores everything. Players cannot change it for themselves. Applies in spray mode and in unlock mode alike. |
 
-An invalid value, such as a negative weight or a number of weights other than five, is not used, and the log gives the reason in a line that starts with `settings.toml`. On every start and `/reload` the log also has a line `settings.toml in effect: ...` with the odds in use and what plain cans draw from. The game keeps the file in its own shape: an entry it does not know is removed, and one that is missing is put back.
+An invalid value, such as a negative weight or a number of weights other than five, is not used, and the log gives the reason in a line that starts with `settings.toml`. On every start and `/reload` the log also has lines `settings.toml in effect: ...` with the odds in use, what plain cans draw from and whether wear shows. The game keeps the file in its own shape: an entry it does not know is removed, and one that is missing is put back.
 
 ### Changing recipes
 
@@ -147,7 +148,7 @@ For example, `/taczspray give @a case series metal 1` gives every player who is 
 ### Spraying rules
 
 - A spray can, a case or paint remover is held in the main hand, with the gun in the off hand, and used by holding right-click.
-- A can for one specific finish still rolls the wear and where the pattern sits, so every gun comes out different. A case for one specific finish gives that finish with ten different amounts of wear.
+- A can for one specific finish still rolls the wear and where the pattern sits, so every gun comes out different. A case for one specific finish gives that finish with ten different amounts of wear. While wear is not shown (`[wear] show`), only the place of the pattern still differs visibly, and for a finish whose least wear is above 0 also where paint has come off. A hand-painted finish whose least wear is 0 then looks the same on every gun, and so do the ten from a case for it.
 - If a can cannot be used on the gun in the off hand, it shows the reason and is not used up. This happens when the series has been deleted, the series has no finish for that gun, or the gun does not have the given finish.
 
 ### Built-in patterns

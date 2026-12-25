@@ -54,6 +54,8 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     /** The table as the data pack has it, before the owner's odds and finishes. */
     private static volatile FinishTable read = FinishTable.EMPTY;
     private static volatile FinishOffer offer = FinishOffer.EMPTY;
+    /** Whether wear shows, and the least wear of each finish of {@link #offer} when it does not. */
+    private static volatile WearDisplay wear = WearDisplay.SHOWN;
     /** The owner's unlock-mode rules, read with the rest (whatever the world's mode: they are cheap to read). */
     private static volatile UnlockRules unlock = UnlockRules.DEFAULT;
     private static volatile UnlockHooks hooks = UnlockHooks.DEFAULT;
@@ -171,7 +173,8 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
             tableTooLarge(UnlockSync.tableProblem());
         }
         CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(), bands, WorldMode.current(),
-                WorldMode.current() == Mode.UNLOCK ? UnlockSync.table() : new byte[0], FinishTables::tableTooLarge);
+                WorldMode.current() == Mode.UNLOCK ? UnlockSync.table() : new byte[0], wear,
+                FinishTables::tableTooLarge);
         List<CustomPacketPayload> messages = new ArrayList<>();
         for (CustomFinish c : now.custom().values()) {
             messages.add(CustomLookMessage.of(c.look()));
@@ -266,6 +269,11 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         });
         offer = FinishOffer.build(read, Settings::grades, Settings::wearBands, Settings.plainSeries(), loaded.custom(),
                 loaded.series(), Paintings.shipped());
+        wear = Settings.wearShown() ? WearDisplay.SHOWN : WearDisplay.hidden(offer.table(),
+                problem -> TaczSpray.LOG.error("settings.toml [wear]: {}", problem));
+        // as the odds are said: so that an owner sees an edit was taken up
+        TaczSpray.LOG.info("settings.toml in effect: wear {}", wear.shown() ? "shown"
+                : "not shown, guns are drawn at the least wear of their finishes");
         unlock = Settings.unlockRules();
         hooks = Settings.unlockHooks();
         List<String> problems = new ArrayList<>();
