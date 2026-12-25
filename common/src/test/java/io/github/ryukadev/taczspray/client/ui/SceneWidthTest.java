@@ -1,0 +1,139 @@
+package io.github.ryukadev.taczspray.client.ui;
+
+import io.github.ryukadev.taczspray.LookPick;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/** In every language and window: nothing lies outside, no text on another, only names are cut, the gun can be seen. */
+class SceneWidthTest {
+    private static final int[][] SIZES = {{320, 240}, {427, 240}, {480, 270}};
+    private static final int LEAST_GUN = 23;
+
+    private final Set<String> problems = new TreeSet<>();
+
+    @Test
+    void everyLanguageFits() {
+        Map<String, Integer> lacking = Languages.lacking();
+        Set<String> tried = new TreeSet<>();
+        for (String number : Fixture.numbers()) {
+            Fixture f = Fixture.read(number);
+            if (f.scene() == null) {
+                continue;
+            }
+            for (Map.Entry<String, Words> words : Languages.words(f, lacking).entrySet()) {
+                tried.add(words.getKey());
+                for (int[] size : SIZES) {
+                    Fixture as = f.as(words.getValue(), size[0], size[1]);
+                    check(as, words.getKey() + " " + as.number + " " + size[0]);
+                }
+            }
+        }
+        System.out.println("laid out in " + tried + "; keys not in the language files yet: " + lacking);
+        System.out.println("characters without a width of their own: " + Widths.FONT.unknown);
+        assertEquals(Languages.all(), tried);
+        assertEquals("", String.join("\n", problems));
+    }
+
+    private void check(Fixture f, String where) {
+        Scene s = f.scene();
+        List<List<Op>> parts = List.of(s.under(), s.moving(), s.over());
+        for (List<Op> part : parts) {
+            boolean moving = part == s.moving();
+            for (Op op : part) {
+                float[] r = box(f, op);
+                float x0 = moving ? s.scroll().clip().x0() : 0;
+                float x1 = moving ? s.scroll().clip().x1() : s.width();
+                if (r != null && (r[0] < x0 || r[2] > x1 || !moving && (r[1] < 0 || r[3] > s.height()))) {
+                    problems.add(where + ": outside: " + name(op));
+                }
+                if (op instanceof Op.Text t && t.text().endsWith(Wrap.MORE)) {
+                    cut(f, where, t.runs().get(t.runs().size() - 1).text());
+                }
+                if (op instanceof Op.Button b) {
+                    if (f.wrap.width(b.label()) > b.w() - 2) {
+                        problems.add(where + ": a label wider than its button: " + b.label());
+                    }
+                }
+            }
+            for (int i = 0; i < part.size(); i++) {
+                for (int j = i + 1; j < part.size(); j++) {
+                    if (on(solid(f, part.get(i)), solid(f, part.get(j)))) {
+                        problems.add(where + ": on each other: " + name(part.get(i)) + " / " + name(part.get(j)));
+                    }
+                }
+            }
+        }
+        if (s.stage() != null && !f.page.equals("reveal")) {
+            float high = (float) s.under().stream().filter(Op.Gun.class::isInstance)
+                    .mapToDouble(g -> g.bottom() - g.top()).max().orElse(0);
+            if (high < LEAST_GUN) {
+                problems.add(where + ": the gun has only " + high);
+            }
+        }
+        nodes(f, where, s);
+    }
+
+    /** Every node's middle is its own, and none lies on another but a star on its cell. */
+    private void nodes(Fixture f, String where, Scene s) {
+        for (Node n : s.nodes()) {
+            int at = s.into(n, 0);
+            float y = n.y() + n.h() / 2 - (n.moving() ? at : 0);
+            Node hit = s.at(n.x() + n.w() / 2, y, at);
+            if (hit != n) {
+                problems.add(where + ": pointing at the middle of " + n.key() + " is " + (hit == null ? null : hit.key()));
+            }
+        }
+    }
+
+    private void cut(Fixture f, String where, String text) {
+        String stem = text.substring(0, text.length() - Wrap.MORE.length());
+        List<String> names = new ArrayList<>();
+        f.facts.table().looks().keySet().forEach(l -> names.add(f.facts.words().look(l)));
+        f.facts.table().typeOf().keySet().forEach(g -> names.add(f.facts.words().gun(g)));
+        f.facts.types().forEach(t -> names.add(f.facts.words().say(Texts.layer(LookPick.Layer.TYPE), f.facts.words().type(t))));
+        // a name's second line is cut where it does not fit
+        if (names.stream().noneMatch(n -> n.contains(stem) || n.replace(" ", "").contains(stem.replace(" ", "")))) {
+            problems.add(where + ": cut: " + text);
+        }
+    }
+
+    private static float[] box(Fixture f, Op op) {
+        if (op instanceof Op.Fill r) {
+            return new float[]{r.x0(), r.y0(), r.x1(), r.y1()};
+        }
+        if (op instanceof Op.Text t) {
+            return new float[]{t.x(), t.y(), t.x() + f.wrap.width(t.text()) * t.scale() - 1, t.y() + 8 * t.scale()};
+        }
+        if (op instanceof Op.Button b) {
+            return new float[]{b.x(), b.y(), b.x() + b.w(), b.y() + b.h()};
+        }
+        if (op instanceof Op.Icon i) {
+            return new float[]{i.x(), i.y(), i.x() + 7, i.y() + 8};
+        }
+        if (op instanceof Op.Edit e) {
+            return new float[]{e.x() - 1, e.y() - 1, e.x() + e.w() + 1, e.y() + e.h() + 1};
+        }
+        return null;
+    }
+
+    /** What nothing written may lie on. */
+    private static float[] solid(Fixture f, Op op) {
+        return op instanceof Op.Fill ? null : box(f, op);
+    }
+
+    private static boolean on(float[] a, float[] b) {
+        return a != null && b != null && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    }
+
+    private static String name(Op op) {
+        return op instanceof Op.Text t ? "\"" + t.text() + "\"" : op instanceof Op.Button b ? "[" + b.label() + "]"
+                : op.toString();
+    }
+}

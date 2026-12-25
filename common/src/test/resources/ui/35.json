@@ -1,0 +1,12 @@
+{
+"title":"喷漆模式按U",
+"lang":"zh_cn",
+"width":427,
+"height":240,
+"player":{"unlocked":["amethyst","gold","damascus","waves","hexgrid","marble","sakura","brass","carbon","celadon","rust","walnut"],"favorites":["amethyst","damascus","hexgrid","gold"],"guns":{"tacz:ak47":"hexgrid"},"types":{"rifle":"damascus","shotgun":"damascus","pistol":"?unlocked"},"fallback":"?favorites","credits":1240,"pigment":640,"pity":53,"carried":["tacz:ak47","tacz:m1911","tacz:m870","tacz:qbz_191"]},
+"page":"spray",
+"ops":[
+  ["text",83,172,1,true,[["当前世界为喷漆模式，「我的外观」不可用。外观使用喷漆罐喷涂","FFFFFF"]]],
+  ["text",4,192,1,true,[["模式在 saves/…/taczspray/mode.toml 中更改，重启后生效","D0D0D0"]]]
+]
+}

@@ -1,0 +1,176 @@
+package io.github.ryukadev.taczspray.client.ui;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * Where a player is on a scene: how far it is scrolled, what has the focus and what the mouse is on, kept while the
+ * scene is laid out anew. The scene's own focus, a box's, is taken when the box comes and left when it goes.
+ */
+final class Cursor {
+    private Scene scene;
+    private int scroll;
+    @Nullable
+    private String focus;
+    /** What had the focus when a box came. */
+    @Nullable
+    private String under;
+    private final Map<Node.Group, String> last = new EnumMap<>(Node.Group.class);
+    /** The last thing pressed was a key: the focus is shown. */
+    private boolean keys;
+    /** The mouse moved since the focus did: what it is on counts, not the focus. */
+    private boolean mouse;
+    private double mouseX = Double.NaN;
+    private double mouseY = Double.NaN;
+
+    Cursor(Scene scene) {
+        this.scene = scene;
+        this.focus = scene.focus();
+    }
+
+    Scene scene() {
+        return scene;
+    }
+
+    int scroll() {
+        return scroll;
+    }
+
+    /** The scene is another now. */
+    void show(Scene now) {
+        Scene before = scene;
+        scene = now;
+        if (now.focus() != null && before.focus() == null) {
+            under = focus;
+            focus = now.focus();
+        } else if (now.focus() == null && before.focus() != null) {
+            // what it was opened by may be gone with what the box did
+            focus = under;
+            under = null;
+            if (focus != null && now.node(focus) == null) {
+                Node of = Sweep.entry(now, Node.Group.LEFT, scroll, Map.of());
+                focus = of == null ? null : of.key();
+            }
+        } else {
+            Node again = Sweep.again(before, now, focus);
+            focus = again == null ? now.focus() : again.key();
+        }
+        scroll = now.clamp(scroll);
+    }
+
+    /** Another page: at its top, or as far as it was scrolled when it was last seen. */
+    void turn(int to) {
+        scroll = scene.clamp(to);
+        last.remove(Node.Group.LEFT);
+        last.remove(Node.Group.RIGHT);
+    }
+
+    void scrollTo(int to) {
+        scroll = scene.clamp(to);
+    }
+
+    // --- the focus
+
+    @Nullable
+    Node focused() {
+        return scene.node(focus);
+    }
+
+    void focus(Node to) {
+        focus = to.key();
+        last.put(to.group(), to.key());
+        scroll = scene.into(to, scroll);
+        mouse = false;
+    }
+
+    /** Forgets where the focus was in a group: the next time it comes there it goes to what is of use first. */
+    void forget(Node.Group group) {
+        last.remove(group);
+    }
+
+    /** Into a group, to where the focus was in it, or to what is of use first. */
+    void enter(Node.Group group) {
+        Node to = Sweep.entry(scene, group, scroll, last);
+        if (to != null) {
+            focus(to);
+        }
+    }
+
+    /** @return whether the focus went somewhere */
+    boolean go(Sweep.Way way) {
+        keys = true;
+        Node from = focused();
+        Node to = Sweep.go(scene, from, scroll, way, last);
+        if (to == null) {
+            return false;
+        }
+        focus(to);
+        return to != from;
+    }
+
+    /** Scrolls by a page, and takes the focus along when it is on what scrolls. */
+    boolean page(int by) {
+        if (scene.scroll() == null) {
+            return false;
+        }
+        keys = true;
+        Node to = Sweep.page(scene, focused(), by);
+        scroll = scene.clamp(scroll + by * (int) scene.scroll().view());
+        if (to != null) {
+            focus(to);
+        }
+        return true;
+    }
+
+    void keys(boolean are) {
+        keys = are;
+    }
+
+    // --- the mouse
+
+    void point(double x, double y) {
+        if (x != mouseX || y != mouseY) {
+            mouse = !Double.isNaN(mouseX) || mouse;
+            mouseX = x;
+            mouseY = y;
+        }
+    }
+
+    @Nullable
+    Node pointed() {
+        return scene.at(mouseX, mouseY, scroll);
+    }
+
+    /** What the player looks at: what the mouse is on, or the focus when that moved last. */
+    @Nullable
+    Node looked() {
+        return mouse ? pointed() : keys ? focused() : null;
+    }
+
+    boolean wheel(double notches) {
+        int before = scroll;
+        scroll = scene.clamp(scroll - (int) Math.rint(notches * 24));
+        mouse = true;
+        return scroll != before;
+    }
+
+    // --- drawing
+
+    void draw(Consumer<Op> out) {
+        scene.draw(scroll, out);
+        Node n = focused();
+        if (n != null && (keys || scene.focus() != null) && scene.seen(n, scroll)) {
+            scene.ring(n, scroll).forEach(out);
+        }
+    }
+
+    List<Op> drawn() {
+        List<Op> out = new ArrayList<>();
+        draw(out::add);
+        return out;
+    }
+}

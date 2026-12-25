@@ -1,0 +1,17 @@
+{
+"title":"悬浮窗",
+"lang":"zh_cn",
+"width":480,
+"height":270,
+"player":{"unlocked":["amethyst","gold","damascus","waves","hexgrid","marble","sakura","brass","carbon","celadon","rust","walnut"],"favorites":["amethyst","damascus","hexgrid","gold"],"guns":{"tacz:ak47":"hexgrid"},"types":{"rifle":"damascus","shotgun":"damascus","pistol":"?unlocked"},"fallback":"?favorites","credits":1240,"pigment":640,"pity":53,"carried":["tacz:ak47","tacz:m1911","tacz:m870","tacz:qbz_191"]},
+"tips":[
+  [[["K12 改进长型","FFFFFF"]],[["海浪","AB82FF"],["  定制","AB82FF"]],[["设置：所有甲类","AAAAAA"]]],
+  [[["K12 改进长型","FFFFFF"]],[["樱","8199FF"],["  改型","8199FF"]],[["已喷漆，使用去漆剂后按设置显示","AAAAAA"]]],
+  [[["K12 改进长型","FFFFFF"]],[["海浪","AB82FF"],["  外观加载中","AAAAAA"]]],
+  [[["（第三方枪包的枪械）","FFFFFF"]],[["此枪械不支持外观","AAAAAA"]]],
+  [[["喷漆罐","FFFFFF"]],[["按住右键抽取 1 款外观，无需手持枪械","AAAAAA"]],[["新外观加入已解锁列表，在「我的外观」中应用","AAAAAA"]],[["重复外观无返还","AAAAAA"]]],
+  [[["喷漆箱","FFFFFF"]],[["按住右键抽取 10 款外观，无需手持枪械","AAAAAA"]],[["新外观加入已解锁列表，在「我的外观」中应用","AAAAAA"]],[["重复外观无返还","AAAAAA"]]]
+],
+"page":"tips",
+"ops":[]
+}
