@@ -5,9 +5,7 @@
     "used_in": [
       "item.taczspray.paint_remover.desc",
       "item.taczspray.spray_can.desc",
-      "item.taczspray.spray_can.desc_unlock",
       "item.taczspray.spray_case.desc",
-      "item.taczspray.spray_case.desc_unlock",
       "taczspray.command.no_pending",
       "taczspray.message.choice_gone",
       "taczspray.message.gun_in_off_hand",
