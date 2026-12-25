@@ -256,6 +256,12 @@ class UnlockRequestsTest {
         assertEquals(12, sent.get(0).nonce());
         assertEquals(UnlockWire.Status.UNAVAILABLE, sent.get(0).status(), "it may have been done: the state says");
         assertEquals(List.of("a view that does not encode"), failed);
+        // nor can anything be sent: said twice, and the server goes on
+        failed.clear();
+        UnlockRequests.answer(done, () -> { }, b -> {
+            throw new IllegalStateException("the connection fails");
+        }, e -> failed.add(e.getMessage()));
+        assertEquals(List.of("the connection fails", "the connection fails"), failed);
     }
 
     @Test

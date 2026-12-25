@@ -144,12 +144,14 @@ public final class UnlockRequests {
 
     /**
      * Answers a request ({@link #tell}). One whose answer fails is answered {@code UNAVAILABLE}, as one that failed to
-     * be done is: the client waits for its answer and spends nothing meanwhile. It is not done again.
+     * be done is: the client waits for its answer and spends nothing meanwhile. It is not done again. Never throws:
+     * when that cannot be sent either, it is told to {@code failed} as well.
      */
     public static void answer(UnlockWire.Reply reply, Runnable ahead, Consumer<byte[]> send,
                               Consumer<RuntimeException> failed) {
         if (!tell(ahead, () -> UnlockWire.encode(reply), send, failed)) {
-            send.accept(UnlockWire.encode(status(reply.nonce(), UnlockWire.Status.UNAVAILABLE)));
+            UnlockWire.Reply unknown = status(reply.nonce(), UnlockWire.Status.UNAVAILABLE);
+            tell(() -> { }, () -> UnlockWire.encode(unknown), send, failed);
         }
     }
 

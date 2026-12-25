@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** What an owner is told about the prices of draws: the lowest at which duplicates give pigment, and likely slips. */
@@ -76,6 +78,32 @@ class DrawPricesTest {
                         rules + " " + least);
             }
         }
+    }
+
+    /** Each of the numbers may be this high, and the server works this out while it starts. */
+    @Test
+    void noPriceIsFoundAtOnceWhereTheNumbersAreAtTheirMost() {
+        long most = UnlockRules.MOST;
+        UnlockPool series = UnlockPool.of("series.metal", table, metal.pool(), p -> { });
+        for (UnlockPool pool : List.of(plain, series)) {
+            for (long percent : new long[]{100, 1000}) {
+                UnlockRules rules = rules(most, most, List.of(most, most, most, most, most), percent);
+                List<String> said = new ArrayList<>();
+                assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+                    assertNull(FarmCheck.least(pool, rules));
+                    assertFalse(FarmCheck.refunds(pool, rules, said::add));
+                }, pool.key() + " " + percent);
+                assertTrue(said.get(0).contains("exchange.credits_percent or pigment.per_grade is lower"),
+                        said.toString());
+            }
+        }
+        // a series' price at the most a draw may cost is still found
+        UnlockRules high = rules(most / 10, most, List.of(5L, 5L, 5L, 5L, 5L), 10);
+        FarmCheck.Least least = FarmCheck.least(series, high);
+        assertNotNull(least);
+        assertTrue(least.tenPrice() > most / 2, least.toString());
+        assertTrue(FarmCheck.refunds(series, high, least.price(), least.tenPrice(), p -> { }));
+        assertFalse(FarmCheck.refunds(series, high, least.price(), least.tenPrice() - 1, p -> { }));
     }
 
     @Test

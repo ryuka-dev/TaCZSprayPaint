@@ -22,7 +22,7 @@ import java.util.function.IntSupplier;
 public final class Wishes {
     /** Ticks to wait once the server said it was asked too much: it takes one more in that time. */
     public static final int AGAIN = 20;
-    /** Outcomes kept for a screen to take; the oldest go first when none does. */
+    /** Outcomes kept until they are taken, each tick; past these the oldest go first. */
     private static final int MOST_OUTCOMES = 16;
 
     /** What a wish is about. */
@@ -78,10 +78,22 @@ public final class Wishes {
         if (choice == UnlockRecord.Plain.PLAIN && layer != UnlockWire.Layer.GUN) {
             throw new IllegalArgumentException("only a gun can be chosen to be drawn as it is");
         }
-        want(new Layered(layer, key), new Wish(choice, Map.of()));
+        Layered target = new Layered(layer, key);
+        // a gun pack may call a gun anything. What the server does not read it does not answer either, and nothing else
+        // that is wanted would be sent meanwhile
+        if (key != null && !(layer == UnlockWire.Layer.GUN ? UnlockRecord.GUN : UnlockRecord.TYPE).matcher(key)
+                .matches()) {
+            refused(target, layer == UnlockWire.Layer.GUN ? RequestCheck.Reason.NO_GUN : RequestCheck.Reason.NO_TYPE);
+            return;
+        }
+        want(target, new Wish(choice, Map.of()));
     }
 
     public void favorite(String look, boolean on) {
+        if (!UnlockRecord.LOOK.matcher(look).matches()) {
+            refused(Whole.FAVORITES, RequestCheck.Reason.NOT_HERE);
+            return;
+        }
         Map<String, Boolean> stars = new LinkedHashMap<>();
         Wish before = wanted.get(Whole.FAVORITES);
         if (before != null) {
@@ -194,7 +206,7 @@ public final class Wishes {
                     wanted.remove(target);
                     over = null;
                     if (tooMany) {
-                        ended(new Outcome(target, UnlockWire.Status.REFUSED, RequestCheck.Reason.FULL.key()));
+                        refused(target, RequestCheck.Reason.FULL);
                     }
                     continue;
                 }
@@ -235,6 +247,11 @@ public final class Wishes {
         ended(new Outcome(s.target(), own == null ? null : own.status(), own == null ? "" : own.reason()));
     }
 
+    /** Not asked for at all: the server would only leave it unanswered. */
+    private void refused(Target target, RequestCheck.Reason why) {
+        ended(new Outcome(target, UnlockWire.Status.REFUSED, why.key()));
+    }
+
     private void ended(Outcome outcome) {
         if (outcomes.size() == MOST_OUTCOMES) {
             outcomes.removeFirst();
@@ -251,9 +268,9 @@ public final class Wishes {
         return new Wish(null, stars);
     }
 
-    /** The next outcome no screen has been told; null for none. */
+    /** The next outcome that was not taken yet, for {@link Endings} to tell; null for none. */
     @Nullable
-    public Outcome take() {
+    Outcome take() {
         return outcomes.poll();
     }
 

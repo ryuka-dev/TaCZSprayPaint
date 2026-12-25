@@ -102,17 +102,16 @@ public final class UnlockDraw {
     }
 
     /**
-     * @param bound   the looks bound to one gun, to that gun: the whole table's ({@link UnlockPools#bound}), not the
-     *                pool's, since what the player has already may come from another
+     * @param pools   the server's: what is bound to a gun is the whole table's to say ({@link #place})
      * @param count   1 or 10 (any count from 1 works; the price is {@code price} for 1, {@code ten_price} for 10, and
      *                {@code price} each otherwise)
      * @param refunds whether the pool's duplicates give pigment at all ({@link FarmCheck})
      * @param random  two numbers per pattern drawn, each from 0 to 1 (1 left out): the grade, then the pattern
      *                within it; one outside is taken as the nearest end
      */
-    public static Result draw(UnlockRecord record, UnlockPool pool, Map<String, String> bound, UnlockRules rules,
+    public static Result draw(UnlockRecord record, UnlockPool pool, UnlockPools pools, UnlockRules rules,
                               int count, Payment payment, boolean refunds, DoubleSupplier random) {
-        return draw(record, pool, bound, rules, rules.price(), rules.tenPrice(), count, UNSEEN, payment, refunds, true,
+        return draw(record, pool, pools, rules, rules.price(), rules.tenPrice(), count, UNSEEN, payment, refunds, true,
                 random);
     }
 
@@ -124,7 +123,7 @@ public final class UnlockDraw {
      * @param seen what the player was shown it costs, or {@link #UNSEEN}: prices change with a reload, and nobody pays
      *             one they were not shown
      */
-    public static Result draw(UnlockRecord record, UnlockPool pool, Map<String, String> bound, UnlockRules rules,
+    public static Result draw(UnlockRecord record, UnlockPool pool, UnlockPools pools, UnlockRules rules,
                               long price, long tenPrice, int count, long seen, Payment payment, boolean refunds,
                               boolean payPigment, DoubleSupplier random) {
         if (count < 1) {
@@ -193,7 +192,7 @@ public final class UnlockDraw {
             Applied applied = Applied.NONE;
             if (fresh) {
                 UnlockRecord unlocked = r.unlock(look);
-                r = place(unlocked, look, bound);
+                r = place(unlocked, look, pools);
                 applied = applied(unlocked, r);
             }
             pulls.add(new Pull(look, grade, fresh, pigment, forced, applied));
@@ -216,10 +215,11 @@ public final class UnlockDraw {
      * every gun (the first unlock, or the first after unlocks that were each bound to a gun). A player who chose to see
      * the guns as they are later is not overruled. A player whose guns' choices are full gets none for this gun.
      *
-     * @param bound the looks bound to one gun, to that gun, of the whole table: a pool knows only its own, and would
-     *              take a bound look another pool gave for the player's first one for every gun
+     * @param pools for the looks bound to one gun, of the whole table: a pool knows only its own, and would take a
+     *              bound look another pool gave for the player's first one for every gun
      */
-    public static UnlockRecord place(UnlockRecord r, String look, Map<String, String> bound) {
+    public static UnlockRecord place(UnlockRecord r, String look, UnlockPools pools) {
+        Map<String, String> bound = pools.bound();
         String gun = bound.get(look);
         if (gun != null) {
             return r.guns().containsKey(gun) || r.guns().size() >= UnlockRecord.MAX_GUNS ? r
@@ -235,11 +235,6 @@ public final class UnlockDraw {
             return Applied.EVERY_GUN;
         }
         return before.guns().size() == after.guns().size() ? Applied.NONE : Applied.ITS_GUN;
-    }
-
-    /** The same, what is bound taken from {@code every}: a pool of every look of the table, at any grade. */
-    public static UnlockRecord place(UnlockRecord r, String look, UnlockPool every) {
-        return place(r, look, every.boundGuns());
     }
 
     /** A random number as a draw takes it: from 0 to just under 1 (NaN as 0). */

@@ -330,7 +330,7 @@ public final class ClientCatalog {
         return preview("", look);
     }
 
-    private static String language() {
+    static String language() {
         return Minecraft.getInstance().getLanguageManager().getSelected();
     }
 }

@@ -9,6 +9,7 @@ import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.UnlockPools;
 import io.github.ryukadev.taczspray.UnlockRecord;
 import io.github.ryukadev.taczspray.UnlockStore;
+import io.github.ryukadev.taczspray.UnlockSync;
 import io.github.ryukadev.taczspray.Mirror;
 import io.github.ryukadev.taczspray.Wallet;
 import io.github.ryukadev.taczspray.WorldScores;
@@ -16,16 +17,28 @@ import io.github.ryukadev.taczspray.api.FinishUnlockedEvent;
 import io.github.ryukadev.taczspray.WorldMode;
 import io.github.ryukadev.taczspray.item.CanLabel;
 import io.github.ryukadev.taczspray.item.ModItems;
+import net.minecraft.network.Connection;
+import net.minecraft.network.PacketSendListener;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
+import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -34,8 +47,9 @@ import java.util.Set;
  * ({@code selftest.sh <version> unlock}, in a fresh copy of the world). With the first player on, in survival: a plain
  * can unlocks one finish with no gun in hand and is used up; a case ten; a can of one finish unlocks it, and a second
  * one is refused and kept; a series can draws from its series; a can used with a gun in the off hand leaves the gun
- * as it was; the remover only strips the gun. In a single-player game the choices are then checked as first person
- * draws them ({@link LayerCheck}). Logs a verdict for each and ends the game. Not part of the mod's behaviour.
+ * as it was; the remover only strips the gun; a can whose result cannot be sent is used up and told of in the chat. In
+ * a single-player game the choices are then checked as first person draws them ({@link LayerCheck}). Logs a verdict for
+ * each and ends the game. Not part of the mod's behaviour.
  */
 public final class UnlockCheck {
     public static final String PROPERTY = "taczspray.unlockcheck";
@@ -175,8 +189,50 @@ public final class UnlockCheck {
         checks.check("the remover only strips the gun", remover.isEmpty()
                 && FinishTag.of(player.getOffhandItem()) == null
                 && UnlockStore.get(player.getUUID()).equals(beforeRemover), FinishTag.of(player.getOffhandItem()));
+        unsent(player, checks);
         commands(player, checks);
         TaczSpray.LOG.info("[unlock] the record at the end: {}", UnlockStore.get(player.getUUID()));
+    }
+
+    /** A can whose result cannot be sent has done its work: it is used up, and the chat says what it gave. */
+    private static void unsent(ServerPlayer player, Checks checks) {
+        UnlockRecord before = UnlockStore.get(player.getUUID());
+        ServerGamePacketListenerImpl connection = player.connection;
+        List<String> said = new ArrayList<>();
+        ItemStack can;
+        try {
+            withoutPayloads(player, said);
+            can = use(player, ModItems.SPRAY_CAN.get(), null, null);
+        } finally {
+            player.connection = connection;
+        }
+        // what could not be sent then goes out now, as it does to a player who joins
+        UnlockSync.joined(new PlayerEvent.PlayerLoggedInEvent(player));
+        checks.check("a can whose result cannot be sent is used up, and the chat says what it gave", can.isEmpty()
+                && !UnlockStore.get(player.getUUID()).equals(before) && said.size() == 1
+                && (said.contains("taczspray.message.unlocked") || said.contains("taczspray.message.duplicate")),
+                "cans left " + can.getCount() + ", said " + said);
+    }
+
+    private static void said(Packet<?> packet, List<String> said) {
+        if (packet instanceof ClientboundSystemChatPacket chat
+                && chat.content().getContents() instanceof TranslatableContents text) {
+            said.add(text.getKey());
+        }
+    }
+
+    /** Until it is put back, the player's connection takes what it is given, but for a mod's messages. */
+    private static void withoutPayloads(ServerPlayer player, List<String> said) {
+        player.connection = new ServerGamePacketListenerImpl(player.server, new Connection(PacketFlow.SERVERBOUND),
+                player, CommonListenerCookie.createInitial(player.getGameProfile(), false)) {
+            @Override
+            public void send(Packet<?> packet, @Nullable PacketSendListener listener) {
+                if (packet instanceof ClientboundCustomPayloadPacket) {
+                    throw new IllegalStateException("not sent, for the check");
+                }
+                said(packet, said);
+            }
+        };
     }
 
     /** Unlock mode's commands, run as an admin would: balances, deposits, a draw paid with credits, the mirror. */
