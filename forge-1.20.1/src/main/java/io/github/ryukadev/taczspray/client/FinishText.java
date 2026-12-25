@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.LookPicks;
+import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.ResultLine;
 import io.github.ryukadev.taczspray.TenPull;
 import net.minecraft.ChatFormatting;
@@ -51,13 +52,21 @@ public final class FinishText {
         return on == null || LookPicks.isOwn(on.id()) ? null : on;
     }
 
-    /** Under the gun's name: the finish's name in its grade's colour and the grade; then the band and the wear. */
+    /**
+     * Under the gun's name: the finish's name in its grade's colour and the grade; then the band and the wear. In unlock
+     * mode what {@link UnlockTips} says instead.
+     */
     @SubscribeEvent
     public static void tooltip(ItemTooltipEvent event) {
         if (TenPull.of(event.getItemStack()) != null) {
             List<Component> lines = event.getToolTip();
             lines.add(Math.min(1, lines.size()), Component.translatable("taczspray.tooltip.pending", TenPull.SIZE)
                     .withStyle(ChatFormatting.GOLD));
+        }
+        if (ClientCatalog.mode() == Mode.UNLOCK) {
+            List<Component> lines = event.getToolTip();
+            lines.addAll(Math.min(1, lines.size()), UnlockTips.gun(event.getItemStack()));
+            return;
         }
         Finish finish = shownOn(event.getItemStack());
         if (finish == null) {
@@ -79,7 +88,8 @@ public final class FinishText {
     /** Under the band and wear line, the wear bar (a tooltip can only draw such a part at this later stage). */
     @SubscribeEvent
     public static void wearBar(RenderTooltipEvent.GatherComponents event) {
-        Finish finish = ClientCatalog.wear().shown() ? shownOn(event.getItemStack()) : null;
+        Finish finish = ClientCatalog.wear().shown() && ClientCatalog.mode() == Mode.SPRAY
+                ? shownOn(event.getItemStack()) : null;
         if (finish == null) {
             return;
         }
