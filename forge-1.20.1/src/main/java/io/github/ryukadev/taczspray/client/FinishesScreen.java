@@ -100,7 +100,9 @@ public final class FinishesScreen extends SceneScreen implements Endings.Screen 
         state.ended(spent, now());
         UnlockWire.Reply reply = spent.reply();
         if (reply != null && reply.status() == UnlockWire.Status.DONE && !reply.pulls().isEmpty()) {
-            CanResults.show(spent);
+            UnlockResultScreen.open(spent.asked() instanceof UnlockWire.Draw draw ? draw.pool() : "", reply.pulls(),
+                    false, this);
+            return;
         }
         settle();
     }

@@ -203,8 +203,11 @@ public final class Texts {
     public static final String TEN_AGAIN_NOTHING = S + "ten.duplicate_nothing";
     /** which of how many */
     public static final String TEN_AT = S + "ten.at";
+    /** While the ten turn over: the spray cans' ten say the same. */
+    public static final String TURN_ALL = "taczspray.pick.skip";
     public static final String KEEP = S + "keep";
     public static final String KEEP_SURE = S + "keep.sure";
+    public static final String KEEP_NONE = S + "keep.none";
 
     // --- beside the mouse, on items
     public static final String TIP_PAINTED = S + "tip.painted";

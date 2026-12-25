@@ -78,9 +78,9 @@ public final class FinishTable {
         public static final int CELLS = 44;
         public static final int WIN_AT = 38;
         /** How often the cell after the winner is a rarer one, when the gun has a rarer finish. */
-        static final double NEAR_MISS = 0.6;
+        public static final double NEAR_MISS = 0.6;
         /** The marker stops within this much of the cell's middle, either way, as a share of a cell. */
-        static final double LAND = 0.35;
+        public static final double LAND = 0.35;
     }
 
     private final double[] gradeWeights;
