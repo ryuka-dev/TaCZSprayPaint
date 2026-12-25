@@ -245,6 +245,11 @@ public final class ClientRegions {
                 }
 
                 @Override
+                public void note(String message) {
+                    TaczSpray.LOG.info("Region: {}", message);
+                }
+
+                @Override
                 public void found(String region, String key, RegionGenerator.Bins bins, boolean cached) {
                     if (check != null) {
                         check.found(region, bins, cached);

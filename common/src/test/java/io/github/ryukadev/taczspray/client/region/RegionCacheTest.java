@@ -109,6 +109,21 @@ class RegionCacheTest {
     }
 
     @Test
+    void anEmptiedOneKeepsNothingOfBefore() throws IOException {
+        String region = "1".repeat(64);
+        String refused = "2".repeat(64);
+        RegionCache cache = RegionCache.emptied(dir.resolve("loop"), 1 << 20);
+        assertTrue(cache.usable());
+        assertTrue(cache.put(region, new RegionGenerator.Bins(new byte[]{1}, null, null, LAYOUT)));
+        assertTrue(cache.fail(refused, "no faces"));
+        Files.write(dir.resolve("loop").resolve("mine.txt"), new byte[]{1});
+        RegionCache after = RegionCache.emptied(dir.resolve("loop"), 1 << 20);
+        assertEquals(-1, after.kept(region));
+        assertEquals(-1, after.kept(refused));
+        assertTrue(Files.exists(dir.resolve("loop").resolve("mine.txt")), "only what a cache keeps is deleted");
+    }
+
+    @Test
     void noFarKeyIsKeptAsNone() throws IOException {
         RegionCache cache = new RegionCache(dir, 1 << 20);
         String key = "7".repeat(64);

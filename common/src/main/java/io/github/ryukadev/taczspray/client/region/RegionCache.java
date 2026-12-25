@@ -193,6 +193,21 @@ public final class RegionCache implements RegionStore {
         return bins;
     }
 
+    /** Development: a cache in {@code dir} with nothing kept in it: what an earlier one kept there is deleted. */
+    public static RegionCache emptied(Path dir, long most) {
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {
+            for (Path f : files) {
+                String name = f.getFileName().toString();
+                if (name.endsWith(REGION) || name.endsWith(FAILED)) {
+                    Files.deleteIfExists(f);
+                }
+            }
+        } catch (IOException e) {
+            // none there yet; one that cannot be deleted is found kept, and is not worked out again
+        }
+        return new RegionCache(dir, most);
+    }
+
     @Override
     public long kept(String key) {
         Path f = file(key, REGION);

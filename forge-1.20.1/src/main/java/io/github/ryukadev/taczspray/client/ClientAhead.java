@@ -15,6 +15,7 @@ import io.github.ryukadev.taczspray.client.region.AheadGate.Prewarm;
 import io.github.ryukadev.taczspray.client.region.AheadQueue.Gun;
 import io.github.ryukadev.taczspray.client.region.AheadQueue.Wishes;
 import io.github.ryukadev.taczspray.client.region.LastGuns;
+import io.github.ryukadev.taczspray.client.region.RegionCache;
 import io.github.ryukadev.taczspray.client.region.RegionService;
 import io.github.ryukadev.taczspray.region.GunInputs;
 import net.minecraft.client.Minecraft;
@@ -54,12 +55,19 @@ import java.util.Set;
 public final class ClientAhead {
     /** Development: {@code off} for nothing worked out ahead, whatever the player's settings say, to time the rest. */
     static final String PREWARM = "taczspray.dev.prewarm";
+    /**
+     * Development: {@code true} works the guns of the world out again and again while it is played, not only on
+     * screens, each time as if none were kept and into a folder of its own: to measure what that costs the game.
+     */
+    static final String LOOP = "taczspray.dev.aheadLoop";
     static final AheadGate GATE = new AheadGate(System::nanoTime);
     /** Under the game's directory, beside the regions. */
     private static final String LAST_GUNS = "taczspray-cache/last-guns.txt";
+    private static final String LOOP_DIR = "taczspray-cache/regions-loop";
     /** The share of what may be kept on disk that the guns of the list may take: they never drive out one another. */
     private static final int ON_DISK_PERCENT = 95;
     private static final boolean OFF = "off".equals(System.getProperty(PREWARM));
+    private static final boolean LOOPING = Boolean.getBoolean(LOOP);
     /** Ticks between two looks at what is carried, while the gate is open. */
     private static final int EVERY = 10;
     /** Ticks between two looks at what others carry, in a world. */
@@ -86,7 +94,8 @@ public final class ClientAhead {
     static RegionService.Ahead settings(Path game, Set<String> own, long onDisk) {
         return new RegionService.Ahead(GATE, new LastGuns(game.resolve(LAST_GUNS), own), GunFilesReader::displays,
                 ClientAhead::threads, onDisk / 100 * ON_DISK_PERCENT,
-                RegionService.parkedMost(Runtime.getRuntime().maxMemory()), null);
+                RegionService.parkedMost(Runtime.getRuntime().maxMemory()),
+                LOOPING ? () -> RegionCache.emptied(game.resolve(LOOP_DIR), onDisk) : null);
     }
 
     private static Prewarm prewarm() {
@@ -102,7 +111,7 @@ public final class ClientAhead {
         Minecraft mc = Minecraft.getInstance();
         return new AheadGate.Facts(prewarm(), kind(screen), mc.level != null, mc.player != null,
                 mc.getSingleplayerServer() != null, mc.getConnection() != null, mc.getOverlay() != null,
-                ClientCatalog.present(), false);
+                ClientCatalog.present(), LOOPING);
     }
 
     private static AheadGate.Screen kind(@Nullable Screen screen) {
