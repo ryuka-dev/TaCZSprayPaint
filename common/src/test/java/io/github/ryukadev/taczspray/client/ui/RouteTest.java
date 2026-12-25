@@ -34,6 +34,19 @@ class RouteTest {
         }));
     }
 
+    @TestFactory
+    Stream<DynamicTest> everyNodeIsComeToOnAScreenJustOpened() {
+        return Stream.of("01", "07", "20").map(n -> DynamicTest.dynamicTest(n, () -> {
+            for (Node to : List.copyOf(open(n).scene().nodes())) {
+                ScreenState s = open(n);
+                List<Sweep.Way> way = Route.to(s, to.key());
+                assertNotNull(way, to.key());
+                way.forEach(w -> s.go(w, 0));
+                assertEquals(to.key(), s.focused() == null ? null : s.focused().key(), way.toString());
+            }
+        }));
+    }
+
     @Test
     void whatIsNotThereHasNone() {
         assertNull(Route.to(open("01"), "look:no_such_look"));

@@ -24,10 +24,7 @@ public final class Route {
             if (to == null) {
                 return null;
             }
-            Map<Node.Group, String> now = new EnumMap<>(Node.Group.class);
-            now.putAll(last);
-            now.put(to.group(), to.key());
-            return new At(to.key(), scene.into(to, scroll), now, this, way);
+            return new At(to.key(), scene.into(to, scroll), with(last, to), this, way);
         }
 
         /** Not {@code last}: with it there would be too many, and it only makes a way shorter. */
@@ -42,6 +39,13 @@ public final class Route {
             }
             return out;
         }
+    }
+
+    private static Map<Node.Group, String> with(Map<Node.Group, String> last, Node now) {
+        Map<Node.Group, String> out = new EnumMap<>(Node.Group.class);
+        out.putAll(last);
+        out.put(now.group(), now.key());
+        return out;
     }
 
     /** @return the keys, none when the focus is there; null when there is no such node, or no way to it */
@@ -67,7 +71,8 @@ public final class Route {
             if (first == null) {
                 return null;
             }
-            List<Sweep.Way> on = to(scene, first, scene.into(first, scroll), last, key);
+            // and from there on it was in that group: Shift and Tab come back to it
+            List<Sweep.Way> on = to(scene, first, scene.into(first, scroll), with(last, first), key);
             if (on != null) {
                 on.add(0, Sweep.Way.NEXT);
             }
