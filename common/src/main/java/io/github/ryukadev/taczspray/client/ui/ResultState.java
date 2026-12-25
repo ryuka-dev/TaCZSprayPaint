@@ -4,7 +4,6 @@ import io.github.ryukadev.taczspray.UnlockWire;
 
 import javax.annotation.Nullable;
 import java.util.List;
-import java.util.function.Consumer;
 
 /**
  * What is pressed on a screen that shows what draws or cans gave, once it shows it: the plate under a reel that has
@@ -75,8 +74,9 @@ public final class ResultState {
         return cursor.scene();
     }
 
-    public void draw(Consumer<Op> out) {
-        cursor.draw(out);
+    /** What is drawn now; the same list while that is the same. */
+    public List<Op> drawn() {
+        return cursor.drawn();
     }
 
     /** The look shown, and the gun it is on; the gun is null when there is none it goes on. */

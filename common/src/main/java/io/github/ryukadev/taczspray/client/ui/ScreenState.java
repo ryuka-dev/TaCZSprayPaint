@@ -11,7 +11,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Consumer;
 
 /**
  * The screen with the three tabs, but for drawing it: what is shown, what a click or a key does, what is said of how it
@@ -78,9 +77,9 @@ public final class ScreenState {
         return cursor.scroll();
     }
 
-    /** What is drawn now, the line around what has the focus last. */
-    public void draw(Consumer<Op> out) {
-        cursor.draw(out);
+    /** What is drawn now, the line around what has the focus last; the same list while that is the same. */
+    public List<Op> drawn() {
+        return cursor.drawn();
     }
 
     /** The node with the focus; null for none. */

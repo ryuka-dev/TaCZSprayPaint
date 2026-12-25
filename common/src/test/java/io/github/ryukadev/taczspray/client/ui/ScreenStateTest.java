@@ -628,7 +628,7 @@ class ScreenStateTest {
                 for (int i = 0; i < 600; i++) {
                     s.update(now += 16);
                     s.point(300, 200, now);
-                    s.draw(op -> { });
+                    s.drawn();
                 }
                 assertEquals(laid, s.laidOut());
                 assertEquals(asked, s.explained());

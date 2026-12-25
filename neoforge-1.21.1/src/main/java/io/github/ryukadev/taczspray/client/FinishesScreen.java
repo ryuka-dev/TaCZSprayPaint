@@ -18,7 +18,7 @@ import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
-import java.util.function.Consumer;
+import java.util.List;
 
 /**
  * The player's finishes in unlock mode: what is shown on which gun, the guns, the draws. What it shows and does is
@@ -244,8 +244,8 @@ public final class FinishesScreen extends SceneScreen implements Endings.Screen 
         }
 
         @Override
-        public void draw(Consumer<Op> out) {
-            state.draw(out);
+        public List<Op> drawn() {
+            return state.drawn();
         }
 
         @Override
