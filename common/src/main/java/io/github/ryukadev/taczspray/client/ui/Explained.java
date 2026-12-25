@@ -76,6 +76,7 @@ final class Explained {
         Shown s = kept.get(gun);
         if (s == null) {
             asked++;
+            ScreenCounts.explain();
             s = shown(GunPreview.of(facts.player(), facts.view(), facts.config(),
                     facts.mine(), facts.table(), gun));
             kept.put(gun, s);
@@ -89,6 +90,7 @@ final class Explained {
         if (layer == LookPick.Layer.TYPE && key == null) {
             return of(gun);
         }
+        ScreenCounts.explain();
         return shown(GunPreview.with(facts.player(), facts.view(), facts.config(), facts.mine(), facts.table(), gun,
                 UnlockWire.Layer.valueOf(layer.name()), key, choice == null ? null : choice.choice()));
     }

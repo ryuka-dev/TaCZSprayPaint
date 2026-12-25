@@ -240,6 +240,18 @@ public final class ScreenState {
         return moved;
     }
 
+    /** Where {@link #go} would take the focus; null for nowhere. For whoever moves the focus itself ({@link #focus}). */
+    @Nullable
+    public Node toward(Sweep.Way way) {
+        return cursor.toward(way);
+    }
+
+    /** The focus was put on a node by something else than these keys, a controller's say. */
+    public void focus(String key, long now) {
+        cursor.put(key);
+        hover(now);
+    }
+
     /** Page up (-1) and down (1). */
     public boolean page(int by, long now) {
         boolean moved = cursor.page(by);
@@ -501,6 +513,7 @@ public final class ScreenState {
 
     private Scene layout() {
         laid++;
+        ScreenCounts.layOut();
         if (ui.tab() == Tab.GUNS) {
             index = GunIndex.of(index, facts);
         }

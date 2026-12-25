@@ -181,6 +181,11 @@ public final class ShippedPaintings {
         });
     }
 
+    /** Whether {@link #content} has its answer already and gives it at once. Never waits. */
+    public boolean read(String look) {
+        return pictures.containsKey(look);
+    }
+
     /** The icon of one alone, for where finishes are listed: read the first time it is asked for, without the rest. */
     public Optional<Icon> icon(String look) {
         Path folder = folders.get(look);

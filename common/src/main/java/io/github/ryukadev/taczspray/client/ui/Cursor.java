@@ -104,12 +104,27 @@ final class Cursor {
     boolean go(Sweep.Way way) {
         keys = true;
         Node from = focused();
-        Node to = Sweep.go(scene, from, scroll, way, last);
+        Node to = toward(way);
         if (to == null) {
             return false;
         }
         focus(to);
         return to != from;
+    }
+
+    /** Where the focus would go; null for nowhere. */
+    @Nullable
+    Node toward(Sweep.Way way) {
+        return Sweep.go(scene, focused(), scroll, way, last);
+    }
+
+    /** Something else than the keys put the focus on the node of that key, if there is one. */
+    void put(String key) {
+        Node to = scene.node(key);
+        if (to != null && !key.equals(focus)) {
+            keys = true;
+            focus(to);
+        }
     }
 
     /** Scrolls by a page, and takes the focus along when it is on what scrolls. */
