@@ -166,7 +166,7 @@ public final class PickScreen extends Screen {
         if (i >= 0 && i < choice.pull().finishes().size() && allTurned()) {
             picked = i;
             keep.active = true;
-            RevealScreen.play(SoundEvents.UI_BUTTON_CLICK.value(), 1.2f, 0.4f);
+            RevealShow.play(SoundEvents.UI_BUTTON_CLICK.value(), 1.2f, 0.4f);
         }
     }
 
@@ -280,13 +280,13 @@ public final class PickScreen extends Screen {
             now++;
         }
         if (choice.fresh() && now > ticked && !turnedAll) {
-            RevealScreen.play(SoundEvents.NOTE_BLOCK_HAT.value(), 1.6f, 0.35f);
+            RevealShow.play(SoundEvents.NOTE_BLOCK_HAT.value(), 1.6f, 0.35f);
         }
         ticked = now;
         if (now == finishes.size() && !landed) {
             landed = true;
             int best = finishes.stream().mapToInt(Finish::grade).max().orElse(1);
-            RevealScreen.play(best >= 5 ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.PLAYER_LEVELUP,
+            RevealShow.play(best >= 5 ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.PLAYER_LEVELUP,
                     1f, 0.6f);
         }
     }
