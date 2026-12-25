@@ -60,6 +60,8 @@ class RegionBakeTest {
     private RegionService.Generator generator = (in, cover, work) -> SmallRegions.of(in.gun(), false);
     private HeapWatch heap = new HeapWatch();
     private String release = "1.2.0";
+    /** Whether the game works regions out as they are asked for. */
+    private volatile boolean generates = true;
 
     @BeforeEach
     void pack() throws IOException {
@@ -139,7 +141,7 @@ class RegionBakeTest {
             public void warn(String message) {
                 said.add(message);
             }
-        }, System::currentTimeMillis, () -> true);
+        }, System::currentTimeMillis, () -> generates);
     }
 
     private RegionBake baker() {
@@ -245,6 +247,26 @@ class RegionBakeTest {
         await(changed, "m4a1_full", RegionSource.Ready.class);
         assertEquals(1, changed.stats().generated());
         assertEquals(1, changed.stats().shipped());
+    }
+
+    /** A game told to work none out still bakes when it is told to, and then has what was baked, and nothing else. */
+    @Test
+    void aBakeWorksOutRegionsWhereTheGameDoesNot() throws IOException {
+        generates = false;
+        RegionBake.Outcome o = bake(2);
+        assertNull(o.stopped(), said.toString());
+        assertEquals(0, o.leftOut(), said.toString());
+        assertEquals(8, o.regions());
+        assertEquals(0, o.reused());
+        assertEquals(2, made.get());
+        pack.put("tacz:textures/gun/uv/m4a1.png", concat(png(16, 8), new byte[]{0}));
+        RegionService s = player("player");
+        await(s, "ak47_full", RegionSource.Ready.class);
+        await(s, RegionNames.other("pack:m4", "pack:m4_display", GunSpec.Cover.FULL), RegionSource.Ready.class);
+        await(s, "m4a1_full", RegionSource.Failed.class);
+        assertEquals(2, s.stats().shipped());
+        assertEquals(0, s.stats().generated());
+        assertEquals(2, made.get());
     }
 
     private static byte[] concat(byte[] a, byte[] b) {

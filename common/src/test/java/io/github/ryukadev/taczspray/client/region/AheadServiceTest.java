@@ -859,6 +859,104 @@ class AheadServiceTest {
         assertEquals(0, s.aheadStats().dropped());
     }
 
+    /** A display's region, worked out before anything says which gun it is of, is that of every gun drawn from it. */
+    @Test
+    void whatIsWorkedOutForADisplayIsFoundByTheGunsDrawnFromIt() throws IOException {
+        pack.files.putAll(PackGuns.gun("a", PackGuns.model("root - 0", "body root 20", "barrel root 12")).files);
+        RegionService title = service();
+        open(TITLE);
+        title.ahead(new Wishes(List.of(), List.of(), List.of(), true));
+        over(title);
+        int covers = GunSpec.Cover.values().length;
+        assertEquals(covers, title.aheadStats().made());
+        title.stop();
+        shut();
+        Map<String, byte[]> kept = kept();
+        assertEquals(covers, kept.size());
+
+        RegionService s = service();
+        for (GunSpec.Cover cover : GunSpec.Cover.values()) {
+            ready(s, RegionNames.other("pack:a", "pack:a_display", cover));
+            ready(s, RegionNames.other("pack:a_of_gold", "pack:a_display", cover));
+        }
+        assertEquals(0, s.stats().generated());
+        assertEquals(2 * covers, s.stats().cached());
+        same(kept, kept());
+    }
+
+    /** What the pack ships with takes nothing of what those worked out ahead may take on disk, either. */
+    @Test
+    void whatThePackShipsWithIsNotWorkedOutAhead() throws IOException {
+        gen.fault.put("m4a1", () -> new BadModelException("no faces"));
+        RegionService author = service(dir.resolve("author"));
+        ready(author, region("ak47"));
+        await("m4a1 is refused", () -> author.get(region("m4a1")) instanceof RegionSource.Failed);
+        author.stop();
+        Map<String, byte[]> bodies = new TreeMap<>();
+        List<BakedWriter.Entry> entries = new ArrayList<>();
+        kept(dir.resolve("author")).forEach((name, bytes) -> {
+            String key = name.substring(0, name.indexOf('.'));
+            bodies.put(key, bytes);
+            entries.add(new BakedWriter.Entry(key, name.endsWith(".failed"), bytes.length, name.substring(65)));
+        });
+        assertEquals(List.of("failed", "region"), entries.stream().map(BakedWriter.Entry::name).sorted().toList());
+        BakedWriter.write(dir.resolve(BakedRegions.NAME), "v", "", entries, bodies::get);
+        store = new LayeredCache(new BakedRegions(dir.resolve(BakedRegions.NAME), "v", warnings::add),
+                new RegionCache(dir.resolve("cache"), 1 << 30));
+        onDisk = 1;   // with anything counted, the next is not begun
+        gen.begun.clear();
+
+        RegionService s = service();
+        open(s, "ak47", "m4a1", "m16a1");
+        over(s);
+        assertEquals(List.of("m16a1"), gen.begun);
+        assertEquals(2, s.aheadStats().kept());
+        assertEquals(1, kept().size());
+        ready(s, region("ak47"));
+        ready(s, region("m16a1"));
+        assertEquals(1, s.stats().shipped());
+        assertEquals(1, s.stats().cached());
+        assertEquals(0, s.stats().generated());
+        assertEquals(List.of("m16a1"), gen.begun);
+    }
+
+    /** One that stands still, and may for long, keeps no memory from what is worked out beside the service. */
+    @Test
+    void whatIsWorkedOutBesideItGetsTheRoomOfOneNobodyWaitsFor() {
+        long all = 1000 * RegionService.BYTES_PER_PIXEL;
+        gen.pixels.put("ak47", 1000L);
+        gen.pixels.put("m4a1", 1000L);
+        RegionService s = service();
+        halfWay(s, "ak47");
+        long roomy = heap.room;
+        heap.room = all;
+        assertFalse(s.reserve(all, true), "not over what it keeps");
+        over(s);
+        assertTrue(s.reserve(all, true));
+        assertEquals(1, s.aheadStats().dropped());
+        assertNull(s.aheadStats().halted());
+        s.release(all);
+
+        // one begun ahead that somebody waits for by now goes on, and its room comes once it is done
+        heap.room = roomy;
+        halfWay(s, "m4a1");
+        heap.room = all;
+        s.want(region("m4a1"), RegionService.Priority.HELD);
+        int steps = gen.steps("m4a1").get();
+        await("it goes on", () -> gen.steps("m4a1").get() > steps);
+        assertFalse(s.reserve(all, true));
+        int then = gen.steps("m4a1").get();
+        await("it goes on all the same", () -> gen.steps("m4a1").get() > then + 3);
+        assertFalse(s.reserve(all, true));
+        gen.endless.clear();
+        ready(s, region("m4a1"));
+        await("its room is free", () -> s.reserve(all, true));
+        assertEquals(1, gen.begun("m4a1"));
+        assertEquals(1, s.aheadStats().dropped());
+        assertEquals(0, s.stats().givenUp());
+        s.release(all);
+    }
+
     @Test
     void thoseOfTheLastGameComeBeforeTheOthers() {
         RegionService a = service();
