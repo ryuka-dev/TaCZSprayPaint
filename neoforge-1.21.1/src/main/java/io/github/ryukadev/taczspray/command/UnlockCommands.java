@@ -177,9 +177,12 @@ final class UnlockCommands {
         return false;
     }
 
-    private static void needUnlock() throws CommandSyntaxException {
+    private static void needUnlock(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
         if (WorldMode.current() != Mode.UNLOCK) {
-            throw SPRAY_MODE.create();
+            CommandSourceStack source = c.getSource();
+            // someone who may change it is told where
+            throw admin(source) ? fail(Component.translatable("taczspray.unlock.spray_mode.admin",
+                    WorldMode.fileToTell(source.getServer()))) : SPRAY_MODE.create();
         }
     }
 
@@ -269,7 +272,7 @@ final class UnlockCommands {
     // --- balances
 
     private static int get(CommandContext<CommandSourceStack> c, String currency) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         List<Target> one = targets(c, List.of(ScoreHolderArgument.getName(c, "target").getScoreboardName()), true);
         if (one.isEmpty()) {
             throw NOBODY.create();
@@ -296,7 +299,7 @@ final class UnlockCommands {
 
     private static int balance(CommandContext<CommandSourceStack> c, String verb, String currency, Amount change)
             throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         long amount = LongArgumentType.getLong(c, "amount");
         List<Target> targets = targets(c, names(ScoreHolderArgument.getNamesWithDefaultWildcard(c, "targets")),
                 !expanded(c, "targets"));
@@ -345,7 +348,7 @@ final class UnlockCommands {
 
     private static int deposit(CommandContext<CommandSourceStack> c, @Nullable String rateText)
             throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         CommandSourceStack source = c.getSource();
         UnlockHooks hooks = FinishTables.hooks();
         DepositBatch.Rate rate = hooks.rate();
@@ -492,7 +495,7 @@ final class UnlockCommands {
     }
 
     private static int lockOrUnlock(CommandContext<CommandSourceStack> c, boolean unlock) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         String look = StringArgumentType.getString(c, "look");
         if (!FinishTables.current().looks().contains(look)) {
             String meant = io.github.ryukadev.taczspray.CustomLook.meant(look, FinishTables.current().looks());
@@ -511,7 +514,7 @@ final class UnlockCommands {
 
     private static int unlockAll(CommandContext<CommandSourceStack> c, @Nullable String pool)
             throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         UnlockPool from = pool == null ? every() : entry(pool).pool();
         UnlockPool every = every();
         List<String> looks = new ArrayList<>();
@@ -557,7 +560,7 @@ final class UnlockCommands {
     }
 
     private static int show(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         List<Target> one = targets(c, List.of(ScoreHolderArgument.getName(c, "target").getScoreboardName()), true);
         if (one.isEmpty()) {
             throw NOBODY.create();
@@ -578,7 +581,7 @@ final class UnlockCommands {
     }
 
     private static int rerollSelf(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         ServerPlayer player = c.getSource().getPlayerOrException();
         if (UnlockActions.reroll(player.getUUID()) instanceof UnlockOutcome.Unavailable) {
             throw UNAVAILABLE.create();
@@ -588,7 +591,7 @@ final class UnlockCommands {
     }
 
     private static int rerollOthers(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         return each(c, "rerolled_for", "", UnlockRecord::nextRound);
     }
 
@@ -617,7 +620,7 @@ final class UnlockCommands {
 
     private static int draw(CommandContext<CommandSourceStack> c, int count, @Nullable String pool)
             throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         ServerPlayer player = c.getSource().getPlayerOrException();
         UnlockOutcome o = UnlockActions.draw(player, count, pool);
         if (!(o instanceof UnlockOutcome.Drawn drawn)) {
@@ -636,7 +639,7 @@ final class UnlockCommands {
     }
 
     private static int toCredits(CommandContext<CommandSourceStack> c, long pigment) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         ServerPlayer player = c.getSource().getPlayerOrException();
         UnlockOutcome o = UnlockActions.toCredits(player, pigment);
         if (!(o instanceof UnlockOutcome.Exchanged d)) {
@@ -661,7 +664,7 @@ final class UnlockCommands {
     }
 
     private static int toPattern(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         ServerPlayer player = c.getSource().getPlayerOrException();
         String look = StringArgumentType.getString(c, "look");
         UnlockOutcome o = UnlockActions.toPattern(player, look);
@@ -678,7 +681,7 @@ final class UnlockCommands {
 
     private static int odds(CommandContext<CommandSourceStack> c, @Nullable String pool, boolean admin)
             throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         UnlockPools.Entry entry = entry(pool);
         UnlockRules rules = FinishTables.unlock();
         Series.Prices prices = entry.prices() != null ? entry.prices()
@@ -750,7 +753,7 @@ final class UnlockCommands {
     /** Every pattern's chance, to {@code <world>/taczspray/odds-<pool>.txt}, for the owner to publish. */
     private static int export(CommandContext<CommandSourceStack> c, @Nullable String pool)
             throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         UnlockPools.Entry entry = entry(pool);
         UnlockRules rules = FinishTables.unlock();
         Series.Prices prices = entry.prices() != null ? entry.prices()

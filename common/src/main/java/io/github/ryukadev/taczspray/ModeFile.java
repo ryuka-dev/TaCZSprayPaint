@@ -1,5 +1,8 @@
 package io.github.ryukadev.taczspray;
 
+import java.util.Optional;
+import java.util.regex.Pattern;
+
 /**
  * A world's {@code taczspray/mode.toml}: one line {@code mode = "spray"} or {@code mode = "unlock"}, with comments. The
  * server reads it when the world starts; a world that has none gets one, from the owner's {@code default_mode}.
@@ -8,13 +11,16 @@ public final class ModeFile {
     public static final String NAME = "mode.toml";
     /** A mode file is a few lines; one longer than this is not read. */
     public static final int MAX_BYTES = 64 << 10;
+    /** A mode without quotes. */
+    private static final Pattern WORD = Pattern.compile("[A-Za-z]+");
 
     private ModeFile() {
     }
 
     /**
      * The mode the file sets. Lines that are blank or start with {@code #} are skipped; the one left must be
-     * {@code mode = "<mode>"}.
+     * {@code mode = "<mode>"}, with or without the quotes TOML asks for: the mode is one word, and a world that does
+     * not start over a missing quote helps nobody.
      *
      * @throws IllegalArgumentException saying what is wrong, when it is not such a file
      */
@@ -45,10 +51,17 @@ public final class ModeFile {
             char quote = value.isEmpty() ? ' ' : value.charAt(0);
             int close = quote == '"' || quote == '\'' ? value.indexOf(quote, 1) : -1;
             String after = close < 0 ? "" : value.substring(close + 1).strip();
-            if (close < 0 || !(after.isEmpty() || after.startsWith("#"))) {
-                throw new IllegalArgumentException("line " + number + ": the mode goes in quotes, \"spray\" or \"unlock\"");
+            String name;
+            if (close >= 0 && (after.isEmpty() || after.startsWith("#"))) {
+                name = value.substring(1, close);
+            } else {
+                int comment = value.indexOf('#');
+                name = (comment < 0 ? value : value.substring(0, comment)).strip();
+                if (!WORD.matcher(name).matches()) {
+                    throw new IllegalArgumentException("line " + number + ": the mode is one word in quotes, "
+                            + "\"spray\" or \"unlock\"");
+                }
             }
-            String name = value.substring(1, close);
             found = Mode.parse(name).orElseThrow(() -> new IllegalArgumentException(
                     "\"" + name + "\" is not a mode; it is \"spray\" or \"unlock\""));
         }
@@ -56,6 +69,22 @@ public final class ModeFile {
             throw new IllegalArgumentException("no mode = line");
         }
         return found;
+    }
+
+    /**
+     * What to log when a world starts in spray mode although the owner's settings say worlds start in unlock mode: the
+     * world had its file before they were set. Empty when they agree; a world put in unlock mode by its own file in a
+     * folder of spray-mode worlds is what someone meant.
+     *
+     * @param file the world's mode file
+     */
+    public static Optional<String> defaultNotApplied(Mode world, Mode byDefault, String file) {
+        if (world != Mode.SPRAY || byDefault != Mode.UNLOCK) {
+            return Optional.empty();
+        }
+        return Optional.of("This world is in spray mode (" + file + "). default_mode = \"unlock\" in settings.toml "
+                + "applies only to a world started for the first time. For this world, set mode = \"unlock\" in that "
+                + "file and restart");
     }
 
     /** The file a world gets. */

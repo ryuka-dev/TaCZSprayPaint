@@ -46,10 +46,27 @@ public final class WorldMode {
         return current;
     }
 
+    private static Path file(MinecraftServer server) {
+        return server.getWorldPath(LevelResource.ROOT).resolve(TaczSpray.MOD_ID).resolve(ModeFile.NAME).normalize();
+    }
+
+    /**
+     * Where the running world's mode is changed, for someone who may change it: the whole path in single player, from
+     * the world's folder on otherwise (where a server keeps its files is its own business).
+     */
+    public static String fileToTell(MinecraftServer server) {
+        Path file = file(server);
+        if (server.isSingleplayer()) {
+            return file.toString();
+        }
+        Path world = file.getParent().getParent();
+        return (world.getParent() == null ? file : world.getParent().relativize(file)).toString().replace('\\', '/');
+    }
+
     @SubscribeEvent
     public static void aboutToStart(ServerAboutToStartEvent event) {
         MinecraftServer server = event.getServer();
-        Path file = server.getWorldPath(LevelResource.ROOT).resolve(TaczSpray.MOD_ID).resolve(ModeFile.NAME).normalize();
+        Path file = file(server);
         Mode mode;
         try {
             mode = read(file);
@@ -59,6 +76,7 @@ public final class WorldMode {
         }
         current = mode;
         TaczSpray.LOG.info("This world is in {} mode ({})", mode.key(), file);
+        ModeFile.defaultNotApplied(mode, Settings.defaultMode(), file.toString()).ifPresent(TaczSpray.LOG::warn);
         // the recipes loaded before the mode was known, with every one either mode allows
         CraftingRecipes.dropUncraftable(server.getRecipeManager(), mode);
         if (mode == Mode.UNLOCK) {
