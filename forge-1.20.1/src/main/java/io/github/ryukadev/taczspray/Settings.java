@@ -21,9 +21,11 @@ public final class Settings {
     private static final ForgeConfigSpec.ConfigValue<List<?>> WEAR_BANDS;
     private static final ForgeConfigSpec.ConfigValue<String> PLAIN_SERIES;
     private static final ForgeConfigSpec.ConfigValue<Object> WEAR_SHOW;
+    private static final ForgeConfigSpec.ConfigValue<Object> KEEP_ORIGINAL;
     private static final ForgeConfigSpec.ConfigValue<Object> DEFAULT_MODE;
     /** The {@code [unlock]} values, keyed as {@link UnlockRules#read} takes them. */
     private static final Map<String, ForgeConfigSpec.ConfigValue<?>> UNLOCK = new LinkedHashMap<>();
+    private static final ForgeConfigSpec.ConfigValue<Object> CRAFT_CANS;
     private static final ForgeConfigSpec.ConfigValue<Object> DRAW_LOG_ON;
     private static final ForgeConfigSpec.ConfigValue<Object> DRAW_LOG_DAYS;
     private static final ForgeConfigSpec.ConfigValue<Object> DRAW_LOG_MB;
@@ -34,6 +36,9 @@ public final class Settings {
         b.comment("TaCZ Spray Paint: the server owner's switches. Run /reload (or restart) after editing.",
                 "Series and custom finishes go in the series/ and finishes/ folders next to this file;",
                 "see examples/ and the server owners' guide.").push("crafting");
+        b.comment("Spray mode's. In unlock mode cans and cases follow craft_cans, under [unlock]. A data pack's",
+                "replacement for these recipes needs an id of its own: taczspray:spray_can and taczspray:spray_case",
+                "exist only while the switch for the world's mode is on.");
         CRAFT_SPRAY_CAN = b.comment("Whether players can craft spray cans at a crafting table.",
                 "Off: the recipe is gone; cans only come from /taczspray give (or whatever runs it).")
                 .define("spray_can", true);
@@ -59,22 +64,30 @@ public final class Settings {
                 "painted gun as new as its finish gets, and the wear is not told. The guns keep their wear, and spray",
                 "cans still roll it: on again, it shows as before.")
                 .define("show", (Object) true, Settings::present);
+        b.pop().push("ten_pull");
+        KEEP_ORIGINAL = b.comment("Whether the ten finishes of a spray can case can all be turned down, in spray mode:",
+                "the gun then keeps the finish it had (or none), and the case is used up all the same.")
+                .define("keep_original", (Object) false, Settings::present);
         b.pop().push("unlock");
         b.comment("Unlock mode: cans and credits unlock finishes for the player, who picks what their guns show",
                 "(for servers and modpacks). A world's mode is in <world>/taczspray/mode.toml; the rest of this part",
                 "applies to every world in unlock mode. Spray mode ignores it.");
         DEFAULT_MODE = b.comment("The mode a world starts in the first time: \"spray\" or \"unlock\". After that the",
-                "world keeps its own (change it in the world's mode.toml and restart).")
+                "world keeps its own (change it in the world's mode.toml and restart). A server's first world is",
+                "often made before this file is seen: it is in spray mode then, until its mode.toml is changed.")
                 .define("default_mode", (Object) "spray", Settings::present);
         UnlockRules d = UnlockRules.DEFAULT;
-        UNLOCK.put("craft_cans", b.comment("Whether spray cans and spray can cases can be crafted in unlock mode (the",
+        CRAFT_CANS = b.comment("Whether spray cans and spray can cases can be crafted in unlock mode (the",
                 "[crafting] switches are for spray mode). Off by default: crafted cans would be free draws.",
                 "Recommended on for single player: without it, cans and credits come only from commands there.")
-                .define("craft_cans", (Object) d.craftCans(), Settings::present));
+                .define("craft_cans", (Object) d.craftCans(), Settings::present);
+        UNLOCK.put("craft_cans", CRAFT_CANS);
         UNLOCK.put("duplicates", b.comment("Whether a draw can give a pattern the player already has. When false, a draw",
                 "with fewer new patterns left than it gives is refused and costs nothing.")
                 .define("duplicates", (Object) d.duplicates(), Settings::present));
-        UNLOCK.put("price", b.comment("Paint credits for one draw.").define("price", (Object) d.price(), Settings::present));
+        UNLOCK.put("price", b.comment("Paint credits for one draw. A series takes credits only when its file has",
+                "\"credits\": {\"price\": 140, \"ten_price\": 1400}, its own two prices.")
+                .define("price", (Object) d.price(), Settings::present));
         UNLOCK.put("ten_price", b.comment("Paint credits for ten draws at once.")
                 .define("ten_price", (Object) d.tenPrice(), Settings::present));
         b.push("pity");
@@ -107,7 +120,9 @@ public final class Settings {
                 .<Object>defineList("pigment", List.of(), Settings::anything));
         b.pop().push("deposit");
         b.comment("/taczspray deposit <players> <objective> turns scores in an objective into paint credits, taking",
-                "only the points it uses. See the server owners' guide.");
+                "only the points it uses. See the server owners' guide.",
+                "A deposit takes the points out of the objective. For a scoreboard that is also shown as a ranking,",
+                "count the same event in a second objective and deposit from that one.");
         UnlockHooks h = UnlockHooks.DEFAULT;
         UNLOCK.put("deposit.rate", b.comment("Points to credits, written points:credits: \"1:1\", \"1:10\" (one point gives",
                 "ten credits), \"50:1\" (fifty points give one). A deposit command may give its own.")
@@ -177,7 +192,7 @@ public final class Settings {
      * Whether {@code item} ("spray_can", "spray_case", "paint_remover") may be crafted in a world of {@code mode};
      * anything else may. In unlock mode cans and cases follow {@code craft_cans}, not the spray-mode switches. A null
      * mode is the recipes' first load, before the world's mode is read: an item either mode allows loads, and
-     * {@link WorldMode} takes out what this world's does not.
+     * {@link CraftingRecipes} takes out what this world's does not.
      */
     public static boolean craftable(String item, @Nullable Mode mode) {
         boolean can = item.equals("spray_can") || item.equals("spray_case");
@@ -200,7 +215,7 @@ public final class Settings {
     }
 
     private static boolean unlockCraftCans() {
-        return UNLOCK.get("craft_cans").get() instanceof Boolean on ? on : UnlockRules.DEFAULT.craftCans();
+        return CRAFT_CANS.get() instanceof Boolean on ? on : UnlockRules.DEFAULT.craftCans();
     }
 
     /** The mode a world starts in the first time; a wrong value is logged and gives spray mode. */
@@ -251,6 +266,11 @@ public final class Settings {
                 problem -> TaczSpray.LOG.error("settings.toml {}", problem));
     }
 
+    /** Whether a ten-draw may be turned down as a whole, leaving the gun as it was; a wrong value is logged: it may not. */
+    public static boolean keepOriginal() {
+        return flag(KEEP_ORIGINAL, "[ten_pull] keep_original", false);
+    }
+
     /**
      * The series plain cans draw from, or null for every finish. A name no series can have is still returned: plain
      * cans then refuse, as for a series that is not there, rather than quietly giving everything.
@@ -263,6 +283,46 @@ public final class Settings {
 
     private static boolean loaded() {
         return SPEC.isLoaded();
+    }
+
+    /** The three of these the settings page shows, as the file has them: what is wrong is for the page to say. */
+    public static SettingsForm.Field<Mode> pageDefaultMode() {
+        return SettingsForm.mode(loaded() ? DEFAULT_MODE.get() : Mode.SPRAY.key());
+    }
+
+    public static SettingsForm.Field<Boolean> pageCraftCans() {
+        boolean otherwise = UnlockRules.DEFAULT.craftCans();
+        return SettingsForm.flag(loaded() ? CRAFT_CANS.get() : otherwise, otherwise);
+    }
+
+    public static SettingsForm.Field<Boolean> pageWear() {
+        return SettingsForm.flag(loaded() ? WEAR_SHOW.get() : true, true);
+    }
+
+    /**
+     * Writes what the settings page changed of these, and nothing else: every other value, a wrong one too, and the
+     * comments stay as the file has them. Nothing takes effect before the file is read, as after an edit by hand.
+     *
+     * @return false when it could not be written (logged)
+     */
+    public static boolean write(SettingsForm form) {
+        try {
+            boolean changed = put(DEFAULT_MODE, form.defaultMode().toWrite().map(Mode::key))
+                    | put(CRAFT_CANS, form.craftCans().toWrite())
+                    | put(WEAR_SHOW, form.wear().toWrite());
+            if (changed) {
+                SPEC.save();
+            }
+            return true;
+        } catch (RuntimeException e) {
+            TaczSpray.LOG.error("Could not write {}", FILE, e);
+            return false;
+        }
+    }
+
+    private static boolean put(ForgeConfigSpec.ConfigValue<Object> setting, java.util.Optional<?> value) {
+        value.ifPresent(setting::set);
+        return value.isPresent();
     }
 
     /** The draw log's wrong values already logged (asked for at every command tree and completion: once is enough). */

@@ -38,6 +38,9 @@ public final class TaczSpray {
         container.registerConfig(ModConfig.Type.COMMON, Settings.SPEC, Settings.FILE);
         // the player's own, client.toml: only a game with a screen reads or writes it
         container.registerConfig(ModConfig.Type.CLIENT, PlayerSettings.SPEC, PlayerSettings.FILE);
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            io.github.ryukadev.taczspray.client.SettingsScreen.register(container);
+        }
         ItemData.register(modBus);
         ModItems.register(modBus);
         UnlockStore.listen(UnlockSync::changed);
@@ -69,6 +72,8 @@ public final class TaczSpray {
             io.github.ryukadev.taczspray.dev.PackGunCheck.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.PageCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.PageCheck.start();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.SettingsCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.SettingsCheck.start();
         }
         if (MultiplayerCheck.enabled()) {
             MultiplayerCheck.start();

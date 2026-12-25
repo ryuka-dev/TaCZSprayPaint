@@ -39,7 +39,7 @@ public final class PlayerSettings {
                 "are drawn plain. Lower it if a wall of painted guns makes the game stutter, or raise it on a fast",
                 "computer; 0 draws them all plain.",
                 "Guns in item frames and in hands are not counted.")
-                .defineInRange("painted_display_guns", PAINTED_DISPLAY_GUNS_DEFAULT, 0, 4096);
+                .defineInRange("painted_display_guns", PAINTED_DISPLAY_GUNS_DEFAULT, 0, SettingsForm.MOST_GUNS);
         b.pop();
         b.push("others");
         PAINTED_HELD_GUNS = b.comment("Guns with a finish on other players and on mobs and armor stands (in either hand, or on",
@@ -48,12 +48,46 @@ public final class PlayerSettings {
                 "unlock mode alike. The player's own guns are never counted and always show their finish.",
                 "Lower it if a crowd with painted guns makes the game stutter, or raise it on a fast computer; 0 draws them all plain.",
                 "Guns on the ground, in item frames and on display blocks are not counted.")
-                .defineInRange("painted_held_guns", PAINTED_HELD_GUNS_DEFAULT, 0, 4096);
+                .defineInRange("painted_held_guns", PAINTED_HELD_GUNS_DEFAULT, 0, SettingsForm.MOST_GUNS);
         b.pop();
         SPEC = b.build();
     }
 
     private PlayerSettings() {
+    }
+
+    /** The settings as the page shows them; the loader has put right what was wrong in the file by then. */
+    public static SettingsForm.Field<Boolean> pageGlass() {
+        return SettingsForm.flag(seeThroughGlass(), true);
+    }
+
+    public static SettingsForm.Field<Integer> pageDisplayGuns() {
+        return SettingsForm.guns(paintedDisplayGuns(), PAINTED_DISPLAY_GUNS_DEFAULT);
+    }
+
+    public static SettingsForm.Field<Integer> pageHeldGuns() {
+        return SettingsForm.guns(paintedHeldGuns(), PAINTED_HELD_GUNS_DEFAULT);
+    }
+
+    /**
+     * Writes what the settings page changed of these, and nothing else. They apply at once.
+     *
+     * @return false when it could not be written (logged)
+     */
+    public static boolean write(SettingsForm form) {
+        try {
+            form.glass().toWrite().ifPresent(SEE_THROUGH_GLASS::set);
+            form.displayGuns().toWrite().ifPresent(PAINTED_DISPLAY_GUNS::set);
+            form.heldGuns().toWrite().ifPresent(PAINTED_HELD_GUNS::set);
+            if (form.glass().toWrite().isPresent() || form.displayGuns().toWrite().isPresent()
+                    || form.heldGuns().toWrite().isPresent()) {
+                SPEC.save();
+            }
+            return true;
+        } catch (RuntimeException e) {
+            TaczSpray.LOG.error("Could not write {}", FILE, e);
+            return false;
+        }
     }
 
     /**

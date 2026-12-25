@@ -202,7 +202,10 @@ public record FinishOffer(FinishTable table, Map<String, CustomFinish> custom, M
         return new Plain(new FinishTable.Pool(looks, null), null);
     }
 
-    /** The series whose patterns the table knows; unknown patterns are dropped, a series left with none is too. */
+    /**
+     * The series whose patterns the table knows; unknown patterns are dropped, a series left with none is too. In the
+     * order of their ids, which is the order they are listed in and looked through for one that has a look.
+     */
     static Map<String, Series> check(List<Series> read, FinishTable table) {
         Set<String> known = table.looks();
         Map<String, Series> out = new TreeMap<>();
@@ -226,11 +229,11 @@ public record FinishOffer(FinishTable table, Map<String, CustomFinish> custom, M
                 LOG.error("Series {} left out: none of its patterns exist", s.id());
                 continue;
             }
-            out.put(s.id(), new Series(s.id(), s.names(), looks, s.grades()));
+            out.put(s.id(), new Series(s.id(), s.names(), looks, s.grades(), s.credits()));
         }
         if (!out.isEmpty()) {
             LOG.info("{} series loaded: {}", out.size(), out.keySet());
         }
-        return Map.copyOf(out);
+        return Collections.unmodifiableMap(out);
     }
 }

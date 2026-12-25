@@ -1,9 +1,6 @@
 package io.github.ryukadev.taczspray;
 
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
@@ -17,8 +14,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * The running world's mode: read from {@code <world>/taczspray/mode.toml} as the server starts (written there first,
@@ -51,10 +46,27 @@ public final class WorldMode {
         return current;
     }
 
+    private static Path file(MinecraftServer server) {
+        return server.getWorldPath(LevelResource.ROOT).resolve(TaczSpray.MOD_ID).resolve(ModeFile.NAME).normalize();
+    }
+
+    /**
+     * Where the running world's mode is changed, for someone who may change it: the whole path in single player, from
+     * the world's folder on otherwise (where a server keeps its files is its own business).
+     */
+    public static String fileToTell(MinecraftServer server) {
+        Path file = file(server);
+        if (server.isSingleplayer()) {
+            return file.toString();
+        }
+        Path world = file.getParent().getParent();
+        return (world.getParent() == null ? file : world.getParent().relativize(file)).toString().replace('\\', '/');
+    }
+
     @SubscribeEvent
     public static void aboutToStart(ServerAboutToStartEvent event) {
         MinecraftServer server = event.getServer();
-        Path file = server.getWorldPath(LevelResource.ROOT).resolve(TaczSpray.MOD_ID).resolve(ModeFile.NAME).normalize();
+        Path file = file(server);
         Mode mode;
         try {
             mode = read(file);
@@ -64,7 +76,9 @@ public final class WorldMode {
         }
         current = mode;
         TaczSpray.LOG.info("This world is in {} mode ({})", mode.key(), file);
-        dropUncraftable(server.getRecipeManager(), mode);
+        ModeFile.defaultNotApplied(mode, Settings.defaultMode(), file.toString()).ifPresent(TaczSpray.LOG::warn);
+        // the recipes loaded before the mode was known, with every one either mode allows
+        CraftingRecipes.dropUncraftable(server.getRecipeManager(), mode);
         if (mode == Mode.UNLOCK) {
             FinishTables.tellPoolProblems();
         }
@@ -117,28 +131,6 @@ public final class WorldMode {
                     + "mode = \"unlock\" in it (or delete it, to start in settings.toml's default_mode) and start again";
             TaczSpray.LOG.error(why);
             throw new Unreadable(why);
-        }
-    }
-
-    /**
-     * The recipes first loaded before the mode was known, with every can recipe either mode allows: those this world's
-     * mode does not allow are taken out before anyone joins (a {@code /reload} later knows the mode and leaves them out
-     * itself).
-     */
-    private static void dropUncraftable(RecipeManager recipes, Mode mode) {
-        List<RecipeHolder<?>> kept = new ArrayList<>();
-        List<ResourceLocation> dropped = new ArrayList<>();
-        for (RecipeHolder<?> recipe : recipes.getRecipes()) {
-            ResourceLocation id = recipe.id();
-            if (id.getNamespace().equals(TaczSpray.MOD_ID) && !Settings.craftable(id.getPath(), mode)) {
-                dropped.add(id);
-            } else {
-                kept.add(recipe);
-            }
-        }
-        if (!dropped.isEmpty()) {
-            recipes.replaceRecipes(kept);
-            TaczSpray.LOG.info("Not craftable in {} mode: {}", mode.key(), dropped);
         }
     }
 }

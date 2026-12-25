@@ -8,16 +8,24 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * What a player is told on joining about the economy: that the prices changed since they last saw them, that the world
- * went back to unlock mode, or that it is in spray mode now. The record keeps the mode they last saw and the price
+ * What a player is told on joining about the economy: where finishes are set (the first time in unlock mode), that the
+ * prices changed since they last saw them, that the world went back to unlock mode, or that it is in spray mode now. The record keeps the mode they last saw and the price
  * list's fingerprint, so each is told once.
  */
 public final class JoinHints {
+    /** The key that opens the player's finishes, named in {@link Hint#FIRST}. */
+    public static final String FINISHES_KEY = "key.taczspray.finishes";
+
     private JoinHints() {
     }
 
     public enum Hint {
-        NONE, PRICES_CHANGED, BACK_TO_UNLOCK, NOW_SPRAY;
+        NONE,
+        /** Takes one argument, the key ({@link #FINISHES_KEY}). */
+        FIRST,
+        PRICES_CHANGED,
+        BACK_TO_UNLOCK,
+        NOW_SPRAY;
 
         public String key() {
             return "taczspray.unlock.join." + name().toLowerCase(java.util.Locale.ROOT);
@@ -36,6 +44,9 @@ public final class JoinHints {
             if (UnlockRecord.SEEN_SPRAY.equals(r.seen())) {
                 // "what you unlocked is still here" says nothing to someone who had nothing
                 hint = has ? Hint.BACK_TO_UNLOCK : Hint.NONE;
+            } else if (r.seen().isEmpty()) {
+                // whatever they have: credits deposited before they first joined are no reason to say nothing
+                hint = Hint.FIRST;
             } else if (UnlockRecord.SEEN_UNLOCK.equals(r.seen()) && !r.prices().isEmpty()
                     && !r.prices().equals(prices)) {
                 hint = Hint.PRICES_CHANGED;

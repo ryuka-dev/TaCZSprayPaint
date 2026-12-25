@@ -687,7 +687,9 @@ class UnlockSyncTest {
         assertTrue(UnlockRecord.FINGERPRINT.matcher(a).matches());
 
         JoinHints.Result first = JoinHints.on(mine(), Mode.UNLOCK, a);
-        assertEquals(JoinHints.Hint.NONE, first.hint());
+        assertEquals(JoinHints.Hint.FIRST, first.hint(), "where finishes are set, also to someone with a balance");
+        assertEquals(JoinHints.Hint.FIRST, JoinHints.on(UnlockRecord.empty(ME), Mode.UNLOCK, a).hint());
+        assertEquals("taczspray.unlock.join.first", first.hint().key());
         assertEquals(JoinHints.Hint.NONE, JoinHints.on(first.record(), Mode.UNLOCK, a).hint());
         JoinHints.Result changed = JoinHints.on(first.record(), Mode.UNLOCK, b);
         assertEquals(JoinHints.Hint.PRICES_CHANGED, changed.hint());
@@ -700,6 +702,7 @@ class UnlockSyncTest {
         // a spray-mode world keeps no record of who played: one never in unlock mode is left as it is
         UnlockRecord never = UnlockRecord.empty(ME);
         assertEquals(never, JoinHints.on(never, Mode.SPRAY, "").record());
+        assertEquals(JoinHints.Hint.NONE, JoinHints.on(never, Mode.SPRAY, "").hint());
         // someone who never had anything from unlock mode is not told it is kept
         assertEquals(JoinHints.Hint.NONE, JoinHints.on(UnlockRecord.empty(ME).withSeen(UnlockRecord.SEEN_UNLOCK),
                 Mode.SPRAY, b).hint());
