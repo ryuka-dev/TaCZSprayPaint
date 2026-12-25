@@ -17,6 +17,7 @@
     "GunItemRendererWrapperMixin",
     "LivingEntityRendererMixin",
     "ReloadableResourceManagerMixin",
+    "RenderDistanceMixin",
     "RenderSystemAccess",
     "SharedPagesMixin"
   ],

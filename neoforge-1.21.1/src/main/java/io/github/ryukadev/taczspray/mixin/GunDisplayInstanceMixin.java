@@ -25,7 +25,8 @@ public abstract class GunDisplayInstanceMixin {
     @Inject(method = "getLodModel", at = @At("RETURN"), cancellable = true)
     private void taczspray$lodTexture(CallbackInfoReturnable<Pair<BedrockGunModel, ResourceLocation>> cir) {
         Pair<BedrockGunModel, ResourceLocation> lod = cir.getReturnValue();
-        if (lod == null) {
+        // TaCZ asks before it knows how far the gun is: on a stage it is not drawn with it
+        if (lod == null || GunTextures.onStage()) {
             return;
         }
         ResourceLocation resolved = GunTextures.resolve(lod.getRight(), true);
