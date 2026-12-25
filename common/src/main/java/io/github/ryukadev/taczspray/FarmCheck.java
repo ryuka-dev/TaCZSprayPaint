@@ -83,8 +83,15 @@ public final class FarmCheck {
         return one > UnlockRules.MOST || ten > UnlockRules.MOST ? null : new Least(one, ten);
     }
 
-    /** The lowest whole price, 1 or more, of which {@link #MARGIN} is over {@code back}. */
+    /**
+     * The lowest whole price, 1 or more, of which {@link #MARGIN} is over {@code back}; more than
+     * {@link UnlockRules#MOST} when none a draw may cost is.
+     */
     private static long leastOver(double back) {
+        // the owner's numbers multiplied may be past what a long holds, and counting up from there never gets anywhere
+        if (!(back / MARGIN < UnlockRules.MOST)) {
+            return UnlockRules.MOST + 1;
+        }
         long price = Math.max(1, (long) (back / MARGIN));
         while (!(back < price * MARGIN)) {
             price++;

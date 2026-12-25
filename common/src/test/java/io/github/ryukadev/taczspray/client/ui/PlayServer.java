@@ -5,7 +5,6 @@ import io.github.ryukadev.taczspray.LookTable;
 import io.github.ryukadev.taczspray.RequestCheck;
 import io.github.ryukadev.taczspray.UnlockDraw;
 import io.github.ryukadev.taczspray.UnlockFacts;
-import io.github.ryukadev.taczspray.UnlockPool;
 import io.github.ryukadev.taczspray.UnlockPools;
 import io.github.ryukadev.taczspray.UnlockProjection;
 import io.github.ryukadev.taczspray.UnlockRecord;
@@ -159,7 +158,7 @@ final class PlayServer implements Host {
         spend(request(0, key), "draw " + key + " " + (ten ? 10 : 1) + " " + seen, () -> {
             assertEquals(ten ? pool.prices().tenPrice() : pool.prices().price(), seen);
             UnlockDraw.Done d = assertInstanceOf(UnlockDraw.Done.class, UnlockDraw.draw(record, pool.pool(),
-                    table.bound(), rules.rules(), pool.prices().price(), pool.prices().tenPrice(), ten ? 10 : 1,
+                    rules.pools(), rules.rules(), pool.prices().price(), pool.prices().tenPrice(), ten ? 10 : 1,
                     seen, UnlockDraw.Payment.CREDITS, pool.refunds(), true, random::nextDouble));
             record = d.record();
             pulls = d.pulls();
@@ -170,9 +169,8 @@ final class PlayServer implements Host {
     public void exchangePattern(String look, long seen) {
         spend(request(1, look), "unlock " + look + " " + seen, () -> {
             assertEquals(rules.price(look), seen);
-            UnlockPool pool = rules.pools().plain().pool();
-            record = assertInstanceOf(Exchange.Done.class, Exchange.toPattern(record, rules.rules(), pool, table.bound(), look, seen)).record();
-            record = UnlockDraw.place(record, look, table.bound());
+            record = assertInstanceOf(Exchange.Done.class, Exchange.toPattern(record, rules.rules(), rules.pools(),
+                    look, seen)).record();
         });
     }
 

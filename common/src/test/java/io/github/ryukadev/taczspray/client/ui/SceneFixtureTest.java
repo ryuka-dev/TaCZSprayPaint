@@ -85,22 +85,22 @@ class SceneFixtureTest {
         }
         String gun = "tacz:ak47";
         assertEquals(6, want.size());
-        assertEquals(want.get(0), Tips.gun(with(f, "waves", null), f.wrap, gun, true));
-        assertEquals(want.get(1), Tips.gun(with(f, "waves", "sakura"), f.wrap, gun, true));
-        assertEquals(want.get(2), Tips.gun(with(f, "waves", null), f.wrap, gun, false));
-        assertEquals(want.get(3), Tips.gun(f.facts, f.wrap, "other:gun", true));
+        assertEquals(want.get(0), Tips.gun(with(f, "waves"), f.wrap, gun, null, true));
+        assertEquals(want.get(1), Tips.gun(with(f, "waves"), f.wrap, gun, "sakura", true));
+        assertEquals(want.get(2), Tips.gun(with(f, "waves"), f.wrap, gun, null, false));
+        assertEquals(want.get(3), Tips.gun(f.facts, f.wrap, "other:gun", null, true));
         assertEquals(want.get(4), Tips.can(f.facts, f.wrap, false));
         assertEquals(want.get(5), Tips.can(f.facts, f.wrap, true));
     }
 
-    /** The player of the picture with a look for the gun's type, none of its own, and perhaps paint on it. */
-    private static Facts with(Fixture f, String look, String paint) {
+    /** The player of the picture with a look for the gun's type and none of its own. */
+    private static Facts with(Fixture f, String look) {
         Facts a = f.facts;
         var config = new io.github.ryukadev.taczspray.UnlockWire.Config(a.config().favorites(), java.util.Map.of(),
                 java.util.Map.of("rifle", new io.github.ryukadev.taczspray.UnlockRecord.Look(look)), null);
         return new Facts(a.language(), 0, a.width(), a.height(), a.player(), a.view(), config, a.mine(), a.table(),
                 a.rules(), a.words(), a.types(), a.carried(), a.held(),
-                paint == null ? java.util.Map.of() : java.util.Map.of("tacz:ak47", paint), a.alone(), a.craft());
+                java.util.Map.of(), a.alone(), a.craft());
     }
 
     /** The screen that is not opened in spray mode: the game writes these two lines itself. */

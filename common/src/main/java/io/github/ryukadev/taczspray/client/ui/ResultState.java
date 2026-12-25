@@ -129,6 +129,17 @@ public final class ResultState {
         return cursor.go(way);
     }
 
+    /** {@link ScreenState#toward}. */
+    @Nullable
+    public Node toward(Sweep.Way way) {
+        return cursor.toward(way);
+    }
+
+    /** {@link ScreenState#focus}. */
+    public void focus(String key) {
+        cursor.put(key);
+    }
+
     /** @param first whether the key was not down before */
     public boolean press(boolean first, long now) {
         cursor.keys(true);
@@ -166,6 +177,7 @@ public final class ResultState {
     }
 
     private Scene layout() {
+        ScreenCounts.layOut();
         gun = facts.firstGun(shown().look(), lastGun);
         return ten ? ResultScenes.ten(facts, wrap, got, picked, gun) : ResultScenes.reveal(facts, wrap, shown(), gun);
     }

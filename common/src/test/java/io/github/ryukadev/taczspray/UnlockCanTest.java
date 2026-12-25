@@ -131,4 +131,23 @@ class UnlockCanTest {
         r = ((UnlockCan.Done) use(r, null, "metal", 1, table, pools)).record();
         assertEquals(new UnlockRecord.Look("plainx"), r.fallback());
     }
+
+    /** However the first pattern comes: a painted finish the player has is one even where no pool gives it any more. */
+    @Test
+    void aLookNoPoolHasIsStillBoundToItsGun() {
+        FinishTable table = table(entry("tacz:ak47", "plainx", 1), entry("tacz:m4a1", "plainx", 1),
+                entry("tacz:ak47", "solo", 5));
+        UnlockPools pools = UnlockPools.build(FinishOffer.build(table, () -> null, () -> null, "metal", List.of(),
+                List.of(new Series("metal", Map.of(), Set.of("plainx"), null))), RULES, p -> { });
+        assertTrue(pools.all().values().stream().noneMatch(e -> e.pool().has("solo")));
+        UnlockRecord r = UnlockRecord.empty(ME).unlock("solo").withBalance(Wallet.CREDITS, 1000)
+                .withBalance(Wallet.PIGMENT, 1000);
+        UnlockRecord.Look first = new UnlockRecord.Look("plainx");
+        assertEquals(first, ((UnlockCan.Done) use(r, null, null, 1, table, pools)).record().fallback());
+        assertEquals(first, ((UnlockCan.Done) use(r, "plainx", null, 1, table, pools)).record().fallback());
+        assertEquals(first, ((UnlockDraw.Done) UnlockDraw.draw(r, pools.plain().pool(), pools, RULES, 1,
+                UnlockDraw.Payment.CREDITS, true, () -> 0.5)).record().fallback());
+        assertEquals(first, ((Exchange.Done) Exchange.toPattern(r, RULES, pools, "plainx", UnlockDraw.UNSEEN)).record()
+                .fallback());
+    }
 }

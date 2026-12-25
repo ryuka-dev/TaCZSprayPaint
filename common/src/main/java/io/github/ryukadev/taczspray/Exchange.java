@@ -1,7 +1,6 @@
 package io.github.ryukadev.taczspray;
 
 import java.math.BigInteger;
-import java.util.Map;
 
 /**
  * What pigment buys, unlock mode: credits at the owner's rate, or a pattern of the player's choice at its grade's price.
@@ -74,19 +73,17 @@ public final class Exchange {
     }
 
     /**
-     * @param pool a pool patterns may be chosen from: the plain pool, or a series whose file allows it (the caller
-     *             decides which)
-     * @param bound the looks bound to one gun, to that gun, of the whole table ({@link UnlockPools#bound})
+     * A look for its grade's price in the pool it can be had from ({@link UnlockPools#choosableFrom}).
+     *
      * @param seen  the pigment the player was shown it takes, or {@link UnlockDraw#UNSEEN}
      */
-    public static Result toPattern(UnlockRecord r, UnlockRules rules, UnlockPool pool, Map<String, String> bound,
-                                   String look, long seen) {
+    public static Result toPattern(UnlockRecord r, UnlockRules rules, UnlockPools pools, String look, long seen) {
         if (!rules.patternExchange()) {
             return new Refused(Refusal.OFF);
         }
-        int grade = pool.gradeOf(look);
-        long price = rules.patternPrice(grade);
-        if (grade == 0 || price <= 0) {
+        UnlockPools.Choosable from = pools.choosableFrom(look);
+        long price = from == null ? 0 : rules.patternPrice(from.grade());
+        if (price <= 0) {
             return new Refused(Refusal.NOT_CHOOSABLE);
         }
         if (r.has(look)) {
@@ -103,7 +100,7 @@ public final class Exchange {
             return new Refused(Refusal.PIGMENT);
         }
         UnlockRecord unlocked = paid.unlock(look);
-        UnlockRecord placed = UnlockDraw.place(unlocked, look, bound);
+        UnlockRecord placed = UnlockDraw.place(unlocked, look, pools);
         return new Done(placed, price, 0, UnlockDraw.applied(unlocked, placed));
     }
 }
