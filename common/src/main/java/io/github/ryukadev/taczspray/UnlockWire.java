@@ -66,7 +66,7 @@ public final class UnlockWire {
 
     // --- what is said
 
-    /** A player's choices, as every client sees them. */
+    /** A player's choices, as every client sees them: {@link UnlockRecord.Plain} for a gun alone. */
     public record Config(List<String> favorites, Map<String, UnlockRecord.Choice> guns,
                          Map<String, UnlockRecord.Choice> types, @Nullable UnlockRecord.Choice fallback) {
         public static final Config NONE = new Config(List.of(), Map.of(), Map.of(), null);
@@ -75,6 +75,9 @@ public final class UnlockWire {
             favorites = List.copyOf(favorites);
             guns = Collections.unmodifiableMap(new LinkedHashMap<>(guns));
             types = Collections.unmodifiableMap(new LinkedHashMap<>(types));
+            if (types.containsValue(UnlockRecord.Plain.PLAIN) || fallback == UnlockRecord.Plain.PLAIN) {
+                throw new IllegalArgumentException("only a gun can be chosen to be drawn as it is");
+            }
         }
     }
 
@@ -681,11 +684,15 @@ public final class UnlockWire {
         }
 
         void choice(UnlockRecord.Choice c) {
+            // 3 is no choice (optChoice)
+            raw(switch (c.kind()) {
+                case LOOK -> 0;
+                case FAVORITES -> 1;
+                case UNLOCKED -> 2;
+                case PLAIN -> 4;
+            });
             if (c instanceof UnlockRecord.Look l) {
-                raw(0);
                 text(l.look());
-            } else {
-                raw(c == UnlockRecord.Random.FAVORITES ? 1 : 2);
             }
         }
 
@@ -802,6 +809,7 @@ public final class UnlockWire {
                 case 1 -> UnlockRecord.Random.FAVORITES;
                 case 2 -> UnlockRecord.Random.UNLOCKED;
                 case 3 -> null;
+                case 4 -> UnlockRecord.Plain.PLAIN;
                 default -> throw new Bad("unknown choice");
             };
         }
@@ -830,7 +838,11 @@ public final class UnlockWire {
             List<String> favorites = list(UnlockRecord.LOOK, UnlockRecord.MAX_FAVORITES);
             Map<String, UnlockRecord.Choice> guns = choices(UnlockRecord.GUN, UnlockRecord.MAX_GUNS);
             Map<String, UnlockRecord.Choice> types = choices(UnlockRecord.TYPE, UnlockRecord.MAX_TYPES);
-            return new Config(favorites, guns, types, optChoice());
+            try {
+                return new Config(favorites, guns, types, optChoice());
+            } catch (IllegalArgumentException e) {
+                throw new Bad(e.getMessage());
+            }
         }
 
         void end() {

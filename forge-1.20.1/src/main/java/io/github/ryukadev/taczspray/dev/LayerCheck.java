@@ -29,9 +29,9 @@ import java.util.function.UnaryOperator;
  * (falling to random favourites for its type), random from everything unlocked for every gun, and (where the table has
  * one) a finish for this gun alone drawn by random favourites for its type, the finish the client draws the gun with
  * in first person is the one the server works out with the same {@link LookPick} from the view it sends and its
- * table. What first person drew is read as the drawing noted it (the holder the hook entered the
- * gun for, its finish, whether a texture was made for it), not worked out again here. The record and the hand are put
- * back afterwards. Not part of the mod's behaviour.
+ * table; and a gun chosen to be drawn as it is, over favourites for its type, is drawn with none. What first person
+ * drew is read as the drawing noted it (the holder the hook entered the gun for, its finish, whether a texture was made
+ * for it), not worked out again here. The record and the hand are put back afterwards. Not part of the mod's behaviour.
  */
 final class LayerCheck {
     private static final String GUN = "tacz:ak47";
@@ -42,7 +42,9 @@ final class LayerCheck {
      */
     private static final int PATIENCE = 300;
 
-    private record Case(String name, UnaryOperator<UnlockRecord> set, Predicate<String> from) {
+    /** @param from the looks it may be drawn with; null for a gun drawn as it is */
+    private record Case(String name, UnaryOperator<UnlockRecord> set,
+                        @javax.annotation.Nullable Predicate<String> from) {
     }
 
     /** How first person last drew the gun: for the player themselves, with which finish, with a texture made for it. */
@@ -112,8 +114,9 @@ final class LayerCheck {
         UnlockRecord r = UnlockStore.get(player);
         LookPick.Pick expect = LookPick.pick(UnlockSync.view(r), UnlockSync.facts().table(), player, GUN);
         Seen seen = ClientSide.seen(player);
-        boolean same = expect != null && c.from().test(expect.look()) && seen != null && seen.own()
-                && expect.id().equals(seen.finish()) && seen.drawn();
+        boolean same = seen != null && seen.own() && (c.from() == null
+                ? expect == null && seen.finish() == null && !seen.drawn()
+                : expect != null && c.from().test(expect.look()) && expect.id().equals(seen.finish()) && seen.drawn());
         if (!same && waited < PATIENCE) {
             waited++;
             return false;
@@ -157,6 +160,9 @@ final class LayerCheck {
         cases.add(new Case("a look not on the gun falls to random favourites for its type",
                 r -> base.apply(r).withGun(GUN, new UnlockRecord.Look(off)).withType(type,
                         UnlockRecord.Random.FAVORITES), favourites::contains));
+        cases.add(new Case("the gun as it is, over random favourites for its type and a look for every gun",
+                r -> base.apply(r).withGun(GUN, UnlockRecord.Plain.PLAIN).withType(type,
+                        UnlockRecord.Random.FAVORITES).withFallback(new UnlockRecord.Look(on.get(0))), null));
         cases.add(new Case("random from everything unlocked for every gun",
                 r -> base.apply(r).withFallback(UnlockRecord.Random.UNLOCKED), l -> table.on(l, GUN)
                 && UnlockStore.get(player).has(l)));

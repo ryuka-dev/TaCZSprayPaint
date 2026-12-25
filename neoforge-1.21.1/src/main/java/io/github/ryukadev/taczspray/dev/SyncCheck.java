@@ -121,6 +121,11 @@ public final class SyncCheck {
                 new UnlockRecord.Look(notHad)), UnlockWire.Status.REFUSED, () -> checks.check(
                 "[sync] the refused choice changed nothing", new UnlockRecord.Look(on).equals(UnlockStore.get(player)
                         .guns().get(gun)), UnlockStore.get(player).guns())));
+        steps.add(new Step("the gun as it is", () -> new UnlockWire.Choose(0, UnlockWire.Layer.GUN, gun,
+                UnlockRecord.Plain.PLAIN), UnlockWire.Status.DONE, () -> checks.check("[sync] the gun is kept as it is",
+                UnlockRecord.Plain.PLAIN == UnlockStore.get(player).guns().get(gun), UnlockStore.get(player).guns())));
+        steps.add(new Step("a type as it is", () -> new UnlockWire.Choose(0, UnlockWire.Layer.TYPE, type,
+                UnlockRecord.Plain.PLAIN), UnlockWire.Status.REFUSED, () -> { }));
         steps.add(new Step("a type the server does not have", () -> new UnlockWire.Choose(0, UnlockWire.Layer.TYPE,
                 "no_such_type", UnlockRecord.Random.UNLOCKED), UnlockWire.Status.REFUSED, () -> { }));
         steps.add(new Step("bytes that are no request", null, null, () -> checks.check(

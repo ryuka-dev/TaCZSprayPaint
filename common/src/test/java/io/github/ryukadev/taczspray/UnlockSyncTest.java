@@ -76,7 +76,8 @@ class UnlockSyncTest {
     @Test
     void everyMessageComesBackAsItWent() {
         UnlockWire.Config c = new UnlockWire.Config(List.of(pattern), Map.of("tacz:ak47",
-                new UnlockRecord.Look(pattern), "tacz:m4a1", UnlockRecord.Random.UNLOCKED),
+                new UnlockRecord.Look(pattern), "tacz:m4a1", UnlockRecord.Random.UNLOCKED,
+                "tacz:deagle", UnlockRecord.Plain.PLAIN),
                 Map.of("rifle", UnlockRecord.Random.FAVORITES), new UnlockRecord.Look(pattern));
         UnlockWire.Looks looks = new UnlockWire.Looks(true, List.of(
                 new UnlockWire.Entry(ME, false, 7, c, List.of(pattern, painted)),
@@ -90,6 +91,8 @@ class UnlockSyncTest {
                 new UnlockWire.Choose(1, UnlockWire.Layer.GUN, "tacz:ak47", new UnlockRecord.Look(pattern)),
                 new UnlockWire.Choose(2, UnlockWire.Layer.TYPE, "rifle", null),
                 new UnlockWire.Choose(3, UnlockWire.Layer.DEFAULT, null, UnlockRecord.Random.UNLOCKED),
+                new UnlockWire.Choose(3, UnlockWire.Layer.GUN, "tacz:ak47", UnlockRecord.Plain.PLAIN),
+                new UnlockWire.Choose(3, UnlockWire.Layer.TYPE, "rifle", UnlockRecord.Plain.PLAIN),
                 new UnlockWire.Favorites(4, List.of(pattern, painted)), new UnlockWire.Reroll(Integer.MAX_VALUE),
                 new UnlockWire.ExchangeCredits(6, 12), new UnlockWire.ExchangePattern(7, pattern),
                 new UnlockWire.Draw(8, true, null), new UnlockWire.Draw(9, false, "minerals"));
@@ -102,6 +105,26 @@ class UnlockSyncTest {
                 List.of(new UnlockWire.Pull(pattern, 3, true, 0), new UnlockWire.Pull(painted, 5, false, 100)));
         assertEquals(reply, UnlockWire.decodeReply(UnlockWire.encode(reply)));
         assertEquals(facts.table(), UnlockWire.decodeTable(UnlockWire.encodeTable(facts.table())));
+    }
+
+    /** A type's or every gun's choice of "as it is" does not exist: a view with one is refused, wherever it is from. */
+    @Test
+    void onlyAGunsChoiceCanBeAsItIs() {
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.Config(List.of(), Map.of(),
+                Map.of("rifle", UnlockRecord.Plain.PLAIN), null));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.Config(List.of(), Map.of(), Map.of(),
+                UnlockRecord.Plain.PLAIN));
+        UnlockWire.Config c = new UnlockWire.Config(List.of(), Map.of(), Map.of("rifle",
+                UnlockRecord.Random.FAVORITES), UnlockRecord.Random.UNLOCKED);
+        byte[] good = UnlockWire.encode(new UnlockWire.Looks(false, List.of(new UnlockWire.Entry(ME, false, null, c,
+                null))));
+        assertEquals(c, UnlockWire.decodeLooks(good).entries().get(0).config());
+        // the last byte is every gun's choice, the one before it the type's
+        for (int back = 1; back <= 2; back++) {
+            byte[] bad = good.clone();
+            bad[bad.length - back] = 4;
+            assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeLooks(bad), back + " from the end");
+        }
     }
 
     @Test
@@ -422,13 +445,14 @@ class UnlockSyncTest {
         SyncState.Flush f = flush(s);
         f.toAll().forEach(early::acceptLooks);
         f.toAll().forEach(late::acceptLooks);
-        records.put(ME, records.get(ME).nextRound().withGun(paintedGun, new UnlockRecord.Look(painted)));
+        records.put(ME, records.get(ME).nextRound().withGun(paintedGun, UnlockRecord.Plain.PLAIN));
         s.changed(ME);
         f = flush(s);
         f.toAll().forEach(early::acceptLooks);
         f.toAll().forEach(late::acceptLooks);
         assertEquals(s.digest(), early.digest());
         assertEquals(s.digest(), late.digest());
+        assertEquals(UnlockRecord.Plain.PLAIN, late.view(ME).config().guns().get(paintedGun));
         s.left(YOU);
         flush(s).toAll().forEach(early::acceptLooks);
         assertNull(early.view(YOU));
@@ -601,6 +625,20 @@ class UnlockSyncTest {
         }
         assertEquals(RequestCheck.Reason.FULL, refused(ask(full.withFavorites(gone),
                 new UnlockWire.Favorites(3, List.of(pattern)))), "no room beside those kept: none is dropped for it");
+    }
+
+    @Test
+    void asItIsIsForOneGunOnlyAndSaidSoOtherwise() {
+        UnlockRecord r = changed(ask(mine(), new UnlockWire.Choose(1, UnlockWire.Layer.GUN, paintedGun,
+                UnlockRecord.Plain.PLAIN)));
+        assertEquals(UnlockRecord.Plain.PLAIN, r.guns().get(paintedGun));
+        assertEquals(RequestCheck.Reason.GUN_ONLY, refused(ask(mine(), new UnlockWire.Choose(1,
+                UnlockWire.Layer.TYPE, "rifle", UnlockRecord.Plain.PLAIN))));
+        assertEquals(RequestCheck.Reason.GUN_ONLY, refused(ask(mine(), new UnlockWire.Choose(1,
+                UnlockWire.Layer.DEFAULT, null, UnlockRecord.Plain.PLAIN))));
+        assertEquals(RequestCheck.Reason.NO_GUN, refused(ask(mine(), new UnlockWire.Choose(1, UnlockWire.Layer.GUN,
+                "tacz:not_here", UnlockRecord.Plain.PLAIN))));
+        assertEquals("taczspray.unlock.request.gun_only", RequestCheck.Reason.GUN_ONLY.key());
     }
 
     @Test

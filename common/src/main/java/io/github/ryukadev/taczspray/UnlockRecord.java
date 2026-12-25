@@ -35,7 +35,8 @@ import java.util.regex.Pattern;
  * @param favorites looks the player marked, at most {@link #MAX_FAVORITES}
  * @param guns      what the player chose for a gun (by its id)
  * @param types     what the player chose for a kind of gun (TaCZ's type)
- * @param fallback  what the player chose for every other gun, or null for nothing (the gun as TaCZ draws it)
+ * @param fallback  what the player chose for every other gun, or null for nothing (the gun as TaCZ draws it); like
+ *                  {@code types}, never {@link Plain}
  * @param round     bumped to pick the random choices again
  */
 public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<String, Long> balances,
@@ -64,14 +65,36 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
     public static final String SEEN_SPRAY = "spray";
     public static final String SEEN_UNLOCK = "unlock";
 
+    /** What a choice is. Whatever handles a choice switches over these, so that a new one cannot be passed over. */
+    public enum Kind { LOOK, FAVORITES, UNLOCKED, PLAIN }
+
     /** What a player chose for a gun, a kind of gun, or every gun. */
-    public sealed interface Choice permits Look, Random {
+    public sealed interface Choice permits Look, Random, Plain {
+        Kind kind();
     }
 
     /** One look. */
     public record Look(String look) implements Choice {
         public Look {
             check(LOOK, look, "look");
+        }
+
+        @Override
+        public Kind kind() {
+            return Kind.LOOK;
+        }
+    }
+
+    /**
+     * The gun as TaCZ draws it, whatever the layers after say: only ever chosen for one gun (for a type or every gun,
+     * choosing nothing says it already).
+     */
+    public enum Plain implements Choice {
+        PLAIN;
+
+        @Override
+        public Kind kind() {
+            return Kind.PLAIN;
         }
     }
 
@@ -87,6 +110,14 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
 
         public String key() {
             return key;
+        }
+
+        @Override
+        public Kind kind() {
+            return switch (this) {
+                case FAVORITES -> Kind.FAVORITES;
+                case UNLOCKED -> Kind.UNLOCKED;
+            };
         }
 
         @Nullable
@@ -129,6 +160,9 @@ public record UnlockRecord(UUID player, String name, Set<String> unlocked, Map<S
             if (c instanceof Look l && !unlocked.contains(l.look())) {
                 throw new IllegalArgumentException("chosen look " + l.look() + " is not unlocked");
             }
+        }
+        if (types.containsValue(Plain.PLAIN) || fallback == Plain.PLAIN) {
+            throw new IllegalArgumentException("only a gun can be chosen to be drawn as it is");
         }
         if (round < 0) {
             throw new IllegalArgumentException("round " + round + " is below 0");

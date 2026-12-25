@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray;
 
+import javax.annotation.Nullable;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -31,6 +32,8 @@ public final class RequestCheck {
         BOUND,
         /** The pattern is not made for that gun. */
         NOT_ON_GUN,
+        /** "As it is" for a type or every gun: only one gun can be chosen to be drawn so. */
+        GUN_ONLY,
         /** The player has as many choices of this kind as a record holds. */
         FULL,
         /** Something the record does not allow; a check is missing here (logged). */
@@ -133,30 +136,39 @@ public final class RequestCheck {
             case DEFAULT -> {
             }
         }
-        if (choice instanceof UnlockRecord.Look l) {
-            String look = l.look();
-            if (!r.has(look)) {
-                return new Refused(Reason.NOT_UNLOCKED);
-            }
-            if (!facts.inTable(look)) {
-                return new Refused(Reason.NOT_HERE);
-            }
-            String boundTo = facts.bound().get(look);
-            if (c.layer() != UnlockWire.Layer.GUN) {
-                if (boundTo != null) {
-                    return new Refused(Reason.BOUND);
-                }
-            } else if (boundTo != null && !boundTo.equals(key)) {
-                return new Refused(Reason.BOUND);
-            } else if (!facts.on(look, key)) {
-                return new Refused(Reason.NOT_ON_GUN);
-            }
+        Reason no = switch (choice.kind()) {
+            case LOOK -> refusal(r, c.layer(), key, ((UnlockRecord.Look) choice).look(), facts);
+            case FAVORITES, UNLOCKED -> null;
+            case PLAIN -> c.layer() == UnlockWire.Layer.GUN ? null : Reason.GUN_ONLY;
+        };
+        if (no != null) {
+            return new Refused(no);
         }
         return changed(r, switch (c.layer()) {
             case GUN -> r.withGun(key, choice);
             case TYPE -> r.withType(key, choice);
             case DEFAULT -> r.withFallback(choice);
         });
+    }
+
+    /** Why this look may not be chosen there; null when it may. */
+    @Nullable
+    private static Reason refusal(UnlockRecord r, UnlockWire.Layer layer, @Nullable String key, String look,
+                                  UnlockFacts facts) {
+        if (!r.has(look)) {
+            return Reason.NOT_UNLOCKED;
+        }
+        if (!facts.inTable(look)) {
+            return Reason.NOT_HERE;
+        }
+        String boundTo = facts.bound().get(look);
+        if (layer != UnlockWire.Layer.GUN) {
+            return boundTo != null ? Reason.BOUND : null;
+        }
+        if (boundTo != null && !boundTo.equals(key)) {
+            return Reason.BOUND;
+        }
+        return facts.on(look, key) ? null : Reason.NOT_ON_GUN;
     }
 
     private static Outcome changed(UnlockRecord before, UnlockRecord after) {
