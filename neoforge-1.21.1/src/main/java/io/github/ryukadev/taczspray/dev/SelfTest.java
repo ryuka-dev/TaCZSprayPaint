@@ -439,6 +439,8 @@ public final class SelfTest {
             }
             case 1196 -> awaitWearSwitch(mc);
             case 1200 -> worn(mc, true);
+            // the world is kept, and the other loader's check counts the painted guns it finds in it
+            case 1203 -> onServer(mc, player -> player.getInventory().setItem(0, ItemStack.EMPTY));
             case 1205 -> {
                 // every image made for a texture is one kept or one let go of, also when a registration failed
                 String leaks = FinishTextures.instance().leaks();
