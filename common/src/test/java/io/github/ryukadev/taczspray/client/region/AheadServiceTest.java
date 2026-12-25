@@ -75,7 +75,8 @@ class AheadServiceTest {
     private final AtomicInteger looks = new AtomicInteger();
     /** How far the gate's clock is off. */
     private final AtomicLong skipped = new AtomicLong();
-    private final AheadGate gate = new AheadGate(() -> System.nanoTime() + skipped.get());
+    /** The tests tick it when something changes, and never else. */
+    private final AheadGate gate = new AheadGate(() -> System.nanoTime() + skipped.get(), Long.MAX_VALUE);
 
     // what the services are made with
     private volatile boolean generates = true;

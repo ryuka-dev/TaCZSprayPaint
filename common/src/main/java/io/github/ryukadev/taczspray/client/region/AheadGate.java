@@ -8,13 +8,17 @@ import java.util.function.Supplier;
  * When regions may be worked out before anything asks for them: while the player is looking at a screen that needs
  * nothing of the computer, never while playing or while something loads. The game says what it is doing ({@link Facts},
  * at the end of each tick); it opens once that has been the same for {@link #STEADY_NANOS}, and shuts at once, on the
- * tick or as soon as any screen opens or closes ({@link #shut}).
+ * tick or as soon as any screen opens or closes ({@link #shut}). It is shut as well when no tick has come for {@link
+ * #SILENT_NANOS}: the game's thread is at something that no screen tells of, such as a world read in from a button of
+ * another mod's.
  *
  * <p>Written on the render thread; asked on any.
  */
 public final class AheadGate {
     /** How long the game must have been at rest before it opens: a screen only passed through starts nothing. */
     static final long STEADY_NANOS = 1_000_000_000L;
+    /** How long without a tick it stays open: ten ticks. */
+    static final long SILENT_NANOS = 500_000_000L;
 
     /** What the player lets be worked out ahead: {@code prewarm} in {@code client.toml}. */
     public enum Prewarm {
@@ -79,9 +83,12 @@ public final class AheadGate {
     }
 
     private final LongSupplier nanos;
+    private final long silent;
     private volatile State state = State.SHUT;
     /** When it last shut. */
     private volatile long shutAt;
+    /** When the last tick came. */
+    private volatile long tickedAt;
     /** A world is being entered: read in or joined, its player not there yet. */
     private volatile boolean entering;
     /** The player wants nothing worked out ahead. */
@@ -92,20 +99,26 @@ public final class AheadGate {
 
     /** @param nanos {@link System#nanoTime} */
     public AheadGate(LongSupplier nanos) {
+        this(nanos, SILENT_NANOS);
+    }
+
+    /** @param silent as {@link #SILENT_NANOS} */
+    AheadGate(LongSupplier nanos, long silent) {
         this.nanos = nanos;
+        this.silent = silent;
     }
 
     public State state() {
-        return state;
+        return nanos.getAsLong() - tickedAt > silent ? State.SHUT : state;
     }
 
     public boolean open() {
-        return state != State.SHUT;
+        return state() != State.SHUT;
     }
 
     /**
      * Whether a world is being entered, which takes much memory: what a region stopped half way holds is given up then,
-     * unless it is little.
+     * unless it is little. As the game last said: a tick that does not come says nothing of it.
      */
     public boolean entering() {
         return entering;
@@ -121,7 +134,8 @@ public final class AheadGate {
 
     /** {@link System#nanoTime} when it last shut. */
     public long shutAt() {
-        return shutAt;
+        long ticked = tickedAt;   // before the state: a tick writes it after
+        return state != State.SHUT && nanos.getAsLong() - ticked > silent ? ticked + silent : shutAt;
     }
 
     /** What it may be with the game doing this, once that has lasted. */
@@ -159,6 +173,10 @@ public final class AheadGate {
             now = State.SHUT;
         }
         long at = nanos.getAsLong();
+        if (at - tickedAt > silent) {
+            shut();   // as it has been for a while; the second of rest begins now
+        }
+        tickedAt = at;
         if (now != next) {
             next = now;
             since = at;
@@ -194,7 +212,8 @@ public final class AheadGate {
 
     private void close() {
         if (state != State.SHUT) {
-            shutAt = nanos.getAsLong();
+            long at = nanos.getAsLong();
+            shutAt = at - tickedAt > silent ? tickedAt + silent : at;
             state = State.SHUT;
         }
     }

@@ -6,6 +6,7 @@ import io.github.ryukadev.taczspray.client.region.AheadGate.Screen;
 import io.github.ryukadev.taczspray.client.region.AheadGate.State;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -28,9 +29,17 @@ class AheadGateTest {
         return new Facts(prewarm, screen, true, true, false, true, false, true, false);
     }
 
+    /** The next tick comes so much after the last. */
     private void tick(Facts f, long millis) {
         nanos.addAndGet(millis * 1_000_000);
         gate.tick(() -> f);
+    }
+
+    /** The game goes on so for a while, ticking as it does. */
+    private void rest(Facts f, long millis) {
+        for (long left = millis; left > 0; left -= 50) {
+            tick(f, Math.min(left, 50));
+        }
     }
 
     /** Every combination there is, against what each state needs, said once more another way. */
@@ -72,7 +81,7 @@ class AheadGateTest {
     @Test
     void itOpensOnceTheGameHasBeenAtRestForASecond() {
         tick(AT_TITLE, 0);
-        tick(AT_TITLE, 999);
+        rest(AT_TITLE, 999);
         assertFalse(gate.open());
         tick(AT_TITLE, 1);
         assertEquals(State.TITLE, gate.state());
@@ -81,24 +90,24 @@ class AheadGateTest {
     @Test
     void aScreenPassedThroughStartsTheSecondAgain() {
         tick(ON_SCREEN, 0);
-        tick(ON_SCREEN, 900);
+        rest(ON_SCREEN, 900);
         tick(world(Prewarm.DEFAULT_GUNS, Screen.NONE), 50);
         tick(ON_SCREEN, 50);
-        tick(ON_SCREEN, 900);
+        rest(ON_SCREEN, 900);
         assertFalse(gate.open());
         tick(ON_SCREEN, 100);
         assertEquals(State.SCREEN, gate.state());
         // and so does one state following another
         tick(AT_TITLE, 50);
         assertFalse(gate.open());
-        tick(AT_TITLE, 1000);
+        rest(AT_TITLE, 1000);
         assertEquals(State.TITLE, gate.state());
     }
 
     @Test
     void itShutsOnTheTickThatFindsTheGameAtWork() {
         tick(ON_SCREEN, 0);
-        tick(ON_SCREEN, 1000);
+        rest(ON_SCREEN, 1000);
         assertTrue(gate.open());
         tick(world(Prewarm.DEFAULT_GUNS, Screen.NONE), 50);
         assertFalse(gate.open());
@@ -108,28 +117,77 @@ class AheadGateTest {
     @Test
     void itShutsAsAScreenOpensAndOnlyTicksOpenIt() {
         tick(ON_SCREEN, 0);
-        tick(ON_SCREEN, 1000);
+        rest(ON_SCREEN, 1000);
         nanos.addAndGet(7);
         gate.shut(() -> ON_SCREEN);
         assertFalse(gate.open(), "whatever the screen that comes is");
         assertEquals(nanos.get(), gate.shutAt());
-        tick(ON_SCREEN, 2000);
+        tick(ON_SCREEN, 400);
         assertFalse(gate.open(), "a tick only starts the second");
-        tick(ON_SCREEN, 1000);
+        rest(ON_SCREEN, 950);
+        assertFalse(gate.open());
+        rest(ON_SCREEN, 50);
+        assertTrue(gate.open());
+    }
+
+    /** The game's thread is held up, and no screen says so: in every state, as if it had shut half a second in. */
+    @Test
+    void itIsShutWhileNoTickComes() {
+        Facts loop = new Facts(Prewarm.OFF, Screen.NONE, true, true, false, true, false, true, true);
+        for (Facts f : List.of(AT_TITLE, ON_SCREEN, loop)) {
+            tick(f, 50);
+            rest(f, 1000);
+            long ticked = nanos.get();
+            nanos.addAndGet(500_000_000);
+            assertTrue(gate.open());
+            nanos.addAndGet(1);
+            assertFalse(gate.open());
+            assertEquals(State.SHUT, gate.state());
+            nanos.addAndGet(2_000_000_000);
+            assertEquals(ticked + 500_000_000, gate.shutAt());
+            assertFalse(gate.entering(), "a game that says nothing enters no world");
+            // the tick that comes at last begins the second, whatever went before
+            tick(f, 0);
+            assertFalse(gate.open());
+            assertEquals(ticked + 500_000_000, gate.shutAt());
+            rest(f, 950);
+            assertFalse(gate.open());
+            rest(f, 50);
+            assertTrue(gate.open());
+            // nor does a screen opening meanwhile have it shut any later
+            long again = nanos.get();
+            nanos.addAndGet(700_000_000);
+            gate.shut();
+            assertEquals(again + 500_000_000, gate.shutAt());
+        }
+    }
+
+    /** Ticks that come slowly are ticks all the same, but the second of rest is one without a gap in it. */
+    @Test
+    void aGapInTheTicksStartsTheSecondAgain() {
+        tick(AT_TITLE, 0);
+        tick(AT_TITLE, 499);
+        tick(AT_TITLE, 501);
+        assertFalse(gate.open());
+        tick(AT_TITLE, 500);
+        assertFalse(gate.open());
+        tick(AT_TITLE, 500);
+        assertTrue(gate.open());
+        tick(AT_TITLE, 500);
         assertTrue(gate.open());
     }
 
     @Test
     void factsThatCannotBeHadCountAsShut() {
         tick(ON_SCREEN, 0);
-        tick(ON_SCREEN, 1000);
+        rest(ON_SCREEN, 1000);
         assertTrue(gate.open());
         gate.tick(() -> {
             throw new NoSuchFieldError("a screen another mod changed");
         });
         assertFalse(gate.open());
         for (int i = 0; i < 100; i++) {
-            nanos.addAndGet(1_000_000_000);
+            nanos.addAndGet(50_000_000);
             gate.tick(() -> {
                 throw new IllegalStateException();
             });
