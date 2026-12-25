@@ -7,6 +7,7 @@ import io.github.ryukadev.taczspray.UnlockWire;
 import io.github.ryukadev.taczspray.Wallet;
 import io.github.ryukadev.taczspray.client.ui.Asking;
 import io.github.ryukadev.taczspray.client.ui.Texts;
+import io.github.ryukadev.taczspray.client.ui.Wishes;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -56,6 +57,15 @@ public final class CanResults {
                     tell(reply.pulls());
                 }
             }
+        }
+    }
+
+    /** What became of a choice: only that it was turned down, since the guns show it otherwise. */
+    static void show(Wishes.Outcome outcome) {
+        if (outcome.status() == UnlockWire.Status.REFUSED) {
+            say(Component.translatable(outcome.reason()));
+        } else if (outcome.status() == UnlockWire.Status.UNAVAILABLE) {
+            say(Component.translatable(Texts.NOTE_UNAVAILABLE));
         }
     }
 

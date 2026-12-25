@@ -167,6 +167,19 @@ final class GunModel {
         bounds(gun);
     }
 
+    /** {@link #prepare} for {@link #drawNear}, which measures a gun by itself: with what is mounted on it. */
+    static void prepareNear(ItemStack gun, @Nullable String mounted) {
+        if (mounted == null) {
+            return;
+        }
+        near = true;
+        try {
+            bounds(gun, mounted);
+        } finally {
+            near = false;
+        }
+    }
+
     /** Whether a gun is being drawn only to be measured: nothing of it is to reach the screen. */
     static boolean measuring() {
         return measuring;

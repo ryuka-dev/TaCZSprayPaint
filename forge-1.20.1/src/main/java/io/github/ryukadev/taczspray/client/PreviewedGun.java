@@ -99,6 +99,14 @@ public final class PreviewedGun {
         return finish.isEmpty() || FinishTextures.instance().aheadOnStage(finish.get());
     }
 
+    /** Measures it ahead of drawing it, once for its kind and what is mounted on it: that takes as long as drawing it. */
+    void prepare() {
+        LookResolver.shownAs(gun, finish, () -> {
+            GunModel.prepareNear(gun, mounted);
+            return null;
+        });
+    }
+
     /** {@link GunModel#drawNear} of it. */
     boolean draw(GuiGraphics g, float x, float y, float w, float h, float yaw) {
         return LookResolver.shownAs(gun, finish, () -> GunModel.drawNear(g, gun, mounted, x, y, w, h, yaw));

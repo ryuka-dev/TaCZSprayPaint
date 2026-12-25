@@ -4,6 +4,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.UnlockPools;
 import io.github.ryukadev.taczspray.UnlockWire;
+import io.github.ryukadev.taczspray.client.ui.Asking;
+import io.github.ryukadev.taczspray.client.ui.Endings;
 import io.github.ryukadev.taczspray.client.ui.Facts;
 import io.github.ryukadev.taczspray.client.ui.Got;
 import io.github.ryukadev.taczspray.client.ui.Node;
@@ -14,6 +16,7 @@ import io.github.ryukadev.taczspray.client.ui.Scene;
 import io.github.ryukadev.taczspray.client.ui.Sweep;
 import io.github.ryukadev.taczspray.client.ui.Texts;
 import io.github.ryukadev.taczspray.client.ui.UnlockReel;
+import io.github.ryukadev.taczspray.client.ui.Wishes;
 import io.github.ryukadev.taczspray.client.ui.Wrap;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -36,7 +39,7 @@ import java.util.function.Consumer;
  * another; then what it was, and its buttons ({@link ResultState}). A key or a click passes the reel or the turning
  * over. Closed before it told what it was to tell, by whatever closed it, it leaves that in the chat.
  */
-public final class UnlockResultScreen extends SceneScreen {
+public final class UnlockResultScreen extends SceneScreen implements Endings.Screen {
     /** Nothing passes the reel in its first moments: the click that drew it may be a double one. */
     private static final long GRACE_MS = 300;
     private static final long DIM_MS = 300;
@@ -63,6 +66,8 @@ public final class UnlockResultScreen extends SceneScreen {
     private final StageGun gun = new StageGun();
     /** Every look on a gun it goes on: which of ten is on the stage changes, and it is then there at once. */
     private final List<PreviewedGun> each = new ArrayList<>();
+    /** How many of those have been measured: one a tick, as ten guns never drawn before would hold up a frame. */
+    private int measured;
     /** Of one look, that and its gun; of ten, what their scene says. */
     @Nullable
     private Scene.Stage stage;
@@ -92,7 +97,6 @@ public final class UnlockResultScreen extends SceneScreen {
             Scene.Stage on = stage(facts, g, facts.firstGun(g.look(), lastGun));
             ItemStack stack = on == null ? ItemStack.EMPTY : ScreenFacts.gun(on.gun());
             if (!stack.isEmpty()) {
-                GunModel.prepare(stack);
                 each.add(PreviewedGun.of(stack, on.pick()));
             }
         }
@@ -166,6 +170,9 @@ public final class UnlockResultScreen extends SceneScreen {
             return;
         }
         gun.tick();
+        if (measured < each.size()) {
+            each.get(measured++).prepare();
+        }
         for (PreviewedGun g : each) {
             if (!g.ask()) {
                 g.want(ComposeQueue.Rank.SCREEN);
@@ -194,10 +201,28 @@ public final class UnlockResultScreen extends SceneScreen {
     }
 
     @Override
+    protected void init() {
+        super.init();
+        ClientUnlocks.endings().opened(this);
+    }
+
+    @Override
     public void removed() {
+        ClientUnlocks.endings().closed(this);
         if (state == null && Minecraft.getInstance().player != null) {
             CanResults.tell(pulls);
         }
+    }
+
+    /** Of something else, asked for before this opened: there is no place for it here. */
+    @Override
+    public void ended(Asking.Result result) {
+        CanResults.show(result);
+    }
+
+    @Override
+    public void ended(Wishes.Outcome outcome) {
+        CanResults.show(outcome);
     }
 
     @Override

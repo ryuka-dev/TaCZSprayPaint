@@ -733,5 +733,15 @@ class ScreenStateTest {
         assertTrue(s.click(put.x() + 5, put.y() + 5, now));
         assertFalse(s.closed());
         assertEquals(List.of("choose GUN " + s.gun() + " LOOK waves"), server.asked);
+        // the button tells it was done, and asks for nothing twice
+        put = s.scene().node(ResultScenes.PUT_ON);
+        assertFalse(put.enabled());
+        assertTrue(s.scene().drawn(0).stream().anyMatch(op -> op instanceof Op.Button b
+                && b.node().equals(ResultScenes.PUT_ON) && b.label().equals(server.facts().words().say(Texts.IN_USE))));
+        assertFalse(s.click(put.x() + 5, put.y() + 5, now));
+        assertEquals(1, server.asked.size());
+        Node third = s.scene().node("pull:2");
+        s.click(third.x() + 5, third.y() + 5, now);
+        assertTrue(s.scene().node(ResultScenes.PUT_ON).enabled(), "another look can still be put on");
     }
 }
