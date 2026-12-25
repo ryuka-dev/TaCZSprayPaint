@@ -94,6 +94,8 @@ public final class HolderProbe {
     private static final String[] GUNS = {"tacz:ak47", "tacz:m4a1", "tacz:glock_17", "tacz:hk_mp5a5", "tacz:m870",
             "tacz:deagle", "tacz:ai_awp", "tacz:p90", "tacz:scar_l"};
     private static final int LIMIT_PLAYERS = 8;
+    /** In place of an entity's number, for a gun on none of the client-only players: their own may be negative. */
+    private static final int NOBODY = Integer.MIN_VALUE;
     /** Limit run: every this many ticks each client-only player is handed a new stack of the same gun. */
     private static final int REFIRE = 7;
 
@@ -199,7 +201,7 @@ public final class HolderProbe {
             String key = "owner=" + (firstPerson ? "first_person" : owner.kind()) + " slot=" + owner.slot() + " ctx="
                     + (context == null ? "-" : context) + " seat=" + seat + " hands=" + holder.hands() + " chooser="
                     + chose;
-            int fake = owner.entity() instanceof RemotePlayer && !firstPerson ? owner.entity().getId() : -1;
+            int fake = owner.entity() instanceof RemotePlayer && !firstPerson ? owner.entity().getId() : NOBODY;
             draws.push(new Draw(key, fake));
             if (!limit && !nesting && counting && nestedThisFrame == 0 && owner.entity() instanceof RemotePlayer
                     && !firstPerson && !nestedGun.isEmpty()) {
@@ -216,7 +218,7 @@ public final class HolderProbe {
             String key = d.key() + " finish=" + (finish ? "y" : "n") + " limit=" + (beyondLimit ? "out" : "in")
                     + " mesh=" + mesh + " tex=" + (ours > 0 ? "ours" : own > 0 ? "own" : "none");
             counts.merge(key, 1, Integer::sum);
-            if (limit && d.fake() >= 0 && finish) {
+            if (limit && d.fake() != NOBODY && finish) {
                 if (!beyondLimit) {
                     admittedNow.add(d.fake());
                 } else if (ours > 0) {

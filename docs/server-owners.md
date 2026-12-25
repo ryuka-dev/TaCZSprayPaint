@@ -116,7 +116,7 @@ Each player has a `config/taczspray/client.toml` of their own, in their game fol
 |---|---|---|
 | `[shaders] see_through_glass` | `true` | Glass on painted guns while a shader pack is on. `true` draws it see-through, as without a shader pack. `false` draws it as solid paint. Without a shader pack it does nothing. |
 | `[displays] painted_display_guns` | `32` | How many painted guns on TaCZ's gun pegboards and in its display cases (TaCZ 1.2.0) are drawn with their finishes: the nearest ones. The rest show plain. `0` shows them all plain. |
-| `[others] painted_held_guns` | `32` | How many guns with a finish on other players, mobs and armor stands (in either hand, or on the back) are drawn with their finishes: the nearest ones, counted gun by gun. The rest show plain. The player's own guns are not counted and always show their finishes. Applies in spray mode and in unlock mode alike. `0` shows them all plain. |
+| `[others] painted_held_guns` | `38` | How many guns with a finish on other players, mobs and armor stands (in either hand, or on the back) are drawn with their finishes: the nearest ones, counted gun by gun. The rest show plain. The player's own guns are not counted and always show their finishes. Applies in spray mode and in unlock mode alike. `0` shows them all plain. |
 
 In testing, Complementary Reimagined, BSL and MakeUp draw the glass correctly, and Photon 1.4 draws it opaque, which looks much like `false`. Other packs have not been tried. If the glass on a gun shows as a hole, comes out black, or flickers with a player's shader pack, that player sets `see_through_glass = false`. The game reads the file again when it changes; if the guns do not change, restart the game.
 

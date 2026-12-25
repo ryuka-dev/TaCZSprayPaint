@@ -87,7 +87,7 @@ public final class SwapCheck {
     /** The crowd's first guns have five steps to be painted. */
     private static final int CROWD_CHANGES = BURST + 7;
     private static final String NEW = "a finish never made, given into the hand";
-    /** As many others as are painted by default ({@code painted_held_guns}). */
+    /** So many others, all of them painted by default ({@code painted_held_guns}). */
     private static final int CROWD = 32;
     private final List<RemotePlayer> crowd = new ArrayList<>();
     private long crowdPlain;
