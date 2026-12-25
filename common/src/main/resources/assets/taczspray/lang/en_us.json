@@ -372,7 +372,7 @@
   "taczspray.screen.price.short": "%1$s %2$s",
   "taczspray.screen.short.pigment": "Not enough %2$s (%1$s short)",
   "taczspray.screen.draw_only": "Draws only",
-  "taczspray.screen.can_only": "Spray cans only",
+  "taczspray.screen.can_only": "Cans only",
   "taczspray.screen.not_here": "Does not fit",
   "taczspray.screen.grade_of": "Grade %1$s / %2$s",
   "taczspray.screen.nothing.title": "No finishes unlocked",
