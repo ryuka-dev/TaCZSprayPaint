@@ -238,6 +238,11 @@ public final class ResultScenes {
             String label = pen.width(whole) <= room ? whole
                     : pen.say(Texts.PUT_ON, pen.wrap.fit(name, room - pen.width(pen.say(Texts.PUT_ON, ""))));
             String why = placed(pen, got);
+            if (why == null && Chosen.look(got.look()).equals(Chosen.of(pen.facts.config().guns().get(gun)))) {
+                // put on just now, or before: of ten this is all that tells it was done
+                why = pen.say(Texts.IN_USE);
+                label = pen.wrap.fit(why, room);
+            }
             pen.button(label, middle - 152, y, BUTTON, 20, why == null, PUT_ON);
             Pen.Making node = pen.node(PUT_ON, Node.Group.BOX, Node.Role.BUTTON, middle - 152, y, BUTTON, 20).says(whole);
             if (!label.equals(whole)) {
