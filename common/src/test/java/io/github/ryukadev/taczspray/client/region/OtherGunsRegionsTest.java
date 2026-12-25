@@ -583,6 +583,28 @@ class OtherGunsRegionsTest {
         assertInstanceOf(RegionSource.Ready.class, s.peek(hand));
     }
 
+    /**
+     * A gun in another's hand is asked for as being drawn only until its texture is composed: that it was on the screen
+     * is told by what is painted on guns drawn just now.
+     */
+    @Test
+    void whatWasOnTheScreenOfLateIsNotGivenUpForTheGunInTheHand() {
+        long one = one();
+        List<String> g = guns(4);
+        List<String> bag = g.subList(0, 3);
+        String hand = g.get(3);
+        RegionService s = service(3 * one);
+        bag.forEach(r -> await(s, r, RegionSource.Ready.class));   // the first of them asked for the longest ago
+        skipped.addAndGet(RegionService.LATELY_MS + 1_000);
+        bag.forEach(r -> s.want(r, RegionService.Priority.PREDICT));
+        assertEquals(List.of(), s.makeRoom(() -> Set.of(bag.get(0))));
+        skipped.addAndGet(2_000);
+        bag.forEach(r -> s.want(r, RegionService.Priority.PREDICT));
+        assertInstanceOf(RegionSource.Pending.class, s.get(hand, RegionService.Priority.HELD));
+        assertEquals(List.of(bag.get(1)), s.makeRoom(Set::of), "the other two were not seen for longer");
+        assertInstanceOf(RegionSource.Ready.class, s.peek(bag.get(0)));
+    }
+
     /** The last of the room is for what is drawn: a gun carried or likely to come does not take it. */
     @Test
     void whatIsOnlyCarriedLeavesRoomForWhatIsDrawn() {

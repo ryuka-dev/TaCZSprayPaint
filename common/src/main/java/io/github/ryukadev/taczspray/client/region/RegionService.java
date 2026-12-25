@@ -329,6 +329,7 @@ public final class RegionService implements RegionSource {
         List<String> gone = new ArrayList<>();
         synchronized (lock) {
             saidFull = false;
+            keptForHeld = false;
             for (Entry en : entries.values()) {
                 if (en.target.display() != null) {
                     forget(en);
@@ -384,6 +385,12 @@ public final class RegionService implements RegionSource {
         synchronized (lock) {
             long now = s.clock().getAsLong();
             List<Entry> idle = new ArrayList<>();
+            for (String region : stay) {
+                Entry en = entries.get(region);
+                if (en != null) {
+                    en.seenAt = now;
+                }
+            }
             for (Entry en : entries.values()) {
                 if (en.target.display() != null && en.models != null && now - en.lastWanted() > LATELY_MS
                         && !stay.contains(en.region)) {
@@ -1258,6 +1265,8 @@ public final class RegionService implements RegionSource {
          * it is not queued again. Set under the lock, for good; one asked for again by its name is another.
          */
         volatile boolean gone;
+        /** When it was last among what is painted on guns drawn ({@link #makeRoom}, asked once room gets short). */
+        volatile long seenAt;
 
         Entry(String region, RegionNames.Target target) {
             this.region = region;
@@ -1270,9 +1279,12 @@ public final class RegionService implements RegionSource {
             return lastWanted(Priority.PREWARM);
         }
 
-        /** When it was last asked for as being drawn or more. */
+        /**
+         * When it was last drawn, or asked for as being drawn or more: once its texture is composed it is not asked for
+         * that way, unless the player's own hands or hotbar have it.
+         */
         long lastDrawn() {
-            return lastWanted(Priority.DRAWN);
+            return Math.max(seenAt, lastWanted(Priority.DRAWN));
         }
 
         private long lastWanted(Priority least) {
@@ -1284,6 +1296,7 @@ public final class RegionService implements RegionSource {
         }
 
         void forgetWishes() {
+            seenAt = Long.MIN_VALUE / 2;
             for (int i = 0; i < Priority.values().length; i++) {
                 wanted.set(i, Long.MIN_VALUE / 2);
             }

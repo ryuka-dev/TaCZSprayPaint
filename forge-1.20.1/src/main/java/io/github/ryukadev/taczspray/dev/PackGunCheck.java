@@ -322,7 +322,8 @@ public final class PackGunCheck {
             painted.put(key(s) + " far", far);
             log("{} with {} ({}): {} after {} ticks, {} pixels painted, {} of the far model's{}", s.gun(), s.look(),
                     s.cover().key(), end, in, near, far, end == End.NOT_IN_TIME ? "; the mod says " + said + (chosen ? ""
-                            : ", its finish is not the one given") : drawn ? "" : "; TaCZ did not draw it");
+                            : ", its finish is not the one given") : drawn ? "" : seen == null ? "; TaCZ did not draw it"
+                                    : "; drawn, but not with the finish");
             return;
         }
         after++;
