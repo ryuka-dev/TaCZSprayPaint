@@ -490,6 +490,30 @@ class AheadServiceTest {
         assertNotNull(ready(s, region("ak47")), "one asked for is worked out all the same, there being no other");
     }
 
+    /** Two asked for that do not both fit settle it between them: one begun ahead that has no room to give stays. */
+    @Test
+    void oneThatKeepsNothingIsNotGivenUpForRoom() {
+        gen.pixels.put("m4a1", 1000L);
+        gen.pixels.put("m16a1", 1000L);
+        gen.endless.add("m4a1");
+        RegionService s = service();
+        halfWay(s, "ak47");
+        heap.room = 1000 * RegionService.BYTES_PER_PIXEL;
+        s.want(region("m4a1"), RegionService.Priority.PREDICT);
+        await("m4a1 takes all there is", () -> gen.steps("m4a1").get() >= 1);
+        s.want(region("m16a1"), RegionService.Priority.HELD);
+        ready(s, region("m16a1"));
+        assertEquals(1, s.stats().givenUp(), "m4a1");
+        assertEquals(0, s.aheadStats().dropped());
+        gen.endless.clear();
+        ready(s, region("m4a1"));
+        heap.room = 1L << 40;
+        open(s, "ak47");
+        over(s);
+        assertEquals(1, gen.begun("ak47"));
+        assertEquals(1, s.aheadStats().made());
+    }
+
     /** One standing still is not in the way of the next asked for, once memory ran out with another. */
     @Test
     void afterALackOfMemoryNoneIsBegunAheadAndTheNextAskedForIsNotKeptWaiting() {

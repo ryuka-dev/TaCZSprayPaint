@@ -1257,7 +1257,7 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                     check(job);
                 }
                 if (++calls % 16 == 0 && s.heap().pressed()) {
-                    Job least = leastAliveBut(null);
+                    Job least = leastAliveBut(null, false);
                     if (least != null && least != job && alive.size() > 1) {
                         giveUp(least);
                     } else if (least == job && alive.size() > 1) {
@@ -1382,7 +1382,7 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                         check(job);
                     }
                     // another region keeps memory: one less wanted gives it up
-                    Job least = leastAliveBut(job);
+                    Job least = leastAliveBut(job, true);
                     long now = s.clock().getAsLong();
                     if (least != null && least.rank(now) <= job.rank(now)) {
                         giveUp(least);
@@ -1441,12 +1441,18 @@ public final class RegionService implements RegionSource, RegionBake.Room {
         return true;
     }
 
+    /**
+     * The region wanted least of those being worked out (lock held).
+     *
+     * @param room to have the memory it reserved: one begun ahead that has none reserved is passed over, as it would be
+     *             given up for nothing
+     */
     @Nullable
-    private Job leastAliveBut(@Nullable Job but) {
+    private Job leastAliveBut(@Nullable Job but, boolean room) {
         long now = s.clock().getAsLong();
         Job least = null;
         for (Job a : alive) {
-            if (a != but && (least == null || a.rank(now) < least.rank(now)
+            if (a != but && !(room && a.ahead && a.reserved == 0) && (least == null || a.rank(now) < least.rank(now)
                     || a.ahead && !least.ahead && a.rank(now) == least.rank(now))) {
                 least = a;
             }
