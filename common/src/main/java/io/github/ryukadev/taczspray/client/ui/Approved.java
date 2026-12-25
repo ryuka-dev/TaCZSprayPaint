@@ -125,7 +125,41 @@ public final class Approved {
         }
 
         public Approved picture(String number) {
-            return new Approved(this, number, read(number + ".json"));
+            JsonObject json = read(number + ".json");
+            if (!instead.isEmpty()) {
+                firstOnAll(json);
+            }
+            return new Approved(this, number, json);
+        }
+
+        /**
+         * Where the look just unlocked went on every gun, it was the first that can: one standing in for a look of one
+         * gun alone would have been that before, so the player has none of those.
+         */
+        private void firstOnAll(JsonObject json) {
+            JsonObject note = json.has("note") && json.get("note").isJsonObject() ? json.getAsJsonObject("note") : null;
+            if (note == null || !note.get("kind").getAsString().equals("unlocked")) {
+                return;
+            }
+            JsonObject player = json.getAsJsonObject("player");
+            JsonElement all = player.get("fallback");
+            if (all == null || !all.equals(note.get("look"))) {
+                return;
+            }
+            Predicate<JsonElement> before = look -> look.isJsonPrimitive() && !look.equals(all)
+                    && looks.looks().containsKey(look.getAsString()) && !looks.looks().get(look.getAsString()).bound();
+            for (String list : List.of("unlocked", "favorites")) {
+                JsonArray left = new JsonArray();
+                player.getAsJsonArray(list).forEach(look -> {
+                    if (!before.test(look)) {
+                        left.add(look);
+                    }
+                });
+                player.add(list, left);
+            }
+            for (String layer : List.of("guns", "types")) {
+                player.getAsJsonObject(layer).entrySet().removeIf(e -> before.test(e.getValue()));
+            }
         }
 
         /**
@@ -623,10 +657,7 @@ public final class Approved {
     @Nullable
     private Scene scene(Metrics font) {
         Wrap wrap = new Wrap(font);
-        Words words = new Named(server, json);
-        List<String> types = new ArrayList<>(server.json.getAsJsonObject("types").keySet());
-        Facts facts = facts(language(), width(), height(), UUID.fromString(server.json.get("player").getAsString()),
-                server.json.get("round").getAsInt(), words, types, false, false);
+        Facts facts = facts();
         return switch (page()) {
             case "looks", "guns", "draw" -> Pages.scene(facts, wrap, new Explained(facts), GunIndex.of(null, facts),
                     ui(facts.firstGun(null)));
@@ -634,6 +665,13 @@ public final class Approved {
             case "ten" -> ResultScenes.ten(facts, wrap, got(), picked(), gun());
             default -> null;
         };
+    }
+
+    /** The picture's player in the picture's own words and window. */
+    Facts facts() {
+        return facts(language(), width(), height(), UUID.fromString(server.json.get("player").getAsString()),
+                server.json.get("round").getAsInt(), new Named(server, json),
+                new ArrayList<>(server.json.getAsJsonObject("types").keySet()), false, false);
     }
 
     private Facts facts(String language, int width, int height, UUID player, int round, Words words, List<String> types,

@@ -30,7 +30,7 @@ class ApprovedTest {
         long now = 1_000_000;
 
         Game(Approved of) {
-            server = new PlayServer(Fixture.read(of.number()));
+            server = new PlayServer(of.facts());
             server.record = of.before(Fixture.PLAYER);
             screen = new ScreenState(server, Widths.FONT, ScreenState.Last.NONE);
             // where the mouse is as the screen opens is not somewhere it was moved to
@@ -121,17 +121,9 @@ class ApprovedTest {
 
     @Test
     void anOlderTaczHasOthersInTheirPlace() {
-        Map<String, String> types = new TreeMap<>(Fixture.LOOKS.typeOf());
-        types.remove("tacz:qbz_191");
-        Map<String, LookTable.Entry> looks = new TreeMap<>();
-        Fixture.LOOKS.looks().forEach((look, e) -> {
-            Set<String> guns = new TreeSet<>(e.guns());
-            guns.remove("tacz:qbz_191");
-            if (!look.equals("amethyst")) {
-                looks.put(look, new LookTable.Entry(guns, e.bound(), e.grade(), e.wearMin(), Map.of()));
-            }
-        });
-        Approved.Server older = SERVER.on(new LookTable(types, looks), Fixture.RULES);
+        Approved.Server older = older();
+        Map<String, String> types = older.picture("01").facts().table().typeOf();
+        Map<String, LookTable.Entry> looks = older.picture("01").facts().table().looks();
         String gun = older.instead().get("tacz:qbz_191");
         String look = older.instead().get("amethyst");
         assertEquals(2, older.instead().size(), older.instead().toString());
@@ -141,6 +133,33 @@ class ApprovedTest {
         assertTrue(older.picture("01").before(Fixture.PLAYER).has(look));
         assertFalse(older.picture("01").before(Fixture.PLAYER).has("amethyst"));
         assertEquals(Map.of(), SERVER.on(Fixture.LOOKS, Fixture.RULES).instead());
+    }
+
+    @TestFactory
+    Stream<DynamicTest> onAnOlderTaczToo() {
+        Approved.Server older = older();
+        return older.numbers().stream().map(older::picture).filter(Approved::tabbed)
+                .map(a -> DynamicTest.dynamicTest(a.number() + " " + a.title(), () -> {
+                    Game game = new Game(a);
+                    game.go(a);
+                    assertNull(a.reached(game.screen));
+                    assertEquals(List.of(), a.against(game.screen, Widths.FONT));
+                }));
+    }
+
+    /** A TaCZ without one of the guns in the pictures, for which the mod has no look painted for one gun. */
+    private static Approved.Server older() {
+        Map<String, String> types = new TreeMap<>(Fixture.LOOKS.typeOf());
+        types.remove("tacz:qbz_191");
+        Map<String, LookTable.Entry> looks = new TreeMap<>();
+        Fixture.LOOKS.looks().forEach((look, e) -> {
+            Set<String> guns = new TreeSet<>(e.guns());
+            guns.remove("tacz:qbz_191");
+            if (!e.bound()) {
+                looks.put(look, new LookTable.Entry(guns, e.bound(), e.grade(), e.wearMin(), Map.of()));
+            }
+        });
+        return SERVER.on(new LookTable(types, looks), Fixture.RULES);
     }
 
     @TestFactory

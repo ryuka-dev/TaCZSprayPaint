@@ -53,7 +53,11 @@ final class PlayServer implements Host {
 
     /** With the player of a picture. */
     PlayServer(Fixture f) {
-        from = f.facts;
+        this(f.facts);
+    }
+
+    PlayServer(Facts of) {
+        from = of;
         table = from.table();
         rules = from.rules();
         carried = from.carried();
