@@ -4,6 +4,7 @@ import com.mojang.datafixers.util.Either;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.LookPicks;
+import io.github.ryukadev.taczspray.ResultLine;
 import io.github.ryukadev.taczspray.TenPull;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -22,7 +23,6 @@ import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 import javax.annotation.Nullable;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * How a finish is named: in the reveal and as two lines in a painted gun's tooltip. On a server that does not show wear
@@ -42,7 +42,7 @@ public final class FinishText {
     }
 
     public static String wear(double wear) {
-        return String.format(Locale.ROOT, "%.6f", wear);
+        return ResultLine.wear(wear);
     }
 
     /** The finish on the gun, none for one called as this client's own are: such a gun is drawn without it. */

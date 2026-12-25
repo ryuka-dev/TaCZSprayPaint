@@ -11,8 +11,6 @@ import java.util.function.DoubleSupplier;
  * {@link UnlockDraw.Done}.
  */
 public final class UnlockCan {
-    private static final double[] ANY_GRADE = {1, 1, 1, 1, 1};
-
     private UnlockCan() {
     }
 
@@ -69,10 +67,10 @@ public final class UnlockCan {
             if (record.unlocked().size() >= UnlockRecord.MAX_UNLOCKED) {
                 return new Refused(Refusal.FULL, look);
             }
-            // placed as a draw from every finish would be: which patterns are bound to one gun is the whole table's
-            UnlockPool every = UnlockPool.of("look", table, new FinishTable.Pool(null, ANY_GRADE), p -> { });
-            UnlockRecord r = UnlockDraw.place(record.unlock(look), look, every);
-            return new Done(r, List.of(new UnlockDraw.Pull(look, one.gradeOf(look), true, 0, false)));
+            UnlockRecord unlocked = record.unlock(look);
+            UnlockRecord r = UnlockDraw.place(unlocked, look, pools.bound());
+            return new Done(r, List.of(new UnlockDraw.Pull(look, one.gradeOf(look), true, 0, false,
+                    UnlockDraw.applied(unlocked, r))));
         }
         UnlockPools.Entry entry = series != null ? pools.series(series) : pools.plain();
         if (entry == null) {
@@ -82,8 +80,8 @@ public final class UnlockCan {
             }
             return new Refused(pools.empty(UnlockPool.seriesKey(series)) ? Refusal.EMPTY : Refusal.NO_SERIES, series);
         }
-        UnlockDraw.Result drawn = UnlockDraw.draw(record, entry.pool(), rules, rolls, UnlockDraw.Payment.ITEM,
-                entry.refunds(), random);
+        UnlockDraw.Result drawn = UnlockDraw.draw(record, entry.pool(), pools.bound(), rules, rolls,
+                UnlockDraw.Payment.ITEM, entry.refunds(), random);
         if (drawn instanceof UnlockDraw.Done d) {
             return new Done(d.record(), d.pulls());
         }

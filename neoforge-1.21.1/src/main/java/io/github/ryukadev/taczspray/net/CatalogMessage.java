@@ -4,6 +4,7 @@ import io.github.ryukadev.taczspray.CustomFinish;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.Mode;
+import io.github.ryukadev.taczspray.RulesWire;
 import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.UnlockWire;
 import io.github.ryukadev.taczspray.WearDisplay;
@@ -34,9 +35,12 @@ import java.util.function.Supplier;
  * @param table  in unlock mode, which guns each look of the table can go on ({@link UnlockWire#encodeTable}; decoded
  *               on the game thread); empty otherwise
  * @param wear   whether wear shows, and what guns are drawn at when it does not
+ * @param rules  in unlock mode, what draws and exchanges go by ({@link RulesWire}; decoded on the game thread, one
+ *               that does not read is left out there); empty otherwise
  */
 public record CatalogMessage(Map<String, Map<String, String>> series, Set<String> custom, double[] bands,
-                             Mode mode, byte[] table, WearDisplay wear) implements CustomPacketPayload {
+                             Mode mode, byte[] table, WearDisplay wear, byte[] rules)
+        implements CustomPacketPayload {
     public static final Type<CatalogMessage> TYPE = new Type<>(TaczSpray.id("catalog"));
     static final StreamCodec<FriendlyByteBuf, CatalogMessage> CODEC = StreamCodec.ofMember(CatalogMessage::encode, CatalogMessage::decode);
 
@@ -46,17 +50,18 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
     private static final int MAX_LANGUAGE = 8;
     private static final int MAX_NAME = 64;
     /**
-     * The whole message at most, well under the 1 MiB the game allows a message from the server. Without the table it
-     * cannot come near (256 series of 16 names of 64 characters are about 840 KB, an owner's 64 finishes a few KB, the
-     * least wears at most {@link WearDisplay#MOST_BYTES}); a table that would take it over goes without the guns of
-     * other gun packs, and one that still would is left out ({@link #of}).
-     * At realistic sizes (64 series in every language, every finish of the owner's, 2000 guns and 300 looks, every id
-     * long) the whole is under 450 KiB ({@code CatalogMessageTest}).
+     * The whole message at most, well under the 1 MiB the game allows a message from the server. Without the table and
+     * the rules it cannot reach that (256 series of 16 names of 64 characters are about 840 KB, an owner's 64 finishes
+     * a few KB, the least wears at most {@link WearDisplay#MOST_BYTES}), but with either it can: what does not fit is
+     * left out ({@link #of}). At realistic sizes (64 series in every language, every finish of the owner's, 2000 guns
+     * and 300 looks, every id long) the whole is under half of what the game allows ({@code CatalogMessageTest}).
      */
     public static final int MOST = UnlockWire.BUDGET;
     /** What it comes to when the table is not sent. */
     public static final String NO_TABLE = ". Players' random looks have nothing to pick from on any client until the "
             + "server has fewer guns or looks";
+    private static final String NO_RULES = ". Clients then show no prices and no odds; draws and exchanges work as "
+            + "before";
     /** The table read at most: the whole message's bound. */
     public static final int MAX_TABLE = MOST;
 
@@ -97,6 +102,11 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
         }
         table = table.clone();
         Objects.requireNonNull(wear, "wear");
+        // here, not in decode: a player's own world hands the message over as it is on one of the loaders
+        if (rules.length > RulesWire.MOST_BYTES) {
+            throw new IllegalArgumentException("rules too large");
+        }
+        rules = rules.clone();
     }
 
     /** The message's size as sent. */
@@ -111,52 +121,67 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
     }
 
     /**
-     * The catalog to send, with the table when it fits. One too large by itself, or with the rest, goes without the
-     * guns of other gun packs, and if that is too large still, not at all (only a table of thousands of guns would be;
-     * random picks then have nothing to pick from, but the catalog still goes, where a message over the game's bound
-     * would not go at all, and a player could not join).
+     * The catalog to send, with the table and the rules when they fit. When not, first the guns of other gun packs are
+     * left out of the table, then the rules, and the table last: what guns show goes before what a screen says. Only
+     * thousands of guns or looks come to that; the catalog itself always goes, where a message over the game's bound
+     * would not go at all, and a player could not join.
      *
      * @param less the table without those guns, null when it has none; asked for only when the whole does not fit
      */
     public static CatalogMessage of(Map<String, Series> series, Set<String> custom, double[] bands, Mode mode,
-                                    byte[] table, Supplier<byte[]> less, WearDisplay wear,
+                                    byte[] table, Supplier<byte[]> less, WearDisplay wear, byte[] rules,
                                     Consumer<String> problems) {
         Map<String, Map<String, String>> names = new LinkedHashMap<>();
         series.forEach((id, s) -> names.put(id, s.names()));
-        return fitted(names, custom, bands, mode, table, less, wear, problems);
+        return fitted(names, custom, bands, mode, table, less, wear, rules, problems);
     }
 
     static CatalogMessage fitted(Map<String, Map<String, String>> names, Set<String> custom, double[] bands, Mode mode,
-                                 byte[] table, Supplier<byte[]> less, WearDisplay wear,
+                                 byte[] table, Supplier<byte[]> less, WearDisplay wear, byte[] rules,
                                  Consumer<String> problems) {
-        CatalogMessage alone = new CatalogMessage(names, custom, bands, mode, new byte[0], wear);
-        int room = MOST - alone.size();
-        if (table.length == 0) {
-            return alone;
-        }
-        CatalogMessage whole = with(alone, table);
+        byte[] none = new byte[0];
+        CatalogMessage alone = new CatalogMessage(names, custom, bands, mode, none, wear, none);
+        CatalogMessage whole = with(alone, table, rules);
         if (whole != null) {
             return whole;
         }
-        String problem = "the table of which guns each look goes on is " + table.length + " bytes, more than there is "
-                + "room for in a message beside the rest (" + room + ")";
+        String problem = "the table of which guns each look goes on is " + table.length + " bytes and the rules are "
+                + rules.length + ", more than there is room for in a message beside the rest (" + (MOST - alone.size())
+                + "): sent without ";
+        String others = "the guns of other gun packs, which show no finish then";
         byte[] fewer = less.get();
-        CatalogMessage without = fewer == null ? null : with(alone, fewer);
-        if (without != null) {
-            problems.accept(problem + ": sent without the guns of other gun packs, which show no finish then");
-            return without;
+        CatalogMessage m = fewer == null ? null : with(alone, fewer, rules);
+        if (m != null) {
+            problems.accept(problem + others);
+            return m;
         }
-        problems.accept(problem + ": sent without it" + NO_TABLE);
+        m = with(alone, table, none);
+        if (m != null) {
+            problems.accept(problem + "the rules" + NO_RULES);
+            return m;
+        }
+        m = fewer == null ? null : with(alone, fewer, none);
+        if (m != null) {
+            problems.accept(problem + "the rules and " + others + NO_RULES);
+            return m;
+        }
+        m = with(alone, none, rules);
+        if (m != null) {
+            problems.accept(problem + "the table" + NO_TABLE);
+            return m;
+        }
+        problems.accept(problem + "either" + NO_TABLE + NO_RULES);
         return alone;
     }
 
-    /** The catalog with this table; null when that is more than a message holds. */
+    /** The catalog with these; null when that is more than a message holds. */
     @Nullable
-    private static CatalogMessage with(CatalogMessage alone, byte[] table) {
-        if (table.length > MAX_TABLE) {
+    private static CatalogMessage with(CatalogMessage alone, byte[] table, byte[] rules) {
+        if (table.length > MAX_TABLE || rules.length > RulesWire.MOST_BYTES) {
             return null;
         }
-        CatalogMessage m = new CatalogMessage(alone.series, alone.custom, alone.bands, alone.mode, table, alone.wear);
+        CatalogMessage m = new CatalogMessage(alone.series, alone.custom, alone.bands, alone.mode, table, alone.wear,
+                rules);
         return m.size() > MOST ? null : m;
     }
 
@@ -178,6 +203,7 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
         buf.writeByte(mode == Mode.UNLOCK ? 1 : 0);
         buf.writeByteArray(table);
         buf.writeByteArray(wear.encode());
+        buf.writeByteArray(rules);
     }
 
     static CatalogMessage decode(FriendlyByteBuf buf) {
@@ -217,7 +243,8 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
         byte[] table = buf.readByteArray(MAX_TABLE);
         // a wrong one throws, as wrong bands and a wrong mode do
         WearDisplay wear = WearDisplay.decode(buf.readByteArray(WearDisplay.MOST_BYTES));
-        return new CatalogMessage(series, custom, bands, mode == 1 ? Mode.UNLOCK : Mode.SPRAY, table, wear);
+        return new CatalogMessage(series, custom, bands, mode == 1 ? Mode.UNLOCK : Mode.SPRAY, table, wear,
+                buf.readByteArray(RulesWire.MOST_BYTES));
     }
 
     @Override

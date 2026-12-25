@@ -10,6 +10,9 @@ import java.util.List;
 public sealed interface UnlockOutcome permits UnlockOutcome.Drawn, UnlockOutcome.Exchanged, UnlockOutcome.Rerolled,
         UnlockOutcome.Refused, UnlockOutcome.Unavailable {
 
+    /** A draw or an exchange at another price than the player was shown: nothing was taken. */
+    Refused PRICE_CHANGED = new Refused("taczspray.unlock.price_changed", List.of());
+
     /** An argument of a refusal: the command makes it a chat component, a reply sends it as it is. */
     sealed interface Arg permits Num, Text, Currency, Look {
     }
@@ -35,8 +38,12 @@ public sealed interface UnlockOutcome permits UnlockOutcome.Drawn, UnlockOutcome
         }
     }
 
-    /** @param look the pattern unlocked, or null for pigment turned into credits */
-    record Exchanged(long pigment, long credits, @Nullable String look) implements UnlockOutcome {
+    /**
+     * @param look    the pattern unlocked, or null for pigment turned into credits
+     * @param applied what the pattern was put on
+     */
+    record Exchanged(long pigment, long credits, @Nullable String look, UnlockDraw.Applied applied)
+            implements UnlockOutcome {
     }
 
     record Rerolled() implements UnlockOutcome {

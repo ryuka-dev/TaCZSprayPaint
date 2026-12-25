@@ -241,7 +241,10 @@ public final class SyncState {
     }
 
     private boolean shown(UnlockRecord.Choice c) {
-        return !(c instanceof UnlockRecord.Look l) || facts.inTable(l.look());
+        return switch (c.kind()) {
+            case LOOK -> facts.inTable(((UnlockRecord.Look) c).look());
+            case FAVORITES, UNLOCKED, PLAIN -> true;
+        };
     }
 
     private List<String> looks(Iterable<String> looks) {

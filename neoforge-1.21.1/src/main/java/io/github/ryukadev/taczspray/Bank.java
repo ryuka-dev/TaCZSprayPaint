@@ -184,7 +184,7 @@ public final class Bank {
                     amount = asked < 0 ? amount : Math.min(asked, UnlockRecord.MOST);
                 }
             }
-            given.add(new UnlockDraw.Pull(p.look(), p.grade(), p.fresh(), amount, p.forced()));
+            given.add(p.withPigment(amount));
         }
         return given;
     }

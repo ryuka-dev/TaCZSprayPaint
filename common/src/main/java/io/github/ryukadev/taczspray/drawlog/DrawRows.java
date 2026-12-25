@@ -167,6 +167,12 @@ public final class DrawRows {
                 .set(DrawLogFormat.REPLACED, replaced == null ? null : finish(replaced));
     }
 
+    /** None of a ten picked: the gun stays as it was, {@code kept} being the finish it has, if any. */
+    public static Row kept(Who who, String gun, String ref, @Nullable Finish kept) {
+        return who.row(Kind.PICK).set(DrawLogFormat.PAY, Payment.NONE.code()).set(DrawLogFormat.GUN, gun)
+                .set(DrawLogFormat.REF, ref).set(DrawLogFormat.REPLACED, kept == null ? null : finish(kept));
+    }
+
     /** A finish taken off a gun with paint remover. */
     public static Row stripped(Who who, boolean free, String gun, Finish removed) {
         return who.row(Kind.STRIP).set(DrawLogFormat.PAY, Payment.REMOVER.code()).set(DrawLogFormat.GUN, gun)

@@ -47,6 +47,8 @@ public final class Network {
                 (m, context) -> io.github.ryukadev.taczspray.client.ClientUnlocks.mine(m.bytes()));
         r.playToClient(UnlockBytes.Reply.TYPE, UnlockBytes.Reply.CODEC,
                 (m, context) -> io.github.ryukadev.taczspray.client.ClientUnlocks.reply(m.bytes()));
+        r.playToClient(UnlockBytes.Can.TYPE, UnlockBytes.Can.CODEC,
+                (m, context) -> io.github.ryukadev.taczspray.client.ClientUnlocks.can(m.bytes()));
         r.playToServer(UnlockBytes.Request.TYPE, UnlockBytes.Request.CODEC, (m, context) -> {
             if (context.player() instanceof ServerPlayer player) {
                 io.github.ryukadev.taczspray.UnlockSync.request(player, m.bytes());

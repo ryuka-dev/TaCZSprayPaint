@@ -7,6 +7,7 @@ import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.LookOrder;
 import io.github.ryukadev.taczspray.LookPicks;
 import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.client.ui.ShownAs;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -20,19 +21,23 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * The finish a gun is drawn with, in {@link LookOrder}'s order: the studio's painting, the finish on the gun, the
- * holder's choice. The world's mode is the server's ({@link ClientCatalog#mode}): in spray mode no choice is ever
- * read. In unlock mode a gun whose holder's choices are known to apply ({@link Holder#chooser}) gets what those give
- * it, from the views and table the server sent ({@link ClientUnlocks}); the holder's own client reads its own view as
- * every other client does. Client thread only: asked on another, the choices give nothing.
+ * holder's choice; before them, on a gun a screen shows with another ({@link #shownAs}), that one.
+ *
+ * <p>The world's mode is the server's ({@link ClientCatalog#mode}): in spray mode no choice is ever read. In unlock
+ * mode a gun whose holder's choices are known to apply ({@link Holder#chooser}) gets what those give it, from the views
+ * and table the server sent ({@link ClientUnlocks}); the holder's own client reads its own view as every other client
+ * does. Client thread only: asked on another, the choices give nothing.
  *
  * <p>Working out a choice that throws turns choices off until restart (logged once): guns are then drawn as nothing
  * were chosen, a finish on a gun still shows, and nothing else is turned off with them.
  */
 final class LookResolver {
     private static final LookPicks PICKS = new LookPicks();
+    private static final ShownAs<ItemStack, Finish> SHOWN = new ShownAs<>();
     /** TaCZ's gun id for the id text a gun holds, as {@link FinishTables#gunId} makes it: made once, not each frame. */
     private static final Map<String, String> GUN_IDS = new HashMap<>();
     private static final int MOST_GUN_IDS = 1024;
@@ -48,8 +53,22 @@ final class LookResolver {
     private LookResolver() {
     }
 
+    /**
+     * Has this very stack taken to have another finish, or none, while a screen draws it, asks for its textures or asks
+     * about them: all of them then speak of the same one. It is asked before everything else a gun may have.
+     *
+     * @param finish the same object each time, so that what it is drawn with is found by it; empty for the gun as it is
+     */
+    static <T> T shownAs(ItemStack gun, Optional<Finish> finish, Supplier<T> work) {
+        return SHOWN.during(gun, finish, work);
+    }
+
     @Nullable
     static Finish of(ItemStack gun, Holder holder) {
+        Optional<Finish> shown = SHOWN.of(gun);
+        if (shown != null) {
+            return shown.orElse(null);
+        }
         UUID chooser = holder.chooser();
         return LookOrder.resolve(ClientCatalog.mode(), () -> Studio.preview(gun), () -> onGun(gun),
                 chooser != null, () -> chosen(gun, chooser));

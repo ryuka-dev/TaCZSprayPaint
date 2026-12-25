@@ -59,4 +59,15 @@ public final class UnlockBytes {
             return new Reply(buf.readByteArray(MOST_FROM_SERVER));
         }
     }
+
+    /** What a can gave the player: a {@link UnlockWire.CanResult}. */
+    public record Can(byte[] bytes) {
+        void encode(FriendlyByteBuf buf) {
+            buf.writeByteArray(bytes);
+        }
+
+        static Can decode(FriendlyByteBuf buf) {
+            return new Can(buf.readByteArray(MOST_FROM_SERVER));
+        }
+    }
 }

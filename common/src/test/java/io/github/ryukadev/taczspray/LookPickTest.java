@@ -213,6 +213,25 @@ class LookPickTest {
         assertEquals(LookPick.Outcome.NO_VIEW, LookPick.explain(null, TABLE, ME, AK));
     }
 
+    /** The gun's own layer says the gun is drawn as it is: no layer after it is asked. */
+    @Test
+    void aGunChosenToBeDrawnAsItIsAsksNoOtherLayer() {
+        UnlockProjection.View v = view(0, List.of("walnut"), Map.of(M4, UnlockRecord.Plain.PLAIN),
+                Map.of("rifle", UnlockRecord.Random.FAVORITES), new UnlockRecord.Look("sakura"), List.of("walnut"));
+        LookPick.Outcome o = LookPick.explain(v, TABLE, ME, M4);
+        assertNull(o.pick());
+        assertEquals(LookPick.Layer.GUN, o.layer());
+        assertEquals(List.of(new LookPick.Step(LookPick.Layer.GUN, UnlockRecord.Plain.PLAIN, null)), o.steps());
+        assertNull(LookPick.pick(v, TABLE, ME, M4));
+        assertEquals("walnut", LookPick.pick(v, TABLE, ME, AK).look(), "the others as their type says");
+        // on a gun with no looks the reason is that, as it is for every choice
+        LookPick.Outcome bare = LookPick.explain(view(0, List.of(), Map.of("tacz:not_in_table",
+                UnlockRecord.Plain.PLAIN), Map.of(), null, List.of()), TABLE, ME, "tacz:not_in_table");
+        assertNull(bare.layer());
+        assertEquals(LookPick.Skip.NO_LOOKS_ON_GUN, bare.steps().get(0).skipped());
+        assertNull(LookPick.Outcome.NO_VIEW.layer());
+    }
+
     @Test
     void explainAndPickAgreeEverywhere() {
         Random rnd = new Random(7);
@@ -226,7 +245,8 @@ class LookPickTest {
             List<String> some = looks.stream().filter(l -> rnd.nextBoolean()).toList();
             Map<String, UnlockRecord.Choice> guns = new LinkedHashMap<>();
             Map<String, UnlockRecord.Choice> types = new LinkedHashMap<>();
-            UnlockRecord.Choice g = choices.get(rnd.nextInt(choices.size()));
+            int own = rnd.nextInt(choices.size() + 1);
+            UnlockRecord.Choice g = own == choices.size() ? UnlockRecord.Plain.PLAIN : choices.get(own);
             UnlockRecord.Choice t = choices.get(rnd.nextInt(choices.size()));
             if (g != null) {
                 guns.put(AK, g);
@@ -243,7 +263,9 @@ class LookPickTest {
                 assertEquals(reference(v, gun), o.steps(), v + " " + gun);
                 LookPick.Pick p = LookPick.pick(v, TABLE, ME, gun);
                 assertEquals(p, o.pick());
-                assertEquals(o.pick() == null, o.steps().get(o.steps().size() - 1).skipped() != null);
+                LookPick.Step last = o.steps().get(o.steps().size() - 1);
+                assertEquals(o.pick() == null, last.skipped() != null || last.choice() == UnlockRecord.Plain.PLAIN);
+                assertEquals(last.skipped() == null ? last.layer() : null, o.layer());
                 if (p != null) {
                     assertEquals(referenceLook(v, gun), p.look(), v + " " + gun);
                 }
@@ -272,6 +294,8 @@ class LookPickTest {
                 why = LookPick.Skip.NO_TYPE;
             } else if (c == null) {
                 why = LookPick.Skip.NOT_SET;
+            } else if (c == UnlockRecord.Plain.PLAIN) {
+                why = null;
             } else if (c instanceof UnlockRecord.Look l) {
                 why = !on.contains(l.look()) ? LookPick.Skip.NOT_ON_GUN
                         : k > 0 && TABLE.looks().get(l.look()).bound() ? LookPick.Skip.ONE_GUN_FINISH : null;

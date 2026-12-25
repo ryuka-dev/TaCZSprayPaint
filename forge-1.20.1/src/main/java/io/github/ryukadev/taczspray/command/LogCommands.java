@@ -267,7 +267,8 @@ final class LogCommands {
             case LOCK -> Component.translatable("taczspray.log.lock", look(look, language));
             case DEPOSIT -> Component.translatable("taczspray.log.deposit", row.get(DrawLogFormat.POOL),
                     row.number(DrawLogFormat.CREDITS, 0));
-            case PICK -> Component.translatable("taczspray.log.pick", look(look, language),
+            case PICK -> look.isEmpty() ? Component.translatable("taczspray.log.kept")
+                    : Component.translatable("taczspray.log.pick", look(look, language),
                     grade(row.get(DrawLogFormat.GRADE)));
             case STRIP -> {
                 String[] was = row.get(DrawLogFormat.REPLACED).split(":");

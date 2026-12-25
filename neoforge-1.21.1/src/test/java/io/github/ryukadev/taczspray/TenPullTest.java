@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray;
 
+import io.github.ryukadev.taczspray.net.ChooseMessage;
 import io.github.ryukadev.taczspray.net.NetworkTestAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -44,7 +45,8 @@ class TenPullTest {
     @Test
     void aPickNamesOneOfTheTen() {
         assertEquals(List.of(42L, 9), NetworkTestAccess.choose(42, 9));
-        assertThrows(IllegalArgumentException.class, () -> NetworkTestAccess.choose(42, 10));
+        assertEquals(List.of(42L, ChooseMessage.KEEP), NetworkTestAccess.choose(42, 10), "none of the ten");
+        assertThrows(IllegalArgumentException.class, () -> NetworkTestAccess.choose(42, 11));
         assertThrows(IllegalArgumentException.class, () -> NetworkTestAccess.choose(42, -1));
     }
 }

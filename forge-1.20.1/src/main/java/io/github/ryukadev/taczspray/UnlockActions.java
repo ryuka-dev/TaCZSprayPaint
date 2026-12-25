@@ -29,27 +29,36 @@ public final class UnlockActions {
     }
 
     /**
-     * Draws {@code count} times (1, or 10 at the ten-draw price) from the pool, paid with credits.
+     * Draws {@code count} times (1, or 10 at the ten-draw price) from the pool, paid with credits, at any price.
      *
-     * @param pool a series' id, {@code plain}, or null for the plain pool
+     * @param pool as a player types it: a series' id, {@code plain}, or null for the plain pool
      */
     public static UnlockOutcome draw(ServerPlayer player, int count, @Nullable String pool) {
+        return drawFrom(player, count, pool == null || pool.equals(UnlockPool.PLAIN) ? UnlockPool.PLAIN
+                : UnlockPool.seriesKey(pool), UnlockDraw.UNSEEN);
+    }
+
+    /**
+     * The same from the pool of this key ({@link UnlockPool#key}).
+     *
+     * @param seen what the player was shown it costs, or {@link UnlockDraw#UNSEEN}: at another price nothing is drawn
+     */
+    public static UnlockOutcome drawFrom(ServerPlayer player, int count, String key, long seen) {
         UnlockPools pools = FinishTables.pools();
-        UnlockPools.Entry entry = pool == null || pool.equals(UnlockPool.PLAIN) ? pools.plain() : pools.series(pool);
+        UnlockPools.Entry entry = pools.all().get(key);
         if (entry == null) {
-            return new Refused("taczspray.unlock.no_pool", List.of(new Text(pool == null ? UnlockPool.PLAIN : pool)));
+            return new Refused("taczspray.unlock.no_pool", List.of(new Text(UnlockPool.word(key))));
         }
         Series.Prices prices = entry.prices();
-        String key = entry.pool().key();
         if (prices == null) {
-            return new Refused("taczspray.unlock.no_credit_draws", List.of(new Text(String.valueOf(pool))));
+            return new Refused("taczspray.unlock.no_credit_draws", List.of(new Text(UnlockPool.word(key))));
         }
         UnlockRules rules = FinishTables.unlock();
         UnlockDraw.Result[] result = new UnlockDraw.Result[1];
         DrawRandom.Stream random = DrawRandom.next();
         Optional<Bank.Change> done = Bank.change(player.getUUID(), r -> {
-            result[0] = UnlockDraw.draw(r, entry.pool(), rules, prices.price(), prices.tenPrice(), count,
-                    UnlockDraw.Payment.CREDITS, entry.refunds(), false, random);
+            result[0] = UnlockDraw.draw(r, entry.pool(), pools.bound(), rules, prices.price(), prices.tenPrice(),
+                    count, seen, UnlockDraw.Payment.CREDITS, entry.refunds(), false, random);
             return result[0] instanceof UnlockDraw.Done d ? d.record() : r;
         });
         if (done.isEmpty()) {
@@ -59,6 +68,7 @@ public final class UnlockActions {
             UnlockRecord r = done.get().after();
             long cost = count == 10 ? prices.tenPrice() : prices.price() * count;
             return switch (no.why()) {
+                case PRICE_CHANGED -> UnlockOutcome.PRICE_CHANGED;
                 case CREDITS -> new Refused("taczspray.unlock.too_few", List.of(new Num(cost),
                         new Currency(Wallet.CREDITS), new Num(r.balance(Wallet.CREDITS))));
                 case NOTHING_NEW -> new Refused("taczspray.message.nothing_new", List.of());
@@ -76,10 +86,15 @@ public final class UnlockActions {
     }
 
     public static UnlockOutcome toCredits(ServerPlayer player, long pigment) {
+        return toCredits(player, pigment, UnlockDraw.UNSEEN);
+    }
+
+    /** @param seen the credits the player was shown it gives, or {@link UnlockDraw#UNSEEN} */
+    public static UnlockOutcome toCredits(ServerPlayer player, long pigment, long seen) {
         UnlockRules rules = FinishTables.unlock();
         Exchange.Result[] result = new Exchange.Result[1];
         Optional<Bank.Change> done = Bank.change(player.getUUID(), r -> {
-            result[0] = Exchange.toCredits(r, rules, pigment);
+            result[0] = Exchange.toCredits(r, rules, pigment, seen);
             return result[0] instanceof Exchange.Done d ? d.record() : r;
         });
         if (done.isEmpty()) {
@@ -90,18 +105,25 @@ public final class UnlockActions {
         }
         Exchange.Done d = (Exchange.Done) result[0];
         Bank.tell(done.get(), "exchange", "exchange", "", List.of(), 0, Paid.player(Payment.PIGMENT));
-        return new Exchanged(d.pigment(), d.credits(), null);
+        return new Exchanged(d.pigment(), d.credits(), null, d.applied());
     }
 
     public static UnlockOutcome toPattern(ServerPlayer player, String look) {
-        UnlockPool from = choosableFrom(look);
-        if (from == null) {
+        return toPattern(player, look, UnlockDraw.UNSEEN);
+    }
+
+    /** @param seen the pigment the player was shown it takes, or {@link UnlockDraw#UNSEEN} */
+    public static UnlockOutcome toPattern(ServerPlayer player, String look, long seen) {
+        UnlockPools pools = FinishTables.pools();
+        UnlockPools.Choosable choosable = pools.choosableFrom(look);
+        if (choosable == null) {
             return new Refused("taczspray.unlock.exchange.not_here", List.of(new Look(look)));
         }
+        UnlockPool from = choosable.pool();
         UnlockRules rules = FinishTables.unlock();
         Exchange.Result[] result = new Exchange.Result[1];
         Optional<Bank.Change> done = Bank.change(player.getUUID(), r -> {
-            result[0] = Exchange.toPattern(r, rules, from, look);
+            result[0] = Exchange.toPattern(r, rules, from, pools.bound(), look, seen);
             return result[0] instanceof Exchange.Done d ? d.record() : r;
         });
         if (done.isEmpty()) {
@@ -112,7 +134,7 @@ public final class UnlockActions {
         }
         Exchange.Done d = (Exchange.Done) result[0];
         Bank.tell(done.get(), "exchange", "exchange", from.key(), List.of(), 0, Paid.player(Payment.PIGMENT));
-        return new Exchanged(d.pigment(), 0, look);
+        return new Exchanged(d.pigment(), 0, look, d.applied());
     }
 
     public static UnlockOutcome reroll(UUID player) {
@@ -120,6 +142,9 @@ public final class UnlockActions {
     }
 
     private static Refused refusal(Exchange.Refused no) {
+        if (no.why() == Exchange.Refusal.PRICE_CHANGED) {
+            return UnlockOutcome.PRICE_CHANGED;
+        }
         return new Refused("taczspray.unlock.exchange." + no.why().name().toLowerCase(java.util.Locale.ROOT),
                 List.of(new Currency(Wallet.PIGMENT), new Currency(Wallet.CREDITS)));
     }
@@ -127,16 +152,7 @@ public final class UnlockActions {
     /** The pool a pattern can be chosen from: the plain pool, else a series credits can draw from; null when none. */
     @Nullable
     public static UnlockPool choosableFrom(String look) {
-        UnlockPools pools = FinishTables.pools();
-        UnlockPools.Entry plain = pools.plain();
-        if (plain != null && plain.pool().gradeOf(look) > 0) {
-            return plain.pool();
-        }
-        for (UnlockPools.Entry e : pools.all().values()) {
-            if (e.prices() != null && e.pool().gradeOf(look) > 0) {
-                return e.pool();
-            }
-        }
-        return null;
+        UnlockPools.Choosable from = FinishTables.pools().choosableFrom(look);
+        return from == null ? null : from.pool();
     }
 }

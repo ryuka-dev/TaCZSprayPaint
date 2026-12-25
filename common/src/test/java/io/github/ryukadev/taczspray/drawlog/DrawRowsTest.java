@@ -24,7 +24,7 @@ class DrawRowsTest {
         List<UnlockDraw.Pull> pulls = new java.util.ArrayList<>();
         for (int i = 0; i < 10; i++) {
             pulls.add(new UnlockDraw.Pull(i == 0 ? "tiger" : "walnut", i == 0 ? 5 : 1, i == 0, i == 0 ? 0 : 1,
-                    i == 0));
+                    i == 0, UnlockDraw.Applied.NONE));
         }
         List<Row> rows = DrawRows.told(WHO, Payment.CREDITS_TEN, false, "plain", pulls, before, after, l -> 1, null, null);
         assertEquals(10, rows.size());
@@ -104,5 +104,27 @@ class DrawRowsTest {
         Row pick = DrawRows.picked(who, "tacz:ak47", ten.get(3), 3, ref, old);
         assertEquals("tiger:4:0.1", pick.get(DrawLogFormat.REPLACED));
         assertEquals("3", pick.get(DrawLogFormat.SLOT));
+    }
+
+    /** None of the ten: a pick that names none, under the same nonce. It is no payment and no finish anyone got. */
+    @Test
+    void aTenTurnedDownIsAPickOfNothing() {
+        DrawRows.Who who = new DrawRows.Who(A, "a", DrawRows.SPRAY, DrawRows.PLAYER);
+        Finish old = new Finish("ak47_tiger", "tiger", 4, 2, 0.1, 7, 8);
+        Row kept = DrawRows.kept(who, "tacz:ak47", DrawRows.ref(0xabcL), old);
+        assertEquals(Kind.PICK, kept.kind());
+        assertEquals("tabc", kept.get(DrawLogFormat.REF));
+        assertEquals("tacz:ak47", kept.get(DrawLogFormat.GUN));
+        assertEquals("tiger:4:0.1", kept.get(DrawLogFormat.REPLACED));
+        assertFalse(kept.has(DrawLogFormat.LOOK) || kept.has(DrawLogFormat.GRADE) || kept.has(DrawLogFormat.SLOT));
+        assertFalse(DrawRows.kept(who, "tacz:ak47", "t1", null).has(DrawLogFormat.REPLACED));
+        Tally tally = new Tally();
+        tally.add(kept, 1);
+        assertEquals(1, tally.rows);
+        assertEquals(0, tally.paymentCount());
+        for (long grade : tally.grades) {
+            assertEquals(0, grade);
+        }
+        assertEquals(new Needs(true, false, false, true), Needs.of(kept, false), "the gun's tag changed");
     }
 }

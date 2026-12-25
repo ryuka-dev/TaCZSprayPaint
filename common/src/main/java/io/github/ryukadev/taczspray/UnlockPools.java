@@ -2,6 +2,7 @@ package io.github.ryukadev.taczspray;
 
 import javax.annotation.Nullable;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -18,7 +19,7 @@ import java.util.function.Consumer;
 public final class UnlockPools {
     /** Words the commands use where a pool's name goes. */
     public static final Set<String> RESERVED = Set.of("plain", "ten", "admin", "export", "all");
-    public static final UnlockPools NONE = new UnlockPools(Map.of(), Set.of(), null);
+    public static final UnlockPools NONE = new UnlockPools(Map.of(), Set.of(), null, Map.of());
 
     /**
      * A pool, whether its duplicates may give pigment, and what drawing from it costs in credits.
@@ -32,11 +33,44 @@ public final class UnlockPools {
     private final Set<String> empty;
     @Nullable
     private final String missingPlainSeries;
+    private final Map<String, String> bound;
+    private final Map<String, Choosable> choosable;
 
-    private UnlockPools(Map<String, Entry> pools, Set<String> empty, @Nullable String missingPlainSeries) {
+    /** Where a look can be had for pigment: the pool, and the look's grade in it, which its price goes by. */
+    public record Choosable(UnlockPool pool, int grade) {
+    }
+
+    private UnlockPools(Map<String, Entry> pools, Set<String> empty, @Nullable String missingPlainSeries,
+                        Map<String, String> bound) {
         this.pools = Collections.unmodifiableMap(new LinkedHashMap<>(pools));
         this.empty = Set.copyOf(empty);
         this.missingPlainSeries = missingPlainSeries;
+        this.bound = Map.copyOf(bound);
+        // once over the pools: asked for each look of a page, on pools a server may have sent
+        Map<String, Choosable> from = new HashMap<>();
+        Entry plain = this.pools.get(UnlockPool.PLAIN);
+        if (plain != null) {
+            choosable(from, plain.pool());
+        }
+        this.pools.values().stream().filter(e -> e.prices() != null).forEach(e -> choosable(from, e.pool()));
+        this.choosable = Collections.unmodifiableMap(from);
+    }
+
+    private static void choosable(Map<String, Choosable> from, UnlockPool pool) {
+        pool.looks().forEach((grade, looks) -> looks.forEach(look -> from.putIfAbsent(look,
+                new Choosable(pool, grade))));
+    }
+
+    /**
+     * The pools as a server said they are ({@link RulesWire}, which checked them): nothing is worked out again.
+     *
+     * @param plainEmpty    the plain pool is there and has nothing to draw
+     * @param noPlainSeries the plain pool is to be a series the server does not have
+     */
+    static UnlockPools received(Map<String, Entry> pools, boolean plainEmpty, boolean noPlainSeries,
+                                Map<String, String> bound) {
+        return new UnlockPools(pools, plainEmpty ? Set.of(UnlockPool.PLAIN) : Set.of(), noPlainSeries ? "" : null,
+                bound);
     }
 
     /** Problems are told to {@code problems}, one sentence each: a pool that could be farmed, a pity that never acts. */
@@ -76,7 +110,7 @@ public final class UnlockPools {
                 }
             });
         }
-        return new UnlockPools(pools, empty, offer.plain().missingSeries());
+        return new UnlockPools(pools, empty, offer.plain().missingSeries(), UnlockPool.bound(table));
     }
 
     /** Pigment per credit once everything is had, at the pool's own prices (the cheaper of one and a tenth of ten). */
@@ -122,7 +156,10 @@ public final class UnlockPools {
         return empty.contains(key);
     }
 
-    /** The series plain cans are set to draw from when it is not on this server, or null. */
+    /**
+     * The series plain cans are set to draw from when it is not on this server, or null. A client is told only that
+     * there is one: "" there.
+     */
     @Nullable
     public String missingPlainSeries() {
         return missingPlainSeries;
@@ -130,5 +167,19 @@ public final class UnlockPools {
 
     public Map<String, Entry> all() {
         return pools;
+    }
+
+    /**
+     * Where a look can be had for pigment: the plain pool, else the first series credits can draw from; null when none.
+     * Whether pigment buys looks at all, and whether this grade has a price, is the rules' to say.
+     */
+    @Nullable
+    public Choosable choosableFrom(String look) {
+        return choosable.get(look);
+    }
+
+    /** The looks of the whole finish table that are on one gun only, to that gun, in a pool here or not. */
+    public Map<String, String> bound() {
+        return bound;
     }
 }

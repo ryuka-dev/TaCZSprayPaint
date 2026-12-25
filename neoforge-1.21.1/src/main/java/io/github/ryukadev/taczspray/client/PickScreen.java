@@ -189,14 +189,13 @@ public final class PickScreen extends Screen {
         lastHurt = player.hurtTime;
     }
 
-    /** What the button does: keeps the picked one, if one is. */
+    /** What the button does: keeps the picked one, if one is. The server says so in the chat once it has done it. */
     public void keep() {
         if (picked < 0) {
             return;
         }
         Network.sendToServer(new ChooseMessage(choice.pull().nonce(), picked));
         kept = true;
-        Minecraft.getInstance().gui.getChat().addMessage(RevealScreen.resultLine(choice.pull().finishes().get(picked)));
         onClose();
     }
 
