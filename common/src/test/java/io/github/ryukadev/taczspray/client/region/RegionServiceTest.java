@@ -234,6 +234,11 @@ class RegionServiceTest {
         textures.put("ak47", new byte[]{4});
         reload();
         await(a, AK, RegionSource.Ready.class);
+        // told just after it is there to be found
+        long until = System.currentTimeMillis() + 10_000;
+        while (changed.get() == 0 && System.currentTimeMillis() < until) {
+            sleep(5);
+        }
         assertEquals(1, changed.get(), "textures found to have no region are told it has one now");
     }
 
