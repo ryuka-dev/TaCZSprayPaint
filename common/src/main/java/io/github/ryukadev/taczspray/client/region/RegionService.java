@@ -1265,7 +1265,7 @@ public final class RegionService implements RegionSource {
          * it is not queued again. Set under the lock, for good; one asked for again by its name is another.
          */
         volatile boolean gone;
-        /** When it was last among what is painted on guns drawn ({@link #makeRoom}, asked once room gets short). */
+        /** When it was last among what is painted on guns drawn, or being composed ({@link #makeRoom}, once room is short). */
         volatile long seenAt;
 
         Entry(String region, RegionNames.Target target) {
