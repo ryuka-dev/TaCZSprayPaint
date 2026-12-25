@@ -6,8 +6,10 @@ import io.github.ryukadev.taczspray.client.perf.PerfText;
 import io.github.ryukadev.taczspray.client.region.HeapWatch;
 import io.github.ryukadev.taczspray.client.region.RegionService.AheadStats;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.GenericDirtMessageScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 
@@ -102,6 +104,8 @@ public final class TitleCheck {
         Thread watch = new Thread(this::watch, "taczspray-titlecheck");
         watch.setDaemon(true);
         watch.start();
+        // as the list of worlds does before: loadLevel reads the world's data packs with the screen before still there
+        mc.forceSetScreen(new GenericDirtMessageScreen(Component.translatable("selectWorld.data_read")));
         mc.createWorldOpenFlows().loadLevel(new TitleScreen(), world);
     }
 
