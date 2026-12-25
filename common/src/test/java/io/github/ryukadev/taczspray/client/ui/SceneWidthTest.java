@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client.ui;
 import io.github.ryukadev.taczspray.LookPick;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,26 @@ class SceneWidthTest {
         System.out.println("characters without a width of their own: " + Widths.FONT.unknown);
         assertEquals(Languages.all(), tried);
         assertEquals("", String.join("\n", problems));
+    }
+
+    /** A language may have the currency's name last: where that is left out, nothing is left of it. */
+    @Test
+    void aButtonWithoutTheCurrencyEndsWithItsNumber() {
+        Fixture f = Fixture.read("07");
+        Words names = f.facts.words();
+        Words last = (Words) Proxy.newProxyInstance(Words.class.getClassLoader(), new Class<?>[]{Words.class},
+                (self, method, args) -> {
+                    if (method.getName().equals("say") && Set.of(Texts.DRAW_TEN, Texts.DRAW_ONE).contains(args[0])) {
+                        Object[] with = (Object[]) args[1];
+                        return (with[0].equals("") ? "" : "more than there is room for on any button ") + with[1] + " "
+                                + with[0];
+                    }
+                    return method.invoke(names, args);
+                });
+        List<String> labels = f.as(last, 427, 240).scene().under().stream().filter(Op.Button.class::isInstance)
+                .map(b -> ((Op.Button) b).label()).filter(l -> l.matches("[\\d., ]+")).toList();
+        assertEquals(2, labels.size());
+        labels.forEach(l -> assertEquals(l.strip(), l));
     }
 
     private void check(Fixture f, String where) {
