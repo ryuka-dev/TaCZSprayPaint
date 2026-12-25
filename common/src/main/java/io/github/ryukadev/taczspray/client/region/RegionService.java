@@ -1325,12 +1325,14 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                 if (running.remove(job)) {
                     lock.notifyAll();
                 }
-                if (ahead.gate().entering()) {
-                    // a world takes much memory as it is read in: only one that keeps little stays, and only one
-                    if (job.reserved > ahead.parked()) {
+                boolean entering = ahead.gate().entering();
+                if (entering || s.epoch().reloading()) {
+                    // a world takes much memory as it is read in, and so do the game's resources: only one that keeps
+                    // little stays, and only one
+                    if (entering && job.reserved > ahead.parked()) {
                         giveUp(job);
-                    } else if (!keepsLeast(now)) {
-                        job.stop = true;
+                    } else if (job.reserved > ahead.parked() || !keepsLeast(now)) {
+                        job.stop = true;   // for a reload too: it says nothing of the region, and is not counted
                     }
                     check(job);
                 }

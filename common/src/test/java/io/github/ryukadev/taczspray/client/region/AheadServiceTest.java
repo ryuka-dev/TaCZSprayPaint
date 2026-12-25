@@ -725,6 +725,39 @@ class AheadServiceTest {
         assertEquals(0, s.aheadStats().skipped());
     }
 
+    /** A reload takes much memory too; however often there is one, the region it cost is begun again. */
+    @Test
+    void aReloadLeavesOnlyWhatKeepsLittle() {
+        parked = 1000 * RegionService.BYTES_PER_PIXEL;
+        gen.pixels.put("ak47", 1001L);
+        gen.pixels.put("m4a1", 1000L);
+        RegionService s = service();
+        halfWay(s, "m4a1");
+        epoch.reloadBegins();
+        afterLooks();
+        assertEquals(1, s.aheadStats().threads(), "it keeps little: it stays where it is");
+        epoch.swapped();
+        epoch.reloadDone();
+        gen.endless.clear();
+        open(s, "m4a1");
+        over(s);
+        assertEquals(1, gen.begun("m4a1"), "its files are the same after the reload");
+        for (int i = 1; i <= 2; i++) {
+            halfWay(s, "ak47");
+            epoch.reloadBegins();
+            over(s);
+            epoch.swapped();
+            epoch.reloadDone();
+            assertEquals(i, gen.begun("ak47"));
+        }
+        assertEquals(0, s.aheadStats().skipped());
+        gen.endless.clear();
+        open(s, "ak47");
+        over(s);
+        assertEquals(3, gen.begun("ak47"));
+        assertEquals(2, s.aheadStats().made());
+    }
+
     @Test
     void onTheTitleScreenAsManyAsThePlayerAllowsAndInAWorldOne() {
         threads = 2;
