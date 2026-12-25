@@ -182,7 +182,7 @@ public final class Settings {
      * Whether {@code item} ("spray_can", "spray_case", "paint_remover") may be crafted in a world of {@code mode};
      * anything else may. In unlock mode cans and cases follow {@code craft_cans}, not the spray-mode switches. A null
      * mode is the recipes' first load, before the world's mode is read: an item either mode allows loads, and
-     * {@link WorldMode} takes out what this world's does not.
+     * {@link CraftingRecipes} takes out what this world's does not.
      */
     public static boolean craftable(String item, @Nullable Mode mode) {
         boolean can = item.equals("spray_can") || item.equals("spray_case");

@@ -1,0 +1,20 @@
+{
+  "neoforge:conditions": [{"type": "taczspray:craftable", "item": "paint_remover"}],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_gun": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {"items": [{"items": "tacz:modern_kinetic_gun"}]}
+    },
+    "has_gunpowder_and_sugar": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {"items": [{"items": "minecraft:gunpowder"}, {"items": "minecraft:sugar"}]}
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {"recipe": "taczspray:paint_remover"}
+    }
+  },
+  "requirements": [["has_gun", "has_gunpowder_and_sugar", "has_the_recipe"]],
+  "rewards": {"recipes": ["taczspray:paint_remover"]}
+}
