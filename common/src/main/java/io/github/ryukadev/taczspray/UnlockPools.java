@@ -51,6 +51,12 @@ public final class UnlockPools {
         offer.series().forEach((id, series) -> add(pools, empty,
                 UnlockPool.of(UnlockPool.seriesKey(id), table, series.pool(), problems), rules, series.credits(),
                 problems));
+        offer.series().forEach((id, series) -> {
+            if (series.credits() != null) {
+                UnlockRules.checkTen("series " + id + ": credits", series.credits().price(),
+                        series.credits().tenPrice(), problems);
+            }
+        });
         for (String id : offer.series().keySet()) {
             if (RESERVED.contains(id)) {
                 problems.accept("series " + id + ": /taczspray draw and odds read \"" + id + "\" as their own word, so "
@@ -63,8 +69,10 @@ public final class UnlockPools {
             pools.values().forEach(e -> {
                 double here = perCredit(e, rules);
                 if (e.refunds() && e.prices() != null && base > 0 && here > base * 2) {
+                    double cheapest = Math.min(e.prices().price(), e.prices().tenPrice() / 10.0);
                     problems.accept(String.format(Locale.ROOT, "pool %s gives %.1f times the pigment per credit the "
-                            + "plain pool does (once every pattern is had)", e.pool().key(), here / base));
+                            + "plain pool does (once every pattern is had); at %.0f credits a draw it would give twice "
+                            + "as much", e.pool().key(), here / base, Math.ceil(cheapest * here / (base * 2))));
                 }
             });
         }

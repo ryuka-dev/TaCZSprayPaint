@@ -40,8 +40,11 @@ public record OddsView(String pool, int size, boolean pity, int pityGrade, int p
      *                        cheaper of a single draw and a tenth of ten
      * @param breakEven       credits a pigment may be worth, in an exchange the owner adds of their own, before a
      *                        draw gives back more than {@code limit}; infinite when a draw gives no pigment
+     * @param least           with refunds off, the prices that would turn them on ({@link FarmCheck#least}); null when
+     *                        they are on, or when no price would
      */
-    public record Admin(boolean refunds, double pigmentPerDraw, double creditsPerDraw, double limit, double breakEven) {
+    public record Admin(boolean refunds, double pigmentPerDraw, double creditsPerDraw, double limit, double breakEven,
+                        @Nullable FarmCheck.Least least) {
     }
 
     public static OddsView of(UnlockPool pool, UnlockRules rules, boolean refunds, @Nullable UnlockRecord player,
@@ -69,7 +72,8 @@ public record OddsView(String pool, int size, boolean pity, int pityGrade, int p
             double pigment = refunds && rules.duplicates() ? odds.refundPerDraw(rules) : 0;
             double limit = FarmCheck.MARGIN * Math.min(price, tenPrice / 10.0);
             numbers = new Admin(refunds, pigment, pigment * FarmCheck.creditsPerPigment(rules), limit,
-                    pigment > 0 ? limit / pigment : Double.POSITIVE_INFINITY);
+                    pigment > 0 ? limit / pigment : Double.POSITIVE_INFINITY,
+                    refunds ? null : FarmCheck.least(pool, rules));
         }
         return new OddsView(pool.key(), pool.size(), odds.pity(), rules.pity().grade(), rules.pity().draws(), base,
                 longRun, looks, personal, numbers);

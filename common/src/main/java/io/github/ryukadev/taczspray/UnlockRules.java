@@ -97,18 +97,34 @@ public record UnlockRules(boolean craftCans, boolean duplicates, long price, lon
                 r.names("names.credits"),
                 r.names("names.pigment"));
         // each value is fine, but together they may not be what the owner meant
-        if (rules.tenPrice > rules.price * 10) {
-            problems.accept("[unlock] ten_price = " + rules.tenPrice + " is more than ten single draws (" + rules.price * 10
-                    + "): no one would buy ten at once");
-        }
-        if (rules.tenPrice < rules.price) {
-            problems.accept("[unlock] ten_price = " + rules.tenPrice + " is less than one draw (" + rules.price + ")");
-        }
+        checkTen("[unlock]", rules.price, rules.tenPrice, problems);
         if (rules.creditsExchange && rules.creditsPercent == 0) {
             problems.accept("[unlock] exchange.credits is on but exchange.credits_percent is 0: pigment cannot be turned "
                     + "into credits (set exchange.credits = false to say so)");
         }
         return rules;
+    }
+
+    /**
+     * Ten draws' price beside one draw's: each may be fine and both together a slip, such as a price changed without
+     * the other. {@code where} names what sets them.
+     */
+    static void checkTen(String where, long price, long tenPrice, Consumer<String> problems) {
+        String ten = where + " ten_price = " + tenPrice;
+        if (tenPrice > price * 10) {
+            problems.accept(ten + " is more than ten single draws (" + price * 10 + "): no one would buy ten at once");
+        } else if (tenPrice < price) {
+            problems.accept(ten + " is less than one draw (" + price + ")");
+        } else if (tenPrice * 2 < price * 10) {
+            problems.accept(ten + " is less than half of ten single draws (" + price * 10 + ")");
+        }
+    }
+
+    /** The rules in a line for the log, so that an owner sees an edit was taken up and what was not. */
+    public String inEffect() {
+        return "unlock: one draw " + price + ", ten " + tenPrice + "; "
+                + (pity.on ? "pity grade " + pity.grade + " within " + pity.draws + " draws" : "no pity")
+                + "; duplicates " + (duplicates ? "on" : "off") + "; cans craftable: " + (craftCans ? "yes" : "no");
     }
 
     /** Pigment for a chosen pattern of this grade, or 0 when that grade cannot be chosen. */

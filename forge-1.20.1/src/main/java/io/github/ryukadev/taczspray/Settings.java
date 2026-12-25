@@ -35,6 +35,9 @@ public final class Settings {
         b.comment("TaCZ Spray Paint: the server owner's switches. Run /reload (or restart) after editing.",
                 "Series and custom finishes go in the series/ and finishes/ folders next to this file;",
                 "see examples/ and the server owners' guide.").push("crafting");
+        b.comment("Spray mode's. In unlock mode cans and cases follow craft_cans, under [unlock]. A data pack's",
+                "replacement for these recipes needs an id of its own: taczspray:spray_can and taczspray:spray_case",
+                "exist only while the switch for the world's mode is on.");
         CRAFT_SPRAY_CAN = b.comment("Whether players can craft spray cans at a crafting table.",
                 "Off: the recipe is gone; cans only come from /taczspray give (or whatever runs it).")
                 .define("spray_can", true);
@@ -69,7 +72,8 @@ public final class Settings {
                 "(for servers and modpacks). A world's mode is in <world>/taczspray/mode.toml; the rest of this part",
                 "applies to every world in unlock mode. Spray mode ignores it.");
         DEFAULT_MODE = b.comment("The mode a world starts in the first time: \"spray\" or \"unlock\". After that the",
-                "world keeps its own (change it in the world's mode.toml and restart).")
+                "world keeps its own (change it in the world's mode.toml and restart). A server's first world is",
+                "often made before this file is seen: it is in spray mode then, until its mode.toml is changed.")
                 .define("default_mode", (Object) "spray", Settings::present);
         UnlockRules d = UnlockRules.DEFAULT;
         UNLOCK.put("craft_cans", b.comment("Whether spray cans and spray can cases can be crafted in unlock mode (the",
@@ -79,7 +83,9 @@ public final class Settings {
         UNLOCK.put("duplicates", b.comment("Whether a draw can give a pattern the player already has. When false, a draw",
                 "with fewer new patterns left than it gives is refused and costs nothing.")
                 .define("duplicates", (Object) d.duplicates(), Settings::present));
-        UNLOCK.put("price", b.comment("Paint credits for one draw.").define("price", (Object) d.price(), Settings::present));
+        UNLOCK.put("price", b.comment("Paint credits for one draw. A series takes credits only when its file has",
+                "\"credits\": {\"price\": 140, \"ten_price\": 1400}, its own two prices.")
+                .define("price", (Object) d.price(), Settings::present));
         UNLOCK.put("ten_price", b.comment("Paint credits for ten draws at once.")
                 .define("ten_price", (Object) d.tenPrice(), Settings::present));
         b.push("pity");
@@ -112,7 +118,9 @@ public final class Settings {
                 .<Object>defineList("pigment", List.of(), Settings::anything));
         b.pop().push("deposit");
         b.comment("/taczspray deposit <players> <objective> turns scores in an objective into paint credits, taking",
-                "only the points it uses. See the server owners' guide.");
+                "only the points it uses. See the server owners' guide.",
+                "A deposit takes the points out of the objective. For a scoreboard that is also shown as a ranking,",
+                "count the same event in a second objective and deposit from that one.");
         UnlockHooks h = UnlockHooks.DEFAULT;
         UNLOCK.put("deposit.rate", b.comment("Points to credits, written points:credits: \"1:1\", \"1:10\" (one point gives",
                 "ten credits), \"50:1\" (fifty points give one). A deposit command may give its own.")

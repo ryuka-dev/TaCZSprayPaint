@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray;
 
+import javax.annotation.Nullable;
 import java.util.function.Consumer;
 
 /**
@@ -46,13 +47,49 @@ public final class FarmCheck {
         boolean one = back < price * MARGIN;
         boolean ten = back * 10 < tenPrice * MARGIN;
         if (!one || !ten) {
+            Least least = least(pool, rules);
             problems.accept(String.format(java.util.Locale.ROOT, "pool %s: once every pattern is had, a draw gives back "
                     + "%.2f credits' worth of pigment on average (%.2f for ten), more than %.0f%% of the price (%d, %d "
-                    + "for ten); its duplicates give no pigment until the prices, pigment or pity are changed",
-                    pool.key(), back, back * 10, MARGIN * 100, price, tenPrice));
+                    + "for ten); its duplicates give no pigment until %s",
+                    pool.key(), back, back * 10, MARGIN * 100, price, tenPrice, least == null
+                            ? "exchange.credits_percent or pigment.per_grade is lower (a higher price raises what "
+                            + "pigment is worth with it)"
+                            : "a draw costs " + least.price() + " or more, and ten " + least.tenPrice() + " or more"));
             return false;
         }
         return true;
+    }
+
+    /** The lowest prices of one draw and of ten at which a pool's duplicates may give pigment. */
+    public record Least(long price, long tenPrice) {
+    }
+
+    /**
+     * The lowest prices that pass {@link #refunds}, with the pigment and the exchange as they are; null when no price
+     * does. A series' own prices leave what a pigment is worth alone. The plain pool's price is what it is worth in
+     * percent of, so raising it raises both sides: either its present price passes, or none does.
+     */
+    @Nullable
+    public static Least least(UnlockPool pool, UnlockRules rules) {
+        double back = new PoolOdds(pool, rules.pity()).refundPerDraw(rules) * creditsPerPigment(rules);
+        long one = leastOver(back);
+        if (pool.key().equals(UnlockPool.PLAIN)) {
+            if (one > rules.price()) {
+                return null;
+            }
+            one = rules.price();
+        }
+        long ten = leastOver(back * 10);
+        return one > UnlockRules.MOST || ten > UnlockRules.MOST ? null : new Least(one, ten);
+    }
+
+    /** The lowest whole price, 1 or more, of which {@link #MARGIN} is over {@code back}. */
+    private static long leastOver(double back) {
+        long price = Math.max(1, (long) (back / MARGIN));
+        while (!(back < price * MARGIN)) {
+            price++;
+        }
+        return price;
     }
 
     /**

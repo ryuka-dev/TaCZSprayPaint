@@ -727,7 +727,15 @@ final class UnlockCommands {
             s.sendSuccess(() -> Component.translatable("taczspray.unlock.odds.admin", String.format(Locale.ROOT,
                     "%.2f", a.pigmentPerDraw()), String.format(Locale.ROOT, "%.2f", a.creditsPerDraw()),
                     String.format(Locale.ROOT, "%.1f", a.limit()), Double.isInfinite(a.breakEven()) ? "-"
-                            : String.format(Locale.ROOT, "%.1f", a.breakEven())), false);
+                            : String.format(Locale.ROOT, "%.1f", a.breakEven()), currency(Wallet.PIGMENT, s),
+                    currency(Wallet.CREDITS, s)), false);
+            // nothing to say of a pool credits do not draw from: its duplicates give nothing anyway
+            if (!a.refunds() && entry.prices() != null) {
+                s.sendSuccess(() -> a.least() == null
+                        ? Component.translatable("taczspray.unlock.odds.no_refunds")
+                        : Component.translatable("taczspray.unlock.odds.no_refunds_price", a.least().price(),
+                                a.least().tenPrice()), false);
+            }
         }
         return v.size();
     }
