@@ -66,6 +66,8 @@ public final class UnlockResultScreen extends SceneScreen implements Endings.Scr
     private final StageGun gun = new StageGun();
     /** Every look on a gun it goes on: which of ten is on the stage changes, and it is then there at once. */
     private final List<PreviewedGun> each = new ArrayList<>();
+    /** How many of those have been measured: one a tick, as ten guns never drawn before would hold up a frame. */
+    private int measured;
     /** Of one look, that and its gun; of ten, what their scene says. */
     @Nullable
     private Scene.Stage stage;
@@ -95,7 +97,6 @@ public final class UnlockResultScreen extends SceneScreen implements Endings.Scr
             Scene.Stage on = stage(facts, g, facts.firstGun(g.look(), lastGun));
             ItemStack stack = on == null ? ItemStack.EMPTY : ScreenFacts.gun(on.gun());
             if (!stack.isEmpty()) {
-                GunModel.prepare(stack);
                 each.add(PreviewedGun.of(stack, on.pick()));
             }
         }
@@ -169,6 +170,9 @@ public final class UnlockResultScreen extends SceneScreen implements Endings.Scr
             return;
         }
         gun.tick();
+        if (measured < each.size()) {
+            each.get(measured++).prepare();
+        }
         for (PreviewedGun g : each) {
             if (!g.ask()) {
                 g.want(ComposeQueue.Rank.SCREEN);
