@@ -68,7 +68,8 @@ public final class Settings {
                 .define("default_mode", (Object) "spray", Settings::present);
         UnlockRules d = UnlockRules.DEFAULT;
         UNLOCK.put("craft_cans", b.comment("Whether spray cans and spray can cases can be crafted in unlock mode (the",
-                "[crafting] switches are for spray mode). Off by default: crafted cans would be free draws.")
+                "[crafting] switches are for spray mode). Off by default: crafted cans would be free draws.",
+                "Recommended on for single player: without it, cans and credits come only from commands there.")
                 .define("craft_cans", (Object) d.craftCans(), Settings::present));
         UNLOCK.put("duplicates", b.comment("Whether a draw can give a pattern the player already has. When false, a draw",
                 "with fewer new patterns left than it gives is refused and costs nothing.")
