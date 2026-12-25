@@ -306,6 +306,8 @@ class UnlockEconomyTest {
         UnlockDraw.Done again = (UnlockDraw.Done) draw(d.record(), RULES, 1, UnlockDraw.Payment.ITEM,
                 true, () -> 0.999);
         assertEquals(new UnlockRecord.Look(first), again.record().fallback(), "a choice already made stays");
+        assertEquals(UnlockDraw.Applied.EVERY_GUN, d.pulls().get(0).applied());
+        assertTrue(again.pulls().get(0).applied() != UnlockDraw.Applied.EVERY_GUN);
         Map.Entry<String, String> painted = plain.boundGuns().entrySet().iterator().next();
         UnlockRecord placed = UnlockDraw.place(rich().unlock(painted.getKey()), painted.getKey(), bound);
         assertEquals(new UnlockRecord.Look(painted.getKey()), placed.guns().get(painted.getValue()));
@@ -322,6 +324,43 @@ class UnlockEconomyTest {
         UnlockRecord placed = UnlockDraw.place(full.unlock(painted.getKey()), painted.getKey(), bound);
         assertTrue(placed.has(painted.getKey()));
         assertNull(placed.guns().get(painted.getValue()));
+    }
+
+    /** What each of ten put on a gun is what the record then has: the pulls are told, not the record compared. */
+    @Test
+    void thePullsSayWhatTheyWerePutOn() {
+        Random random = new Random(12);
+        int every = 0;
+        int its = 0;
+        for (int i = 0; i < 300; i++) {
+            UnlockRecord r = rich();
+            UnlockDraw.Done d = (UnlockDraw.Done) draw(r, RULES, 10, UnlockDraw.Payment.CREDITS, true,
+                    random::nextDouble);
+            for (UnlockDraw.Pull p : d.pulls()) {
+                switch (p.applied()) {
+                    case EVERY_GUN -> {
+                        every++;
+                        assertEquals(new UnlockRecord.Look(p.look()), d.record().fallback());
+                    }
+                    case ITS_GUN -> {
+                        its++;
+                        assertEquals(new UnlockRecord.Look(p.look()), d.record().guns().get(bound.get(p.look())));
+                    }
+                    case NONE -> assertTrue(!p.fresh() || !new UnlockRecord.Look(p.look())
+                            .equals(d.record().fallback()), p.toString());
+                }
+            }
+            assertEquals(d.record().guns().size() + (d.record().fallback() != null ? 1 : 0),
+                    d.pulls().stream().filter(p -> p.applied() != UnlockDraw.Applied.NONE).count());
+        }
+        assertTrue(every == 300 && its > 0, every + " " + its);
+    }
+
+    /** Other mods may change what a duplicate gives, and nothing else of the pull. */
+    @Test
+    void aPullWithOtherPigmentIsTheSameOtherwise() {
+        UnlockDraw.Pull p = new UnlockDraw.Pull("walnut", 3, true, 0, true, UnlockDraw.Applied.EVERY_GUN);
+        assertEquals(new UnlockDraw.Pull("walnut", 3, true, 7, true, UnlockDraw.Applied.EVERY_GUN), p.withPigment(7));
     }
 
     @Test
@@ -417,6 +456,8 @@ class UnlockEconomyTest {
         String collector = plain.looks().get(4).get(0);
         Exchange.Done chosen = (Exchange.Done) Exchange.toPattern(r, RULES, plain, bound, collector);
         assertTrue(chosen.record().has(collector));
+        assertEquals(UnlockDraw.Applied.EVERY_GUN, chosen.applied(), "the first one the player has");
+        assertEquals(UnlockDraw.Applied.NONE, credits.applied());
         assertEquals(100, chosen.record().balance("pigment"));
         assertEquals(new Exchange.Refused(Exchange.Refusal.HAD), Exchange.toPattern(chosen.record(), RULES, plain,
                 bound, collector));

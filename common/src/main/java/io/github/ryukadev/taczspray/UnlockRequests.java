@@ -123,21 +123,21 @@ public final class UnlockRequests {
     }
 
     /**
-     * An action's outcome as an answer: names go as ids and numbers for the client to word. A draw's arguments are its
-     * cost; an exchange's the pigment, the credits and the look unlocked.
+     * An action's outcome as an answer: names go as ids and numbers for the client to word. A draw's argument is its
+     * cost; an exchange's are the pigment and the credits, and for a pattern the look unlocked and what it was put on
+     * ({@link UnlockDraw.Applied}, by its place there).
      */
     public static UnlockWire.Reply reply(int nonce, UnlockOutcome o) {
         if (o instanceof UnlockOutcome.Drawn d) {
-            List<UnlockWire.Pull> pulls = new ArrayList<>();
-            d.pulls().forEach(p -> pulls.add(new UnlockWire.Pull(p.look(), p.grade(), p.fresh(), p.pigment())));
             return new UnlockWire.Reply(nonce, UnlockWire.Status.DONE, "", List.of(new UnlockOutcome.Num(d.cost())),
-                    pulls);
+                    pulls(d.pulls()));
         }
         if (o instanceof UnlockOutcome.Exchanged e) {
             List<UnlockOutcome.Arg> args = new ArrayList<>(List.of(new UnlockOutcome.Num(e.pigment()),
                     new UnlockOutcome.Num(e.credits())));
             if (e.look() != null) {
                 args.add(new UnlockOutcome.Look(e.look()));
+                args.add(new UnlockOutcome.Num(e.applied().ordinal()));
             }
             return new UnlockWire.Reply(nonce, UnlockWire.Status.DONE, "", args, List.of());
         }
@@ -152,6 +152,12 @@ public final class UnlockRequests {
             return new UnlockWire.Reply(nonce, UnlockWire.Status.REFUSED, no.key(), args, List.of());
         }
         return status(nonce, UnlockWire.Status.UNAVAILABLE);
+    }
+
+    /** What a draw gave, as a client is told it. */
+    public static List<UnlockWire.Pull> pulls(List<UnlockDraw.Pull> pulls) {
+        return pulls.stream().map(p -> new UnlockWire.Pull(p.look(), p.grade(), p.fresh(), p.forced(), p.applied(),
+                p.pigment())).toList();
     }
 
     /** Text as a reply can carry it: what the player sent is ids, which pass whole; anything else is made printable. */

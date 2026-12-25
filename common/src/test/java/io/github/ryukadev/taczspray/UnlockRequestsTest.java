@@ -114,7 +114,8 @@ class UnlockRequestsTest {
     void aDrawCountsTwice() {
         UnlockRequests r = new UnlockRequests();
         Stand s = new Stand();
-        s.next = new UnlockOutcome.Drawn("plain", List.of(new UnlockDraw.Pull("walnut", 2, true, 0, false)), 100);
+        s.next = new UnlockOutcome.Drawn("plain", List.of(new UnlockDraw.Pull("walnut", 2, true, 0, false,
+                UnlockDraw.Applied.NONE)), 100);
         for (int i = 0; i < UnlockRequests.CAPACITY / UnlockRequests.DRAW_COST; i++) {
             assertEquals(UnlockWire.Status.DONE, ask(r, s, new UnlockWire.Draw(i, true, null), 0).orElseThrow()
                     .status());
@@ -169,12 +170,13 @@ class UnlockRequestsTest {
     void eachOutcomeComesBackAsTheClientNeedsIt() {
         UnlockRequests r = new UnlockRequests();
         Stand s = new Stand();
-        s.next = new UnlockOutcome.Exchanged(1, 1, null);
+        s.next = new UnlockOutcome.Exchanged(1, 1, null, UnlockDraw.Applied.NONE);
         UnlockWire.Reply credits = sent(ask(r, s, new UnlockWire.ExchangeCredits(1, 1), 0));
         assertEquals(List.of(new UnlockOutcome.Num(1), new UnlockOutcome.Num(1)), credits.args(),
                 "the same number twice");
-        s.next = new UnlockOutcome.Exchanged(30, 0, "walnut");
-        assertEquals(List.of(new UnlockOutcome.Num(30), new UnlockOutcome.Num(0), new UnlockOutcome.Look("walnut")),
+        s.next = new UnlockOutcome.Exchanged(30, 0, "walnut", UnlockDraw.Applied.EVERY_GUN);
+        assertEquals(List.of(new UnlockOutcome.Num(30), new UnlockOutcome.Num(0), new UnlockOutcome.Look("walnut"),
+                new UnlockOutcome.Num(1)),
                 sent(ask(r, s, new UnlockWire.ExchangePattern(2, "walnut"), 0)).args());
         String series = "s".repeat(64);
         s.next = new UnlockOutcome.Refused("taczspray.unlock.no_pool", List.of(new UnlockOutcome.Text(series)));
@@ -185,10 +187,13 @@ class UnlockRequestsTest {
                 new UnlockOutcome.Currency("credits"), new UnlockOutcome.Num(7)));
         assertEquals(List.of(new UnlockOutcome.Num(100), new UnlockOutcome.Currency("credits"),
                 new UnlockOutcome.Num(7)), sent(ask(r, s, new UnlockWire.Draw(4, false, null), 0)).args());
-        s.next = new UnlockOutcome.Drawn("plain", List.of(new UnlockDraw.Pull("walnut", 3, false, 12, false)), 900);
+        s.next = new UnlockOutcome.Drawn("plain", List.of(new UnlockDraw.Pull("walnut", 3, false, 12, false,
+                UnlockDraw.Applied.NONE), new UnlockDraw.Pull("amethyst", 5, true, 0, true,
+                UnlockDraw.Applied.ITS_GUN)), 900);
         UnlockWire.Reply drawn = sent(ask(r, s, new UnlockWire.Draw(5, true, null), 0));
         assertEquals(List.of(new UnlockOutcome.Num(900)), drawn.args());
-        assertEquals(List.of(new UnlockWire.Pull("walnut", 3, false, 12)), drawn.pulls());
+        assertEquals(List.of(new UnlockWire.Pull("walnut", 3, false, false, UnlockDraw.Applied.NONE, 12),
+                new UnlockWire.Pull("amethyst", 5, true, true, UnlockDraw.Applied.ITS_GUN, 0)), drawn.pulls());
         assertTrue(s.did.contains("credits 1") && s.did.contains("pattern walnut"));
     }
 

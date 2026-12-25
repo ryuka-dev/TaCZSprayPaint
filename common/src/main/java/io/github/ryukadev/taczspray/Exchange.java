@@ -30,7 +30,9 @@ public final class Exchange {
     public sealed interface Result permits Done, Refused {
     }
 
-    public record Done(UnlockRecord record, long pigment, long credits) implements Result {
+    /** @param applied what the pattern unlocked was put on (nothing when pigment became credits) */
+    public record Done(UnlockRecord record, long pigment, long credits, UnlockDraw.Applied applied)
+            implements Result {
     }
 
     public record Refused(Refusal why) implements Result {
@@ -62,7 +64,7 @@ public final class Exchange {
             return new Refused(Refusal.NOTHING);
         }
         UnlockRecord paid = Wallet.take(r, Wallet.PIGMENT, pigment);
-        return new Done(Wallet.add(paid, Wallet.CREDITS, credits), pigment, credits);
+        return new Done(Wallet.add(paid, Wallet.CREDITS, credits), pigment, credits, UnlockDraw.Applied.NONE);
     }
 
     /**
@@ -90,6 +92,8 @@ public final class Exchange {
         if (paid == null) {
             return new Refused(Refusal.PIGMENT);
         }
-        return new Done(UnlockDraw.place(paid.unlock(look), look, bound), price, 0);
+        UnlockRecord unlocked = paid.unlock(look);
+        UnlockRecord placed = UnlockDraw.place(unlocked, look, bound);
+        return new Done(placed, price, 0, UnlockDraw.applied(unlocked, placed));
     }
 }

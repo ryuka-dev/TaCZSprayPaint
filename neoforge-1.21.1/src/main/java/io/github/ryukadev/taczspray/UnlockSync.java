@@ -15,6 +15,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import javax.annotation.Nullable;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,9 +27,9 @@ import java.util.function.UnaryOperator;
  * nothing. The records stay {@link UnlockStore}'s: this keeps only what was sent ({@link SyncState}).
  *
  * <p>The order a client can count on, all on one connection: changes go out at the end of the tick they were made in;
- * the answer to a request comes after what the request changed, the player's own data ({@code Mine}) and their view
- * ({@code Looks}) first, then the {@code Reply}. A screen that gets {@code DONE} reads the new state from the
- * client's copy already.
+ * the answer to a request, and what a can gave, come after what changed, the player's own data ({@code Mine}) and their
+ * view ({@code Looks}) first, then the {@code Reply} or the {@code Can}. A screen that gets either reads the new
+ * state from the client's copy already.
  */
 @EventBusSubscriber(modid = TaczSpray.MOD_ID)
 public final class UnlockSync {
@@ -279,8 +280,17 @@ public final class UnlockSync {
         if (answer.isEmpty()) {
             return;
         }
-        // what the request changed arrives before the answer: the player's own data to them, their view to everyone
-        // (as the end of the tick would have sent it; it is not sent again then). Nothing when it changed nothing
+        sendAhead(player);
+        Network.sendTo(player, new UnlockBytes.Reply(UnlockWire.encode(answer.get())));
+    }
+
+    /**
+     * What a player's action changed goes out now, for the message about it to come after: their own data to them,
+     * their view to everyone (as the end of the tick would have sent it; it is not sent again then). Nothing when it
+     * changed nothing.
+     */
+    private static void sendAhead(ServerPlayer player) {
+        UUID id = player.getUUID();
         SyncState.Early early = STATE.early(id, () -> UnlockStore.get(id),
                 problem -> TaczSpray.LOG.error("Unlock mode: {}", problem));
         if (early.mine() != null) {
@@ -288,8 +298,25 @@ public final class UnlockSync {
         }
         if (early.looks() != null) {
             Network.sendToAll(new UnlockBytes.Looks(early.looks()));
-            sentBytes += (long) early.looks().length * s.getPlayerList().getPlayerCount();
+            sentBytes += (long) early.looks().length * player.server.getPlayerList().getPlayerCount();
         }
-        Network.sendTo(player, new UnlockBytes.Reply(UnlockWire.encode(answer.get())));
+    }
+
+    /**
+     * Tells the player what a can gave, after what it changed. False when that could not be sent: the can has done its
+     * work all the same, and the caller says what it gave another way.
+     *
+     * @param pool the pool's key; "" for a can of one finish
+     */
+    public static boolean canResult(ServerPlayer player, String pool, List<UnlockDraw.Pull> pulls) {
+        try {
+            byte[] result = UnlockWire.encode(new UnlockWire.CanResult(pool, UnlockRequests.pulls(pulls)));
+            sendAhead(player);
+            Network.sendTo(player, new UnlockBytes.Can(result));
+            return true;
+        } catch (RuntimeException e) {
+            TaczSpray.LOG.error("Unlock mode: what a can gave {} could not be sent", player.getUUID(), e);
+            return false;
+        }
     }
 }

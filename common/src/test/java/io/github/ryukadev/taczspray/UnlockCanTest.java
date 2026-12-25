@@ -107,14 +107,17 @@ class UnlockCanTest {
         FinishTable table = table(entry("tacz:ak47", "plainx", 1), entry("tacz:m4a1", "plainx", 1),
                 entry("tacz:ak47", "solo", 5), entry("tacz:ak47", "plainy", 1), entry("tacz:m4a1", "plainy", 1));
         UnlockPools pools = pools(table, List.of(), new ArrayList<>());
-        UnlockRecord r = ((UnlockCan.Done) use(UnlockRecord.empty(ME), "solo", null, 1, table, pools)).record();
-        assertEquals(Map.of("tacz:ak47", new UnlockRecord.Look("solo")), r.guns());
-        assertNull(r.fallback());
-        r = ((UnlockCan.Done) use(r, "plainx", null, 1, table, pools)).record();
-        assertEquals(new UnlockRecord.Look("plainx"), r.fallback());
+        UnlockCan.Done done = (UnlockCan.Done) use(UnlockRecord.empty(ME), "solo", null, 1, table, pools);
+        assertEquals(Map.of("tacz:ak47", new UnlockRecord.Look("solo")), done.record().guns());
+        assertNull(done.record().fallback());
+        assertEquals(UnlockDraw.Applied.ITS_GUN, done.pulls().get(0).applied());
+        done = (UnlockCan.Done) use(done.record(), "plainx", null, 1, table, pools);
+        assertEquals(new UnlockRecord.Look("plainx"), done.record().fallback());
+        assertEquals(UnlockDraw.Applied.EVERY_GUN, done.pulls().get(0).applied());
         // and not again: the player's choice stands
-        r = ((UnlockCan.Done) use(r.withFallback(null), "plainy", null, 1, table, pools)).record();
-        assertNull(r.fallback());
+        done = (UnlockCan.Done) use(done.record().withFallback(null), "plainy", null, 1, table, pools);
+        assertNull(done.record().fallback());
+        assertEquals(UnlockDraw.Applied.NONE, done.pulls().get(0).applied());
     }
 
     /** A painted finish from the plain pool, then the first pattern from a series that does not have it. */

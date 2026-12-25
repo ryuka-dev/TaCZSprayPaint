@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.item;
 
 import io.github.ryukadev.taczspray.UnlockPool;
+import io.github.ryukadev.taczspray.UnlockSync;
 import io.github.ryukadev.taczspray.Bank;
 import io.github.ryukadev.taczspray.DrawRandom;
 import io.github.ryukadev.taczspray.Draws;
@@ -154,8 +155,8 @@ public final class SprayCanItem extends PaintingItem {
     }
 
     /**
-     * Unlock mode: draws (or unlocks the one finish of a labelled can) into the player's record, and says what came
-     * out in the chat. Nothing is taken when the draw is refused or the record cannot be changed now.
+     * Unlock mode: draws (or unlocks the one finish of a labelled can) into the player's record, and tells their client
+     * what came out. Nothing is taken when the draw is refused or the record cannot be changed now.
      */
     @Override
     protected int applyAlone(ServerPlayer player, ItemStack self) {
@@ -194,6 +195,10 @@ public final class SprayCanItem extends PaintingItem {
         List<UnlockDraw.Pull> pulls = ((UnlockCan.Done) result[0]).pulls();
         Bank.tell(kept.get(), "draw", "can", pool(self), pulls, 0,
                 Paid.item(payment(self), player.getAbilities().instabuild));
+        if (UnlockSync.canResult(player, pool(self), pulls)) {
+            return 1;
+        }
+        // the finishes are unlocked: the can is used up whatever became of telling, and the chat says what it gave
         for (UnlockDraw.Pull p : pulls) {
             player.sendSystemMessage(Component.translatable(p.fresh() ? "taczspray.message.unlocked"
                     : "taczspray.message.duplicate", FinishTables.lookName(p.look(), language),

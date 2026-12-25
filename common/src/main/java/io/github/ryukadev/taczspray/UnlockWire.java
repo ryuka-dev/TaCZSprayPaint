@@ -15,7 +15,8 @@ import java.util.regex.Pattern;
 
 /**
  * The bytes of the unlock-mode messages: players' views (to every client), a player's own balances (to that player),
- * requests from a client and the server's replies, and which looks each gun can show (with the catalog). The loaders
+ * requests from a client and the server's replies, what a can gave, and which looks each gun can show (with the
+ * catalog). The loaders
  * carry these bytes as they are and decode them on the main thread, so a bad message is refused alone rather than
  * dropping the connection.
  *
@@ -52,6 +53,12 @@ public final class UnlockWire {
     /** A text argument of a reply: printable ASCII, long enough for any id (a series' is at most 64). */
     public static final Pattern ARG = Pattern.compile("[ -~]{0,96}");
     private static final Pattern CURRENCY = Pattern.compile("[a-z_]{1,32}");
+    private static final Pattern POOL_OR_NONE = Pattern.compile(UnlockRecord.KEY.pattern() + "|");
+    /** What a pull is, as bits. A look is put on every gun or on its own, never both, and only one that is new. */
+    private static final int FRESH = 1;
+    private static final int PITY = 2;
+    private static final int ON_EVERY_GUN = 4;
+    private static final int ON_ITS_GUN = 8;
     private static final int LONGEST_ID = 200;
 
     private UnlockWire() {
@@ -151,8 +158,45 @@ public final class UnlockWire {
      */
     public enum Status { DONE, REFUSED, LIMITED, UNAVAILABLE }
 
-    /** What a pull gave, for the client to show. */
-    public record Pull(String look, int grade, boolean fresh, long pigment) {
+    /**
+     * What a pull gave, for the client to show.
+     *
+     * @param fresh   the player did not have it
+     * @param pity    the pity gave it
+     * @param applied what unlocking it put it on, as the server's record then had it; what a gun shows is the view's
+     *                to say, not this
+     */
+    public record Pull(String look, int grade, boolean fresh, boolean pity, UnlockDraw.Applied applied, long pigment) {
+        public Pull {
+            UnlockRecord.check(UnlockRecord.LOOK, look, "look");
+            if (grade < 1 || grade > Finish.GRADES) {
+                throw new IllegalArgumentException("grade " + grade);
+            }
+            if (applied != UnlockDraw.Applied.NONE && !fresh) {
+                throw new IllegalArgumentException("a look the player had is put on nothing");
+            }
+            if (pigment < 0 || pigment > UnlockRecord.MOST) {
+                throw new IllegalArgumentException("pigment " + pigment);
+            }
+        }
+    }
+
+    /**
+     * What a can or a case gave in unlock mode, told to the player who used it, after what it changed: their own data
+     * and view say what they have, this only what to show. Nobody asked with a number, so it carries none.
+     *
+     * @param pool the pool's key; "" for a can of one finish
+     */
+    public record CanResult(String pool, List<Pull> pulls) {
+        public CanResult {
+            if (!pool.isEmpty()) {
+                UnlockRecord.check(UnlockRecord.KEY, pool, "pool");
+            }
+            pulls = List.copyOf(pulls);
+            if (pulls.isEmpty() || pulls.size() > MOST_PULLS) {
+                throw new IllegalArgumentException(pulls.size() + " pulls");
+            }
+        }
     }
 
     /**
@@ -421,14 +465,27 @@ public final class UnlockWire {
                 o.text(((UnlockOutcome.Look) a).look());
             }
         }
-        o.varInt(r.pulls().size());
-        for (Pull p : r.pulls()) {
-            o.text(p.look());
-            o.raw(p.grade());
-            o.raw(p.fresh() ? 1 : 0);
-            o.varLong(p.pigment());
-        }
+        o.pulls(r.pulls());
         return o.bytes();
+    }
+
+    public static byte[] encode(CanResult r) {
+        Out o = new Out();
+        o.text(r.pool());
+        o.pulls(r.pulls());
+        return o.bytes();
+    }
+
+    public static CanResult decodeCanResult(byte[] bytes) {
+        In in = new In(bytes);
+        String pool = in.text(POOL_OR_NONE);
+        List<Pull> pulls = in.pulls();
+        in.end();
+        try {
+            return new CanResult(pool, pulls);
+        } catch (IllegalArgumentException e) {
+            throw new Bad(e.getMessage());
+        }
     }
 
     public static Reply decodeReply(byte[] bytes) {
@@ -454,17 +511,7 @@ public final class UnlockWire {
                 default -> throw new Bad("unknown argument");
             });
         }
-        int n = in.count(MOST_PULLS, 4);
-        List<Pull> pulls = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) {
-            String look = in.text(UnlockRecord.LOOK);
-            int grade = in.raw();
-            int fresh = in.raw();
-            if (grade < 1 || grade > Finish.GRADES || fresh > 1) {
-                throw new Bad("bad pull");
-            }
-            pulls.add(new Pull(look, grade, fresh == 1, in.varLong(0, UnlockRecord.MOST)));
-        }
+        List<Pull> pulls = in.pulls();
         in.end();
         return new Reply(nonce, Status.values()[status], reason, args, pulls);
     }
@@ -683,6 +730,20 @@ public final class UnlockWire {
             l.forEach(this::text);
         }
 
+        void pulls(List<Pull> pulls) {
+            varInt(pulls.size());
+            for (Pull p : pulls) {
+                text(p.look());
+                raw(p.grade());
+                raw((p.fresh() ? FRESH : 0) | (p.pity() ? PITY : 0) | switch (p.applied()) {
+                    case NONE -> 0;
+                    case EVERY_GUN -> ON_EVERY_GUN;
+                    case ITS_GUN -> ON_ITS_GUN;
+                });
+                varLong(p.pigment());
+            }
+        }
+
         void choice(UnlockRecord.Choice c) {
             // 3 is no choice (optChoice)
             raw(switch (c.kind()) {
@@ -800,6 +861,32 @@ public final class UnlockWire {
                 out.add(s);
             }
             return out;
+        }
+
+        List<Pull> pulls() {
+            int n = count(MOST_PULLS, 4);
+            List<Pull> pulls = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                String look = text(UnlockRecord.LOOK);
+                int grade = raw();
+                int flags = raw();
+                if ((flags & ~(FRESH | PITY | ON_EVERY_GUN | ON_ITS_GUN)) != 0) {
+                    throw new Bad("unknown flags");
+                }
+                UnlockDraw.Applied applied = switch (flags & (ON_EVERY_GUN | ON_ITS_GUN)) {
+                    case 0 -> UnlockDraw.Applied.NONE;
+                    case ON_EVERY_GUN -> UnlockDraw.Applied.EVERY_GUN;
+                    case ON_ITS_GUN -> UnlockDraw.Applied.ITS_GUN;
+                    default -> throw new Bad("put on every gun and on its own");
+                };
+                long pigment = varLong(0, UnlockRecord.MOST);
+                try {
+                    pulls.add(new Pull(look, grade, (flags & FRESH) != 0, (flags & PITY) != 0, applied, pigment));
+                } catch (IllegalArgumentException e) {
+                    throw new Bad(e.getMessage());
+                }
+            }
+            return pulls;
         }
 
         @Nullable

@@ -102,8 +102,14 @@ class UnlockSyncTest {
         UnlockWire.Reply reply = new UnlockWire.Reply(5, UnlockWire.Status.DONE, "taczspray.x", List.of(
                 new UnlockOutcome.Num(12), new UnlockOutcome.Num(-3), new UnlockOutcome.Text("a b"),
                 new UnlockOutcome.Currency("credits")),
-                List.of(new UnlockWire.Pull(pattern, 3, true, 0), new UnlockWire.Pull(painted, 5, false, 100)));
+                List.of(new UnlockWire.Pull(pattern, 3, true, false, UnlockDraw.Applied.EVERY_GUN, 0),
+                        new UnlockWire.Pull(painted, 5, false, true, UnlockDraw.Applied.NONE, 100)));
         assertEquals(reply, UnlockWire.decodeReply(UnlockWire.encode(reply)));
+        for (String pool : List.of("", "plain", UnlockPool.seriesKey("s".repeat(64)))) {
+            UnlockWire.CanResult can = new UnlockWire.CanResult(pool, List.of(
+                    new UnlockWire.Pull(painted, 5, true, true, UnlockDraw.Applied.ITS_GUN, 0)));
+            assertEquals(can, UnlockWire.decodeCanResult(UnlockWire.encode(can)));
+        }
         assertEquals(facts.table(), UnlockWire.decodeTable(UnlockWire.encodeTable(facts.table())));
     }
 
@@ -125,6 +131,35 @@ class UnlockSyncTest {
             bad[bad.length - back] = 4;
             assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeLooks(bad), back + " from the end");
         }
+    }
+
+    /** Only what cannot be is refused: a result the client cannot read is one whose credits are spent all the same. */
+    @Test
+    void aPullIsNewOrNotAndPutOnOneThingAtMost() {
+        UnlockWire.CanResult can = new UnlockWire.CanResult("", List.of(
+                new UnlockWire.Pull("walnut", 3, true, false, UnlockDraw.Applied.NONE, 0)));
+        byte[] bytes = UnlockWire.encode(can);
+        // the flags are the last byte but the pigment's
+        int flags = bytes.length - 2;
+        assertEquals(1, bytes[flags]);
+        for (int f = 0; f < 256; f++) {
+            byte[] b = bytes.clone();
+            b[flags] = (byte) f;
+            boolean stands = f < 16 && (f & 12) != 12 && ((f & 12) == 0 || (f & 1) != 0);
+            if (stands) {
+                UnlockWire.Pull p = UnlockWire.decodeCanResult(b).pulls().get(0);
+                assertEquals((f & 1) != 0, p.fresh());
+                assertEquals((f & 2) != 0, p.pity());
+                assertEquals((f & 4) != 0 ? UnlockDraw.Applied.EVERY_GUN : (f & 8) != 0 ? UnlockDraw.Applied.ITS_GUN
+                        : UnlockDraw.Applied.NONE, p.applied());
+            } else {
+                assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeCanResult(b), "flags " + f);
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.CanResult("", List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.CanResult("Not a pool", can.pulls()));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.CanResult("plain",
+                java.util.Collections.nCopies(UnlockWire.MOST_PULLS + 1, can.pulls().get(0))));
     }
 
     @Test
@@ -248,7 +283,9 @@ class UnlockSyncTest {
                 UnlockWire.encode(new UnlockWire.Draw(9, false, "minerals")),
                 UnlockWire.encode(new UnlockWire.Reply(5, UnlockWire.Status.REFUSED, "taczspray.x", List.of(new UnlockOutcome.Num(1),
                         new UnlockOutcome.Look(pattern)),
-                        List.of(new UnlockWire.Pull(pattern, 3, true, 0)))),
+                        List.of(new UnlockWire.Pull(pattern, 3, true, false, UnlockDraw.Applied.NONE, 0)))),
+                UnlockWire.encode(new UnlockWire.CanResult("plain", List.of(
+                        new UnlockWire.Pull(pattern, 3, true, false, UnlockDraw.Applied.EVERY_GUN, 0)))),
                 UnlockWire.encodeTable(facts.table()));
         for (int i = 0; i < 100_000; i++) {
             byte[] b;
@@ -260,13 +297,14 @@ class UnlockSyncTest {
                 b = v.clone();
                 b[random.nextInt(b.length)] = (byte) random.nextInt(256);
             }
-            for (int kind = 0; kind < 5; kind++) {
+            for (int kind = 0; kind < 6; kind++) {
                 try {
                     switch (kind) {
                         case 0 -> UnlockWire.decodeLooks(b);
                         case 1 -> UnlockWire.decodeMine(b);
                         case 2 -> UnlockWire.decodeRequest(b);
                         case 3 -> UnlockWire.decodeReply(b);
+                        case 4 -> UnlockWire.decodeCanResult(b);
                         default -> UnlockWire.decodeTable(b);
                     }
                 } catch (UnlockWire.Bad expected) {

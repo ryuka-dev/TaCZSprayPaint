@@ -62,6 +62,15 @@ public final class ClientUnlocks {
         }
     }
 
+    /** What a can the player used gave: {@link #projection} has it already. */
+    public static void can(byte[] bytes) {
+        try {
+            CanResults.show(UnlockWire.decodeCanResult(bytes));
+        } catch (UnlockWire.Bad e) {
+            warn("can's result", e);
+        }
+    }
+
     /** The table of {@code CatalogMessage}: empty when the server sent none (spray mode). */
     public static void table(byte[] bytes) {
         try {

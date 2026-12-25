@@ -51,6 +51,8 @@ public final class Network {
                 UnlockBytes.Request::decode, Network::onRequest, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(9, UnlockBytes.Reply.class, UnlockBytes.Reply::encode, UnlockBytes.Reply::decode,
                 Network::onReply, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(10, UnlockBytes.Can.class, UnlockBytes.Can::encode, UnlockBytes.Can::decode,
+                Network::onCan, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static void sendToServer(Object message) {
@@ -128,6 +130,13 @@ public final class Network {
     private static void onReply(UnlockBytes.Reply message, Supplier<NetworkEvent.Context> context) {
         context.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                 () -> () -> io.github.ryukadev.taczspray.client.ClientUnlocks.reply(message.bytes())));
+        context.get().setPacketHandled(true);
+    }
+
+    @SuppressWarnings("removal")
+    private static void onCan(UnlockBytes.Can message, Supplier<NetworkEvent.Context> context) {
+        context.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                () -> () -> io.github.ryukadev.taczspray.client.ClientUnlocks.can(message.bytes())));
         context.get().setPacketHandled(true);
     }
 

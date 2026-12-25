@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.DoubleSupplier;
 
@@ -44,14 +45,35 @@ public final class UnlockDraw {
         FULL
     }
 
+    /** What a look just unlocked was put on, by {@link #place}. */
+    public enum Applied {
+        /** On nothing: the choices the player has stay. */
+        NONE,
+        /** On every gun. */
+        EVERY_GUN,
+        /** On the one gun it is for. */
+        ITS_GUN
+    }
+
     /**
      * One pattern a draw gave.
      *
      * @param fresh   whether the player did not have it before this draw
      * @param pigment what the duplicate gave (0 for a new pattern)
      * @param forced  whether the pity forced its grade
+     * @param applied what unlocking it put it on (nothing for one the player had)
      */
-    public record Pull(String look, int grade, boolean fresh, long pigment, boolean forced) {
+    public record Pull(String look, int grade, boolean fresh, long pigment, boolean forced, Applied applied) {
+        public Pull {
+            if (applied != Applied.NONE && !fresh) {
+                throw new IllegalArgumentException("a look the player had is put on nothing");
+            }
+        }
+
+        /** The same with other pigment, for a duplicate other mods had their say on. */
+        public Pull withPigment(long pigment) {
+            return new Pull(look, grade, fresh, pigment, forced, applied);
+        }
     }
 
     public sealed interface Result permits Done, Refused {
@@ -156,11 +178,14 @@ public final class UnlockDraw {
             boolean fresh = had.add(look);
             long pigment = !fresh && !forced && payment == Payment.CREDITS && refunds
                     ? rules.pigment().get(grade - 1) : 0;
-            pulls.add(new Pull(look, grade, fresh, pigment, forced));
-            counter = grade >= rules.pity().grade() ? 0 : counter + 1;
+            Applied applied = Applied.NONE;
             if (fresh) {
-                r = place(r.unlock(look), look, bound);
+                UnlockRecord unlocked = r.unlock(look);
+                r = place(unlocked, look, bound);
+                applied = applied(unlocked, r);
             }
+            pulls.add(new Pull(look, grade, fresh, pigment, forced, applied));
+            counter = grade >= rules.pity().grade() ? 0 : counter + 1;
             if (pigment > 0 && payPigment) {
                 r = r.withBalance("pigment", Math.min(UnlockRecord.MOST, r.balance("pigment") + pigment));
             }
@@ -190,6 +215,14 @@ public final class UnlockDraw {
         }
         boolean first = r.unlocked().stream().allMatch(l -> l.equals(look) || bound.containsKey(l));
         return r.fallback() != null || !first ? r : r.withFallback(new UnlockRecord.Look(look));
+    }
+
+    /** What {@link #place} did, from the record it was given and the one it gave. */
+    static Applied applied(UnlockRecord before, UnlockRecord after) {
+        if (!Objects.equals(before.fallback(), after.fallback())) {
+            return Applied.EVERY_GUN;
+        }
+        return before.guns().size() == after.guns().size() ? Applied.NONE : Applied.ITS_GUN;
     }
 
     /** The same, what is bound taken from {@code every}: a pool of every look of the table, at any grade. */

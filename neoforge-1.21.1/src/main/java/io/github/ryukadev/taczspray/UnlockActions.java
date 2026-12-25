@@ -90,7 +90,7 @@ public final class UnlockActions {
         }
         Exchange.Done d = (Exchange.Done) result[0];
         Bank.tell(done.get(), "exchange", "exchange", "", List.of(), 0, Paid.player(Payment.PIGMENT));
-        return new Exchanged(d.pigment(), d.credits(), null);
+        return new Exchanged(d.pigment(), d.credits(), null, d.applied());
     }
 
     public static UnlockOutcome toPattern(ServerPlayer player, String look) {
@@ -113,7 +113,7 @@ public final class UnlockActions {
         }
         Exchange.Done d = (Exchange.Done) result[0];
         Bank.tell(done.get(), "exchange", "exchange", from.key(), List.of(), 0, Paid.player(Payment.PIGMENT));
-        return new Exchanged(d.pigment(), 0, look);
+        return new Exchanged(d.pigment(), 0, look, d.applied());
     }
 
     public static UnlockOutcome reroll(UUID player) {
