@@ -97,8 +97,9 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         return pools;
     }
 
-    /** Logs what is wrong with the unlock-mode pools (the world is in unlock mode). */
+    /** Logs the unlock-mode settings in effect and what is wrong with the pools (the world is in unlock mode). */
     public static void tellPoolProblems() {
+        TaczSpray.LOG.info("settings.toml in effect: {}", unlock.inEffect());
         poolProblems.forEach(p -> TaczSpray.LOG.warn("Unlock mode: {}", p));
     }
 
