@@ -1,11 +1,14 @@
 package io.github.ryukadev.taczspray.dev;
 
 import io.github.ryukadev.taczspray.Paintings;
+import io.github.ryukadev.taczspray.ShippedPaintings;
+import io.github.ryukadev.taczspray.UnlockPool;
 import io.github.ryukadev.taczspray.Wallet;
 import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.FinishesScreen;
 import io.github.ryukadev.taczspray.client.GunTextures;
 import io.github.ryukadev.taczspray.client.HeldKeys;
+import io.github.ryukadev.taczspray.client.UnlockResultScreen;
 import io.github.ryukadev.taczspray.client.perf.Frames;
 import io.github.ryukadev.taczspray.client.perf.Meter;
 import io.github.ryukadev.taczspray.client.ui.Approved;
@@ -19,7 +22,6 @@ import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
 import org.lwjgl.glfw.GLFW;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +32,7 @@ import java.util.Set;
  * ({@code selftest.sh <version> screenframes}, once with the regions kept and once with {@code REGION_CACHE=cold}):
  * <ul>
  * <li>each page the first time it is opened, a hundred cells previewed one after another, the pages turned, the screen
- * closed: no frame over {@value #MOST_MS} ms, whatever it was;
+ * closed, and what draws give shown: no frame over {@value #MOST_MS} ms, whatever it was;
  * <li>nobody touching it, {@value #STILL} frames of each page: nothing worked out again, nothing laid out again;
  * <li>of every frame: one gun drawn at the most and {@value ScreenCounts#TEXTURES} textures made, nothing composed on
  * the render thread, no hand-painted finish read there;
@@ -65,7 +67,7 @@ public final class FramesCheck extends ScreenScript {
     private boolean closing;
 
     private FramesCheck() {
-        super("screenframes", 15);
+        super("screenframes", 25);
     }
 
     public static boolean enabled() {
@@ -109,7 +111,7 @@ public final class FramesCheck extends ScreenScript {
     }
 
     @Override
-    protected void run() throws Exception {
+    protected void check() throws Exception {
         if (!unlockMode()) {
             return;
         }
@@ -125,7 +127,7 @@ public final class FramesCheck extends ScreenScript {
                 mc.options.framerateLimit().set(260);
                 mc.options.enableVsync().set(false);
             });
-            Approved.Server pictures = new Approved.Server(Path.of(System.getProperty("taczspray.dev.screens.pictures")));
+            Approved.Server pictures = approved();
             Approved first = pictures.picture("01");
             var uuid = on(() -> mc.player.getUUID());
             player(r -> first.before(uuid).withBalance(Wallet.CREDITS, 9000), first.carried(), Map.of());
@@ -133,7 +135,10 @@ public final class FramesCheck extends ScreenScript {
             if (!System.getProperty(PROPERTY).equals("cold")) {
                 checks.check("what is carried is painted to begin with", pictures(), "still waited for");
             }
-            act(() -> Paintings.shipped().takeReaders());
+            act(() -> {
+                mc.getToasts().clear();
+                Paintings.shipped().takeReaders();
+            });
             long inLine = on(() -> Meter.RENDER.count(Meter.Seg.READ_IN_LINE));
 
             stretch("the screen opened for the first time", FIRST, () -> act(() -> keys.press(GLFW.GLFW_KEY_U)));
@@ -151,6 +156,7 @@ public final class FramesCheck extends ScreenScript {
             cells(first.carried());
             still();
             closed();
+            results();
             against();
 
             checks.check("no frame draws more than one gun in the screen", mostGuns == 1, mostGuns);
@@ -174,7 +180,7 @@ public final class FramesCheck extends ScreenScript {
         void run() throws Exception;
     }
 
-    /** The frames from before something is done on: so many at the least, and a second's ticks. */
+    /** The frames from before something is done on: so many after it at the least, and a second's ticks. */
     private void stretch(String what, int least, Doing doing) throws Exception {
         Frames.Stretch s = taken(least, doing);
         log("{}: {}", what, s);
@@ -188,8 +194,9 @@ public final class FramesCheck extends ScreenScript {
             own.begin(0);
         });
         doing.run();
+        int done = on(frames::taken);
         ticks(FIRST_TICKS);
-        until(() -> frames.taken() >= least, 600);
+        until(() -> frames.taken() >= done + least, 600);
         return on(frames::end);
     }
 
@@ -268,6 +275,43 @@ public final class FramesCheck extends ScreenScript {
         String first = on(() -> firstInHand);
         checks.check("the gun in the hand has its paint in the first frame after", "painted".equals(first), first);
         act(() -> GunTextures.note(false));
+    }
+
+    /** What draws give: one by its reel; ten turned over one after another, and each of them looked at. */
+    private void results() throws Exception {
+        List<String> painted = Paintings.shipped().entries().stream().map(ShippedPaintings.Entry::look).toList();
+        result("one", UnlockPool.PLAIN, false);
+        result("ten", UnlockPool.PLAIN, true);
+        if (painted.isEmpty()) {
+            log("this TaCZ has none of the mod's own painted finishes");
+            return;
+        }
+        // each made for a gun of its own, which was not on a screen before: the most there is to load for ten
+        result("ten painted by hand", series("painted", painted, 0, 0, 0, 0, 1), true);
+    }
+
+    private void result(String what, String pool, boolean ten) throws Exception {
+        act(() -> mc.setScreen(null));
+        open();
+        click("tab:draw");
+        click("pool:" + pool);
+        stretch(what + " drawn, up to what it was", FIRST, () -> {
+            click(ten ? "draw:ten" : "draw:one");
+            if (!until(() -> mc.screen instanceof UnlockResultScreen r && r.state() != null, REEL)) {
+                throw new IllegalStateException("what was drawn is never told: open is " + on(() -> mc.screen));
+            }
+        });
+        if (ten) {
+            stretch(what + ", each looked at", FIRST, () -> {
+                for (int k = 0; k < 10; k++) {
+                    String pull = "pull:" + k;
+                    act(() -> click(((UnlockResultScreen) mc.screen).scene().node(pull), 0));
+                    ticks(4);
+                }
+            });
+        }
+        stretch(what + ", closed", FIRST, () -> act(() -> keys.press(GLFW.GLFW_KEY_ESCAPE)));
+        checks.check(what + ": closed", on(() -> !(mc.screen instanceof UnlockResultScreen)), "it is open still");
     }
 
     /** Nothing but the gun the screen shows, as the screen draws it. */

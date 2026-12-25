@@ -7,24 +7,43 @@ import org.lwjgl.glfw.GLFWCursorPosCallback;
 import org.lwjgl.glfw.GLFWMouseButtonCallback;
 import org.lwjgl.glfw.GLFWScrollCallback;
 
-import java.util.function.Consumer;
-import java.util.function.Function;
-
 /**
  * A mouse moved and pressed without one, for development checks: through what the game gave its window to call, so that
- * the game itself has it where it was moved to. The real pointer stays where it is; one that is moved over the window
- * meanwhile counts too, and {@link #moved} tells. All in the screen's own pixels. Not part of the mod's behaviour.
+ * the game itself has it where it was moved to. The real one does nothing in the game from {@link #take} on: a window
+ * that comes to the front, or one opened over a pointer that lies there, has it told of moves too, which no hand made,
+ * and a hand would make other pictures. All in the screen's own pixels. Not part of the mod's behaviour.
  */
 final class DevMouse {
-    private double x = Double.NaN;
-    private double y = Double.NaN;
+    private GLFWCursorPosCallback moved;
+    private GLFWMouseButtonCallback pressed;
+    private GLFWScrollCallback turned;
+    private int keptOut;
+
+    /** From now on the game is only told of this mouse. Game thread. */
+    void take() {
+        long w = window().getWindow();
+        // where the real one is moved to is nothing to count: the game puts it in the middle itself
+        moved = theirs(GLFW.glfwSetCursorPosCallback(w, null));
+        pressed = theirs(GLFW.glfwSetMouseButtonCallback(w, (at, button, action, with) -> keptOut++));
+        turned = theirs(GLFW.glfwSetScrollCallback(w, (at, across, up) -> keptOut++));
+    }
+
+    private static <T> T theirs(T callback) {
+        if (callback == null) {
+            throw new IllegalStateException("the game does not listen for the mouse");
+        }
+        return callback;
+    }
+
+    /** How often the real one was pressed, let go of or turned over the window meanwhile. */
+    int keptOut() {
+        return keptOut;
+    }
 
     void move(double toX, double toY) {
         Window window = window();
-        x = toX * window.getScreenWidth() / window.getGuiScaledWidth();
-        y = toY * window.getScreenHeight() / window.getGuiScaledHeight();
-        with(w -> GLFW.glfwSetCursorPosCallback(w, null), GLFW::glfwSetCursorPosCallback,
-                (GLFWCursorPosCallback moved) -> moved.invoke(window.getWindow(), x, y));
+        moved.invoke(window.getWindow(), toX * window.getScreenWidth() / window.getGuiScaledWidth(),
+                toY * window.getScreenHeight() / window.getGuiScaledHeight());
     }
 
     void click(double atX, double atY) {
@@ -40,34 +59,11 @@ final class DevMouse {
 
     void wheel(double atX, double atY, double notches) {
         move(atX, atY);
-        with(w -> GLFW.glfwSetScrollCallback(w, null), GLFW::glfwSetScrollCallback,
-                (GLFWScrollCallback turned) -> turned.invoke(window().getWindow(), 0, notches));
-    }
-
-    /** Whether the game has the mouse elsewhere than it was last put: someone moved the real one. */
-    boolean moved() {
-        var mouse = Minecraft.getInstance().mouseHandler;
-        return !Double.isNaN(x) && (mouse.xpos() != x || mouse.ypos() != y);
+        turned.invoke(window().getWindow(), 0, notches);
     }
 
     private void button(int button, int action) {
-        with(w -> GLFW.glfwSetMouseButtonCallback(w, null), GLFW::glfwSetMouseButtonCallback,
-                (GLFWMouseButtonCallback pressed) -> pressed.invoke(window().getWindow(), button, action, 0));
-    }
-
-    private interface Put<T> {
-        T put(long window, T callback);
-    }
-
-    /** What the window calls, taken out, put back, and called. */
-    private static <T> void with(Function<Long, T> take, Put<T> put, Consumer<T> call) {
-        long window = window().getWindow();
-        T callback = take.apply(window);
-        if (callback == null) {
-            throw new IllegalStateException("the game does not listen for the mouse");
-        }
-        put.put(window, callback);
-        call.accept(callback);
+        pressed.invoke(window().getWindow(), button, action, 0);
     }
 
     private static Window window() {

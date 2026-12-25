@@ -1,10 +1,16 @@
 package io.github.ryukadev.taczspray.dev;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.NativeImage;
 import io.github.ryukadev.taczspray.FinishTable;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.Mode;
+import io.github.ryukadev.taczspray.ReleaseFamily;
+import io.github.ryukadev.taczspray.RulesWire;
+import io.github.ryukadev.taczspray.TaczRelease;
+import io.github.ryukadev.taczspray.UnlockPool;
 import io.github.ryukadev.taczspray.UnlockProjection;
 import io.github.ryukadev.taczspray.UnlockRecord;
 import io.github.ryukadev.taczspray.UnlockStore;
@@ -18,6 +24,7 @@ import io.github.ryukadev.taczspray.client.FinishesScreen;
 import io.github.ryukadev.taczspray.client.ui.Approved;
 import io.github.ryukadev.taczspray.client.ui.Node;
 import io.github.ryukadev.taczspray.client.ui.Route;
+import io.github.ryukadev.taczspray.client.ui.Rules;
 import io.github.ryukadev.taczspray.client.ui.ScreenCounts;
 import io.github.ryukadev.taczspray.client.ui.Sweep;
 import net.minecraft.client.Screenshot;
@@ -28,11 +35,14 @@ import net.minecraft.world.level.GameType;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.UnaryOperator;
 
@@ -42,15 +52,85 @@ import java.util.function.UnaryOperator;
  * keys go in where the game takes them. Not part of the mod's behaviour.
  */
 abstract class ScreenScript extends Script {
+    public static final String PICTURES = "taczspray.dev.screens.pictures";
     /** Ticks after something was pressed: longer than a button that has just come takes no press. */
     protected static final int AFTER_PRESS = 12;
     /** Ticks the server's answer may take, and what is drawn after it. */
-    private static final int PATIENCE = 400;
+    protected static final int PATIENCE = 400;
+    /** Ticks a reel may take to stop and tell what it was. */
+    protected static final int REEL = 400;
+    /** What the ids of the series made here begin with. */
+    private static final String SERIES = "check_";
     protected final DevKeys keys = new DevKeys();
     protected final DevMouse mouse = new DevMouse();
 
+    private final Set<Path> series = new HashSet<>();
+    /** Done as the next frame starts, and where that frame is then photographed to; null for nothing. */
+    private volatile Runnable beforeFrame;
+    private volatile Path frameTo;
+
     protected ScreenScript(String name, int mostMinutes) {
         super(name, mostMinutes);
+    }
+
+    /** What is checked. No real key and no real mouse has a part in it. */
+    protected abstract void check() throws Exception;
+
+    @Override
+    protected final void run() throws Exception {
+        act(() -> {
+            mouse.take();
+            keys.take();
+        });
+        try {
+            check();
+        } finally {
+            for (Path file : series) {
+                Files.deleteIfExists(file);
+            }
+            log("kept out: {} of a real mouse, {} of a real keyboard", mouse.keptOut(), keys.keptOut());
+        }
+    }
+
+    @Override
+    protected void frameStarts(long now) {
+        Runnable work = beforeFrame;
+        beforeFrame = null;
+        if (work != null) {
+            work.run();
+        }
+    }
+
+    @Override
+    protected void frameDrawn() {
+        Path to = frameTo;
+        if (to != null && beforeFrame == null) {
+            shoot(to);
+            frameTo = null;
+        }
+    }
+
+    // --- the pictures
+
+    /** The release the pictures were made for: an older one has fewer guns, and none of the finishes painted by hand. */
+    private static final String PICTURED = "1.2.0";
+
+    protected static boolean asPictured() {
+        return ReleaseFamily.compare(TaczRelease.version(), PICTURED) >= 0;
+    }
+
+    /** The approved pictures; on an older TaCZ with its own guns and looks in them. Once the client knows the server. */
+    protected final Approved.Server approved() throws Exception {
+        Approved.Server pictures = new Approved.Server(Path.of(System.getProperty(PICTURES)));
+        if (asPictured()) {
+            return pictures;
+        }
+        Approved.Server own = on(() -> {
+            RulesWire.Rules rules = ClientUnlocks.rules();
+            return pictures.on(ClientUnlocks.projection().table(), new Rules(rules.rules(), rules.pools()));
+        });
+        log("the pictures are of a later TaCZ: with this one's guns and looks, {}", own.instead());
+        return own;
     }
 
     // --- the player
@@ -273,15 +353,94 @@ abstract class ScreenScript extends Script {
                 || regions != null && regions.waiting() > 0;
     }
 
-    /** The last frame drawn, whole. */
+    /** The last frame drawn, whole, without what the game says in its corner (a recipe unlocked). */
     protected final void photograph(Path to) throws Exception {
+        act(() -> mc.getToasts().clear());
+        ticks(1);
+        act(() -> shoot(to));
+    }
+
+    /** The next frame drawn, with something done right before it that does not last. */
+    protected final void photograph(Path to, Runnable before) throws Exception {
+        act(() -> mc.getToasts().clear());
+        ticks(1);
         act(() -> {
-            try (NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
-                Files.createDirectories(to.getParent());
-                image.writeToFile(to);
-            } catch (IOException e) {
-                throw new java.io.UncheckedIOException(e);
-            }
+            frameTo = to;
+            beforeFrame = before;
         });
+        if (!until(() -> frameTo == null, PATIENCE)) {
+            throw new IllegalStateException("no frame was drawn");
+        }
+    }
+
+    private void shoot(Path to) {
+        try (NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+            Files.createDirectories(to.getParent());
+            image.writeToFile(to);
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    // --- a series to draw from
+
+    /**
+     * The key of a series of these looks, which the server has from now on: a pack's owner writes such a file. A look
+     * comes of it by the grades' weights and, in its grade, by chance.
+     */
+    protected final String series(String id, List<String> looks, int... grades) throws Exception {
+        String key = UnlockPool.seriesKey(SERIES + id);
+        Path file = FinishTables.folder().resolve("series").resolve(SERIES + id + ".json");
+        if (series.add(file)) {
+            JsonObject json = new JsonObject();
+            json.addProperty("v", 1);
+            json.addProperty("name", "Check " + id);
+            JsonArray of = new JsonArray();
+            looks.forEach(of::add);
+            json.add("looks", of);
+            JsonArray weights = new JsonArray();
+            for (int g : grades) {
+                weights.add(g);
+            }
+            json.add("grades", weights);
+            JsonObject price = new JsonObject();
+            price.addProperty("price", 140);
+            price.addProperty("ten_price", 1400);
+            json.add("credits", price);
+            Files.writeString(file, json.toString(), StandardCharsets.UTF_8);
+        } else if (on(() -> ClientUnlocks.rules().pools().all().containsKey(key))) {
+            return key;
+        }
+        reload();
+        if (!until(() -> ClientUnlocks.rules() != null && ClientUnlocks.rules().pools().all().containsKey(key),
+                PATIENCE)) {
+            throw new IllegalStateException("the client knows no pool " + key + ": " + on(() -> ClientUnlocks.rules()
+                    .pools().all().keySet()));
+        }
+        return key;
+    }
+
+    private void reload() throws Exception {
+        server(p -> {
+            p.server.getCommands().performPrefixedCommand(p.server.createCommandSourceStack(), "reload");
+            return null;
+        });
+    }
+
+    /** Takes the series away again: the draw pages have two pools to choose from. */
+    protected final void forgetSeries() throws Exception {
+        if (series.isEmpty()) {
+            return;
+        }
+        for (Path file : series) {
+            Files.deleteIfExists(file);
+        }
+        series.clear();
+        reload();
+        if (!until(() -> ClientUnlocks.rules().pools().all().keySet().stream().noneMatch(k -> k.contains(SERIES)),
+                PATIENCE)) {
+            throw new IllegalStateException("the client still has the pools " + on(() -> ClientUnlocks.rules().pools()
+                    .all().keySet()));
+        }
     }
 }

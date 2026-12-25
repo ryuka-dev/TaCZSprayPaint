@@ -99,7 +99,7 @@ public final class KeysCheck extends ScreenScript {
     }
 
     @Override
-    protected void run() throws Exception {
+    protected void check() throws Exception {
         boolean spray = until(ClientCatalog::known, 400) && on(ClientCatalog::mode) == Mode.SPRAY;
         if (!spray && !unlockMode()) {
             return;
@@ -108,11 +108,10 @@ public final class KeysCheck extends ScreenScript {
         try {
             if (spray) {
                 spray();
-                checks.check("no part of it was the mouse's", mouseEvents == 0 && !on(mouse::moved), mouseEvents
-                        + " events, moved: " + on(mouse::moved));
+                checks.check("no part of it was the mouse's", mouseEvents == 0, mouseEvents + " events");
                 return;
             }
-            Approved.Server pictures = new Approved.Server(Path.of(System.getProperty("taczspray.dev.screens.pictures")));
+            Approved.Server pictures = approved();
             Approved first = pictures.picture("01");
             var uuid = on(() -> mc.player.getUUID());
             act(() -> DevWindow.size(960, 540, 2));
@@ -130,8 +129,7 @@ public final class KeysCheck extends ScreenScript {
             draws();
             held();
             sizes();
-            checks.check("no part of it was the mouse's", mouseEvents == 0 && !on(mouse::moved),
-                    mouseEvents + " events, moved: " + on(mouse::moved));
+            checks.check("no part of it was the mouse's", mouseEvents == 0, mouseEvents + " events");
             onTheMouse();
         } finally {
             HeldKeys.source(null);
@@ -274,7 +272,7 @@ public final class KeysCheck extends ScreenScript {
         boolean told = until(() -> result().state() != null, 40);
         checks.check(what + ": a key passes the show", told, on(() -> result().state()));
         String at = on(this::pointed);
-        checks.check(what + ": the focus is on nothing yet", at == null, at);
+        checks.check(what + ": the focus is on the button to go on", "result:go_on".equals(at), at);
         act(() -> keys.press(GLFW.GLFW_KEY_ENTER));
         ticks(2);
         step(what + ": Enter straight after it does nothing", on(() -> mc.screen instanceof UnlockResultScreen), r -> r);
@@ -285,8 +283,8 @@ public final class KeysCheck extends ScreenScript {
         told("one drawn");
         String gun = on(() -> result().state().gun());
         String look = on(() -> result().state().shown().look());
-        if (gun == null) {
-            log("{} goes on no gun carried: it is not put on any here", look);
+        if (!on(this::canPutOn)) {
+            log("{}: goes on none of the guns, or is on it: it is not put on any here", look);
             pressResult("result:go_on");
             step("one drawn: gone on from", there(), r -> r);
             return;
@@ -302,18 +300,24 @@ public final class KeysCheck extends ScreenScript {
         String look = null;
         for (int k = 9; k >= 0 && gun == null; k--) {
             pressResult("pull:" + k);
-            gun = on(() -> result().state().gun());
+            gun = on(() -> canPutOn() ? result().state().gun() : null);
             look = on(() -> result().state().shown().look());
         }
         String chosenGun = gun;
         String chosen = look;
-        if (checks.check("ten drawn: one of them goes on a gun carried", gun != null, "none")) {
+        if (checks.check("ten drawn: one of them can be put on a gun", gun != null, "none")) {
             pressResult("result:put_on");
             step("ten drawn: one of them put on " + chosenGun + ", the others still there",
                     on(() -> mc.screen instanceof UnlockResultScreen), r -> r.withGun(chosenGun, new UnlockRecord.Look(chosen)));
         }
         pressResult("result:go_on");
         step("ten drawn: back to the screen they were drawn from", there(), r -> r);
+    }
+
+    /** Whether what is shown can be put on a gun: not where it goes on none, nor where it is on it. Game thread. */
+    private boolean canPutOn() {
+        Node n = result().state().scene().node("result:put_on");
+        return n != null && n.enabled();
     }
 
     /** What the focus is on in what was drawn. Game thread. */

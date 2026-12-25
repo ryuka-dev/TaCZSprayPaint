@@ -1,11 +1,16 @@
 package io.github.ryukadev.taczspray.client.ui;
 
+import io.github.ryukadev.taczspray.LookTable;
 import io.github.ryukadev.taczspray.UnlockRecord;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -62,20 +67,9 @@ class ApprovedTest {
                 () -> assertEquals(List.of(), a.asDrawn(Widths.FONT))));
     }
 
-    /** One that nothing leads to: what was unlocked stays previewed, and its note goes with the preview. */
-    private static final String NOWHERE = "06";
-
-    @Test
-    void onlyOnePictureIsNotComeTo() {
-        Approved a = SERVER.picture(NOWHERE);
-        Game game = new Game(a);
-        game.go(a);
-        assertNotNull(a.reached(game.screen), "it is come to now: it belongs with the others");
-    }
-
     @TestFactory
     Stream<DynamicTest> aPictureIsComeToWithTheMouse() {
-        return pictures().filter(a -> a.tabbed() && !a.number().equals(NOWHERE))
+        return pictures().filter(Approved::tabbed)
                 .map(a -> DynamicTest.dynamicTest(a.number() + " " + a.title(), () -> {
                     Game game = new Game(a);
                     game.go(a);
@@ -122,7 +116,31 @@ class ApprovedTest {
     @Test
     void theirOwnServerIsNotAnother() {
         assertEquals(List.of(), SERVER.against(Fixture.LOOKS, Fixture.RULES));
-        assertFalse(SERVER.against(io.github.ryukadev.taczspray.LookTable.NONE, null).isEmpty());
+        assertFalse(SERVER.against(LookTable.NONE, null).isEmpty());
+    }
+
+    @Test
+    void anOlderTaczHasOthersInTheirPlace() {
+        Map<String, String> types = new TreeMap<>(Fixture.LOOKS.typeOf());
+        types.remove("tacz:qbz_191");
+        Map<String, LookTable.Entry> looks = new TreeMap<>();
+        Fixture.LOOKS.looks().forEach((look, e) -> {
+            Set<String> guns = new TreeSet<>(e.guns());
+            guns.remove("tacz:qbz_191");
+            if (!look.equals("amethyst")) {
+                looks.put(look, new LookTable.Entry(guns, e.bound(), e.grade(), e.wearMin(), Map.of()));
+            }
+        });
+        Approved.Server older = SERVER.on(new LookTable(types, looks), Fixture.RULES);
+        String gun = older.instead().get("tacz:qbz_191");
+        String look = older.instead().get("amethyst");
+        assertEquals(2, older.instead().size(), older.instead().toString());
+        assertEquals("rifle", types.get(gun));
+        assertTrue(looks.containsKey(look));
+        assertEquals(List.of("tacz:ak47", "tacz:m1911", "tacz:m870", gun), older.picture("01").carried());
+        assertTrue(older.picture("01").before(Fixture.PLAYER).has(look));
+        assertFalse(older.picture("01").before(Fixture.PLAYER).has("amethyst"));
+        assertEquals(Map.of(), SERVER.on(Fixture.LOOKS, Fixture.RULES).instead());
     }
 
     @TestFactory

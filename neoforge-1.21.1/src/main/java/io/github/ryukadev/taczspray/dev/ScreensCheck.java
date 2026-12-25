@@ -1,8 +1,7 @@
 package io.github.ryukadev.taczspray.dev;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 import io.github.ryukadev.taczspray.item.CanLabel;
+import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTable;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
@@ -10,7 +9,6 @@ import io.github.ryukadev.taczspray.item.ModItems;
 import io.github.ryukadev.taczspray.RulesWire;
 import io.github.ryukadev.taczspray.UnlockPool;
 import io.github.ryukadev.taczspray.UnlockRecord;
-import io.github.ryukadev.taczspray.client.ComposeQueue;
 import io.github.ryukadev.taczspray.client.ClientUnlocks;
 import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.Holder;
@@ -19,30 +17,27 @@ import io.github.ryukadev.taczspray.client.ui.Approved;
 import io.github.ryukadev.taczspray.client.ui.Got;
 import io.github.ryukadev.taczspray.client.ui.Op;
 import io.github.ryukadev.taczspray.client.ui.Rules;
-
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
+import net.minecraft.util.HttpUtil;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.GameType;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.function.Supplier;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * The screens as the approved pictures have them, off unless the game is started with
@@ -61,7 +56,6 @@ import java.util.function.Supplier;
 public final class ScreensCheck extends ScreenScript {
     public static final String PROPERTY = "taczspray.dev.screens";
     /** The folder of the pictures ({@code common/src/test/resources/ui}): they do not ship. */
-    private static final String PICTURES = "taczspray.dev.screens.pictures";
     /** Where the photographs go. */
     private static final String OUT = "taczspray.dev.screens.out";
     private static final int SCALE = 2;
@@ -96,7 +90,7 @@ public final class ScreensCheck extends ScreenScript {
         }
 
         boolean asApproved() {
-            return width == of.width() && language.equals(of.language()) && !unicode;
+            return asPictured() && width == of.width() && language.equals(of.language()) && !unicode;
         }
 
         String name() {
@@ -108,12 +102,17 @@ public final class ScreensCheck extends ScreenScript {
     private static final String TYPE = "rifle";
     private static final String SET = "waves";
     private static final String PAINTED = "sakura";
-    /** Ticks a reel may take to stop and tell what it was. */
-    private static final int REEL = 400;
+    /** Guns that come with parts, among them. Asked for as {@code gun:<id>}. */
+    private static final List<String> OWN_PARTS = List.of("tacz:svd", "tacz:uzi");
+    private static final String GUN = "gun:";
+    /** What else scrolls past on the reel of one look: of grades below the ones the pictures give. */
+    private static final List<String> BESIDE = List.of("sakura", "rust", "celadon");
+    /** ... which come less often than it, so that it is had after a few draws. */
+    private static final int[] GRADES = {20, 20, 100, 100, 100};
+    private static final int DRAWS = 20;
     /** Draws after which the next gives a high grade for sure, with the pictures' rules. */
     private static final int DUE = 89;
 
-    private final Set<Path> written = new HashSet<>();
     private final Path out = Path.of(System.getProperty(OUT, "screenshots/taczspray-screens"));
     private Map<String, String> gunNames = Map.of();
     private String namesIn = "";
@@ -131,15 +130,23 @@ public final class ScreensCheck extends ScreenScript {
     }
 
     @Override
-    protected void run() throws Exception {
+    protected void check() throws Exception {
         if (!unlockMode()) {
             return;
         }
-        Approved.Server pictures = new Approved.Server(Path.of(System.getProperty(PICTURES)));
+        // the pictures are of a server with others on it: in a world of one's own there is less to say
+        act(() -> mc.getSingleplayerServer().publishServer(GameType.CREATIVE, true, HttpUtil.getAvailablePort()));
+        checks.check("the world is open to others", on(() -> mc.getSingleplayerServer().isPublished()), "it is not");
+        Approved.Server pictures = approved();
         List<Shot> shots = new ArrayList<>();
+        List<String> guns = new ArrayList<>();
         for (String s : System.getProperty(PROPERTY).split(",")) {
             for (String each : several(pictures, s)) {
-                shots.add(Shot.parse(pictures, each));
+                if (each.startsWith(GUN)) {
+                    guns.add(each.substring(GUN.length()));
+                } else {
+                    shots.add(Shot.parse(pictures, each));
+                }
             }
         }
         List<String> other = on(() -> {
@@ -152,23 +159,17 @@ public final class ScreensCheck extends ScreenScript {
         String language = on(DevWindow::language);
         int done = 0;
         for (Shot s : shots) {
-            try {
-                one(s);
-            } catch (RuntimeException e) {
-                log("{}: {}", s.name(), e.toString());
-                checks.check(s.name() + ": made", false, e);
-            }
+            made(s.name(), () -> one(s));
             log("{} of {}", ++done, shots.size());
         }
-        for (Path file : written) {
-            Files.deleteIfExists(file);
+        for (String gun : guns) {
+            made(gun, () -> ownParts(pictures, gun));
         }
         act(() -> {
             mc.setScreen(null);
             DevWindow.unicodeFont(false);
             DevWindow.language(language);
         });
-        checks.check("the mouse was left alone", !on(mouse::moved), "a hand on it makes other pictures");
     }
 
     /**
@@ -187,6 +188,9 @@ public final class ScreensCheck extends ScreenScript {
         } else {
             out.add(s);
         }
+        if (which.equals("all")) {
+            OWN_PARTS.forEach(g -> out.add(GUN + g));
+        }
         if (which.equals("batch")) {
             List<String> chinese = pictures.numbers().stream().filter(n -> pictures.picture(n).drawn()
                     && pictures.picture(n).language().equals("zh_cn")).toList();
@@ -200,6 +204,52 @@ public final class ScreensCheck extends ScreenScript {
             SOME.forEach(n -> out.add(n + "@427@zh_cn@unicode"));
         }
         return out;
+    }
+
+    private interface Making {
+        void run() throws Exception;
+    }
+
+    /** One that goes wrong does not keep the others from being made. */
+    private void made(String name, Making one) throws Exception {
+        try {
+            one.run();
+        } catch (RuntimeException e) {
+            log("{}: {}", name, e.toString());
+            checks.check(name + ": made", false, e);
+        }
+    }
+
+    /** No approved picture: a gun nobody carries chosen among the guns, on the stage with the parts it comes with. */
+    private void ownParts(Approved.Server pictures, String gun) throws Exception {
+        if (!DevGuns.exists(gun)) {
+            log("{}: this TaCZ has none", gun);
+            return;
+        }
+        Approved of = pictures.picture("01");
+        var uuid = on(() -> mc.player.getUUID());
+        act(() -> {
+            mc.setScreen(null);
+            DevWindow.unicodeFont(false);
+            if (!DevWindow.language().equals("zh_cn")) {
+                DevWindow.language("zh_cn");
+            }
+            DevWindow.size(960, 540, SCALE);
+        });
+        forgetSeries();
+        player(r -> of.before(uuid), of.carried(), Map.of());
+        open();
+        click("tab:guns");
+        focus("gun:" + gun);
+        ticks(AFTER_PRESS);
+        act(() -> keys.press(GLFW.GLFW_KEY_ENTER));
+        ticks(AFTER_PRESS);
+        checks.check(gun + " chosen among the guns", on(() -> gun.equals(shown().state().last().gun())),
+                on(() -> shown().state().last()));
+        boolean there = pictures();
+        checks.check(gun + ": its pictures are there", there, there ? "" : "still waited for");
+        photograph(out.resolve("gun-" + gun.substring(gun.indexOf(':') + 1) + ".png"));
+        act(() -> mc.setScreen(null));
     }
 
     private void one(Shot s) throws Exception {
@@ -242,12 +292,18 @@ public final class ScreensCheck extends ScreenScript {
         boolean there = pictures();
         List<String> differ = on(() -> s.of().against(shown().state(), mc.font::width));
         report(title + ": laid out as the picture's state is", differ);
+        String drawn = on(() -> Approved.look(shown().scene()));
+        String approved = on(() -> s.of().look(mc.font::width));
+        if (!Objects.equals(drawn, approved)) {
+            log("{}: the gun is drawn with {}, in the picture with {}: what comes of a random choice goes by the player's "
+                    + "own id", title, drawn, approved);
+        }
         if (s.asApproved()) {
             report(title + ": as approved, in the game's font", on(() -> s.of().asDrawn(mc.font::width)));
         }
         report(title + ": nothing outside, nothing on anything else",
                 on(() -> Approved.problems(shown().state(), mc.font::width)));
-        checks.check(title + ": its pictures are there", there, "still waited for");
+        checks.check(title + ": its pictures are there", there, there ? "" : "still waited for");
         ticks(2);
         photograph(out.resolve(s.name() + ".png"));
     }
@@ -258,21 +314,32 @@ public final class ScreensCheck extends ScreenScript {
         Approved of = s.of();
         Got first = of.got().get(0);
         boolean ten = of.page().equals("ten");
-        String pool = ten ? UnlockPool.PLAIN : seriesOf(first.look());
+        List<String> looks = new ArrayList<>(BESIDE);
+        looks.add(first.look());
+        String pool = ten ? UnlockPool.PLAIN : series(first.look(), looks, GRADES);
         var uuid = on(() -> mc.player.getUUID());
-        player(r -> first.pity() && !ten ? of.before(uuid).withPity(pool, DUE) : of.before(uuid), of.carried(),
-                of.painted());
-        if (first.can()) {
-            can(CanLabel.ofSeries(pool.substring(UnlockPool.seriesKey("").length())), of.carried().size());
-        } else {
-            open();
-            names(s.language());
-            click("tab:draw");
-            click("pool:" + pool);
-            click(ten ? "draw:ten" : "draw:one");
+        String not = "";
+        // which look is the server's to say: drawn again until it is the picture's
+        for (int k = 0; k < DRAWS && not != null; k++) {
+            player(r -> first.pity() && !ten ? of.before(uuid).withPity(pool, DUE) : of.before(uuid), of.carried(),
+                    of.painted());
+            if (first.can()) {
+                can(CanLabel.ofSeries(pool.substring(UnlockPool.seriesKey("").length())), of.carried().size());
+            } else {
+                open();
+                names(s.language());
+                click("tab:draw");
+                click("pool:" + pool);
+                click(ten ? "draw:ten" : "draw:one");
+            }
+            if (!until(() -> mc.screen instanceof UnlockResultScreen r && r.state() != null, REEL)) {
+                not = "open is " + on(() -> mc.screen);
+                break;
+            }
+            String look = on(() -> ((UnlockResultScreen) mc.screen).state().shown().look());
+            not = ten || look.equals(first.look()) ? null : look + " again and again";
         }
-        boolean told = until(() -> mc.screen instanceof UnlockResultScreen r && r.state() != null, REEL);
-        if (!checks.check(title + ": come to", told, told ? "" : "open is " + on(() -> mc.screen))) {
+        if (!checks.check(title + ": come to", not == null, not == null ? "" : not)) {
             photograph(out.resolve(s.name() + "-instead.png"));
             return;
         }
@@ -292,61 +359,9 @@ public final class ScreensCheck extends ScreenScript {
         }
         report(title + ": nothing outside, nothing on anything else", on(() -> Approved.problems(
                 ((UnlockResultScreen) mc.screen).state(), mc.font::width)));
-        checks.check(title + ": its pictures are there", there, "still waited for");
+        checks.check(title + ": its pictures are there", there, there ? "" : "still waited for");
         photograph(out.resolve(s.name() + ".png"));
         act(() -> mc.setScreen(null));
-    }
-
-    /** The key of a series that has this look alone, which the server has from now on: a pack's owner writes such a file. */
-    private String seriesOf(String look) throws Exception {
-        String id = "only_" + look;
-        String key = UnlockPool.seriesKey(id);
-        Path file = FinishTables.folder().resolve("series").resolve(id + ".json");
-        if (written.add(file)) {
-            JsonObject json = new JsonObject();
-            json.addProperty("v", 1);
-            json.addProperty("name", "Only " + look);
-            JsonArray looks = new JsonArray();
-            looks.add(look);
-            json.add("looks", looks);
-            JsonObject price = new JsonObject();
-            price.addProperty("price", 140);
-            price.addProperty("ten_price", 1400);
-            json.add("credits", price);
-            Files.writeString(file, json.toString(), StandardCharsets.UTF_8);
-        } else if (on(() -> ClientUnlocks.rules().pools().all().containsKey(key))) {
-            return key;
-        }
-        reload();
-        if (!until(() -> ClientUnlocks.rules() != null && ClientUnlocks.rules().pools().all().containsKey(key), REEL)) {
-            throw new IllegalStateException("the client knows no pool " + key + ": " + on(() -> ClientUnlocks.rules()
-                    .pools().all().keySet()));
-        }
-        return key;
-    }
-
-    private void reload() throws Exception {
-        server(p -> {
-            p.server.getCommands().performPrefixedCommand(p.server.createCommandSourceStack(), "reload");
-            return null;
-        });
-    }
-
-    /** Takes the series away again: the draw pages have two pools to choose from. */
-    private void forgetSeries() throws Exception {
-        if (written.isEmpty()) {
-            return;
-        }
-        for (Path file : written) {
-            Files.deleteIfExists(file);
-        }
-        written.clear();
-        reload();
-        if (!until(() -> ClientUnlocks.rules().pools().all().keySet().stream().noneMatch(k -> k.contains("only_")),
-                REEL)) {
-            throw new IllegalStateException("the client still has the pools " + on(() -> ClientUnlocks.rules().pools()
-                    .all().keySet()));
-        }
     }
 
     /** Uses a can up, in the hand and beside the guns. */
@@ -386,29 +401,53 @@ public final class ScreensCheck extends ScreenScript {
         List<List<List<Op.Run>>> want = on(() -> Approved.tips(shown().state(), mc.font::width, gun, PAINTED));
         act(() -> mc.setScreen(null));
         pictures();
-        ItemStack painted = server(p -> painted(gun, 0.2));
-        lines(title + ", on a gun drawn as its type is set", want.get(0), () -> mc.player.getInventory().getItem(0));
-        lines(title + ", on a painted gun", want.get(1), () -> painted);
-        // one that is being made: another wear than any gun here has, asked for now
-        ItemStack waited = server(p -> painted(gun, 0.8));
-        lines(title + ", on a gun whose finish is being made", want.get(2), () -> {
-            FinishTextures.instance().want(waited, Holder.NONE, ComposeQueue.Rank.SCREEN);
-            return waited;
+        server(p -> {
+            // in creative mode the inventory would be the other screen, with what there is of everything
+            p.setGameMode(GameType.SURVIVAL);
+            p.getInventory().setItem(9, painted(gun, 0.2));
+            p.getInventory().setItem(10, painted(gun, 0.8));
+            p.getInventory().setItem(11, new ItemStack(ModItems.SPRAY_CAN.get()));
+            p.getInventory().setItem(12, new ItemStack(ModItems.SPRAY_CASE.get()));
+            p.inventoryMenu.broadcastChanges();
+            return null;
         });
-        // on a gun nothing goes on: there is none here. The check of guns of other packs has one
-        lines(title + ", on a can", want.get(4), () -> new ItemStack(ModItems.SPRAY_CAN.get()));
-        lines(title + ", on a case", want.get(5), () -> new ItemStack(ModItems.SPRAY_CASE.get()));
+        until(() -> !mc.gameMode.hasInfiniteItems() && mc.player.getInventory().getItem(12).is(ModItems.SPRAY_CASE.get()),
+                PATIENCE);
+        // one that is being made: let go of and asked for right then
+        Runnable making = () -> {
+            Finish finish = FinishTextures.finishOf(mc.player.getInventory().getItem(10), Holder.NONE);
+            FinishTextures.instance().letGo(finish.id());
+            FinishTextures.instance().aheadOnStage(finish);
+        };
         act(() -> mc.setScreen(new InventoryScreen(mc.player)));
         ticks(2);
+        tip(s, title + ", on a gun drawn as its type is set", 0, want.get(0), 1, () -> { });
+        tip(s, title + ", on a painted gun", 9, want.get(1), 2, () -> { });
+        tip(s, title + ", on a gun whose finish is being made", 10, want.get(2), 3, making);
+        // on a gun nothing goes on: there is none here. The check of guns of other packs has one
+        tip(s, title + ", on a can", 11, want.get(4), 4, () -> { });
+        tip(s, title + ", on a case", 12, want.get(5), 5, () -> { });
+        act(() -> mc.setScreen(null));
+    }
+
+    /** The item's lines have these among them, one after another, in these colours; photographed as it is pointed at. */
+    private void tip(Shot s, String what, int slot, List<List<Op.Run>> want, int number, Runnable before)
+            throws Exception {
+        List<List<Op.Run>> got = on(() -> {
+            before.run();
+            return lines(mc.player.getInventory().getItem(slot)).stream().map(ScreensCheck::runs).toList();
+        });
+        checks.check(what, !want.isEmpty() && Collections.indexOfSubList(got, want) == 1, got + ", not " + want);
         act(() -> {
             var screen = (AbstractContainerScreen<?>) mc.screen;
-            Slot slot = screen.getMenu().slots.stream().filter(x -> x.container == mc.player.getInventory()
-                    && x.getContainerSlot() == 0).findFirst().orElseThrow();
-            mouse.move(screen.getGuiLeft() + slot.x + 8, screen.getGuiTop() + slot.y + 8);
+            Slot of = screen.getMenu().slots.stream().filter(x -> x.container == mc.player.getInventory()
+                    && x.getContainerSlot() == slot).findFirst().orElseThrow();
+            mouse.move(screen.getGuiLeft() + of.x + 8, screen.getGuiTop() + of.y + 8);
         });
         ticks(3);
-        photograph(out.resolve(s.name() + ".png"));
-        act(() -> mc.setScreen(null));
+        checks.check(what + ": pointed at", on(() -> mc.screen instanceof InventoryScreen i && i.getSlotUnderMouse()
+                != null && i.getSlotUnderMouse().getItem() == mc.player.getInventory().getItem(slot)), "it is not");
+        photograph(out.resolve(s.name() + "-" + number + ".png"), before);
     }
 
     private static ItemStack painted(String gun, double wear) {
@@ -417,12 +456,8 @@ public final class ScreensCheck extends ScreenScript {
         return stack;
     }
 
-    /** The item's lines have these among them, one after another, in these colours. */
-    private void lines(String what, List<List<Op.Run>> want, Supplier<ItemStack> of) throws Exception {
-        List<List<Op.Run>> got = on(() -> of.get().getTooltipLines(Item.TooltipContext.of(mc.level), mc.player,
-                TooltipFlag.NORMAL).stream()
-                .map(ScreensCheck::runs).toList());
-        checks.check(what, !want.isEmpty() && Collections.indexOfSubList(got, want) == 1, got + ", not " + want);
+    private List<Component> lines(ItemStack stack) {
+        return stack.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.NORMAL);
     }
 
     private static List<Op.Run> runs(Component line) {

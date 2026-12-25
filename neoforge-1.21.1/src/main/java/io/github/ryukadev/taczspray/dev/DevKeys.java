@@ -11,10 +11,28 @@ import java.util.TreeSet;
  * Keys pressed without a keyboard, for development checks: each goes in where the game takes what its window tells it,
  * so that whatever stands between the keyboard and a screen (the keys the game itself answers to, the mod's own, the
  * loader's events, a key held down) has its part as with a player's. GLFW does not know of them: what is down is here
- * for whoever has to ask ({@link #isDown}). Not part of the mod's behaviour.
+ * for whoever has to ask ({@link #isDown}). The real keyboard does nothing in the game from {@link #take} on. Not part
+ * of the mod's behaviour.
  */
 final class DevKeys {
     private final Set<Integer> down = new TreeSet<>();
+    private GLFWCharModsCallback typed;
+    private int keptOut;
+
+    /** From now on the game is only told of these keys. Game thread. */
+    void take() {
+        GLFW.glfwSetKeyCallback(window(), (at, key, scancode, action, with) -> keptOut++);
+        // the game keeps no way in for a letter but the one it gave the window
+        typed = GLFW.glfwSetCharModsCallback(window(), null);
+        if (typed == null) {
+            throw new IllegalStateException("the game does not listen for letters");
+        }
+    }
+
+    /** How often a real key was pressed or let go of over the window meanwhile. */
+    int keptOut() {
+        return keptOut;
+    }
 
     boolean isDown(int key) {
         return down.contains(key);
@@ -52,20 +70,13 @@ final class DevKeys {
 
     /** Letters, digits and spaces typed: each key's press and the letter it writes, as a keyboard has both. */
     void type(String text) {
-        long window = window();
         for (char c : text.toCharArray()) {
             int key = Character.toUpperCase(c);
             if (!(key >= 'A' && key <= 'Z' || key >= '0' && key <= '9' || key == ' ')) {
                 throw new IllegalArgumentException("no key known for " + c);
             }
             down(key);
-            // the game keeps no way in for a letter but the one it gave the window
-            GLFWCharModsCallback typed = GLFW.glfwSetCharModsCallback(window, null);
-            if (typed == null) {
-                throw new IllegalStateException("the game does not listen for letters");
-            }
-            GLFW.glfwSetCharModsCallback(window, typed);
-            typed.invoke(window, c, modifiers());
+            typed.invoke(window(), c, modifiers());
             up(key);
         }
     }

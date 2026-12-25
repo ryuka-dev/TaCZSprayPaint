@@ -1237,7 +1237,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
      *
      * @return false when only drawing the gun tells which texture it is drawn with
      */
-    boolean aheadOnStage(Finish finish) {
+    public boolean aheadOnStage(Finish finish) {
         asking = Rank.SCREEN;
         askingDistanceSq = 0;
         Optional<Read> read;

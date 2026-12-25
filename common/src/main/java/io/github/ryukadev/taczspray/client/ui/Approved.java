@@ -37,6 +37,8 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -51,19 +53,65 @@ import java.util.stream.Stream;
  * and sentences, which the pictures have their own of.
  */
 public final class Approved {
+    private static final Pattern NAME = Pattern.compile("\"([a-z0-9_.-]+(?::[a-z0-9_/.-]+)?)\"");
+
     /** The server the pictures are of. */
     public static final class Server {
         private final Path dir;
         private final JsonObject json;
         private final LookTable looks;
         private final Rules rules;
+        /** What stands in the pictures for names this server has none of. */
+        private final Map<String, String> instead;
 
         /** @param dir the folder of the pictures. @throws UncheckedIOException when it does not read */
         public Server(Path dir) {
             this.dir = dir;
+            this.instead = Map.of();
             this.json = read("table.json");
             this.looks = looks(json);
             this.rules = rules(json);
+        }
+
+        private Server(Server of, LookTable looks, Rules rules, Map<String, String> instead) {
+            this.dir = of.dir;
+            this.json = of.json;
+            this.looks = looks;
+            this.rules = rules;
+            this.instead = instead;
+        }
+
+        /**
+         * The same players on a server with other guns and other looks, that of another TaCZ: where it has none of a
+         * name, another of the same kind stands for it. Nothing of these was approved ({@link Approved#asDrawn}): they
+         * are what the screens are to make of such a player.
+         */
+        public Server on(LookTable table, Rules rules) {
+            Set<String> named = new TreeSet<>();
+            for (String n : numbers()) {
+                JsonObject picture = read(n + ".json");
+                picture.remove("ops");
+                Matcher m = NAME.matcher(picture.toString());
+                while (m.find()) {
+                    named.add(m.group(1));
+                }
+            }
+            Map<String, String> instead = new TreeMap<>();
+            for (String one : named) {
+                String type = looks.typeOf().get(one);
+                Stream<String> others = type != null && !table.typeOf().containsKey(one)
+                        ? table.typeOf().keySet().stream().filter(g -> table.typeOf().get(g).equals(type))
+                        : looks.looks().containsKey(one) && !table.looks().containsKey(one)
+                        ? table.looks().keySet().stream() : Stream.empty();
+                others.filter(o -> !named.contains(o) && !instead.containsValue(o)).sorted().findFirst()
+                        .ifPresent(o -> instead.put(one, o));
+            }
+            return new Server(this, table, rules, instead);
+        }
+
+        /** What stands for what in these pictures. */
+        public Map<String, String> instead() {
+            return instead;
         }
 
         /** The pictures' numbers, in order. */
@@ -128,8 +176,11 @@ public final class Approved {
 
         private JsonObject read(String file) {
             try {
-                return JsonParser.parseString(Files.readString(dir.resolve(file), StandardCharsets.UTF_8))
-                        .getAsJsonObject();
+                String text = Files.readString(dir.resolve(file), StandardCharsets.UTF_8);
+                for (Map.Entry<String, String> e : instead.entrySet()) {
+                    text = text.replace('"' + e.getKey() + '"', '"' + e.getValue() + '"');
+                }
+                return JsonParser.parseString(text).getAsJsonObject();
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
@@ -387,15 +438,16 @@ public final class Approved {
         if (!Objects.equals(now.preview(), want.preview())) {
             return want.preview() == null ? press(s, Act.Kind.LEAVE_PREVIEW) : preview(s, want.preview());
         }
+        int scroll = s.scene().clamp(scroll());
+        if (s.scroll() != scroll) {
+            return wheel(s, scroll);
+        }
+        // the page is not scrolled under a box
         if (want.box() instanceof Ui.Box.Unlock) {
             return press(s, Act.Kind.ASK_LOOK);
         }
         if (want.box() instanceof Ui.Box.Trade) {
             return press(s, Act.Kind.ASK_CREDITS);
-        }
-        int scroll = s.scene().clamp(scroll());
-        if (s.scroll() != scroll) {
-            return wheel(s, scroll);
         }
         if (!Objects.equals(now.hover(), want.hover())) {
             Node on = s.scene().node(want.hover());
@@ -409,7 +461,9 @@ public final class Approved {
     @Nullable
     public String reached(ScreenState s) {
         Ui want = ui(s.ui().gun());
-        return want.equals(s.ui()) ? null : s.ui() + ", not " + want;
+        int scroll = s.scene().clamp(scroll());
+        return !want.equals(s.ui()) ? s.ui() + ", not " + want
+                : s.scroll() != scroll ? "scrolled to " + s.scroll() + ", not " + scroll : null;
     }
 
     @Nullable
@@ -480,7 +534,7 @@ public final class Approved {
 
     /**
      * {@link #against(ScreenState, Metrics)} for what a draw gave. Of ten, which are the server's to say, only where
-     * everything is: its buttons, and which of them is on the gun.
+     * everything is: its buttons, and which of them is on the gun. It is the picture's gun where that takes the look.
      */
     public List<String> against(ResultState s, Metrics font) {
         Facts facts = in(s.facts());
@@ -489,8 +543,9 @@ public final class Approved {
             return differences(ResultScenes.reveal(facts, wrap, got().get(0), gun()), s.scene());
         }
         List<String> out = new ArrayList<>();
-        differences(out, "button", places(ResultScenes.ten(facts, wrap, got(), picked(), gun())), places(s.scene()));
-        differ(out, "gun", gun(), s.gun());
+        String gun = facts.table().on(s.shown().look(), gun()) ? gun() : s.gun();
+        differences(out, "button", places(ResultScenes.ten(facts, wrap, got(), picked(), gun)), places(s.scene()));
+        differ(out, "gun", gun, s.gun());
         differ(out, "on the gun", s.shown().look(), s.scene().stage() == null || s.scene().stage().pick() == null ? null
                 : s.scene().stage().pick().look());
         return out;
@@ -501,10 +556,13 @@ public final class Approved {
                 .toList();
     }
 
-    /** The picture's player on the game's client: in its language, window and words. */
+    /**
+     * The picture's player on the game's client: in its language, window and words. With others on the server, and cans
+     * not crafted, whatever the game has: that is what was approved, and what is left out for another reason shows.
+     */
     private Facts in(Facts game) {
         return facts(game.language(), game.width(), game.height(), game.player(), game.view() == null ? 0
-                : game.view().round(), game.words(), game.types(), game.alone(), game.craft());
+                : game.view().round(), game.words(), game.types(), false, false);
     }
 
     /**
@@ -629,6 +687,18 @@ public final class Approved {
         differ(out, "gun shown", staged(want), staged(got));
         differ(out, "focus at first", want.focus(), got.focus());
         return out;
+    }
+
+    /** The look the gun is drawn with in the picture; null for none. */
+    @Nullable
+    public String look(Metrics font) {
+        return look(scene(font));
+    }
+
+    /** ... and on an open screen. */
+    @Nullable
+    public static String look(@Nullable Scene of) {
+        return of == null || of.stage() == null || of.stage().pick() == null ? null : of.stage().pick().look();
     }
 
     /** The wear a look starts at on a gun and the finish's name are the server's own, and not in the pictures. */
