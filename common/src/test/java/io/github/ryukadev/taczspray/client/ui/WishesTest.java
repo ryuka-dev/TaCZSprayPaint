@@ -122,6 +122,36 @@ class WishesTest {
         assertFalse(wishes.pending(Whole.FAVORITES));
     }
 
+    /** The same: a gun pack may give a gun any id, and one no record can hold would be waited for in vain. */
+    @Test
+    void whatTheServerWouldNotReadIsRefusedHereAndHoldsNothingUp() {
+        String gun = "somepack:" + "g".repeat(129);
+        String type = "t".repeat(65);
+        wishes.choose(UnlockWire.Layer.GUN, gun, look("gold"));
+        wishes.choose(UnlockWire.Layer.TYPE, type, look("gold"));
+        wishes.favorite("No Look", true);
+        wishes.choose(UnlockWire.Layer.GUN, AK, look("gold"));
+        UnlockWire.Request q = next(0, NONE);
+        assertEquals(new UnlockWire.Choose(1, UnlockWire.Layer.GUN, AK, look("gold")), q);
+        UnlockWire.decodeRequest(UnlockWire.encode(q));
+        assertEquals(new Wishes.Outcome(new Layered(UnlockWire.Layer.GUN, gun), UnlockWire.Status.REFUSED,
+                RequestCheck.Reason.NO_GUN.key()), wishes.take());
+        assertEquals(new Wishes.Outcome(new Layered(UnlockWire.Layer.TYPE, type), UnlockWire.Status.REFUSED,
+                RequestCheck.Reason.NO_TYPE.key()), wishes.take());
+        assertEquals(new Wishes.Outcome(Whole.FAVORITES, UnlockWire.Status.REFUSED,
+                RequestCheck.Reason.NOT_HERE.key()), wishes.take());
+        assertNull(wishes.take());
+        assertFalse(wishes.pending(new Layered(UnlockWire.Layer.GUN, gun)));
+        // the longest that can be held is asked for
+        String longest = "p".repeat(64) + ":" + "g".repeat(128);
+        wishes.choose(UnlockWire.Layer.TYPE, "t".repeat(64), look("gold"));
+        wishes.choose(UnlockWire.Layer.GUN, longest, look("gold"));
+        answer(q, UnlockWire.Status.DONE, "", 0);
+        UnlockWire.decodeRequest(UnlockWire.encode(next(0, NONE)));
+        wishes.answered(2, null, 0);
+        UnlockWire.decodeRequest(UnlockWire.encode(next(0, NONE)));
+    }
+
     /** The server does not read a longer list, and answers nothing it does not read: it would be waited for in vain. */
     @Test
     void moreFavouritesThanARecordHoldsAreRefusedHere() {
