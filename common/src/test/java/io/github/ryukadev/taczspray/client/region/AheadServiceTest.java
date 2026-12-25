@@ -755,9 +755,15 @@ class AheadServiceTest {
         afterLooks();
         assertEquals(1, s.aheadStats().threads());
         assertEquals(0, s.aheadStats().skipped());
-        gen.endless.clear();
+        gen.endless.remove("m4a1");
+        gen.endless.add("m16a1");
         gen.most.set(0);
         open(s, "ak47", "m4a1", "m16a1");
+        await("the next is begun", () -> s.aheadStats().made() == 1 && gen.begun.size() == 3);
+        s.ahead(wishes("ak47", "m4a1", "m16a1"));
+        afterLooks();
+        assertEquals(1, s.aheadStats().threads());
+        gen.endless.clear();
         over(s);
         assertEquals(1, gen.most.get());
         assertEquals(1, gen.begun("m4a1"));
