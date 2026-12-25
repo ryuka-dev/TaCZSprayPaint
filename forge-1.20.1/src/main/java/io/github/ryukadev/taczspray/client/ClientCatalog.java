@@ -74,6 +74,8 @@ public final class ClientCatalog {
         wear = message.wear();
         if (mode == Mode.SPRAY) {
             ClientUnlocks.sprayMode();
+        } else {
+            ScreensAhead.begin();
         }
         // a server in spray mode has no rules of unlock mode, whatever it sent
         ClientUnlocks.catalog(message.table(), mode == Mode.UNLOCK ? message.rules() : new byte[0]);
