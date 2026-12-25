@@ -140,7 +140,7 @@ final class LookResolver {
      * alone), without making a new id and text for it on every drawing.
      */
     @Nullable
-    private static String gunId(ItemStack gun) {
+    static String gunId(ItemStack gun) {
         String held = held(gun, GUN_ID);
         if (held == null) {
             return FinishTables.gunId(gun);

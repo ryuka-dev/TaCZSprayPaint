@@ -11,6 +11,7 @@ import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.ShippedPaintings;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.WearDisplay;
+import io.github.ryukadev.taczspray.client.ui.ScreenCounts;
 import io.github.ryukadev.taczspray.net.CatalogMessage;
 import io.github.ryukadev.taczspray.net.CustomLookMessage;
 import io.github.ryukadev.taczspray.net.PicturePartMessage;
@@ -27,8 +28,10 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -57,6 +60,8 @@ public final class ClientCatalog {
     private static final Map<String, ResourceLocation[]> icons = new HashMap<>();
     /** Those of the mod's own painted finishes, made when first shown; they outlast a server. */
     private static final Map<String, ResourceLocation[]> shippedIcons = new HashMap<>();
+    /** Those of them that were asked for an icon and have none. */
+    private static final Set<String> without = new HashSet<>();
     private static final AtomicBoolean READ_AHEAD = new AtomicBoolean();
 
     private ClientCatalog() {
@@ -304,6 +309,26 @@ public final class ClientCatalog {
             return new Preview(icon, frames, pattern, false);
         }
         return new Preview(null, null, pattern, known.picture() != null);
+    }
+
+    /**
+     * {@link #preview} of one of the mod's own painted finishes, for a screen that shows many: its textures are made
+     * within what a frame may make ({@link ScreenCounts#take}), and its folder is never read here. Null until it can be
+     * shown.
+     */
+    @Nullable
+    static Preview painted(String look) {
+        if (!shippedIcons.containsKey(look) && !shipped.containsKey(look)) {
+            ShippedPaintings all = Paintings.shipped();
+            if (without.contains(look) && !all.read(look) || !ScreenCounts.take()) {
+                return null;
+            }
+            if (!without.contains(look) && all.icon(look).isEmpty()) {
+                without.add(look);
+                return null;
+            }
+        }
+        return preview("", look);
     }
 
     static String language() {

@@ -9,9 +9,10 @@ import java.util.Map;
  * Texts broken into lines, or cut to one. The game's own wrapping breaks a Chinese sentence at the first space in it
  * and leaves half a line empty, and lets a line begin with a comma; here Chinese and Japanese break between any two
  * characters, everything else (Korean too) between words, a closing mark stays with what it closes, and a name in
- * corner brackets is kept whole while it takes no more than half a line. A word longer than a line is broken, with a
- * hyphen where the script uses one. Thai has no spaces, so a sentence of it is such a word: it is broken between
- * syllables' letters, never inside one, and gets no hyphen.
+ * corner brackets is kept whole while it takes no more than half a line. The space French puts inside its quotes and
+ * before a colon is no place to break at. A word longer than a line is broken, with a hyphen where the script uses one.
+ * Thai has no spaces, so a sentence of it is such a word: it is broken between syllables' letters, never inside one,
+ * and gets no hyphen.
  *
  * <p>Answers are kept (the last {@value #KEPT}); {@link #forget} when the language or the font changes.
  */
@@ -151,7 +152,7 @@ public final class Wrap {
         for (int i = 0; i < text.length(); ) {
             int c = text.codePointAt(i);
             i += Character.charCount(c);
-            boolean apart = c == ' ' || c >= WIDE && !hangul(c) && !(korean && mark(c));
+            boolean apart = c == ' ' && !held(text, i - 1) || c >= WIDE && !hangul(c) && !(korean && mark(c));
             if (!apart) {
                 word.appendCodePoint(c);
                 continue;
@@ -173,6 +174,12 @@ public final class Wrap {
             out.add(word.toString());
         }
         return names(out, width);
+    }
+
+    /** Whether the space there belongs to a mark: French has one inside its quotes and before {@code : ; ! ?}. */
+    private static boolean held(String text, int space) {
+        return space > 0 && (text.charAt(space - 1) == '\u00AB'
+                || space + 1 < text.length() && ":;!?\u00BB".indexOf(text.charAt(space + 1)) >= 0);
     }
 
     private static boolean mark(int c) {

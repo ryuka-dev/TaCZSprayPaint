@@ -24,6 +24,7 @@ import io.github.ryukadev.taczspray.PaintableGuns;
 import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.TenPull;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
+import io.github.ryukadev.taczspray.client.UnlockTips;
 import io.github.ryukadev.taczspray.dev.DevKit;
 import io.github.ryukadev.taczspray.net.ChoiceMessage;
 import io.github.ryukadev.taczspray.net.Network;
@@ -225,15 +226,14 @@ public final class SprayCanItem extends PaintingItem {
         };
     }
 
-    @Override
-    protected String descriptionKey() {
-        return super.descriptionKey() + (ClientCatalog.mode() == Mode.UNLOCK ? "_unlock" : "");
-    }
-
     /** The series or the finish a labelled can gives. Client only (tooltips), with the names the server sent. */
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        super.appendHoverText(stack, level, tooltip, flag);
+        if (ClientCatalog.mode() == Mode.UNLOCK) {
+            tooltip.addAll(UnlockTips.can(rolls > 1));
+        } else {
+            super.appendHoverText(stack, level, tooltip, flag);
+        }
         CanLabel.of(stack).ifPresentOrElse(l -> {
             if (l.series() != null) {
                 tooltip.add(Component.translatable("taczspray.tooltip.series", ClientCatalog.seriesName(l.series()))

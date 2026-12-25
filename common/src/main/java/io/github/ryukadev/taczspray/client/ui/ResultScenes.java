@@ -78,18 +78,31 @@ public final class ResultScenes {
      * @param gun    the gun that one is shown on; null when there is none it goes on
      */
     public static Scene ten(Facts facts, Wrap wrap, List<Got> got, int picked, @Nullable String gun) {
+        return ten(facts, wrap, got, got.size(), picked, gun);
+    }
+
+    /**
+     * The ten as they turn over one after another, where they then stay: only the first {@code turned} are seen, and
+     * nothing says what the others are, how many of them are new or what they gave back. Nothing in it can be pressed.
+     */
+    public static Scene turning(Facts facts, Wrap wrap, List<Got> got, int turned) {
+        return ten(facts, wrap, got, Math.min(turned, got.size() - 1), 0, null);
+    }
+
+    private static Scene ten(Facts facts, Wrap wrap, List<Got> got, int turned, int picked, @Nullable String gun) {
+        boolean all = turned == got.size();
         Pen pen = new Pen(facts, wrap);
         int middle = Math.floorDiv(pen.width, 2);
         int wide = Math.min(72, (pen.width - 40) / 5);
         int gap = 6;
         int high = 34;
         int row = high + 24;
-        int all = 5 * wide + 4 * gap;
-        float x0 = middle - Math.floorDiv(all, 2);
+        int across = 5 * wide + 4 * gap;
+        float x0 = middle - Math.floorDiv(across, 2);
         int height = 14 + 2 * row + 4 + 74 + 20;
         int top = Math.max(4, Math.floorDiv(pen.height - height, 2));
         pen.fill(0, 0, pen.width, pen.height, Pages.WORLD);
-        pen.fill(Math.max(0, x0 - 10), Math.max(0, top - 8), Math.min(pen.width, x0 + all + 10),
+        pen.fill(Math.max(0, x0 - 10), Math.max(0, top - 8), Math.min(pen.width, x0 + across + 10),
                 Math.min(pen.height, top + height + 8), 0xA008080A);
         long fresh = got.stream().filter(Got::fresh).count();
         long back = got.stream().mapToLong(Got::pigment).sum();
@@ -100,21 +113,35 @@ public final class ResultScenes {
             sums.add(Pen.run("  " + pen.say(Texts.TEN_BACK, pigment), Tone.SUB));
             sums.add(Pen.run(pen.amount(back), Tone.GOLD));
         }
-        pen.text(pen.wrap.fit(pen.say(Texts.TEN), all - pen.width(sums) - 6), x0, top, Tone.WHITE);
-        pen.right(sums, x0 + all, top);
+        pen.text(pen.wrap.fit(pen.say(Texts.TEN), across - pen.width(sums) - 6), x0, top, Tone.WHITE);
+        if (all) {
+            pen.right(sums, x0 + across, top);
+        }
         int y = top + 14;
         for (int i = 0; i < got.size(); i++) {
-            pull(pen, got.get(i), i, got.size(), i == picked, x0 + i % 5 * (wide + gap), y + i / 5 * row, wide, high);
+            float x = x0 + i % 5 * (wide + gap);
+            if (i < turned) {
+                pull(pen, got.get(i), i, got.size(), all && i == picked, x, y + i / 5 * row, wide, high);
+            } else {
+                pen.fill(x - 1, y + i / 5 * row - 1, x + wide + 1, y + i / 5 * row + high + 1, Tone.BLACK);
+                pen.fill(x, y + i / 5 * row, x + wide, y + i / 5 * row + high, Tone.PLAIN_CELL);
+                pen.centred("?", x + wide / 2f, y + i / 5 * row + (high - 8) / 2, Tone.HINT);
+            }
         }
         y += 2 * row + 4;
-        Got on = got.get(picked);
         int half = Math.min(300, pen.width - 24) / 2;
+        if (!all) {
+            pen.fill(middle - half - 2, y - 2, middle + half + 2, y + 66, Tone.STAGE_EDGE);
+            pen.fill(middle - half, y, middle + half, y + 64, Tone.STAGE);
+            pen.centred(pen.wrap.fit(pen.say(Texts.TURN_ALL), 2 * half - 12), middle, y + 28, Tone.HINT);
+            return pen.scene();
+        }
+        Got on = got.get(picked);
         pen.fill(middle - half - 2, y - 2, middle + half + 2, y + 66, Tone.solid(Tone.grade(on.grade())));
         pen.fill(middle - half, y, middle + half, y + 64, Tone.STAGE);
         if (gun != null) {
             pen.gun(middle - 90, y + 6, middle + 90, y + 58);
-            pen.stage(new Scene.Stage(gun, new LookPick.Pick(on.look(), facts.table().id(on.look(), gun), on.grade(),
-                    facts.table().wearMin(on.look(), gun)), false));
+            pen.stage(stage(facts, on, gun));
         }
         int inside = 2 * half - 12;
         pen.text(pen.wrap.fit(pen.look(on.look()), inside), middle - half + 6, y + 6, Tone.WHITE);
@@ -124,6 +151,12 @@ public final class ResultScenes {
         }
         buttons(pen, on, gun, middle, y + 74, pen.say(Texts.DONE));
         return pen.scene();
+    }
+
+    /** What is shown on a stage: a gun with what was got. */
+    public static Scene.Stage stage(Facts facts, Got got, String gun) {
+        return new Scene.Stage(gun, new LookPick.Pick(got.look(), facts.table().id(got.look(), gun), got.grade(),
+                facts.table().wearMin(got.look(), gun)), false);
     }
 
     private static void pull(Pen pen, Got got, int i, int of, boolean picked, float x, float y, int wide, int high) {

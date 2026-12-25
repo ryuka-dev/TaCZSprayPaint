@@ -161,7 +161,8 @@ final class DrawPage {
         String credits = pen.facts.creditsName();
         String per = pen.say(Texts.PER, credits, price);
         pen.text(cut, x + 34, y + 4, Tone.WHITE);
-        pen.text(Amounts.first(pen, left - 36, per, credits + " " + price, price), x + 34, y + 15, Tone.HINT);
+        pen.text(Amounts.first(pen, left - 36, per, pen.say(Texts.PRICE_SHORT, price, credits), price), x + 34, y + 15,
+                Tone.HINT);
         Pen.Making node = pen.node(POOL + key, Node.Group.LEFT, Node.Role.CELL, x, y, left, POOL_HIGH).says(name, per)
                 .picked(picked);
         if (!cut.equals(name)) {
@@ -253,8 +254,13 @@ final class DrawPage {
     }
 
     private String bare(String key, long amount) {
-        String whole = pen.say(key, "", pen.amount(amount)).replace("  ", " ");
-        return Amounts.first(pen, left - 8, whole, pen.say(key, "", Amounts.brief(amount)).replace("  ", " "));
+        return Amounts.first(pen, left - 8, bare(pen.say(key, "", pen.amount(amount))),
+                bare(pen.say(key, "", Amounts.brief(amount))));
+    }
+
+    /** Without the spaces that stood around the name left out, which may have been the last word. */
+    private static String bare(String label) {
+        return label.replace("  ", " ").strip();
     }
 
     private void drawButton(String key, String label, float y, long price, int draws, long missing) {

@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.client.ui;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,12 +15,12 @@ public final class Tips {
     /**
      * On a gun: what it is drawn with, and by which setting.
      *
+     * @param painted the look on this very gun; null for none
      * @param ready whether the finish can be drawn yet
      */
-    public static List<List<Op.Run>> gun(Facts facts, Wrap wrap, String gun, boolean ready) {
+    public static List<List<Op.Run>> gun(Facts facts, Wrap wrap, String gun, @Nullable String painted, boolean ready) {
         Pen pen = new Pen(facts, wrap);
         List<List<Op.Run>> out = new ArrayList<>();
-        String painted = facts.painted().get(gun);
         if (painted != null) {
             out.add(look(pen, painted, ready));
             if (ready) {

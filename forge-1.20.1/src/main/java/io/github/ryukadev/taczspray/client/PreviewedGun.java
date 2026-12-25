@@ -20,11 +20,20 @@ public final class PreviewedGun {
     private final ItemStack gun;
     private final Optional<Finish> finish;
     private final boolean named;
+    @Nullable
+    private final String mounted;
 
     private PreviewedGun(ItemStack gun, Optional<Finish> finish, boolean named) {
         this.gun = gun;
         this.finish = finish;
         this.named = named;
+        this.mounted = GunModel.mounted(gun);
+    }
+
+    /** The gun as it is, with the paint on it. */
+    static PreviewedGun painted(ItemStack gun) {
+        ItemStack copy = gun.copy();
+        return new PreviewedGun(copy, Optional.ofNullable(FinishTextures.finishOf(copy, Holder.NONE)), true);
     }
 
     /**
@@ -75,8 +84,23 @@ public final class PreviewedGun {
         return LookResolver.shownAs(gun, finish, () -> FinishTextures.instance().state(gun, Holder.NONE));
     }
 
-    /** {@link GunModel#draw(GuiGraphics, ItemStack, float, float, float, float, float, float)} of it. */
+    /** Whether no finish at all goes on this gun here ({@link PackGuns#unsupported}). */
+    boolean refused() {
+        return PackGuns.unsupported(gun);
+    }
+
+    /**
+     * Asks for what {@link #draw} draws it with, for a screen that shows something else until that is ready; asked again
+     * for as long as it is not.
+     *
+     * @return false when only drawing it tells what that is
+     */
+    boolean ask() {
+        return finish.isEmpty() || FinishTextures.instance().aheadOnStage(finish.get());
+    }
+
+    /** {@link GunModel#drawNear} of it. */
     boolean draw(GuiGraphics g, float x, float y, float w, float h, float yaw, float lean) {
-        return LookResolver.shownAs(gun, finish, () -> GunModel.draw(g, gun, x, y, w, h, yaw, lean));
+        return LookResolver.shownAs(gun, finish, () -> GunModel.drawNear(g, gun, mounted, x, y, w, h, yaw, lean));
     }
 }

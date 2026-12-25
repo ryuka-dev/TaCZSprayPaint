@@ -3,11 +3,13 @@ package io.github.ryukadev.taczspray.client.ui;
 import io.github.ryukadev.taczspray.LookPick;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -20,14 +22,14 @@ class SceneWidthTest {
 
     @Test
     void everyLanguageFits() {
-        Map<String, Integer> lacking = Languages.lacking();
         Set<String> tried = new TreeSet<>();
+        Widths.FONT.unknown.clear();
         for (String number : Fixture.numbers()) {
             Fixture f = Fixture.read(number);
             if (f.scene() == null) {
                 continue;
             }
-            for (Map.Entry<String, Words> words : Languages.words(f, lacking).entrySet()) {
+            for (Map.Entry<String, Words> words : Languages.words(f).entrySet()) {
                 tried.add(words.getKey());
                 for (int[] size : SIZES) {
                     Fixture as = f.as(words.getValue(), size[0], size[1]);
@@ -35,10 +37,67 @@ class SceneWidthTest {
                 }
             }
         }
-        System.out.println("laid out in " + tried + "; keys not in the language files yet: " + lacking);
-        System.out.println("characters without a width of their own: " + Widths.FONT.unknown);
         assertEquals(Languages.all(), tried);
+        assertEquals(Set.of(), Widths.FONT.unknown, "how wide the game's font draws these is not in ui/widths.json");
         assertEquals("", String.join("\n", problems));
+    }
+
+    /** What a cell says under its look has the cell's width alone, and few of the pictures' looks have it. */
+    @Test
+    void whatACellSaysFitsIt() {
+        Fixture f = Fixture.read("01");
+        for (Map.Entry<String, Words> words : Languages.words(f).entrySet()) {
+            for (int[] size : SIZES) {
+                Fixture as = f.as(words.getValue(), size[0], size[1]);
+                float cell = (float) as.scene().nodes().stream().filter(n -> n.key().startsWith(LooksPage.CELL))
+                        .mapToDouble(Node::w).min().orElseThrow();
+                // the strip across a look keeps two pixels at both ends
+                Map.of(Texts.DRAW_ONLY, 0, Texts.CAN_ONLY, 0, Texts.NOT_HERE, 4).forEach((key, less) -> {
+                    String says = words.getValue().say(key);
+                    if (as.wrap.width(says) > cell - less) {
+                        problems.add(words.getKey() + " " + size[0] + ": wider than the " + (cell - less)
+                                + " of a cell: " + says);
+                    }
+                });
+            }
+        }
+        assertEquals("", String.join("\n", problems));
+    }
+
+    /** A language may have the currency's name last: where that is left out, nothing is left of it. */
+    @Test
+    void aButtonWithoutTheCurrencyEndsWithItsNumber() {
+        Fixture f = Fixture.read("07");
+        Words last = saying(f, Set.of(Texts.DRAW_TEN, Texts.DRAW_ONE), with -> (with[0].equals("") ? ""
+                : "more than there is room for on any button ") + with[1] + " " + with[0]);
+        List<String> labels = f.as(last, 427, 240).scene().under().stream().filter(Op.Button.class::isInstance)
+                .map(b -> ((Op.Button) b).label()).filter(l -> l.matches("[\\d., ]+")).toList();
+        assertEquals(2, labels.size());
+        labels.forEach(l -> assertEquals(l.strip(), l));
+    }
+
+    /** The amount's label goes above its field where it does not fit beside it: the box is higher by those lines. */
+    @Test
+    void theBoxIsAsHighAsItsLabelTakes() {
+        Fixture f = Fixture.read("29");
+        String label = "So many of the points that duplicates gave are to be exchanged";
+        Op.Fill plain = box(f.as(saying(f, Set.of(Texts.AMOUNT), with -> "N"), 320, 240).scene());
+        Op.Fill higher = box(f.as(saying(f, Set.of(Texts.AMOUNT), with -> label), 320, 240).scene());
+        int lines = f.wrap.wrap(label, (int) (plain.x1() - plain.x0()) - 24).size();
+        assertEquals(plain.y1() - plain.y0() + 10 * lines + 2, higher.y1() - higher.y0());
+    }
+
+    private static Op.Fill box(Scene s) {
+        return s.over().stream().filter(o -> o instanceof Op.Fill r && r.argb() == Tone.BOX_EDGE)
+                .map(Op.Fill.class::cast).findFirst().orElseThrow();
+    }
+
+    /** The picture's words, but for these keys. */
+    private static Words saying(Fixture f, Set<String> keys, Function<Object[], String> says) {
+        Words names = f.facts.words();
+        return (Words) Proxy.newProxyInstance(Words.class.getClassLoader(), new Class<?>[]{Words.class},
+                (self, method, args) -> method.getName().equals("say") && keys.contains((String) args[0])
+                        ? says.apply((Object[]) args[1]) : method.invoke(names, args));
     }
 
     private void check(Fixture f, String where) {
