@@ -13,15 +13,15 @@ import net.minecraft.world.item.ItemStack;
 import javax.annotation.Nullable;
 
 /**
- * The one gun a screen shows in the round ({@link Scene.Stage}): the player's own of that kind, or one as crafted when
+ * The one gun a screen shows in the round ({@link Scene.Stage}): the player's own of that kind, or a new one when
  * they carry none, with the look the scene says, whatever it has. Its textures are asked for before any other, and
  * until they are there the gun stays as it was last shown. What it is drawn with is what it is drawn with in the hand,
  * so that a look put on it is there as the screen closes. Render thread.
  */
 final class StageGun {
     /** Seen from a little in front of its side; it swings around that. */
-    private static final float ANGLE = -16;
-    private static final float SWING = 8;
+    static final float ANGLE = -16;
+    static final float SWING = 8;
     private static final double SWING_MS = 1600;
     /** For how long nothing is said of a look that is not ready: most are within a few frames. */
     private static final int PATIENCE_MS = 250;
@@ -94,7 +94,7 @@ final class StageGun {
         PreviewedGun drawn = shown == null || !there && !next.ask() ? next : shown;
         ScreenCounts.gun();
         boolean seen = drawn.draw(g, (at.x0() + at.x1()) / 2, (at.y0() + at.y1()) / 2, at.x1() - at.x0(),
-                at.y1() - at.y0(), yaw, 0);
+                at.y1() - at.y0(), yaw);
         if (!seen) {
             return Component.translatable(Texts.TIP_NONE).getString();
         }
