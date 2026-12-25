@@ -21,6 +21,7 @@ public final class Settings {
     private static final ModConfigSpec.ConfigValue<List<?>> WEAR_BANDS;
     private static final ModConfigSpec.ConfigValue<String> PLAIN_SERIES;
     private static final ModConfigSpec.ConfigValue<Object> WEAR_SHOW;
+    private static final ModConfigSpec.ConfigValue<Object> KEEP_ORIGINAL;
     private static final ModConfigSpec.ConfigValue<Object> DEFAULT_MODE;
     /** The {@code [unlock]} values, keyed as {@link UnlockRules#read} takes them. */
     private static final Map<String, ModConfigSpec.ConfigValue<?>> UNLOCK = new LinkedHashMap<>();
@@ -59,6 +60,10 @@ public final class Settings {
                 "painted gun as new as its finish gets, and the wear is not told. The guns keep their wear, and spray",
                 "cans still roll it: on again, it shows as before.")
                 .define("show", (Object) true, Settings::present);
+        b.pop().push("ten_pull");
+        KEEP_ORIGINAL = b.comment("Whether the ten finishes of a spray can case can all be turned down, in spray mode:",
+                "the gun then keeps the finish it had (or none), and the case is used up all the same.")
+                .define("keep_original", (Object) false, Settings::present);
         b.pop().push("unlock");
         b.comment("Unlock mode: cans and credits unlock finishes for the player, who picks what their guns show",
                 "(for servers and modpacks). A world's mode is in <world>/taczspray/mode.toml; the rest of this part",
@@ -249,6 +254,11 @@ public final class Settings {
     public static boolean wearShown() {
         return !loaded() || WearDisplay.shown(WEAR_SHOW.get(),
                 problem -> TaczSpray.LOG.error("settings.toml {}", problem));
+    }
+
+    /** Whether a ten-draw may be turned down as a whole, leaving the gun as it was; a wrong value is logged: it may not. */
+    public static boolean keepOriginal() {
+        return flag(KEEP_ORIGINAL, "[ten_pull] keep_original", false);
     }
 
     /**
