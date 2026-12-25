@@ -1303,7 +1303,7 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                     }
                     return false;
                 }
-                if (halted != null) {
+                if (halted != null || ahead.gate().off()) {
                     job.stop = true;
                 }
                 check(job);

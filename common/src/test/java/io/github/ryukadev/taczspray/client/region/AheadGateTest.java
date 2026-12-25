@@ -159,6 +159,21 @@ class AheadGateTest {
     }
 
     @Test
+    void onlyThePlayerTurnsItOff() {
+        assertFalse(gate.off(), "nothing is known yet");
+        tick(world(Prewarm.OFF, Screen.OTHER), 50);
+        assertTrue(gate.off());
+        gate.tick(() -> {
+            throw new IllegalStateException();
+        });
+        assertTrue(gate.off(), "as it was");
+        tick(world(Prewarm.IN_GAME, Screen.NONE), 50);
+        assertFalse(gate.off(), "shut, but not for good");
+        tick(new Facts(Prewarm.OFF, Screen.NONE, true, true, false, true, false, true, true), 50);
+        assertFalse(gate.off(), "the switch goes before the setting");
+    }
+
+    @Test
     void whatThePlayerWroteIsReadAsWritten() {
         for (Prewarm p : Prewarm.values()) {
             assertEquals(p, Prewarm.of(p.key(), Prewarm.OFF));

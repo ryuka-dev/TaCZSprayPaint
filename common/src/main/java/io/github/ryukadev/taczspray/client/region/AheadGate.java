@@ -84,6 +84,8 @@ public final class AheadGate {
     private volatile long shutAt;
     /** A world is being entered: read in or joined, its player not there yet. */
     private volatile boolean entering;
+    /** The player wants nothing worked out ahead. */
+    private volatile boolean off;
     /** What it would be, and since when: the render thread's. */
     private State next = State.SHUT;
     private long since;
@@ -107,6 +109,14 @@ public final class AheadGate {
      */
     public boolean entering() {
         return entering;
+    }
+
+    /**
+     * Whether the player has turned working ahead off: it will not open again, and what stands still half way is let
+     * go.
+     */
+    public boolean off() {
+        return off;
     }
 
     /** {@link System#nanoTime} when it last shut. */
@@ -144,6 +154,7 @@ public final class AheadGate {
             Facts f = facts.get();
             now = of(f);
             entering = entering(f);
+            off = f.prewarm() == Prewarm.OFF && !f.loop();
         } catch (RuntimeException | LinkageError e) {
             now = State.SHUT;
         }

@@ -782,6 +782,23 @@ class AheadServiceTest {
         assertEquals(2, s.aheadStats().made());
     }
 
+    /** Turned off while one stands still: it goes, and what it kept with it. */
+    @Test
+    void whatStandsStillGoesOnceThePlayerTurnsItOff() throws IOException {
+        RegionService s = service();
+        halfWay(s, "ak47");
+        gate.tick(() -> new Facts(Prewarm.OFF, Screen.NONE, true, true, true, true, false, true, false));
+        over(s);
+        assertEquals(1, s.aheadStats().dropped());
+        assertEquals(Map.of(), kept());
+        // and on again
+        gen.endless.clear();
+        open(s, "ak47");
+        over(s);
+        assertEquals(1, s.aheadStats().made());
+        assertEquals(0, s.aheadStats().skipped());
+    }
+
     @Test
     void onTheTitleScreenAsManyAsThePlayerAllowsAndInAWorldOne() {
         threads = 2;
