@@ -17,6 +17,7 @@ import io.github.ryukadev.taczspray.client.ui.Op;
 import io.github.ryukadev.taczspray.client.ui.ScreenCounts;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
@@ -158,6 +159,7 @@ public final class FramesCheck extends ScreenScript {
             closed();
             results();
             against();
+            theGamesOwn();
 
             checks.check("no frame draws more than one gun in the screen", mostGuns == 1, mostGuns);
             checks.check("no frame makes more than " + ScreenCounts.TEXTURES + " textures", mostTextures >= 1
@@ -334,6 +336,17 @@ public final class FramesCheck extends ScreenScript {
         public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
             of.gun(g, gun);
         }
+    }
+
+    /** For scale, and judged by nothing: what a full screen of the game's own takes, with nobody touching it. */
+    private void theGamesOwn() throws Exception {
+        act(() -> mc.setScreen(new CreativeModeInventoryScreen(mc.player, mc.player.connection.enabledFeatures(), false)));
+        ticks(40);
+        // it turns itself into the survival one where the player is not in creative mode
+        String open = on(() -> mc.screen == null ? "nothing" : mc.screen.getClass().getSimpleName());
+        Frames.Stretch s = taken(STILL, () -> ticks(20));
+        log("for scale, the game's {} untouched: {}; the screen itself {}", open, s, on(own::end));
+        act(() -> mc.setScreen(null));
     }
 
     private void against() throws Exception {
