@@ -844,7 +844,7 @@ When all is well the log has a line like `3 custom finishes loaded: [custom_my_a
 | The same, ending `Expected name at line 4 column 2 path $.grade` | There is a comma after the last entry (here on the `grade` line) | Take the comma out |
 | `a value in finish.json is the wrong kind, such as text where a number goes or one value where a list in [ ] goes` | A number is in quotes, or a field that takes a list has a single value, or the other way round. The words in brackets at the end are the parser's and often quote the value | Find that value and compare its field with [the table of fields](#every-field-of-a-painted-finishs-finishjson) |
 | `finish.json is not saved as UTF-8` | The file was saved in another encoding | Save it again as UTF-8 |
-| `"..." is not a field this version of the mod reads` (a warning, and the finish still loads) | The field's name is misspelt, or it is in the wrong pair of brackets. When a known field is close the line adds `Did you mean ...?` | Correct the name, or move the field where the line says |
+| `"..." is not a field this version of the mod reads` (a warning, and the finish still loads) | The field's name is misspelt, or it is in the wrong pair of brackets. When a known field is close the line adds `The closest name is ...` | Correct the name, or move the field where the line says |
 | `"v" must be 1`, `no "grade" (1 to 5)` | A required entry is missing | Add `"v": 1` and a `"grade"` |
 | `no pattern.png (a pattern) and no paint.png (a painted finish)` | The folder has no picture | A pattern finish needs a `pattern.png`. A painted finish has a `paint.png`, which the mod writes |
 | `the folder's name: lower-case letters, digits and _ only, at most 40` | The folder's name breaks the rule | Rename it |

@@ -313,7 +313,7 @@ class ShapeTest {
         Map<String, ShapeModel.Group> groups = read(model(group("shape_xp", "Mag", CUBE)));
         Shape.Ungrouped e = assertThrows(Shape.Ungrouped.class, () -> Shape.read(
                 parse("{\"shape_xq\": {\"texture\": \"minecraft:block/lava_still\"}}"), groups, Map.of()));
-        assertTrue(e.getMessage().contains("Did you mean shape_xp?"), e.getMessage());
+        assertTrue(e.getMessage().contains("The closest name is shape_xp"), e.getMessage());
         assertThrows(Shape.Ungrouped.class, () -> Shape.read(parse(XP), Map.of(), Map.of()));
     }
 
@@ -324,7 +324,7 @@ class ShapeTest {
                                                  "animation": {"frametime": 2}}}}""").getAsJsonObject());
         assertEquals(2, said.size(), said.toString());
         assertTrue(said.stream().anyMatch(r -> r.startsWith("\"lihgt\" in shape_xp of \"shapes\"")
-                && r.endsWith("Did you mean light?")), said.toString());
+                && r.endsWith("The closest name is light")), said.toString());
         assertTrue(said.stream().anyMatch(r -> r.startsWith("\"animation\" in shape_xp of \"shapes\" does nothing")),
                 said.toString());
         int[] paint = new int[64 * 64];

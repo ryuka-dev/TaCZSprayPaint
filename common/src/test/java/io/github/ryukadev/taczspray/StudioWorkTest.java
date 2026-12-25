@@ -1278,8 +1278,8 @@ class StudioWorkTest {
         StudioWork work = painted(dir, "slip");
         StudioWork.Seen seen = finish(dir, "slip", work,
                 "\"inside\": {\"item\": \"minecraft:emerald\", \"at\": [0, 0, 0], \"bone\": \"bullet_in_barel\"}");
-        assertEquals(List.of("\"bone\": this gun has no part called bullet_in_barel. Did you mean "
-                + "bullet_in_barrel?"), texts(seen.problems()));
+        assertEquals(List.of("\"bone\": this gun has no part called bullet_in_barel. The closest name is "
+                + "bullet_in_barrel"), texts(seen.problems()));
         assertEquals("taczspray.studio.bad_inside", seen.problem().key());
     }
 
@@ -1289,7 +1289,7 @@ class StudioWorkTest {
         StudioWork.Seen seen = finish(dir, "many", work, """
                 "inside": [{"item": "minecraft:emerald", "at": [0, 0, 0], "bone": "handgaurd"},
                            {"item": "minecraft:emrald", "at": [0, 0, 0], "bone": "stock"}]""");
-        assertEquals(List.of("item 1: \"bone\": this gun has no part called handgaurd. Did you mean handguard?",
+        assertEquals(List.of("item 1: \"bone\": this gun has no part called handgaurd. The closest name is handguard",
                 "item 2: \"bone\": this gun has no part called stock. Copy the folder's name from Blockbench's "
                         + "Outliner. Cartridge folders are only in the gun pack's own model",
                 "item 2: there is no item minecraft:emrald in this game"), texts(seen.problems()));
@@ -1313,8 +1313,8 @@ class StudioWorkTest {
         // a part the gun has not: the item is drawn with its part all the same, so it is a remark
         seen = finish(dir, "seat", work, item.formatted("bodey"));
         assertEquals(List.of(), seen.problems());
-        assertTrue(texts(seen.remarks()).contains("\"seated\": \"bone\": this gun has no part called bodey. Did "
-                + "you mean body? The item is drawn as if \"seated\" were not there"), seen.remarks().toString());
+        assertTrue(texts(seen.remarks()).contains("\"seated\": \"bone\": this gun has no part called bodey. The "
+                + "closest name is body. The item is drawn as if \"seated\" were not there"), seen.remarks().toString());
     }
 
     @Test
@@ -1322,8 +1322,8 @@ class StudioWorkTest {
         StudioWork work = painted(dir, "typo");
         StudioWork.Seen seen = finish(dir, "typo", work, "\"on_inspct\": [], \"_note\": \"mine\"");
         assertEquals(List.of(), seen.problems());
-        assertEquals(List.of("\"on_inspct\" is not a field this version of the mod reads. Did you mean "
-                + "on_inspect?"), texts(seen.remarks()));
+        assertEquals(List.of("\"on_inspct\" is not a field this version of the mod reads. The closest name is "
+                + "on_inspect"), texts(seen.remarks()));
         assertEquals("finish.json", seen.remarks().get(0).args().get(0));
         assertNotNull(work.look());
     }
@@ -1501,7 +1501,7 @@ class StudioWorkTest {
         Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
         StudioWork.Seen seen = settle(work);
         assertEquals("taczspray.studio.bad_finish", seen.problem().key());
-        assertEquals(List.of("\"grde\" is not a field this version of the mod reads. Did you mean grade?"),
+        assertEquals(List.of("\"grde\" is not a field this version of the mod reads. The closest name is grade"),
                 texts(seen.remarks()));
         assertEquals(List.of(), seen.told());
     }
@@ -1557,13 +1557,13 @@ class StudioWorkTest {
         assertEquals(List.of(), seen.problems());
         assertEquals(1, seen.remarks().size());
         assertEquals(List.of(), finish(dir, "again", work, item.formatted("bullet_anything")).problems());
-        assertEquals(List.of("\"bone\": this gun has no part called handgaurd. Did you mean handguard?"),
+        assertEquals(List.of("\"bone\": this gun has no part called handgaurd. The closest name is handguard"),
                 texts(finish(dir, "again", work, item.formatted("handgaurd")).problems()));
         // with it, as the game opens a painting
         work.modelled(PARTS);
         seen = finish(dir, "again", work, item.formatted("shell_part"));
         assertEquals(1, seen.remarks().size());
-        assertEquals(List.of("\"bone\": this gun has no part called shel_part. Did you mean shell_part?"),
+        assertEquals(List.of("\"bone\": this gun has no part called shel_part. The closest name is shell_part"),
                 texts(finish(dir, "again", work, item.formatted("shel_part")).problems()));
         // a model that is not to be found leaves what is known as it was
         work.modelled(null);
@@ -1662,7 +1662,7 @@ class StudioWorkTest {
         seen = finish(dir, "xp", work, item + ", \"shapes\": {\"shape_xq\": {\"texture\": "
                 + "\"minecraft:block/lava_still\"}}");
         assertEquals(1, seen.problems().size(), seen.problems().toString());
-        assertTrue(texts(seen.problems()).get(0).contains("Did you mean shape_xp?"), seen.problems().toString());
+        assertTrue(texts(seen.problems()).get(0).contains("The closest name is shape_xp"), seen.problems().toString());
         assertTrue(texts(seen.problems()).get(0).endsWith("the shapes are not drawn, the rest of the finish is"));
         assertEquals(1, work.look().inside().size(), "the item is shown");
         assertEquals(List.of(), work.look().shapes());

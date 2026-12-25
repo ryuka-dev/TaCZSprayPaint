@@ -248,7 +248,7 @@ mod 还自带九张手绘外观，每张只对应一把枪：`amethyst`（AKM）
 ```json
 {
   "v": 1,
-  "name": {"en_us": "Metal Collection", "zh_cn": "金属收藏"},
+  "name": {"en_us": "Metal Collection", "zh_cn": "金属系列"},
   "looks": ["brushed", "chrome", "anodized", "gold", "titanium", "custom_example_copper"],
   "grades": [0, 50, 35, 15, 0]
 }

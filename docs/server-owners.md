@@ -250,7 +250,7 @@ A series is a set of patterns with its own odds, like a weapon case. The file na
 ```json
 {
   "v": 1,
-  "name": {"en_us": "Metal Collection", "zh_cn": "金属收藏"},
+  "name": {"en_us": "Metal Collection", "zh_cn": "金属系列"},
   "looks": ["brushed", "chrome", "anodized", "gold", "titanium", "custom_example_copper"],
   "grades": [0, 50, 35, 15, 0]
 }

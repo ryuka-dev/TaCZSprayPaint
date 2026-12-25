@@ -1418,7 +1418,7 @@ public final class StudioWork {
         if (!known) {
             String meant = skeleton.isEmpty() ? Words.meant(bone, bones) : skeleton.meant(bone);
             problems.add(Note.of("taczspray.studio.bad_inside", which + "\"bone\": this gun has no part called "
-                    + bone + (meant != null ? ". Did you mean " + meant + "?"
+                    + bone + (meant != null ? ". The closest name is " + meant
                     : ". Copy the folder's name from Blockbench's Outliner. Cartridge folders are only in the gun "
                     + "pack's own model")));
         } else if (skeleton.shownAtTimes(bone)) {
@@ -1435,7 +1435,7 @@ public final class StudioWork {
                 // the item is drawn all the same, with its part: a remark, not an item that is not shown
                 String meant = skeleton.isEmpty() ? Words.meant(seated.bone(), bones) : skeleton.meant(seated.bone());
                 remarks.add(Note.of("taczspray.studio.in_file", FINISH, which + "\"seated\": \"bone\": this gun has "
-                        + "no part called " + seated.bone() + (meant != null ? ". Did you mean " + meant + "?" : ".")
+                        + "no part called " + seated.bone() + (meant != null ? ". The closest name is " + meant : "") + "."
                         + " The item is drawn as if \"seated\" were not there"));
             } else if (!skeleton.isEmpty() && !skeleton.around(bone).contains(seated.bone())) {
                 List<String> outward = skeleton.partsAround(bone);
@@ -1463,7 +1463,7 @@ public final class StudioWork {
         if (!known) {
             String meant = skeleton.isEmpty() ? Words.meant(bone, bones) : skeleton.meant(bone);
             problems.add(Note.of("taczspray.studio.bad_shape", shape.name() + " is inside " + bone + ", and this gun "
-                    + "has no part called " + bone + (meant != null ? ". Did you mean " + meant + "? In Blockbench's "
+                    + "has no part called " + bone + (meant != null ? ". The closest name is " + meant + ". In Blockbench's "
                     + "Outliner, drag the group into that part's folder" : ". In Blockbench's Outliner, drag the "
                     + "group into the folder of the part it goes with")));
         } else if (skeleton.shownAtTimes(bone)) {

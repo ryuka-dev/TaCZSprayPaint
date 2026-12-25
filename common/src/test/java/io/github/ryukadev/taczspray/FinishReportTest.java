@@ -42,10 +42,10 @@ class FinishReportTest {
 
     @Test
     void aFieldNothingReadsIsSaidWithTheOneMeant() {
-        assertEquals(List.of("\"on_inspct\" is not a field this version of the mod reads. Did you mean on_inspect?"),
+        assertEquals(List.of("\"on_inspct\" is not a field this version of the mod reads. The closest name is on_inspect"),
                 FinishReport.unknownFields(json("{\"v\": 1, \"grade\": 5, \"on_inspct\": []}")));
         assertEquals(List.of("\"sise\" in item 2 of \"inside\" is not a field this version of the mod reads. "
-                        + "Did you mean size?"),
+                        + "The closest name is size"),
                 FinishReport.unknownFields(json("""
                         {"v": 1, "inside": [{"item": "minecraft:emerald", "size": 2},
                                             {"item": "minecraft:emerald", "sise": 2}]}""")));
@@ -70,7 +70,7 @@ class FinishReportTest {
         assertTrue(said.get(0).startsWith("\"animation\" in tile 1 of \"tiles\" does nothing: "
                 + "minecraft:block/lava_still is a texture of the game's"), said.get(0));
         assertTrue(said.stream().anyMatch(r -> r.startsWith("\"scal\" in tile 2 of \"tiles\"")
-                && r.endsWith("Did you mean scale?")), said.toString());
+                && r.endsWith("The closest name is scale")), said.toString());
         assertTrue(said.stream().anyMatch(r -> r.startsWith("\"frametme\" in \"animation\" of tile 2")),
                 said.toString());
         assertTrue(said.stream().anyMatch(r -> r.startsWith("\"tme\" in a frame of \"frames\" of tile 2")),
@@ -118,7 +118,7 @@ class FinishReportTest {
         assertEquals(List.of(), FinishReport.unknownFields(json("""
                 {"v": 1, "_note": "mine", "//": "and this", "inside": {"item": "a:b", "_why": "x"}}""")));
         assertEquals(List.of(), FinishReport.unknownSeriesFields(json("{\"v\": 1, \"_note\": 1, \"looks\": []}")));
-        assertEquals(List.of("\"look\" is not a field this version of the mod reads. Did you mean looks?"),
+        assertEquals(List.of("\"look\" is not a field this version of the mod reads. The closest name is looks"),
                 FinishReport.unknownSeriesFields(json("{\"v\": 1, \"look\": []}")));
     }
 

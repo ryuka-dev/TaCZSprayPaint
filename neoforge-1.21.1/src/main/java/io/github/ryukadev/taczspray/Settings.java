@@ -32,7 +32,7 @@ public final class Settings {
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
         b.comment("TaCZ Spray Paint: the server owner's switches. Run /reload (or restart) after editing.",
-                "Series and your own finishes go in the series/ and finishes/ folders next to this file;",
+                "Series and custom finishes go in the series/ and finishes/ folders next to this file;",
                 "see examples/ and the server owners' guide.").push("crafting");
         CRAFT_SPRAY_CAN = b.comment("Whether players can craft spray cans at a crafting table.",
                 "Off: the recipe is gone; cans only come from /taczspray give (or whatever runs it).")
@@ -52,7 +52,7 @@ public final class Settings {
         b.pop().push("plain_can");
         PLAIN_SERIES = b.comment("A series (the name of a file in series/, without .json) that plain spray cans draw",
                 "from: crafted ones and those given without a series or a finish. Empty: every finish, except",
-                "your own finishes marked \"plain_cans\": false.")
+                "custom finishes marked \"plain_cans\": false.")
                 .define("series", "", o -> o instanceof String);
         b.pop().push("wear");
         WEAR_SHOW = b.comment("Whether painted guns show how worn they are, in both modes. Off: everyone sees every",

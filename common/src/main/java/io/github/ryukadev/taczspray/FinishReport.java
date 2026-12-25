@@ -298,7 +298,7 @@ public final class FinishReport {
 
     private static String meant(String key, Set<String> known) {
         String close = Words.meant(key, known);
-        return close == null ? "" : ". Did you mean " + close + "?";
+        return close == null ? "" : ". The closest name is " + close;
     }
 
     /**

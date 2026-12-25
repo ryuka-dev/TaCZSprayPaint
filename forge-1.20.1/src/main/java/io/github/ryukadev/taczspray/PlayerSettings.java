@@ -25,11 +25,12 @@ public final class PlayerSettings {
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
-        b.comment("TaCZ Spray Paint: your own settings, for this game only. They change nothing on a server",
+        b.comment("TaCZ Spray Paint: the player's settings, for this game only. They change nothing on a server",
                 "and nothing other players see.").push("shaders");
         SEE_THROUGH_GLASS = b.comment("Glass on painted guns, while a shader pack is on: true draws it see-through, as",
                 "without one; false draws it as solid paint. If the glass on a gun shows as a hole, comes out",
-                "black, or flickers with your shader pack, set this to false. Without a shader pack it does nothing.")
+                "black, or flickers with the shader pack in use, set this to false. Without a shader pack it",
+                "does nothing.")
                 .define("see_through_glass", true);
         b.pop();
         b.push("displays");
