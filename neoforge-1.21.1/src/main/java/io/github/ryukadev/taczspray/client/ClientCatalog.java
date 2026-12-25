@@ -8,6 +8,7 @@ import io.github.ryukadev.taczspray.Icon;
 import io.github.ryukadev.taczspray.LookInbox;
 import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.Series;
+import io.github.ryukadev.taczspray.ShippedPaintings;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.WearDisplay;
 import io.github.ryukadev.taczspray.net.CatalogMessage;
@@ -28,6 +29,7 @@ import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * What the server told this client: its series' names, and the server owner's own finishes (how each looks, and its
@@ -53,6 +55,8 @@ public final class ClientCatalog {
     private static final Map<String, ResourceLocation[]> icons = new HashMap<>();
     /** Those of the mod's own painted finishes, made when first shown; they outlast a server. */
     private static final Map<String, ResourceLocation[]> shippedIcons = new HashMap<>();
+    private static final AtomicBoolean READ_AHEAD = new AtomicBoolean();
+
     private ClientCatalog() {
     }
 
@@ -168,6 +172,24 @@ public final class ClientCatalog {
         }
     }
 
+    /**
+     * In a world: the mod's own painted finishes are read, once a game, on a thread of their own that ends with it, so
+     * that the first gun painted with one does not wait for its folder of pictures. One asked for meanwhile is read as
+     * it is anyway.
+     */
+    @SubscribeEvent
+    public static void loggedIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        if (READ_AHEAD.compareAndSet(false, true)) {
+            Thread t = new Thread(() -> {
+                ShippedPaintings all = Paintings.shipped();
+                all.entries().forEach(e -> all.content(e.look()));
+            }, "taczspray-paintings");
+            t.setDaemon(true);
+            t.setPriority(Thread.MIN_PRIORITY);
+            t.start();
+        }
+    }
+
     /** Left the server (or the world): nothing it sent is kept for the next one. */
     @SubscribeEvent
     public static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
@@ -244,15 +266,20 @@ public final class ClientCatalog {
      * painted by hand without an icon, its pattern for any other.
      */
     public static Preview preview(String finish, String look) {
-        boolean owners = CustomLook.isCustom(look);
-        CustomLook known = owners ? custom.get(look) : Paintings.shipped().content(look).orElse(null);
+        if (Paintings.shipped().has(look)) {
+            Icon icon = Paintings.shipped().icon(look).orElse(null);
+            // shown by its icon, no more of it is read: its swatch takes the whole folder, longer than a frame has
+            return icon != null ? new Preview(icon, shippedIcons.computeIfAbsent(look, l -> frames("painted_icon/" + l,
+                    icon)), MissingTextureAtlasSprite.getLocation(), false)
+                    : new Preview(null, null, pattern(finish, look), true);
+        }
+        CustomLook known = CustomLook.isCustom(look) ? custom.get(look) : null;
         ResourceLocation pattern = pattern(finish, look);
         if (known == null) {
             return new Preview(null, null, pattern, false);
         }
         Icon icon = known.icon();
-        ResourceLocation[] frames = icon == null ? null : owners ? icons.get(look)
-                : shippedIcons.computeIfAbsent(look, l -> frames("painted_icon/" + l, icon));
+        ResourceLocation[] frames = icon == null ? null : icons.get(look);
         if (frames != null) {
             return new Preview(icon, frames, pattern, false);
         }

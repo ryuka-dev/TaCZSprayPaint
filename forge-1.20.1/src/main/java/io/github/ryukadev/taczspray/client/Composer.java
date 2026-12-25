@@ -8,6 +8,7 @@ import io.github.ryukadev.taczspray.CustomFinish;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Inside;
 import io.github.ryukadev.taczspray.Layouts;
+import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.Picture;
 import io.github.ryukadev.taczspray.Reactions;
 import io.github.ryukadev.taczspray.Shape;
@@ -83,7 +84,8 @@ final class Composer {
     /**
      * Which finish to read, from what, as of when.
      *
-     * @param content        the look as the studio, the server or the mod holds it; null for one of the patterns
+     * @param content        the look as the studio or the server sent it; null for one of the patterns, and for one
+     *                       painted by hand that comes with the mod, which is read with the rest of the finish
      * @param generation     how many times everything was forgotten (new resources, new finishes from the server)
      * @param lookGeneration how many times this look was forgotten (saved in the studio, sent again by the server)
      */
@@ -347,6 +349,13 @@ final class Composer {
         }
     }
 
+    /** The look a source is of; null for one of the mod's own that does not read. Read here, the first time. */
+    @Nullable
+    private static CustomLook content(Source source) {
+        return source.kind() == Kind.SHIPPED ? Paintings.shipped().content(source.look()).orElse(null)
+                : source.content();
+    }
+
     /**
      * {@code look} on the gun the finish's name begins with: the region the mod's {@code finishes/regions.json} gives
      * for that gun and the look's cover.
@@ -354,7 +363,11 @@ final class Composer {
     private static Optional<Head> lookHead(Source source, ComposeCaches caches, Warnings said) {
         String finish = source.finish();
         String look = source.look();
-        CustomLook c = source.content();
+        CustomLook c = content(source);
+        if (c == null) {
+            said.report(finish, "the mod's painted finish " + look + " did not read");
+            return Optional.empty();
+        }
         if (source.pack() != null) {
             if (c.picture() != null) {
                 said.report(finish, look + " is painted for one gun, and this is another");
@@ -398,7 +411,7 @@ final class Composer {
     /** {@code look} looking as its content holds it, whatever the content itself is named. */
     private static Optional<Description> lookDescription(Head head, Warnings said) {
         String finish = head.source().finish();
-        CustomLook c = head.source().content();
+        CustomLook c = content(head.source());
         try {
             Picture picture = c.picture();
             int[] tile = new int[c.size() * c.size()];

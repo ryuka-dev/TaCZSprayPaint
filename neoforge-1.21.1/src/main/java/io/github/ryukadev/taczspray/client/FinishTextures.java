@@ -2863,12 +2863,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
             return new Composer.Source(finish, look, Composer.Kind.CUSTOM, c, generation, lookGeneration);
         }
         if (Paintings.shipped().has(look)) {
-            Optional<CustomLook> c = Paintings.shipped().content(look);
-            if (c.isEmpty()) {
-                report(finish, "the mod's painted finish " + look + " did not read");
-                return null;
-            }
-            return new Composer.Source(finish, look, Composer.Kind.SHIPPED, c.get(), generation, lookGeneration);
+            return new Composer.Source(finish, look, Composer.Kind.SHIPPED, null, generation, lookGeneration);
         }
         return new Composer.Source(finish, look, Composer.Kind.PATTERN, null, generation, lookGeneration);
     }

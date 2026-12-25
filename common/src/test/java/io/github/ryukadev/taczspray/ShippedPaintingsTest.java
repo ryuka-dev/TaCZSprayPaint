@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -62,6 +63,10 @@ class ShippedPaintingsTest {
                 assertNotNull(content.picture(), entry.look());
                 assertEquals(layouts.of(entry.gun()), content.picture().layout(), entry.look() + " on " + tacz);
                 assertNotNull(content.far(), entry.look() + " is painted for the low-detail model too");
+                // listed by its icon, with no more of it read
+                Icon icon = shipped.icon(entry.look()).orElseThrow(() -> new AssertionError(entry.look() + ": no icon"));
+                assertEquals(content.icon().size(), icon.size());
+                assertArrayEquals(content.icon().frames().get(0), icon.frames().get(0), entry.look());
                 // what a roll is told and what the whole folder says are one thing
                 CustomFinish whole = CustomFinish.readFolder(SHIPPED.resolve(entry.look())
                         .resolve(content.picture().layout()), layouts);
