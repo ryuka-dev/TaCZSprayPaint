@@ -13,6 +13,7 @@ import io.github.ryukadev.taczspray.client.ClientCatalog;
 import io.github.ryukadev.taczspray.client.ClientUnlocks;
 import io.github.ryukadev.taczspray.client.PickScreen;
 import io.github.ryukadev.taczspray.client.RevealScreen;
+import io.github.ryukadev.taczspray.client.UnlockResultScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.world.entity.player.Player;
@@ -48,6 +49,8 @@ public final class MultiplayerWatch {
     private String shotName;
     private boolean revealSeen;
     private int closeRevealAt = -1;
+    /** Ticks since what a can gave was told. */
+    private int resultTicks;
     private int quitAt = -1;
     /** Asked to choose in the unlock check: this is the player the server sends away. They come back, once. */
     private boolean unlockAsked;
@@ -285,6 +288,12 @@ public final class MultiplayerWatch {
         }
         if (ticks == closeRevealAt && mc.screen instanceof RevealScreen) {
             mc.setScreen(null);
+        }
+        // in unlock mode a can has another screen; it would lie over all that is photographed later
+        if (mc.screen instanceof UnlockResultScreen given && given.state() != null && ++resultTicks > REVEAL_SHOT_DELAY) {
+            resultTicks = 0;
+            mc.setScreen(null);
+            TaczSpray.LOG.info("[mp] client {}: what was given closed", me);
         }
         // a ten-pull: turn the ten over, keep the second
         if (pickAt < 0 && mc.screen instanceof PickScreen) {
