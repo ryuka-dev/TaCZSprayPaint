@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -61,6 +62,24 @@ class OddsViewTest {
         assertEquals(0, all.missing());
         assertEquals(0, all.nextNew(), 1e-12);
         assertEquals(1, all.untilPity());
+    }
+
+    /** A client knows the count and the looks, not the record: to the bit what the command says of it. */
+    @Test
+    void theSameFromTheCountAndTheLooks() {
+        UnlockRecord r = UnlockRecord.empty(ME).withPity(UnlockPool.PLAIN, 53);
+        int i = 0;
+        for (List<String> looks : plain.looks().values()) {
+            for (String l : looks) {
+                r = i++ % 3 == 0 ? r.unlock(l) : r;
+            }
+        }
+        OddsView of = OddsView.of(plain, UnlockRules.DEFAULT, 100, 1000, true, r, false);
+        OddsView from = OddsView.of(plain, UnlockRules.DEFAULT, 100, 1000, true, 53, r::has);
+        assertEquals(of.personal(), from.personal());
+        assertArrayEquals(of.longRun(), from.longRun());
+        assertEquals(of.looks(), from.looks());
+        assertNull(from.admin());
     }
 
     @Test

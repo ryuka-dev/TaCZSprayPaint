@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * What {@code /taczspray odds} says about a pool, worked out exactly with {@link PoolOdds}: each grade's chance on a
@@ -52,6 +53,23 @@ public record OddsView(String pool, int size, boolean pity, int pityGrade, int p
     /** At a pool's own prices ({@code price} for a draw, {@code tenPrice} for ten). */
     public static OddsView of(UnlockPool pool, UnlockRules rules, long price, long tenPrice, boolean refunds,
                               @Nullable UnlockRecord player, boolean admin) {
+        return player == null ? of(pool, rules, price, tenPrice, refunds, false, 0, look -> false, admin)
+                : of(pool, rules, price, tenPrice, refunds, true, player.pity(pool.key()), player::has, admin);
+    }
+
+    /**
+     * For a player known only by what counts here, as a client knows its own.
+     *
+     * @param counter draws from this pool since its pity last came
+     * @param has     the looks they have
+     */
+    public static OddsView of(UnlockPool pool, UnlockRules rules, long price, long tenPrice, boolean refunds,
+                              int counter, Predicate<String> has) {
+        return of(pool, rules, price, tenPrice, refunds, true, counter, has, false);
+    }
+
+    private static OddsView of(UnlockPool pool, UnlockRules rules, long price, long tenPrice, boolean refunds,
+                               boolean player, int counter, Predicate<String> has, boolean admin) {
         PoolOdds odds = new PoolOdds(pool, rules.pity());
         double[] base = odds.normal();
         double[] longRun = odds.longRun();
@@ -63,7 +81,7 @@ public record OddsView(String pool, int size, boolean pity, int pityGrade, int p
                         pool.boundGuns().get(look)));
             }
         }
-        Personal personal = player == null ? null : personal(pool, rules, odds, player);
+        Personal personal = player ? personal(pool, rules, odds, counter, has) : null;
         Admin numbers = null;
         if (admin) {
             double pigment = refunds && rules.duplicates() ? odds.refundPerDraw(rules) : 0;
@@ -75,14 +93,14 @@ public record OddsView(String pool, int size, boolean pity, int pityGrade, int p
                 longRun, looks, personal, numbers);
     }
 
-    private static Personal personal(UnlockPool pool, UnlockRules rules, PoolOdds odds, UnlockRecord r) {
-        int counter = r.pity(pool.key());
+    private static Personal personal(UnlockPool pool, UnlockRules rules, PoolOdds odds, int counter,
+                                     Predicate<String> has) {
         int missing = 0;
         double nextNew = 0;
         double[] next = odds.next(counter);
         for (int g = 1; g <= Finish.GRADES; g++) {
             List<String> in = pool.looks().getOrDefault(g, List.of());
-            long had = in.stream().filter(r::has).count();
+            long had = in.stream().filter(has).count();
             missing += in.size() - (int) had;
             if (!in.isEmpty()) {
                 nextNew += next[g - 1] * (in.size() - had) / in.size();
