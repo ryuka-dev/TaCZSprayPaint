@@ -39,6 +39,12 @@ final class GunModel {
     private static final int MOST_BOUNDS = 512;
     /** How far a gun is tipped towards the player, in degrees: a little of its top is seen. */
     private static final float TIP = 12;
+    /**
+     * Where the light comes from: x to the right, y down, z to the viewer. The game's own for items in a screen are for
+     * models turned to show their top, and leave the side of a gun that is seen in the dark.
+     */
+    private static final Vector3f LIGHT_LEFT = new Vector3f(-0.70f, 0.47f, 0.54f).normalize();
+    private static final Vector3f LIGHT_RIGHT = new Vector3f(0.70f, 0.47f, 0.54f).normalize();
     private static boolean measuring;
     /** How deep in drawing a gun for a screen ({@link #draw}): such a gun is never left to TaCZ's cached meshes. */
     private static int drawing;
@@ -140,7 +146,7 @@ final class GunModel {
             pose.mulPose(Axis.XP.rotationDegrees(TIP));
             pose.mulPose(Axis.YP.rotationDegrees(yaw));
             pose.translate(-(b.minX() + b.maxX()) / 2, -(b.minY() + b.maxY()) / 2, -(b.minZ() + b.maxZ()) / 2);
-            Lighting.setupFor3DItems();
+            RenderSystem.setShaderLights(LIGHT_RIGHT, LIGHT_LEFT);
             drawing++;
             try {
                 mc.getItemRenderer().renderStatic(gun, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT,
@@ -155,6 +161,8 @@ final class GunModel {
             view.popMatrix();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.restoreProjectionMatrix();
+            // what the rest of a screen is drawn with
+            Lighting.setupFor3DItems();
         }
         return true;
     }
@@ -180,14 +188,6 @@ final class GunModel {
         }
     }
 
-    /** Whether a gun is being drawn only to be measured: nothing of it is to reach the screen. */
-    static boolean measuring() {
-        return measuring;
-    }
-
-    /**
-     * Whether a gun is being drawn, or measured, for one of this mod's screens: TaCZ 1.2.0's cached meshes would build
-     * it over some frames, drawing nothing meanwhile and nothing that can be measured, so it is drawn the regular way.
     /** Whether {@link #drawNear} knows how large it is, or it is a gun that has no size. */
     static boolean measured(@Nullable String mounted) {
         return mounted == null || BOUNDS.containsKey(mounted);
@@ -202,6 +202,14 @@ final class GunModel {
         corners.bounds();
     }
 
+    /** Whether a gun is being drawn only to be measured: nothing of it is to reach the screen. */
+    static boolean measuring() {
+        return measuring;
+    }
+
+    /**
+     * Whether a gun is being drawn, or measured, for one of this mod's screens: TaCZ 1.2.0's cached meshes would build
+     * it over some frames, drawing nothing meanwhile and nothing that can be measured, so it is drawn the regular way.
      */
     static boolean inScreen() {
         return measuring || drawing > 0;
@@ -281,6 +289,12 @@ final class GunModel {
         private float[] face;
         private int corners;
         private int count;
+        private final boolean stage;
+
+        /** @param stage whether it is for {@link #drawNear} */
+        Corners(boolean stage) {
+            this.stage = stage;
+        }
 
         Bounds bounds() {
             if (faces.isEmpty()) {
@@ -289,12 +303,6 @@ final class GunModel {
             float[] x = run(0);
             float[] y = run(1);
             float[] z = run(2);
-        private final boolean stage;
-
-        /** @param stage whether it is for {@link #drawNear} */
-        Corners(boolean stage) {
-            this.stage = stage;
-        }
             return x[1] > x[0] && y[1] > y[0] ? new Bounds(x[0], x[1], y[0], y[1], z[0], z[1],
                     stage ? seen(x, y, z) : null) : null;
         }
@@ -382,6 +390,11 @@ final class GunModel {
                 face = null;
                 corners = 0;
             }
+        }
+
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            at(x, y, z);
             return this;
         }
 
@@ -390,11 +403,6 @@ final class GunModel {
             return this;
         }
 
-        }
-
-        @Override
-        public VertexConsumer addVertex(float x, float y, float z) {
-            at(x, y, z);
         @Override
         public VertexConsumer setUv(float u, float v) {
             return this;
