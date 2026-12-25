@@ -256,8 +256,12 @@ final class UnlockCommands {
     }
 
     private static Component currency(String currency, CommandSourceStack source) {
+        return currency(currency, source.getEntity() instanceof ServerPlayer p ? p.getLanguage() : "en_us");
+    }
+
+    /** A currency by the owner's name for it, or the mod's own. */
+    static Component currency(String currency, String language) {
         UnlockRules rules = FinishTables.unlock();
-        String language = source.getEntity() instanceof ServerPlayer p ? p.getLanguage() : "en_us";
         String own = UnlockRules.nameFor(currency.equals(Wallet.CREDITS) ? rules.creditsNames() : rules.pigmentNames(),
                 language);
         return own != null ? Component.literal(own) : Component.translatable("taczspray.currency." + currency);
@@ -517,13 +521,13 @@ final class UnlockCommands {
             throw meant != null ? fail(Component.translatable("taczspray.command.no_look_try", look, meant))
                     : NO_LOOK.create(look);
         }
-        UnlockPool every = every();
+        UnlockPools pools = FinishTables.pools();
         return each(c, unlock ? "unlocked_for" : "locked_for", look, r -> {
             if (!unlock) {
                 return r.lock(look);
             }
             return r.has(look) || r.unlocked().size() >= UnlockRecord.MAX_UNLOCKED ? r
-                    : UnlockDraw.place(r.unlock(look), look, every);
+                    : UnlockDraw.place(r.unlock(look), look, pools);
         });
     }
 
@@ -531,14 +535,14 @@ final class UnlockCommands {
             throws CommandSyntaxException {
         needUnlock(c);
         UnlockPool from = pool == null ? every() : entry(pool).pool();
-        UnlockPool every = every();
+        UnlockPools pools = FinishTables.pools();
         List<String> looks = new ArrayList<>();
         from.looks().values().forEach(looks::addAll);
         return each(c, "unlocked_all_for", pool == null ? "*" : pool, r -> {
             UnlockRecord out = r;
             for (String look : looks) {
                 if (!out.has(look) && out.unlocked().size() < UnlockRecord.MAX_UNLOCKED) {
-                    out = UnlockDraw.place(out.unlock(look), look, every);
+                    out = UnlockDraw.place(out.unlock(look), look, pools);
                 }
             }
             return out;

@@ -361,6 +361,13 @@ class UnlockSyncTest {
         return f;
     }
 
+    /** What goes ahead of an answer to {@code ME}. */
+    private static SyncState.Early early(SyncState s) {
+        return s.early(ME, () -> records.get(ME), problem -> {
+            throw new AssertionError(problem);
+        });
+    }
+
     private static List<UnlockWire.Entry> entries(List<byte[]> messages) {
         List<UnlockWire.Entry> out = new ArrayList<>();
         messages.forEach(m -> out.addAll(UnlockWire.decodeLooks(m).entries()));
@@ -535,10 +542,11 @@ class UnlockSyncTest {
         records.put(ME, mine());
         s.joined(ME);
         flush(s);
-        assertNull(s.own(ME, records.get(ME)), "nothing changed");
+        s.changed(ME);
+        assertEquals(SyncState.Early.NONE, early(s), "nothing changed");
         records.put(ME, records.get(ME).withBalance("credits", 1));
         s.changed(ME);
-        assertNotNull(s.own(ME, records.get(ME)));
+        assertNotNull(early(s).mine());
         assertEquals(Set.of(), flush(s).mine().keySet());
     }
 
@@ -553,7 +561,8 @@ class UnlockSyncTest {
         s.left(ME);
         // a request of theirs handled after they left
         records.put(ME, records.get(ME).withBalance("credits", 9));
-        assertNotNull(s.own(ME, records.get(ME)));
+        s.changed(ME);
+        assertNotNull(early(s).mine());
         s.joined(ME);
         SyncState.Flush f = flush(s);
         assertNotNull(f.mine().get(ME), "their client starts over: their own data goes again");
@@ -571,10 +580,11 @@ class UnlockSyncTest {
         records.put(ME, mine());
         s.joined(ME).forEach(client::acceptLooks);
         flush(s).toAll().forEach(client::acceptLooks);
-        assertNull(s.viewNow(ME, records.get(ME), p -> { }), "nothing changed");
+        s.changed(ME);
+        assertEquals(SyncState.Early.NONE, early(s), "nothing changed");
         records.put(ME, records.get(ME).nextRound().withFavorites(List.of(pattern)));
         s.changed(ME);
-        byte[] now = s.viewNow(ME, records.get(ME), p -> { });
+        byte[] now = early(s).looks();
         UnlockWire.Looks looks = UnlockWire.decodeLooks(now);
         assertFalse(looks.reset());
         assertEquals(1, looks.entries().get(0).round());

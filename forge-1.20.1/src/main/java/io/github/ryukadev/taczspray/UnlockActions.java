@@ -51,14 +51,15 @@ public final class UnlockActions {
         }
         Series.Prices prices = entry.prices();
         if (prices == null) {
-            return new Refused("taczspray.unlock.no_credit_draws", List.of(new Text(UnlockPool.word(key))));
+            return new Refused("taczspray.unlock.no_currency_draws", List.of(new Text(UnlockPool.word(key)),
+                    new Currency(Wallet.CREDITS)));
         }
         UnlockRules rules = FinishTables.unlock();
         UnlockDraw.Result[] result = new UnlockDraw.Result[1];
         DrawRandom.Stream random = DrawRandom.next();
         Optional<Bank.Change> done = Bank.change(player.getUUID(), r -> {
-            result[0] = UnlockDraw.draw(r, entry.pool(), pools.bound(), rules, prices.price(), prices.tenPrice(),
-                    count, seen, UnlockDraw.Payment.CREDITS, entry.refunds(), false, random);
+            result[0] = UnlockDraw.draw(r, entry.pool(), pools, rules, prices.price(), prices.tenPrice(), count,
+                    seen, UnlockDraw.Payment.CREDITS, entry.refunds(), false, random);
             return result[0] instanceof UnlockDraw.Done d ? d.record() : r;
         });
         if (done.isEmpty()) {
@@ -117,13 +118,13 @@ public final class UnlockActions {
         UnlockPools pools = FinishTables.pools();
         UnlockPools.Choosable choosable = pools.choosableFrom(look);
         if (choosable == null) {
-            return new Refused("taczspray.unlock.exchange.not_here", List.of(new Look(look)));
+            return new Refused("taczspray.unlock.exchange.look_not_here", List.of(new Look(look),
+                    new Currency(Wallet.PIGMENT)));
         }
-        UnlockPool from = choosable.pool();
         UnlockRules rules = FinishTables.unlock();
         Exchange.Result[] result = new Exchange.Result[1];
         Optional<Bank.Change> done = Bank.change(player.getUUID(), r -> {
-            result[0] = Exchange.toPattern(r, rules, from, pools.bound(), look, seen);
+            result[0] = Exchange.toPattern(r, rules, pools, look, seen);
             return result[0] instanceof Exchange.Done d ? d.record() : r;
         });
         if (done.isEmpty()) {
@@ -133,7 +134,8 @@ public final class UnlockActions {
             return refusal(no);
         }
         Exchange.Done d = (Exchange.Done) result[0];
-        Bank.tell(done.get(), "exchange", "exchange", from.key(), List.of(), 0, Paid.player(Payment.PIGMENT));
+        Bank.tell(done.get(), "exchange", "exchange", choosable.pool().key(), List.of(), 0,
+                Paid.player(Payment.PIGMENT));
         return new Exchanged(d.pigment(), 0, look, d.applied());
     }
 
