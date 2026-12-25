@@ -11,6 +11,7 @@ import io.github.ryukadev.taczspray.net.UnlockBytes;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.RecipesUpdatedEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -211,6 +212,12 @@ public final class ClientUnlocks {
         return REPLIED.get(nonce);
     }
 
+    /** The server sent the recipes: as a player joins, after the catalog, and as its data packs are read anew. */
+    @SubscribeEvent
+    public static void recipes(RecipesUpdatedEvent event) {
+        ScreenFacts.recipes();
+    }
+
     @SubscribeEvent
     public static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
         forget();
@@ -224,6 +231,7 @@ public final class ClientUnlocks {
 
     private static void forget() {
         clear();
+        FinishesScreen.forget();
         warned = false;
     }
 }

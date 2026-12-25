@@ -15,6 +15,7 @@ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
+import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -45,6 +46,11 @@ public final class ClientSetup {
     }
 
     @SubscribeEvent
+    public static void keys(RegisterKeyMappingsEvent event) {
+        event.register(FinishesKey.KEY);
+    }
+
+    @SubscribeEvent
     public static void tooltipParts(RegisterClientTooltipComponentFactoriesEvent event) {
         event.register(WearBar.Tooltip.class, WearBar.Line::new);
     }
@@ -70,5 +76,6 @@ public final class ClientSetup {
         }
         PaintableGuns.setClient(guns);
         GunModel.forget();
+        ScreenFacts.reloaded();
     }
 }

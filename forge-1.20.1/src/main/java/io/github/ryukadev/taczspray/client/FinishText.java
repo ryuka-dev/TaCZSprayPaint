@@ -46,7 +46,7 @@ public final class FinishText {
 
     /** The finish on the gun, none for one called as this client's own are: such a gun is drawn without it. */
     @Nullable
-    private static Finish shownOn(ItemStack gun) {
+    static Finish shownOn(ItemStack gun) {
         Finish on = FinishTag.of(gun);
         return on == null || LookPicks.isOwn(on.id()) ? null : on;
     }
