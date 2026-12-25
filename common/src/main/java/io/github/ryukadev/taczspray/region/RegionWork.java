@@ -52,7 +52,11 @@ public final class RegionWork {
         EXACT(20000),
         /** A texel against a plane of the hull. */
         EXPOSURE(22),
-        /** A point of a far face against a near face. */
+        /**
+         * A point of a far face against a near face, as looking at every near face takes. Counted, and weighed, so for
+         * the faces {@link NearestFace} passes over too: the most this can take is that, and which guns are refused for
+         * taking too much must not change with how soon the face is found.
+         */
         LOD(25),
         /** A texel put in order and written. */
         TEXEL(100),
@@ -140,6 +144,14 @@ public final class RegionWork {
             throw new TooMuch("more work than a region may take (" + kind.name().toLowerCase(java.util.Locale.ROOT)
                     + ", " + n + " before starting)");
         }
+    }
+
+    /**
+     * The checkpoint called now, counting nothing: between pieces of what is done once over a large model and not
+     * counted. Where it is called, too, depends only on the gun's files.
+     */
+    public void pause() {
+        checkpoint.reached();
     }
 
     /**

@@ -13,15 +13,14 @@ import java.util.Set;
  * generator's {@code regions.lod_paint}): the far model's bones are named otherwise and lie elsewhere, so no bone is
  * chosen on it.
  * The two models' visible faces are laid over each other by their bounding boxes; on each far face 5 by 5 points look
- * for the nearest near face (by the distance from the point to its rectangle), and the face is painted when at least
- * half of them land on painted faces. Every number as the generator computed it.
+ * for the nearest near face (by the distance from the point to its rectangle, {@link NearestFace}), and the face is
+ * painted when at least half of them land on painted faces. Every number as the generator computed it.
  */
 public final class LodMap {
     /** The points on a far face: (i + 0.5) / 5 along each edge. */
     private static final int GRID = 5;
-    /** The floor under a bounding box's side and a face edge's squared length. */
+    /** The floor under a bounding box's side. */
     private static final double MIN_SIDE = 1e-6;
-    private static final double MIN_EDGE2 = 1e-9;
 
     private LodMap() {
     }
@@ -74,14 +73,9 @@ public final class LodMap {
         Double facing = fit == null ? null : fit.facing();
 
         int m = main.size();
-        double[] la2 = new double[m];
-        double[] lb2 = new double[m];
         boolean[] painted = new boolean[m];
         for (int j = 0; j < m; j++) {
-            Face g = main.get(j);
-            la2[j] = maximum(MIN_EDGE2, Blas.dot3(g.ea(), g.ea()));
-            lb2[j] = maximum(MIN_EDGE2, Blas.dot3(g.eb(), g.eb()));
-            painted[j] = chosen.contains(g.bone());
+            painted[j] = chosen.contains(main.get(j).bone());
         }
         double[] grid = new double[GRID];
         for (int i = 0; i < GRID; i++) {
@@ -89,9 +83,11 @@ public final class LodMap {
         }
         // every shown far face's points against every near face, refused before it starts when it would take too much
         work.expect(RegionWork.Kind.LOD, (long) shown.size() * (GRID * GRID + (facing == null ? 0 : 1)) * m);
+        NearestFace nearest = new NearestFace(main, work);
         boolean[] toward = facing == null ? null : new boolean[m];
         Set<Integer> out = new HashSet<>();
         double[] c = new double[3];
+        int found = -1;
         for (int i = 0; i < lod.size(); i++) {
             Face f = lod.get(i);
             if (hide.contains(f.bone())) {
@@ -112,11 +108,12 @@ public final class LodMap {
             for (double ga : grid) {
                 for (double gb : grid) {
                     work.add(RegionWork.Kind.LOD, m);
-                    double[] p = f.point(ga, gb);
+                    f.point(ga, gb, c);
                     for (int k = 0; k < 3; k++) {
-                        c[k] = (p[k] - loL[k]) * scale[k] + loM[k];
+                        c[k] = (c[k] - loL[k]) * scale[k] + loM[k];
                     }
-                    if (painted[nearest(c, main, la2, lb2, only)]) {
+                    found = nearest.find(c, only, found);
+                    if (painted[found]) {
                         votes++;
                     }
                 }
@@ -126,41 +123,6 @@ public final class LodMap {
             }
         }
         return out;
-    }
-
-    /**
-     * The near face closest to {@code c}: {@code argmin} of the squared distance to each face's rectangle (the first of
-     * equals; a face {@code only} leaves out counts as infinitely far).
-     */
-    private static int nearest(double[] c, List<Face> main, double[] la2, double[] lb2, @Nullable boolean[] only) {
-        int best = -1;
-        double bestDist = 0;
-        for (int j = 0; j < main.size(); j++) {
-            double dist;
-            if (only != null && !only[j]) {
-                dist = Double.POSITIVE_INFINITY;   // what the distance would have been replaced by
-            } else {
-                Face g = main.get(j);
-                double[] v1 = g.v()[1];
-                double[] ea = g.ea();
-                double[] eb = g.eb();
-                double d0 = c[0] - v1[0];
-                double d1 = c[1] - v1[1];
-                double d2 = c[2] - v1[2];
-                double a = clip01((((d0 * ea[0]) + d1 * ea[1]) + d2 * ea[2]) / la2[j]);
-                double b = clip01((((d0 * eb[0]) + d1 * eb[1]) + d2 * eb[2]) / lb2[j]);
-                double e0 = c[0] - ((v1[0] + a * ea[0]) + b * eb[0]);
-                double e1 = c[1] - ((v1[1] + a * ea[1]) + b * eb[1]);
-                double e2 = c[2] - ((v1[2] + a * ea[2]) + b * eb[2]);
-                dist = ((e0 * e0) + e1 * e1) + e2 * e2;
-            }
-            // numpy's argmin: the first NaN, else the first of the smallest
-            if (best < 0 || (!Double.isNaN(bestDist) && (Double.isNaN(dist) || dist < bestDist))) {
-                best = j;
-                bestDist = dist;
-            }
-        }
-        return best;
     }
 
     /** The faces whose bones are seen as the gun stands ({@code regions.visible_faces}). */
@@ -212,10 +174,5 @@ public final class LodMap {
     /** numpy's {@code maximum(floor, x)} with a number for the floor: NaN stays NaN. */
     private static double maximum(double floor, double x) {
         return Double.isNaN(x) || x > floor ? x : floor;
-    }
-
-    /** numpy's {@code clip(t, 0, 1)}: NaN stays NaN. */
-    private static double clip01(double t) {
-        return t < 0 ? 0.0 : t > 1 ? 1.0 : t;
     }
 }
