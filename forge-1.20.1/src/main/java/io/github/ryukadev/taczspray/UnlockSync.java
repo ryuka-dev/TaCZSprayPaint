@@ -171,6 +171,7 @@ public final class UnlockSync {
         REQUESTS.clear();
         facts = null;
         table = null;
+        lessTable = null;
         tableProblem = null;
     }
 
