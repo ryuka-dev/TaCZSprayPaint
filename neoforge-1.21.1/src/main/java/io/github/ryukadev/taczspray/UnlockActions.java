@@ -51,7 +51,8 @@ public final class UnlockActions {
         }
         Series.Prices prices = entry.prices();
         if (prices == null) {
-            return new Refused("taczspray.unlock.no_credit_draws", List.of(new Text(UnlockPool.word(key))));
+            return new Refused("taczspray.unlock.no_currency_draws", List.of(new Text(UnlockPool.word(key)),
+                    new Currency(Wallet.CREDITS)));
         }
         UnlockRules rules = FinishTables.unlock();
         UnlockDraw.Result[] result = new UnlockDraw.Result[1];
@@ -117,7 +118,8 @@ public final class UnlockActions {
         UnlockPools pools = FinishTables.pools();
         UnlockPools.Choosable choosable = pools.choosableFrom(look);
         if (choosable == null) {
-            return new Refused("taczspray.unlock.exchange.not_here", List.of(new Look(look)));
+            return new Refused("taczspray.unlock.exchange.look_not_here", List.of(new Look(look),
+                    new Currency(Wallet.PIGMENT)));
         }
         UnlockRules rules = FinishTables.unlock();
         Exchange.Result[] result = new Exchange.Result[1];
