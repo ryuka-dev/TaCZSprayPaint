@@ -52,7 +52,8 @@ public final class PackGuns {
         return KEYS.named(finish);
     }
 
-    private static String display(ItemStack stack, String gun) {
+    /** The display file TaCZ draws a gun held so from, by its id; empty where there is none. */
+    static String display(ItemStack stack, String gun) {
         String held = LookResolver.held(stack, DISPLAY_ID);
         if (held == null) {
             held = "";

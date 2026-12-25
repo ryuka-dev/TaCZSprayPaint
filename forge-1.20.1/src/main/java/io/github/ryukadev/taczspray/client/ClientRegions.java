@@ -3,10 +3,12 @@ package io.github.ryukadev.taczspray.client;
 import com.google.gson.JsonParser;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.PackPatterns;
+import io.github.ryukadev.taczspray.PlayerSettings;
 import io.github.ryukadev.taczspray.ReleaseFamily;
 import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.UnlockFacts;
+import io.github.ryukadev.taczspray.client.region.AheadQueue;
 import io.github.ryukadev.taczspray.client.region.HeapWatch;
 import io.github.ryukadev.taczspray.client.region.OverrideFiles;
 import io.github.ryukadev.taczspray.client.region.RegionCache;
@@ -36,6 +38,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -71,6 +74,8 @@ public final class ClientRegions {
     private static RegionService service;
     @Nullable
     private static String unsupported;
+    /** The mod's own guns that have regions in this release of TaCZ, by their short names. */
+    private static Set<String> own = Set.of();
     @Nullable
     private static RegionCheck check;
     private static int ticks;
@@ -171,6 +176,24 @@ public final class ClientRegions {
         return service == null ? null : service.stats();
     }
 
+    /** As {@link #stats}, of what was worked out before anything asked for it. */
+    @Nullable
+    public static RegionService.AheadStats aheadStats() {
+        return service == null ? null : service.aheadStats();
+    }
+
+    /** The guns to work out regions of before anything asks for them ({@link ClientAhead}); render thread. */
+    static void ahead(AheadQueue.Wishes wishes) {
+        RegionService s = service();
+        if (s != null) {
+            s.ahead(wishes);
+        }
+    }
+
+    static Set<String> own() {
+        return own;
+    }
+
     @Nullable
     private static RegionService service() {
         if (service == null && unsupported == null && LOADED.get() && !EPOCH.closed()) {
@@ -236,11 +259,14 @@ public final class ClientRegions {
                 }
             };
             Minecraft mc = Minecraft.getInstance();
+            Set<String> guns = names.guns().keySet();
             OverrideFiles overrides = new OverrideFiles(FinishTables.folder().resolve(OVERRIDES), UnlockFacts::known,
                     EPOCH::now, events::warn);
             service = new RegionService(new RegionService.Settings(files, EPOCH, cache, spec, release, names,
                     generator, overrides::of, RegionService.othersMost(Runtime.getRuntime().maxMemory()),
-                    new HeapWatch(), mc::tell, events, Util::getMillis, () -> true));
+                    new HeapWatch(), mc::tell, events, Util::getMillis, PlayerSettings::generateRegions),
+                    ClientAhead.settings(mc.gameDirectory.toPath(), guns, CACHE_BYTES));
+            own = guns;
             service.start();
             TaczSpray.LOG.info("Regions are worked out for TaCZ {} ({}), kept in {}", TaczRelease.version(),
                     release, dir);

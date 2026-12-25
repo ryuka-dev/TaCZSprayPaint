@@ -44,6 +44,7 @@ public final class ClientCatalog {
     private static volatile double[] bands = Finish.defaultBandUppers();
     private static volatile Mode mode = Mode.SPRAY;
     private static volatile WearDisplay wear = WearDisplay.SHOWN;
+    private static volatile boolean present;
     private static final Map<String, CustomLook> custom = new HashMap<>();
     private static final Map<String, ResourceLocation> patterns = new HashMap<>();
     /** The swatches of the mod's own painted finishes, made when first shown; they outlast a server. */
@@ -56,6 +57,7 @@ public final class ClientCatalog {
     }
 
     public static void accept(CatalogMessage message) {
+        present = true;
         series = message.series();
         bands = message.bands();
         mode = message.mode();
@@ -170,6 +172,7 @@ public final class ClientCatalog {
     /** Left the server (or the world): nothing it sent is kept for the next one. */
     @SubscribeEvent
     public static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        present = false;
         series = Map.of();
         inbox.clear();
         bands = Finish.defaultBandUppers();
@@ -181,6 +184,11 @@ public final class ClientCatalog {
         icons.values().forEach(ClientCatalog::release);
         icons.clear();
         FinishTextures.instance().forgetSoon();
+    }
+
+    /** Whether the server the player is on has said what it has: it has this mod. */
+    static boolean present() {
+        return present;
     }
 
     /** The mode of the world the player is in (spray when the server has not said). */
