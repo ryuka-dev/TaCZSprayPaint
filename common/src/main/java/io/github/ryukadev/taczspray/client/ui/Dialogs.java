@@ -143,8 +143,10 @@ final class Dialogs {
         String most = pen.say(Texts.MOST);
         int mostWide = pen.width(most) + 12;
         int field = inner - mostWide - 100;
-        List<String> amounts = pen.wrap.wrap(pen.say(Texts.AMOUNT, pigmentName), field - 4);
-        boolean above = pen.width(pen.say(Texts.AMOUNT, pigmentName)) > field - 4;
+        // above the field, over the whole width, when it does not fit beside it
+        String asked = pen.say(Texts.AMOUNT, pigmentName);
+        boolean above = pen.width(asked) > field - 4;
+        List<String> amounts = pen.wrap.wrap(asked, inner);
         int extra = 10 * (titles.size() - 1 + rates.size()) + (above ? 10 * amounts.size() + 2 : 0)
                 + 10 * (last.size() - 1);
         int height = 126 + extra;
@@ -161,9 +163,9 @@ final class Dialogs {
         }
         y += 16;
         if (above) {
-            y = pen.lines(pen.wrap.wrap(pen.say(Texts.AMOUNT, pigmentName), inner), x, y, Tone.SUB, 10) + 2;
+            y = pen.lines(amounts, x, y, Tone.SUB, 10) + 2;
         } else {
-            pen.text(pen.say(Texts.AMOUNT, pigmentName), x, y + 6, Tone.SUB);
+            pen.text(asked, x, y + 6, Tone.SUB);
         }
         long whole = Amounts.whole(rules, Math.min(pigment, UnlockRecord.MOST));
         small("box:most", most, end - mostWide, y, mostWide, amount < whole, pen.say(Texts.MOST), Act.Kind.MOST);
@@ -171,7 +173,7 @@ final class Dialogs {
         pen.fill(end - mostWide - 76, y, end - mostWide - 28, y + 20, Tone.FIELD_EDGE);
         pen.fill(end - mostWide - 75, y + 1, end - mostWide - 29, y + 19, Tone.BLACK);
         pen.text(Amounts.first(pen, 42, pen.amount(amount), Amounts.held(amount)), end - mostWide - 71, y + 6, 0xE0E0E0);
-        String said = pen.say(Texts.AMOUNT, pigmentName) + " " + pen.amount(amount);
+        String said = asked + " " + pen.amount(amount);
         pen.node("box:amount", Node.Group.BOX, Node.Role.LINE, end - mostWide - 76, y, 48, 20).says(said)
                 .tip(said, Tone.WHITE).add(Act.READ);
         small("box:less", "-", end - mostWide - 100, y, 20, amount > step, pen.say(Texts.LESS), Act.Kind.LESS);

@@ -103,6 +103,27 @@ class ScreenStateTest {
     }
 
     @Test
+    void whoeverMovesTheFocusItselfIsToldWhereItWouldGo() {
+        ScreenState s = open(player());
+        s.cursor().focus(s.scene().node("look:!"));
+        for (Sweep.Way way : Sweep.Way.values()) {
+            String from = s.focused().key();
+            int scroll = s.scroll();
+            Node to = s.toward(way);
+            assertEquals(from, s.focused().key());
+            assertEquals(scroll, s.scroll());
+            if (to != null) {
+                s.focus(to.key(), now);
+                assertEquals(to.key(), s.focused().key());
+                assertEquals(s.focused(), s.looked());
+            }
+        }
+        String at = s.focused().key();
+        s.focus("no such thing", now);
+        assertEquals(at, s.focused().key());
+    }
+
+    @Test
     void whatEndsAPreview() {
         ScreenState s = open(player());
         click(s, "look:waves");

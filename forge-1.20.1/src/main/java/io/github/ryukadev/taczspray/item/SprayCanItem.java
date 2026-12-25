@@ -24,6 +24,7 @@ import io.github.ryukadev.taczspray.PaintableGuns;
 import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.TenPull;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
+import io.github.ryukadev.taczspray.client.UnlockTips;
 import io.github.ryukadev.taczspray.dev.DevKit;
 import io.github.ryukadev.taczspray.net.ChoiceMessage;
 import io.github.ryukadev.taczspray.net.Network;
@@ -185,15 +186,14 @@ public final class SprayCanItem extends PaintingItem {
         List<UnlockDraw.Pull> pulls = ((UnlockCan.Done) result[0]).pulls();
         Bank.tell(kept.get(), "draw", "can", pool(self), pulls, 0,
                 Paid.item(payment(self), player.getAbilities().instabuild));
-        if (UnlockSync.canResult(player, pool(self), pulls)) {
-            return 1;
+        if (!UnlockSync.canResult(player, pool(self), pulls)) {
+            for (UnlockDraw.Pull p : pulls) {
+                player.sendSystemMessage(Component.translatable(p.fresh() ? "taczspray.message.unlocked"
+                        : "taczspray.message.duplicate", FinishTables.lookName(p.look(), language),
+                        Component.translatable("taczspray.grade." + p.grade())));
+            }
         }
-        // the finishes are unlocked: the can is used up whatever became of telling, and the chat says what it gave
-        for (UnlockDraw.Pull p : pulls) {
-            player.sendSystemMessage(Component.translatable(p.fresh() ? "taczspray.message.unlocked"
-                    : "taczspray.message.duplicate", FinishTables.lookName(p.look(), language),
-                    Component.translatable("taczspray.grade." + p.grade())));
-        }
+        // the finishes are unlocked: the can is used up whatever became of telling
         return 1;
     }
 
@@ -226,15 +226,14 @@ public final class SprayCanItem extends PaintingItem {
         };
     }
 
-    @Override
-    protected String descriptionKey() {
-        return super.descriptionKey() + (ClientCatalog.mode() == Mode.UNLOCK ? "_unlock" : "");
-    }
-
     /** The series or the finish a labelled can gives. Client only (tooltips), with the names the server sent. */
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        super.appendHoverText(stack, level, tooltip, flag);
+        if (ClientCatalog.mode() == Mode.UNLOCK) {
+            tooltip.addAll(UnlockTips.can(rolls > 1));
+        } else {
+            super.appendHoverText(stack, level, tooltip, flag);
+        }
         CanLabel.of(stack).ifPresentOrElse(l -> {
             if (l.series() != null) {
                 tooltip.add(Component.translatable("taczspray.tooltip.series", ClientCatalog.seriesName(l.series()))

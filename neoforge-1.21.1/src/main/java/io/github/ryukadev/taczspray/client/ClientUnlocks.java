@@ -13,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
@@ -223,6 +224,12 @@ public final class ClientUnlocks {
         return REPLIED.get(nonce);
     }
 
+    /** The server sent the recipes: as a player joins, after the catalog, and as its data packs are read anew. */
+    @SubscribeEvent
+    public static void recipes(RecipesUpdatedEvent event) {
+        ScreenFacts.recipes();
+    }
+
     @SubscribeEvent
     public static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
         forget();
@@ -236,6 +243,7 @@ public final class ClientUnlocks {
 
     private static void forget() {
         clear();
+        FinishesScreen.forget();
         warned = false;
     }
 }

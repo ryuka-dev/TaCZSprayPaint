@@ -5,6 +5,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.api.item.attachment.AttachmentType;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.TaczSpray;
 import net.minecraft.client.Minecraft;
@@ -16,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 
 import org.joml.Matrix4fStack;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,10 +31,14 @@ import java.util.Map;
  * corners it draws) and then scaled and centred to fit.
  */
 final class GunModel {
+    /** By the gun's id; on a stage by {@link #mounted}, which is always longer. */
     private static final Map<String, Bounds> BOUNDS = new HashMap<>();
+    private static final int MOST_BOUNDS = 512;
     private static boolean measuring;
     /** How deep in drawing a gun for a screen ({@link #draw}): such a gun is never left to TaCZ's cached meshes. */
     private static int drawing;
+    /** The gun being drawn, or measured, is on a stage: drawn with the model it has in the hand. */
+    private static boolean near;
 
     private GunModel() {
     }
@@ -68,7 +75,27 @@ final class GunModel {
      * @return whether it was drawn: not a gun whose size could not be told
      */
     static boolean draw(GuiGraphics g, ItemStack gun, float x, float y, float w, float h, float yaw, float lean) {
-        Bounds b = bounds(gun);
+        return draw(g, gun, bounds(gun), x, y, w, h, yaw, lean);
+    }
+
+    /**
+     * The same on a screen's stage: with the model it has in the hand, which TaCZ keeps for guns nearby, and fitted
+     * with what is mounted on it.
+     *
+     * @param mounted {@link #mounted} of it, told once for as long as it stays the same
+     */
+    static boolean drawNear(GuiGraphics g, ItemStack gun, @Nullable String mounted, float x, float y, float w, float h,
+                            float yaw, float lean) {
+        near = true;
+        try {
+            return draw(g, gun, mounted == null ? null : bounds(gun, mounted), x, y, w, h, yaw, lean);
+        } finally {
+            near = false;
+        }
+    }
+
+    private static boolean draw(GuiGraphics g, ItemStack gun, @Nullable Bounds b, float x, float y, float w, float h,
+                                float yaw, float lean) {
         if (b == null) {
             return false;
         }
@@ -133,11 +160,36 @@ final class GunModel {
         return measuring || drawing > 0;
     }
 
-    private static Bounds bounds(ItemStack gun) {
-        String key = FinishTables.gunId(gun);
-        if (key == null) {
+    /** Whether the gun being drawn is on a stage: as if it were nearby. */
+    static boolean near() {
+        return near;
+    }
+
+    /** The gun with what is mounted on it, by which it is measured for a stage; null when it is none of TaCZ's. */
+    @Nullable
+    static String mounted(ItemStack gun) {
+        IGun tacz = IGun.getIGunOrNull(gun);
+        String id = FinishTables.gunId(gun);
+        if (tacz == null || id == null) {
             return null;
         }
+        StringBuilder key = new StringBuilder(id);
+        for (AttachmentType type : AttachmentType.values()) {
+            if (type != AttachmentType.NONE) {
+                key.append(' ').append(tacz.getAttachmentId(gun, type));
+            }
+        }
+        return key.toString();
+    }
+
+    @Nullable
+    private static Bounds bounds(ItemStack gun) {
+        String key = FinishTables.gunId(gun);
+        return key == null ? null : bounds(gun, key);
+    }
+
+    @Nullable
+    private static Bounds bounds(ItemStack gun, String key) {
         Bounds known = BOUNDS.get(key);
         if (known != null) {
             return known;
@@ -161,6 +213,9 @@ final class GunModel {
         Bounds b = corners.bounds();
         TaczSpray.LOG.debug("Gun model {} measured for screens: {} ({} vertices)", key, b, corners.count);
         if (b != null) {
+            if (BOUNDS.size() >= MOST_BOUNDS) {
+                BOUNDS.clear();
+            }
             BOUNDS.put(key, b);
         }
         return b;

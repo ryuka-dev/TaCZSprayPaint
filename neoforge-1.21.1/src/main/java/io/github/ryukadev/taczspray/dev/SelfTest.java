@@ -14,6 +14,7 @@ import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.ItemData;
 import io.github.ryukadev.taczspray.Paintings;
+import io.github.ryukadev.taczspray.Settings;
 import io.github.ryukadev.taczspray.ShippedPaintings;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.TenPull;
@@ -28,6 +29,8 @@ import io.github.ryukadev.taczspray.client.perf.Meter;
 import io.github.ryukadev.taczspray.client.perf.SwapLog;
 import io.github.ryukadev.taczspray.item.CanLabel;
 import io.github.ryukadev.taczspray.item.ModItems;
+import io.github.ryukadev.taczspray.item.TenPullChoices;
+import io.github.ryukadev.taczspray.net.ChooseMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
@@ -54,6 +57,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.MixinEnvironment;
 
+import java.io.IOException;
 import java.util.function.Consumer;
 
 /**
@@ -281,6 +285,29 @@ public final class SelfTest {
                         tenPull != null && tenPull.finishes().get(3).equals(FinishTag.of(gun)), TenPull.of(gun) == null);
                 CHECKS.check("the kept one is on the gun", tenPull != null && tenPull.finishes().get(3).equals(FinishTag.of(gun)) && TenPull.of(gun) == null, FinishTag.of(gun));
             });
+            // none of the ten: refused while the owner does not allow it, else the gun is as it was
+            case 653 -> {
+                patience = SETTINGS_READ;
+                onServer(mc, player -> {
+                    turnDown(player, false);
+                    keepBefore = setKeepOriginal("true");
+                });
+            }
+            case 654 -> {
+                if (keepNotYet(true)) {
+                    return;
+                }
+                patience = SETTINGS_READ;
+                onServer(mc, player -> {
+                    turnDown(player, true);
+                    setKeepOriginal(keepBefore);
+                });
+            }
+            case 655 -> {
+                if (keepNotYet(false)) {
+                    return;
+                }
+            }
             case 656 -> shot(mc, "kept");
             // cases from the command; then the icons in the hotbar: a plain can, a series can, a one-finish can (those
             // two labelled), a plain case, a series case, a remover
@@ -498,6 +525,53 @@ public final class SelfTest {
 
     /** The ten-pull the self-test made, to check which one ends up on the gun. */
     private static TenPull tenPull;
+
+    /** How many ticks the game may take to read the settings file again. */
+    private static final int SETTINGS_READ = 600;
+    /** What {@code [ten_pull] keep_original} was set to before the check changed it. */
+    private static String keepBefore = "false";
+
+    /** Puts the ten on the gun in the off hand once more and asks to keep it as it was. */
+    private static void turnDown(ServerPlayer player, boolean allowed) {
+        ItemStack gun = player.getOffhandItem();
+        Finish had = FinishTag.of(gun);
+        String what = "keeping the gun as it was, " + (allowed ? "allowed: only the ten are gone"
+                : "not allowed: the ten stay");
+        if (tenPull == null || had == null) {
+            CHECKS.check(what, false, "no ten, or no finish on the gun: " + had);
+            return;
+        }
+        TenPull again = new TenPull(tenPull.nonce() + (allowed ? 2 : 1), tenPull.finishes());
+        again.writeTo(gun);
+        TenPullChoices.choose(player, again.nonce(), ChooseMessage.KEEP);
+        TenPull left = TenPull.of(gun);
+        CHECKS.check(what, (left == null) == allowed && had.equals(FinishTag.of(gun)), "the ten "
+                + (left == null ? "gone" : "there") + ", " + FinishTag.of(gun));
+        TenPull.remove(gun);
+    }
+
+    /** @return what stood in the settings file before */
+    private static String setKeepOriginal(String value) {
+        try {
+            return SettingsEdit.set("ten_pull", "keep_original", value);
+        } catch (IOException e) {
+            CHECKS.check("[ten_pull] keep_original set to " + value, false, e);
+            return value;
+        }
+    }
+
+    /** Stays on this step until the game has read the setting again, or it was not in time. */
+    private boolean keepNotYet(boolean allowed) {
+        if (Settings.keepOriginal() == allowed) {
+            return false;
+        }
+        if (patience-- > 0) {
+            ticks--;
+            return true;
+        }
+        CHECKS.check("[ten_pull] keep_original = " + allowed + " is read", false, "not in time");
+        return false;
+    }
 
     /** A spray can case, in survival, on an AK-47 that already has a finish; then a can and a remover on it. */
     private static void tenPull(ServerPlayer player) {
