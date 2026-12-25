@@ -128,7 +128,7 @@ TaCZ draws plain guns on pegboards and in display cases in a way that costs very
 
 `painted_held_guns` does the same for guns on others. A player whose game stutters in a crowd of players with painted guns lowers it. With TaCZ 1.2.0, a painted gun on someone, on the ground or in an item frame shows plain until its finish is ready, and the first time TaCZ draws a gun of that kind this way it may be missing for a few frames, as TaCZ's own plain guns are.
 
-Which parts of a gun a finish covers is worked out from the gun pack's files, once for each gun. It takes from a fraction of a second to some seconds of one processor core, away from the part of the game that draws, and the result is kept in `taczspray-cache` in the game folder. A gun that has not been worked out shows without its finish until it is. With `prewarm`, most guns are ready before they are seen. It uses one low-priority thread and stops when the screen is closed or a world is opened. A player whose computer should do no such work on the title screen sets `in_game` or `off`. The folder can be deleted at any time; the guns are then worked out again.
+Which parts of a gun a finish covers is worked out from the gun pack's files, once for each gun. It takes from a fraction of a second to some seconds of one processor core, away from the part of the game that draws, and the result is kept in `taczspray-cache` in the game folder. A gun that has not been worked out shows without its finish until it is. With `prewarm`, most guns are ready before they are seen. It runs at low priority, on one thread unless `title_threads` says otherwise, and stops when the screen is closed or a world is opened. A player whose computer should do no such work on the title screen sets `in_game` or `off`. The folder can be deleted at any time; the guns are then worked out again.
 
 ## Guns of other gun packs (experimental)
 
@@ -181,17 +181,17 @@ The author of a modpack can work out all of its guns once and include the result
 1. Start the game as players will have it: the same gun packs, versions of TaCZ and this mod, resource packs, and files in `config/taczspray/guns/`. Enter any world; its mode does not matter.
 2. Run `/taczspray regions bake`. It works in the background and says in the chat how far it is. With many gun packs it takes some minutes. `/taczspray regions stop` ends it, and the same command later goes on from there.
 3. Include `config/taczspray/baked-regions.bin` with the client, together with `config/taczspray/guns/` if there is one. The game reads the file when it starts.
-4. Read `taczspray-cache/baked-regions.txt` in the game folder. It lists the guns that are left out or cannot be painted, with the reasons, and what to include.
+4. Read `taczspray-cache/baked-regions.txt` in the game folder. It lists the guns that are left out or cannot be painted, with the reasons, and what to include. The `taczspray-cache` folder itself does not belong in the modpack, and can be deleted afterwards.
 
 The command's messages and the report are in English only. These forms of the command exist:
 
 | Command | Description |
 |---|---|
-| `/taczspray regions bake [threads] [default_guns]` | Works out the guns and writes the file. `threads`, from 1 to 8, is how many at once; the default is up to 4, depending on the processor, and 1 in a game with less than 4 GB of memory. More than one takes more memory. `default_guns` leaves out the guns of other gun packs. |
-| `/taczspray regions check` | Tells which guns in the file are out of date and which are not in it. It writes nothing. |
+| `/taczspray regions bake [threads] [default_guns]` | Works out the guns and writes the file. `threads`, from 1 to 8, is how many at once; the default is up to 4, depending on the processor. More take more memory; a game given less than 4 GB always works out one at a time, whatever number is given. `default_guns` leaves out the guns of other gun packs. |
+| `/taczspray regions check` | Tells what in the file is out of date and what is not in it. A gun has up to two entries, `shell` for the patterns that paint its shell and `full` for those that paint all of it. It writes nothing. |
 | `/taczspray regions stop` | Ends the bake or check that is running. |
 
-After an update of TaCZ, of a gun pack or of this mod, `check` tells whether to bake again. A gun whose files have changed is worked out on the player's computer, so a file that is out of date never puts a finish in the wrong place. A file that is damaged or made by another version of this mod is not used at all, and the player's log says so. `/taczspray perf` shows how many guns came from the file.
+After an update of TaCZ, of a gun pack or of this mod, `check` tells whether to bake again. A gun whose files have changed is worked out on the player's computer, so a file that is out of date never puts a finish in the wrong place. A file that is cut short, or was made by a version of this mod that works guns out differently, is not used at all; when a single entry is damaged, only that entry is left out. The player's log says so in both cases, and the player's computer works out what is missing. `/taczspray perf` shows how many entries came from the file.
 
 The file holds data worked out from the models and textures of the gun packs. To share it, the licence of each of those packs, or its author, has to allow that; `default_guns` leaves out every pack but TaCZ's own.
 
