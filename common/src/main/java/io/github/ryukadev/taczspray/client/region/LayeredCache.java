@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.client.region;
 
+import io.github.ryukadev.taczspray.region.RegionCheckpoint;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
 
 import javax.annotation.Nullable;
@@ -58,8 +59,8 @@ public final class LayeredCache implements RegionStore {
     }
 
     @Override
-    public boolean put(String key, RegionGenerator.Bins bins) {
-        return own.put(key, bins);
+    public boolean put(String key, RegionGenerator.Bins bins, RegionCheckpoint between) {
+        return own.put(key, bins, between);
     }
 
     @Override

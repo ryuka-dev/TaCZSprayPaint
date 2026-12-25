@@ -227,6 +227,7 @@ public final class PerfWatch {
                 System.nanoTime()));
         lines.add(PerfText.regions(io.github.ryukadev.taczspray.client.ClientRegions.stats()));
         lines.add(PerfText.baked(io.github.ryukadev.taczspray.client.ClientRegions.baked()));
+        lines.add(PerfText.ahead(io.github.ryukadev.taczspray.client.ClientRegions.aheadStats()));
         lines.add(PerfText.underWay(FinishTextures.instance().queue(), SwapLog.RENDER));
         return lines;
     }

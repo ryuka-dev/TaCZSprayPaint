@@ -41,6 +41,12 @@ sealed interface RegionFiles {
     /** The region. {@code said} takes what the player's log should have of it besides a refusal. */
     RegionGenerator.Bins generate(RegionWork work, Consumer<String> said);
 
+    /** The same files, for another of the gun's regions. */
+    RegionFiles as(GunSpec.Cover cover);
+
+    /** The bytes of the model files, the far model's with them: how long the gun's regions take goes with it. */
+    long modelBytes();
+
     /** The files of a region's gun, read now. */
     static RegionFiles read(RegionNames.Target target, RegionService.Settings s) {
         if (target.display() == null) {
@@ -48,6 +54,10 @@ sealed interface RegionFiles {
         }
         PackGun gun = PackGun.read(target.gun(), target.display(), s.files());
         return new Other(gun, s.overrides().of(target.gun()), target.cover(), s.release());
+    }
+
+    private static long modelBytes(GunInputs in) {
+        return in.model().length + (in.farModel() == null ? 0L : in.farModel().length);
     }
 
     /** A gun the mod has rules for. */
@@ -65,6 +75,16 @@ sealed interface RegionFiles {
         @Override
         public LayoutKey.Keys layout(boolean far) {
             return LayoutKey.of(in);
+        }
+
+        @Override
+        public RegionFiles as(GunSpec.Cover other) {
+            return new Known(in, other, s);
+        }
+
+        @Override
+        public long modelBytes() {
+            return RegionFiles.modelBytes(in);
         }
 
         @Override
@@ -95,6 +115,16 @@ sealed interface RegionFiles {
         @Override
         public LayoutKey.Keys layout(boolean far) {
             return PackRegions.layout(gun, far);
+        }
+
+        @Override
+        public RegionFiles as(GunSpec.Cover other) {
+            return new Other(gun, override, other, release);
+        }
+
+        @Override
+        public long modelBytes() {
+            return RegionFiles.modelBytes(gun.files());
         }
 
         @Override

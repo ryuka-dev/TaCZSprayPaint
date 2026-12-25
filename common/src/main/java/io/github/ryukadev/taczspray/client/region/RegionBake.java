@@ -309,9 +309,10 @@ public final class RegionBake {
             this.request = request;
             this.threads = threads(request.threads(), processors, heap);
             RegionService.Settings r = s.regions();
+            // asked for by hand: the player's setting not to work regions out is not about it
             this.regions = new RegionService.Settings(recorded(r.files()), r.epoch(), r.cache(), r.spec(), r.release(),
                     r.names(), r.generator(), r.overrides(), r.othersBytes(), r.heap(), r.main(), r.events(), r.clock(),
-                    r.prewarmAllowed());
+                    () -> true);
         }
 
         void stop(String why) {

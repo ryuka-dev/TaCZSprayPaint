@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client.region;
 import io.github.ryukadev.taczspray.region.GunInputs;
 import io.github.ryukadev.taczspray.region.GunSpec;
 import io.github.ryukadev.taczspray.region.LayoutKey;
+import io.github.ryukadev.taczspray.region.RegionCheckpoint;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -17,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -84,6 +86,43 @@ class RegionCacheTest {
     }
 
     /** A region without a far model is kept without a far key. */
+    /** Packing one stops between two pieces of 64 KB when it is told to, and then leaves nothing behind. */
+    @Test
+    void oneGivenUpAsItIsPackedIsNotKept() throws IOException {
+        RegionCache cache = new RegionCache(dir, 1 << 20);
+        String key = "9".repeat(64);
+        RegionGenerator.Bins bins = new RegionGenerator.Bins(new byte[(128 << 10) + 1], new byte[64 << 10], null, LAYOUT);
+        int[] pieces = {0};
+        assertThrows(RegionCheckpoint.Stopped.class, () -> cache.put(key, bins, () -> {
+            if (++pieces[0] == 3) {
+                throw new RegionCheckpoint.Stopped();
+            }
+        }));
+        try (Stream<Path> files = Files.list(dir)) {
+            assertEquals(List.of(), files.toList());
+        }
+        assertEquals(0, cache.size());
+        pieces[0] = 10;
+        assertTrue(cache.put(key, bins, () -> pieces[0]++));
+        assertEquals(14, pieces[0]);
+        assertArrayEquals(bins.main(), cache.get(key).main());
+    }
+
+    @Test
+    void anEmptiedOneKeepsNothingOfBefore() throws IOException {
+        String region = "1".repeat(64);
+        String refused = "2".repeat(64);
+        RegionCache cache = RegionCache.emptied(dir.resolve("loop"), 1 << 20);
+        assertTrue(cache.usable());
+        assertTrue(cache.put(region, new RegionGenerator.Bins(new byte[]{1}, null, null, LAYOUT)));
+        assertTrue(cache.fail(refused, "no faces"));
+        Files.write(dir.resolve("loop").resolve("mine.txt"), new byte[]{1});
+        RegionCache after = RegionCache.emptied(dir.resolve("loop"), 1 << 20);
+        assertEquals(-1, after.kept(region));
+        assertEquals(-1, after.kept(refused));
+        assertTrue(Files.exists(dir.resolve("loop").resolve("mine.txt")), "only what a cache keeps is deleted");
+    }
+
     @Test
     void noFarKeyIsKeptAsNone() throws IOException {
         RegionCache cache = new RegionCache(dir, 1 << 20);

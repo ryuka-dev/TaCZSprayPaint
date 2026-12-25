@@ -7,9 +7,11 @@ import io.github.ryukadev.taczspray.region.PackGun;
 
 import javax.annotation.Nullable;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 
 /**
@@ -102,6 +104,15 @@ public final class RegionNames {
             }
         }
         return null;
+    }
+
+    /** The guns the mod has rules for that have regions in this release, by their short names, each with its covers. */
+    public Map<String, Set<GunSpec.Cover>> guns() {
+        Map<String, Set<GunSpec.Cover>> out = new TreeMap<>();
+        for (Target t : targets.values()) {
+            out.computeIfAbsent(t.gun(), g -> EnumSet.noneOf(GunSpec.Cover.class)).add(t.cover());
+        }
+        return out;
     }
 
     /** Every region of the guns the mod has rules for. */

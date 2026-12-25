@@ -122,6 +122,22 @@ public final class PerfText {
                 + s.about() + "; " + s.bad() + " do not read";
     }
 
+    /** The line of what the region service did before anything asked for it, and how quickly it stood still. */
+    public static String ahead(
+            @javax.annotation.Nullable io.github.ryukadev.taczspray.client.region.RegionService.AheadStats s) {
+        if (s == null) {
+            return "worked out ahead: nothing";
+        }
+        String now = s.working() ? "working" : s.threads() > 0 ? "standing still" : "idle";
+        return "worked out ahead: " + now + " (gate " + s.gate().name().toLowerCase(Locale.ROOT) + "), " + s.guns()
+                + " guns, " + s.toLook() + " to look at, " + s.toMake() + " regions to work out; " + s.kept()
+                + " found on disk, " + s.made() + " worked out, " + s.refused() + " refused, " + s.dropped()
+                + " given up (" + s.skipped() + " for good)" + (s.full() ? ", disk share used up" : "") + "; stopped "
+                + s.stops() + " times, median " + f1(s.stopMid() / 1e6) + " ms, longest " + f1(s.stopMost() / 1e6)
+                + " ms; work " + s.work() + (s.rounds() == 0 ? "" : "; " + s.rounds() + " rounds")
+                + (s.halted() == null ? "" : "; no more in this game: " + s.halted());
+    }
+
     public static List<String> lines(Meter m, SwapLog swaps, SwapLog others, String header, String machine,
                                      String graphics, String textures, ToDoubleFunction<String> drawSeconds,
                                      long now) {

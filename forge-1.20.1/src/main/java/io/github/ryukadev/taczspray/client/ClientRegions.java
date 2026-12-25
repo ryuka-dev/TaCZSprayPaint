@@ -3,10 +3,12 @@ package io.github.ryukadev.taczspray.client;
 import com.google.gson.JsonParser;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.PackPatterns;
+import io.github.ryukadev.taczspray.PlayerSettings;
 import io.github.ryukadev.taczspray.ReleaseFamily;
 import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.UnlockFacts;
+import io.github.ryukadev.taczspray.client.region.AheadQueue;
 import io.github.ryukadev.taczspray.client.region.BakedRegions;
 import io.github.ryukadev.taczspray.client.region.HeapWatch;
 import io.github.ryukadev.taczspray.client.region.LayeredCache;
@@ -41,6 +43,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -84,6 +87,8 @@ public final class ClientRegions {
     private static BakedRegions baked;
     @Nullable
     private static RegionBake baker;
+    /** The mod's own guns that have regions in this release of TaCZ, by their short names. */
+    private static Set<String> own = Set.of();
     @Nullable
     private static RegionCheck check;
     private static int ticks;
@@ -201,6 +206,24 @@ public final class ClientRegions {
         return baked == null ? null : baked.state();
     }
 
+    /** As {@link #stats}, of what was worked out before anything asked for it. */
+    @Nullable
+    public static RegionService.AheadStats aheadStats() {
+        return service == null ? null : service.aheadStats();
+    }
+
+    /** The guns to work out regions of before anything asks for them ({@link ClientAhead}); render thread. */
+    static void ahead(AheadQueue.Wishes wishes) {
+        RegionService s = service();
+        if (s != null) {
+            s.ahead(wishes);
+        }
+    }
+
+    static Set<String> own() {
+        return own;
+    }
+
     @Nullable
     private static RegionService service() {
         if (service == null && unsupported == null && LOADED.get() && !EPOCH.closed()) {
@@ -250,6 +273,11 @@ public final class ClientRegions {
                 }
 
                 @Override
+                public void note(String message) {
+                    TaczSpray.LOG.info("Region: {}", message);
+                }
+
+                @Override
                 public void found(String region, String key, RegionGenerator.Bins bins, boolean cached) {
                     if (check != null) {
                         check.found(region, bins, cached);
@@ -264,23 +292,25 @@ public final class ClientRegions {
                 }
             };
             // both are looked through on first use, on the service's thread
-            RegionCache own = new RegionCache(dir, CACHE_BYTES);
-            RegionStore cache = own;
+            RegionCache disk = new RegionCache(dir, CACHE_BYTES);
+            RegionStore cache = disk;
             if (faults.isEmpty()) {
                 baked = new BakedRegions(FinishTables.folder().resolve(BakedRegions.NAME),
                         BakedRegions.versions(release), events::warn);
-                cache = new LayeredCache(baked, own);
+                cache = new LayeredCache(baked, disk);
             }
             Minecraft mc = Minecraft.getInstance();
+            Set<String> guns = names.guns().keySet();
             OverrideFiles overrides = new OverrideFiles(FinishTables.folder().resolve(OVERRIDES), UnlockFacts::known,
                     EPOCH::now, events::warn);
             RegionService.Settings settings = new RegionService.Settings(files, EPOCH, cache, spec, release, names,
                     generator, overrides::of, RegionService.othersMost(Runtime.getRuntime().maxMemory()),
-                    new HeapWatch(), mc::tell, events, Util::getMillis, () -> false);
-            service = new RegionService(settings);
+                    new HeapWatch(), mc::tell, events, Util::getMillis, PlayerSettings::generateRegions);
+            service = new RegionService(settings, ClientAhead.settings(mc.gameDirectory.toPath(), guns, CACHE_BYTES));
+            own = guns;
             service.start();
             Path game = mc.gameDirectory.toPath();
-            baker = new RegionBake(new RegionBake.Settings(settings, service, own,
+            baker = new RegionBake(new RegionBake.Settings(settings, service, disk,
                     new RegionCache(game.resolve(BAKE_DIR), Long.MAX_VALUE), new BakeCommand.Resources(),
                     ClientRegions::index, UnlockFacts::known, overrides::stale, FinishTables.folder().resolve(OVERRIDES),
                     FinishTables.folder().resolve(BakedRegions.NAME), game.resolve(BAKE_REPORT), game,
