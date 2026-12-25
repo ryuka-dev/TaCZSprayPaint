@@ -372,6 +372,40 @@ class AheadServiceTest {
         assertEquals(0, s.aheadStats().dropped());
     }
 
+    /** One worked out and only being written is not kept waiting while another asked for is worked out. */
+    @Test
+    void oneAskedForAsItIsWrittenWaitsForNoOther() {
+        AtomicInteger pieces = new AtomicInteger();
+        RegionCache cache = new RegionCache(dir.resolve("cache"), 1 << 30);
+        store = new Broken(true, new AtomicInteger()) {
+            @Override
+            public boolean put(String key, RegionGenerator.Bins bins, RegionCheckpoint between) {
+                return cache.put(key, bins, () -> {
+                    if (between != RegionCheckpoint.NONE && pieces.incrementAndGet() == 1) {
+                        gate.shut();
+                    }
+                    between.reached();
+                });
+            }
+        };
+        RegionService s = service();
+        open(s, "ak47");
+        await("it is written", () -> pieces.get() >= 1);
+        await("it stands still", () -> !s.aheadStats().working());
+        gen.endless.add("m4a1");
+        s.want(region("m4a1"), RegionService.Priority.HELD);
+        await("m4a1 is begun", () -> gen.steps("m4a1").get() >= 1);
+        s.want(region("ak47"), RegionService.Priority.PREDICT);
+        await("ak47 is there", () -> s.peek(region("ak47")) instanceof RegionSource.Ready);
+        assertEquals(List.of("ak47"), gen.done, "the other is still being worked out");
+        assertTrue(pieces.get() > 1);
+        assertEquals(1, s.aheadStats().made());
+        gen.endless.clear();
+        ready(s, region("m4a1"));
+        assertEquals(0, s.stats().givenUp());
+        assertEquals(1, gen.begun("ak47"));
+    }
+
     @Test
     void nothingOfItStaysInMemory() throws IOException {
         RegionService s = service();

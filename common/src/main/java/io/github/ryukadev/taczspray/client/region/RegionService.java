@@ -1089,7 +1089,7 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                 generated.incrementAndGet();
                 s.cache().put(job.key, bins);
             } else {
-                keepAhead(job, bins, checkpoint);
+                keepAhead(job, bins, checkpoint::packed);
                 if (job.unwanted()) {
                     return;   // nothing of it stays
                 }
@@ -1286,6 +1286,21 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                     lock.notifyAll();
                     acquire(job);
                 }
+            }
+        }
+
+        /**
+         * After a piece of packing a region begun ahead: stands still as in {@link #reached} while nobody waits for it.
+         * One asked for by now is worked out already and there for whoever asks as soon as it is written: it waits for
+         * no other region's turn to end, and is not given up.
+         */
+        void packed() {
+            synchronized (lock) {
+                tell();
+                if (stopped || s.epoch().closed()) {
+                    throw new Stopped();
+                }
+                standAside();
             }
         }
 
