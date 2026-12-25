@@ -120,6 +120,12 @@ class FinishReportTest {
         assertEquals(List.of(), FinishReport.unknownSeriesFields(json("{\"v\": 1, \"_note\": 1, \"looks\": []}")));
         assertEquals(List.of("\"look\" is not a field this version of the mod reads. The closest name is looks"),
                 FinishReport.unknownSeriesFields(json("{\"v\": 1, \"look\": []}")));
+        assertEquals(List.of(), FinishReport.unknownSeriesFields(json(
+                "{\"v\": 1, \"looks\": [], \"credits\": {\"price\": 140, \"ten_price\": 1400}}")));
+        List<String> inside = FinishReport.unknownSeriesFields(json(
+                "{\"credits\": {\"price\": 140, \"ten_price\": 1400, \"ten_prices\": 1}}"));
+        assertEquals(1, inside.size(), inside.toString());
+        assertTrue(inside.get(0).contains("\"ten_prices\""), inside.toString());
     }
 
     @Test
