@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class UnlockEconomyTest {
     private static final UUID ME = UUID.fromString("0b9e0d3c-6d8e-4f36-9a1f-2a3a2f6a7b10");
     private static UnlockPool plain;
-    private static Map<String, String> bound;
+    private static UnlockPools pools;
     private static final UnlockRules RULES = UnlockRules.DEFAULT;
 
     @BeforeAll
@@ -41,7 +41,8 @@ class UnlockEconomyTest {
                         new java.util.HashSet<>());
         List<String> problems = new ArrayList<>();
         plain = UnlockPool.of(UnlockPool.PLAIN, table, FinishTable.Pool.ALL, problems::add);
-        bound = UnlockPool.bound(table);
+        pools = UnlockPools.build(FinishOffer.build(table, () -> null, () -> null, null, List.of(), List.of()), RULES,
+                p -> { });
         assertEquals(List.of(), problems, "every pattern has one grade");
     }
 
@@ -55,11 +56,11 @@ class UnlockEconomyTest {
     /** A draw from the plain pool. */
     private static UnlockDraw.Result draw(UnlockRecord r, UnlockRules rules, int count, UnlockDraw.Payment payment,
                                           boolean refunds, DoubleSupplier random) {
-        return UnlockDraw.draw(r, plain, bound, rules, count, payment, refunds, random);
+        return UnlockDraw.draw(r, plain, pools, rules, count, payment, refunds, random);
     }
 
     private static Exchange.Result toPattern(UnlockRecord r, String look, long seen) {
-        return Exchange.toPattern(r, RULES, plain, bound, look, seen);
+        return Exchange.toPattern(r, RULES, pools, look, seen);
     }
 
     private static UnlockRecord rich() {
@@ -313,7 +314,7 @@ class UnlockEconomyTest {
         assertEquals(UnlockDraw.Applied.EVERY_GUN, d.pulls().get(0).applied());
         assertTrue(again.pulls().get(0).applied() != UnlockDraw.Applied.EVERY_GUN);
         Map.Entry<String, String> painted = plain.boundGuns().entrySet().iterator().next();
-        UnlockRecord placed = UnlockDraw.place(rich().unlock(painted.getKey()), painted.getKey(), bound);
+        UnlockRecord placed = UnlockDraw.place(rich().unlock(painted.getKey()), painted.getKey(), pools);
         assertEquals(new UnlockRecord.Look(painted.getKey()), placed.guns().get(painted.getValue()));
         assertNull(placed.fallback());
     }
@@ -325,7 +326,7 @@ class UnlockEconomyTest {
             full = full.withGun("tacz:filler_" + i, UnlockRecord.Random.FAVORITES);
         }
         Map.Entry<String, String> painted = plain.boundGuns().entrySet().iterator().next();
-        UnlockRecord placed = UnlockDraw.place(full.unlock(painted.getKey()), painted.getKey(), bound);
+        UnlockRecord placed = UnlockDraw.place(full.unlock(painted.getKey()), painted.getKey(), pools);
         assertTrue(placed.has(painted.getKey()));
         assertNull(placed.guns().get(painted.getValue()));
     }
@@ -348,7 +349,8 @@ class UnlockEconomyTest {
                     }
                     case ITS_GUN -> {
                         its++;
-                        assertEquals(new UnlockRecord.Look(p.look()), d.record().guns().get(bound.get(p.look())));
+                        assertEquals(new UnlockRecord.Look(p.look()),
+                                d.record().guns().get(pools.bound().get(p.look())));
                     }
                     case NONE -> assertTrue(!p.fresh() || !new UnlockRecord.Look(p.look())
                             .equals(d.record().fallback()), p.toString());
@@ -482,19 +484,19 @@ class UnlockEconomyTest {
         for (int count : new int[]{1, 10}) {
             long cost = count == 10 ? 450 : 50;
             for (long seen : new long[]{0, cost - 1, cost + 1, RULES.price(), RULES.tenPrice()}) {
-                assertEquals(new UnlockDraw.Refused(UnlockDraw.Refusal.PRICE_CHANGED), UnlockDraw.draw(r, plain, bound,
+                assertEquals(new UnlockDraw.Refused(UnlockDraw.Refusal.PRICE_CHANGED), UnlockDraw.draw(r, plain, pools,
                         RULES, 50, 450, count, seen, UnlockDraw.Payment.CREDITS, true, false, () -> 0.5), count + " "
                         + seen);
             }
             for (long seen : new long[]{cost, UnlockDraw.UNSEEN}) {
-                UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r, plain, bound, RULES, 50, 450, count, seen,
+                UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r, plain, pools, RULES, 50, 450, count, seen,
                         UnlockDraw.Payment.CREDITS, true, false, () -> 0.5);
                 assertEquals(cost, d.cost());
                 assertEquals(1_000_000 - cost, d.record().balance("credits"));
             }
         }
         // a can costs no credits, whatever is said of a price
-        assertInstanceOf(UnlockDraw.Done.class, UnlockDraw.draw(r, plain, bound, RULES, 50, 450, 1, 7,
+        assertInstanceOf(UnlockDraw.Done.class, UnlockDraw.draw(r, plain, pools, RULES, 50, 450, 1, 7,
                 UnlockDraw.Payment.ITEM, false, true, () -> 0.5));
         // 30 pigment at 10 percent of a draw of 100
         assertEquals(new Exchange.Refused(Exchange.Refusal.PRICE_CHANGED), Exchange.toCredits(r, RULES, 30, 299));
