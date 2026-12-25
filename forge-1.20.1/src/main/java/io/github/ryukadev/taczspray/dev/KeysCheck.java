@@ -74,8 +74,8 @@ public final class KeysCheck extends ScreenScript {
     private volatile int mouseEvents;
     /** Screens that opened or closed, as the game says. */
     private volatile int screens;
-    /** The button that spends the focus was on after the last press: it stays there when that was pressed. */
-    private String lastSpent;
+    /** What the focus was on after the last press, or was led to: it may stay there, whatever that spends. */
+    private String left;
 
     private KeysCheck() {
         super("screenkeys", 15);
@@ -255,7 +255,10 @@ public final class KeysCheck extends ScreenScript {
                 .withBalance(Wallet.CREDITS, r.balance(Wallet.CREDITS) + gives));
         drawn("one drawn", 140, 1, () -> press("draw:one"));
         one();
-        drawn("ten drawn", 1400, 10, () -> press("draw:ten"));
+        // ten of a small pool may all be of the one just put on
+        press("pool:plain");
+        step("a pool of more", true, r -> r);
+        drawn("ten drawn", 1000, 10, () -> press("draw:ten"));
         ten();
         key(GLFW.GLFW_KEY_U);
         step("the key closes the screen", closed(), r -> r);
@@ -268,7 +271,12 @@ public final class KeysCheck extends ScreenScript {
         checks.check(what + ": what was drawn has a screen of its own", until(() -> mc.screen instanceof UnlockResultScreen,
                 100), on(() -> mc.screen));
         ticks(8);
-        act(() -> keys.press(GLFW.GLFW_KEY_SPACE));
+        act(() -> {
+            // over by itself by now, it would go on instead
+            if (result().state() == null) {
+                keys.press(GLFW.GLFW_KEY_SPACE);
+            }
+        });
         boolean told = until(() -> result().state() != null, 40);
         checks.check(what + ": a key passes the show", told, on(() -> result().state()));
         String at = on(this::pointed);
@@ -302,6 +310,7 @@ public final class KeysCheck extends ScreenScript {
             pressResult("pull:" + k);
             gun = on(() -> canPutOn() ? result().state().gun() : null);
             look = on(() -> result().state().shown().look());
+            log("ten drawn: {} is {}, {}", k, look, gun == null ? "not to be put on" : "to be put on " + gun);
         }
         String chosenGun = gun;
         String chosen = look;
@@ -484,10 +493,10 @@ public final class KeysCheck extends ScreenScript {
                 screens - before + " changes, open is " + on(() -> mc.screen));
         key(GLFW.GLFW_KEY_U);
         press("tab:draw");
-        focus("draw:one");
+        go("draw:one");
         drawn("Enter held down draws once", -1, 1, () -> hold(GLFW.GLFW_KEY_ENTER, HELD));
-        back();
-        focus("draw:one");
+        backWithEnter();
+        go("draw:one");
         ticks(12);
         drawn("Enter pressed twice before the answer comes draws once", -1, 1, () -> act(() -> {
             keys.press(GLFW.GLFW_KEY_ENTER);
@@ -495,6 +504,29 @@ public final class KeysCheck extends ScreenScript {
         }));
         back();
         key(GLFW.GLFW_KEY_U);
+    }
+
+    /**
+     * Back from what was drawn the focus is where it was left, on what draws: Enter a second time, right after the one
+     * that led back, pays for no other draw; a moment later it does.
+     */
+    private void backWithEnter() throws Exception {
+        told("drawn with Enter held down");
+        act(() -> {
+            keys.press(GLFW.GLFW_KEY_ENTER);
+            keys.press(GLFW.GLFW_KEY_ENTER);
+        });
+        ticks(5);
+        settle();
+        step("Enter twice on the button to go on leads back, and draws no more", there(), r -> r);
+        if (!there()) {
+            back();
+        }
+        String at = on(this::focused);
+        checks.check("the focus is where it was left", "draw:one".equals(at), at);
+        ticks(12);
+        drawn("a moment later Enter draws as ever", -1, 1, () -> key(GLFW.GLFW_KEY_ENTER));
+        back();
     }
 
     /** The key on a button at the side of the mouse, where a player may put it: it opens and closes all the same. */
@@ -565,9 +597,14 @@ public final class KeysCheck extends ScreenScript {
         ticks(2);
     }
 
+    private void go(String node) throws Exception {
+        focus(node);
+        left = node;
+    }
+
     /** Enter on a node, come to with the keys; longer after the last press than a button that just came takes none. */
     private void press(String node) throws Exception {
-        focus(node);
+        go(node);
         ticks(12);
         act(() -> keys.press(GLFW.GLFW_KEY_ENTER));
         ticks(2);
@@ -582,13 +619,16 @@ public final class KeysCheck extends ScreenScript {
         press(node);
     }
 
-    /** What the focus is on after a press that did not go there itself never spends. */
+    /** After a press that did not go there itself the focus is on nothing that spends, unless it was left there. */
     private void nothingSpent() throws Exception {
+        if (on(() -> mc.screen instanceof UnlockResultScreen)) {
+            return;
+        }
         Node n = on(() -> mc.screen instanceof FinishesScreen f ? f.state().focused() : null);
-        if (n != null && n.spends() && !n.key().equals(lastSpent)) {
+        if (n != null && n.spends() && !n.key().equals(left)) {
             checks.check("the focus comes to no button that spends by itself", false, n.key());
         }
-        lastSpent = n == null ? null : n.key();
+        left = n == null ? null : n.key();
     }
 
     private boolean box() throws Exception {
