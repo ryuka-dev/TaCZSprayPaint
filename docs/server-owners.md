@@ -110,7 +110,7 @@ An invalid value, such as a negative weight or a number of weights other than fi
 
 ### Changing settings in the game
 
-In the main menu's mod list, the Config button of this mod opens a page with the most common settings: the mode of new worlds, crafting spray cans in unlock mode, whether wear shows, and the three [player settings](#player-settings-clienttoml). The other settings are changed in the file.
+In the main menu's mod list, the Config button of this mod opens a page with the most common settings: the mode of new worlds, crafting spray cans in unlock mode, whether wear shows, and the three [player settings](#player-settings-clienttoml). The other settings are changed in `settings.toml` and `client.toml`.
 
 - Done writes only what was changed. Everything else in the files, comments included, stays as it is. When a value in the file is not valid, the page shows the default in use and says so, and leaves the file's value alone unless it is changed.
 - The mode of new worlds does not affect worlds that already exist.
@@ -550,6 +550,8 @@ The server logs every draw, exchange and admin change, in both modes. The files 
 ```
 
 `log` requires permission level 2. Every player can use `history`, once every 30 seconds.
+
+In the files, a row whose `kind` is `pick` and whose `look` is empty means that none of the ten finishes of a spray can case was picked and the gun stayed as it was.
 
 | Setting | Default | Description |
 |---|---|---|
