@@ -68,8 +68,9 @@ public final class PlayerSettings {
                 "It stops at once when the screen is closed or a world is opened.")
                 .defineInList("prewarm", Prewarm.DEFAULT_GUNS.key(), Arrays.stream(Prewarm.values()).map(Prewarm::key)
                         .toList());
-        TITLE_THREADS = b.comment("How many guns are worked out at once on the title screen. More take less time and use",
-                "more of the processor and of the memory; with little memory left there are fewer. In a world it is one.")
+        TITLE_THREADS = b.comment("How many guns are worked out at once on the title screen with prewarm = \"all_guns\": more",
+                "take less time and use more of the processor and of the memory; with little memory left there are",
+                "fewer. With the other values, and in a world, it is one.")
                 .defineInRange("title_threads", 1, 1, 4);
         GENERATE_REGIONS = b.comment("Whether guns are worked out on this computer at all. false: only what is on disk already,",
                 "or came with a modpack, is used, and other guns show without their finishes. A gun already found to",
@@ -118,7 +119,7 @@ public final class PlayerSettings {
         }
     }
 
-    /** How many regions are worked out at once on the title screen. */
+    /** How many regions are worked out at once on the title screen, where every pack's are. */
     public static int titleThreads() {
         try {
             return SPEC.isLoaded() ? TITLE_THREADS.get() : 1;

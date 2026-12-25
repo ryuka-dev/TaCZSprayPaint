@@ -58,7 +58,7 @@ public final class ClientAhead {
     static final AheadGate GATE = new AheadGate(System::nanoTime);
     /** Under the game's directory, beside the regions. */
     private static final String LAST_GUNS = "taczspray-cache/last-guns.txt";
-    /** The share of what the kept regions may take on disk that the guns of the list may: they never drive out one another. */
+    /** The share of what may be kept on disk that the guns of the list may take: they never drive out one another. */
     private static final int ON_DISK_PERCENT = 95;
     private static final boolean OFF = "off".equals(System.getProperty(PREWARM));
     /** Ticks between two looks at what is carried, while the gate is open. */
@@ -86,12 +86,17 @@ public final class ClientAhead {
     /** @param own the mod's own guns, by their short names; @param onDisk what the kept regions may take on disk */
     static RegionService.Ahead settings(Path game, Set<String> own, long onDisk) {
         return new RegionService.Ahead(GATE, new LastGuns(game.resolve(LAST_GUNS), own), GunFilesReader::displays,
-                PlayerSettings::titleThreads, onDisk / 100 * ON_DISK_PERCENT,
+                ClientAhead::threads, onDisk / 100 * ON_DISK_PERCENT,
                 RegionService.parkedMost(Runtime.getRuntime().maxMemory()), null);
     }
 
     private static Prewarm prewarm() {
         return OFF ? Prewarm.OFF : PlayerSettings.prewarm();
+    }
+
+    /** At once on the title screen: the mod's own guns take a minute one by one, those of every pack much longer. */
+    private static int threads() {
+        return prewarm() == Prewarm.ALL_GUNS ? PlayerSettings.titleThreads() : 1;
     }
 
     private static AheadGate.Facts facts(@Nullable Screen screen) {
