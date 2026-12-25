@@ -40,20 +40,19 @@ public final class Asking {
     private Result result;
 
     /**
-     * Sends a request, unless one is under way.
+     * Sends a request, unless one is under way, or how the last one ended is not told yet (it is within the tick).
      *
      * @param send given the bytes. They are made before the wait begins: a request that cannot be sent throws here and
      *             leaves nothing waiting for an answer that would never come
      * @return whether it was sent
      */
     public boolean ask(UnlockWire.Request request, int tick, Consumer<byte[]> send) {
-        if (waiting != null) {
+        if (waiting != null || result != null) {
             return false;
         }
         byte[] bytes = UnlockWire.encode(request);
         waiting = request;
         since = tick;
-        result = null;
         send.accept(bytes);
         return true;
     }
@@ -82,9 +81,9 @@ public final class Asking {
         waiting = null;
     }
 
-    /** How the last one ended, once: for whoever shows it. Null while it is under way, and once it was taken. */
+    /** How the last one ended, once: {@link Endings} tells it. Null while it is under way, and once it was taken. */
     @Nullable
-    public Result take() {
+    Result take() {
         Result r = result;
         result = null;
         return r;

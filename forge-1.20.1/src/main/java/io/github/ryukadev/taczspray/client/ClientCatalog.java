@@ -305,7 +305,7 @@ public final class ClientCatalog {
         return new Preview(null, null, pattern, known.picture() != null);
     }
 
-    private static String language() {
+    static String language() {
         return Minecraft.getInstance().getLanguageManager().getSelected();
     }
 }

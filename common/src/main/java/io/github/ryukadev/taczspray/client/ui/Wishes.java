@@ -22,7 +22,7 @@ import java.util.function.IntSupplier;
 public final class Wishes {
     /** Ticks to wait once the server said it was asked too much: it takes one more in that time. */
     public static final int AGAIN = 20;
-    /** Outcomes kept for a screen to take; the oldest go first when none does. */
+    /** Outcomes kept until they are taken, each tick; past these the oldest go first. */
     private static final int MOST_OUTCOMES = 16;
 
     /** What a wish is about. */
@@ -268,9 +268,9 @@ public final class Wishes {
         return new Wish(null, stars);
     }
 
-    /** The next outcome no screen has been told; null for none. */
+    /** The next outcome that was not taken yet, for {@link Endings} to tell; null for none. */
     @Nullable
-    public Outcome take() {
+    Outcome take() {
         return outcomes.poll();
     }
 

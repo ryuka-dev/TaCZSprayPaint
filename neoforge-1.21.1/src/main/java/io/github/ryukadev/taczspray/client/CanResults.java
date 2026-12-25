@@ -1,23 +1,87 @@
 package io.github.ryukadev.taczspray.client;
 
+import io.github.ryukadev.taczspray.RulesWire;
+import io.github.ryukadev.taczspray.UnlockOutcome;
+import io.github.ryukadev.taczspray.UnlockRules;
 import io.github.ryukadev.taczspray.UnlockWire;
+import io.github.ryukadev.taczspray.Wallet;
+import io.github.ryukadev.taczspray.client.ui.Asking;
+import io.github.ryukadev.taczspray.client.ui.Texts;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
-/** What a can or a case gave the player in unlock mode, shown to them: a line in the chat for each. Game thread. */
+import java.util.List;
+
+/**
+ * What the player got in unlock mode, told to them in the chat: from a can or a case, a line for each finish; and what
+ * a draw or an exchange came to when no screen is open to show it. Game thread.
+ */
 public final class CanResults {
     private CanResults() {
     }
 
     public static void show(UnlockWire.CanResult result) {
         for (UnlockWire.Pull p : result.pulls()) {
-            Minecraft.getInstance().gui.getChat().addMessage(line(p));
+            say(line(p));
         }
     }
 
-    /** One pull as a chat line: the finish and its grade, new or one the player had. */
+    /** What a request that spends came to: asked from a screen that has closed since. */
+    public static void show(Asking.Result result) {
+        UnlockWire.Reply reply = result.reply();
+        if (reply == null || result.unknown()) {
+            say(Component.translatable(Texts.NOTE_CHECK));
+            return;
+        }
+        switch (reply.status()) {
+            case LIMITED -> say(Component.translatable(Texts.NOTE_LIMITED));
+            case REFUSED -> say(Component.translatable(reply.reason(), args(reply.args())));
+            default -> {
+                if (result.asked() instanceof UnlockWire.ExchangePattern e) {
+                    say(Component.translatable("taczspray.unlock.exchanged_pattern", ClientCatalog.lookName(e.look()),
+                            e.seen(), currency(Wallet.PIGMENT)));
+                } else if (result.asked() instanceof UnlockWire.ExchangeCredits e) {
+                    say(Component.translatable("taczspray.unlock.exchanged_credits", e.pigment(),
+                            currency(Wallet.PIGMENT), e.seen(), currency(Wallet.CREDITS)));
+                } else {
+                    reply.pulls().forEach(p -> say(line(p)));
+                }
+            }
+        }
+    }
+
+    private static void say(Component line) {
+        Minecraft.getInstance().gui.getChat().addMessage(line);
+    }
+
+    /** One pull as a chat line: the finish and its grade, new or one the player had, and what that gave back. */
     static Component line(UnlockWire.Pull p) {
-        return Component.translatable(p.fresh() ? "taczspray.message.unlocked" : "taczspray.message.duplicate",
-                ClientCatalog.lookName(p.look()), Component.translatable("taczspray.grade." + p.grade()));
+        Component name = ClientCatalog.lookName(p.look());
+        Component grade = Component.translatable("taczspray.grade." + p.grade());
+        return p.fresh() ? Component.translatable("taczspray.message.unlocked", name, grade)
+                : p.pigment() > 0 ? Component.translatable("taczspray.unlock.duplicate_pigment", name, grade,
+                p.pigment(), currency(Wallet.PIGMENT))
+                : Component.translatable("taczspray.message.duplicate", name, grade);
+    }
+
+    private static Object[] args(List<UnlockOutcome.Arg> args) {
+        return args.stream().map(a -> {
+            if (a instanceof UnlockOutcome.Num n) {
+                return (Object) n.n();
+            }
+            if (a instanceof UnlockOutcome.Text t) {
+                return t.text();
+            }
+            return a instanceof UnlockOutcome.Currency c ? currency(c.key())
+                    : ClientCatalog.lookName(((UnlockOutcome.Look) a).look());
+        }).toArray();
+    }
+
+    /** The owner's name for a currency in the game's language, else ours. */
+    static Component currency(String key) {
+        RulesWire.Rules rules = ClientUnlocks.rules();
+        String own = rules == null ? null : UnlockRules.nameFor(key.equals(Wallet.CREDITS)
+                ? rules.rules().creditsNames() : rules.rules().pigmentNames(), ClientCatalog.language());
+        return own != null ? Component.literal(own) : Component.translatable("taczspray.currency." + key);
     }
 }

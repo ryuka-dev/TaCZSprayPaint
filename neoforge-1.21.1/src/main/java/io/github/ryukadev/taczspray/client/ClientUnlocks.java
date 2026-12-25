@@ -5,6 +5,7 @@ import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.UnlockProjection;
 import io.github.ryukadev.taczspray.UnlockWire;
 import io.github.ryukadev.taczspray.client.ui.Asking;
+import io.github.ryukadev.taczspray.client.ui.Endings;
 import io.github.ryukadev.taczspray.client.ui.Wishes;
 import io.github.ryukadev.taczspray.net.Network;
 import io.github.ryukadev.taczspray.net.UnlockBytes;
@@ -37,6 +38,7 @@ public final class ClientUnlocks {
     private static int nonce;
     private static final Asking ASKING = new Asking();
     private static final Wishes WISHES = new Wishes();
+    private static final Endings ENDINGS = new Endings(ASKING, WISHES, CanResults::show);
     private static int ticks;
     @Nullable
     private static Consumer<UnlockWire.CanResult> canWatch;
@@ -152,7 +154,7 @@ public final class ClientUnlocks {
         return player == null ? null : PROJECTION.view(player.getUUID());
     }
 
-    /** The one draw or exchange under way, and how the last one ended. Sent with {@link #spend}. */
+    /** The one draw or exchange under way. Sent with {@link #spend}; how it ended is told by {@link #endings}. */
     public static Asking asking() {
         return ASKING;
     }
@@ -163,13 +165,25 @@ public final class ClientUnlocks {
     }
 
     /**
-     * Asks for a draw or an exchange, unless one is under way.
+     * Asks for a draw or an exchange, unless one is under way, or the server's {@link #rules} are not known: a price is
+     * shown from them, and is part of what is asked.
      *
      * @param request makes it from its number
      * @return whether it was sent
      */
     public static boolean spend(IntFunction<UnlockWire.Request> request) {
-        return ASKING.waiting() == null && ASKING.ask(request.apply(nextNonce()), ticks, ClientUnlocks::send);
+        if (rules() == null || ASKING.waiting() != null) {
+            return false;
+        }
+        return ASKING.ask(request.apply(nextNonce()), ticks, ClientUnlocks::send);
+    }
+
+    /**
+     * Tells how requests ended, each tick, to the screen that says it is open: from its {@code init} on (each time) to
+     * its {@code removed}.
+     */
+    public static Endings endings() {
+        return ENDINGS;
     }
 
     /** What the player wants chosen or favoured: sent in turn, within what the server takes. */
@@ -187,6 +201,7 @@ public final class ClientUnlocks {
                 ask(next);
             }
         }
+        ENDINGS.tick();
     }
 
     /** A number for the next request, which its answer carries back. */
