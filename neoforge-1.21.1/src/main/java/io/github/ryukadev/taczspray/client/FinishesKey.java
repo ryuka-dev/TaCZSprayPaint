@@ -31,6 +31,8 @@ public final class FinishesKey {
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_U, "key.category.taczspray");
     /** Permission level of whoever may change the mode: the game's for its own commands. */
     private static final int MAY_CHANGE = 2;
+    /** Whether a screen was open as a mouse button went down. */
+    private static boolean onScreen;
 
     private FinishesKey() {
     }
@@ -43,8 +45,14 @@ public final class FinishesKey {
     }
 
     @SubscribeEvent
+    public static void mouseDown(InputEvent.MouseButton.Pre event) {
+        onScreen = Minecraft.getInstance().screen != null;
+    }
+
+    /** Told after the screen was, whatever it did: a press that closed it is not to open it again. */
+    @SubscribeEvent
     public static void mouse(InputEvent.MouseButton.Post event) {
-        if (event.getAction() == GLFW.GLFW_PRESS) {
+        if (event.getAction() == GLFW.GLFW_PRESS && !onScreen) {
             pressed(InputConstants.Type.MOUSE.getOrCreate(event.getButton()));
         }
     }
