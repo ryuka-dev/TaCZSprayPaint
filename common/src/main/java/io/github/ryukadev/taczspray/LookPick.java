@@ -57,7 +57,7 @@ public final class LookPick {
         }
 
         /** The finish by the name this client has for it. */
-        Finish finish(String id, double[] bandUppers) {
+        public Finish finish(String id, double[] bandUppers) {
             return new Finish(id, look, grade, Finish.band(wearMin, bandUppers), wearMin, 0, 0);
         }
     }

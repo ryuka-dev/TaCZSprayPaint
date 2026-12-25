@@ -1,12 +1,17 @@
 package io.github.ryukadev.taczspray.client;
 
+import io.github.ryukadev.taczspray.RulesWire;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.UnlockProjection;
 import io.github.ryukadev.taczspray.UnlockWire;
+import io.github.ryukadev.taczspray.client.ui.Asking;
+import io.github.ryukadev.taczspray.client.ui.Wishes;
 import io.github.ryukadev.taczspray.net.Network;
 import io.github.ryukadev.taczspray.net.UnlockBytes;
+import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -14,6 +19,7 @@ import javax.annotation.Nullable;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntFunction;
 
 /**
  * This client's copy of what the server says of unlock mode: every player's view, the player's own data, which guns
@@ -26,7 +32,11 @@ public final class ClientUnlocks {
     private static final int REPLIES = 32;
     private static final UnlockProjection PROJECTION = new UnlockProjection();
     private static final Map<Integer, UnlockWire.Reply> REPLIED = new LinkedHashMap<>();
+    /** The numbers of requests go on from one connection to the next: no answer is taken for another's. */
     private static int nonce;
+    private static final Asking ASKING = new Asking();
+    private static final Wishes WISHES = new Wishes();
+    private static int ticks;
     /** A message that did not read is logged once a connection. */
     private static boolean warned;
 
@@ -57,9 +67,17 @@ public final class ClientUnlocks {
             while (REPLIED.size() > REPLIES) {
                 REPLIED.remove(REPLIED.keySet().iterator().next());
             }
+            answered(r.nonce(), r);
         } catch (UnlockWire.Bad e) {
             warn("answer", e);
+            // whoever waits for it is told that it came, and that what it says is not known
+            UnlockWire.answeredNonce(bytes).ifPresent(n -> answered(n, null));
         }
+    }
+
+    private static void answered(int nonce, @Nullable UnlockWire.Reply reply) {
+        ASKING.answered(nonce, reply);
+        WISHES.answered(nonce, reply, ticks);
     }
 
     /** What a can the player used gave: {@link #projection} has it already. */
@@ -78,8 +96,14 @@ public final class ClientUnlocks {
 
     /** The server is in spray mode (a server behind a proxy, joined without leaving the last): nothing of it is kept. */
     public static void sprayMode() {
+        clear();
+    }
+
+    private static void clear() {
         PROJECTION.clear();
         REPLIED.clear();
+        ASKING.clear();
+        WISHES.clear();
         LookResolver.forget();
         PackGuns.forget();
     }
@@ -100,13 +124,73 @@ public final class ClientUnlocks {
         return PROJECTION.gunsOfLook();
     }
 
+    /**
+     * What draws and exchanges go by on this server; null when it is not known (spray mode, or a server that could not
+     * send it): nothing can be offered at a price then. A new one with each catalog.
+     */
+    @Nullable
+    public static RulesWire.Rules rules() {
+        return PROJECTION.rules();
+    }
+
+    /** The player's own view: their choices and round. Null until the server has sent it. */
+    @Nullable
+    public static UnlockProjection.View own() {
+        var player = Minecraft.getInstance().player;
+        return player == null ? null : PROJECTION.view(player.getUUID());
+    }
+
+    /** The one draw or exchange under way, and how the last one ended. Sent with {@link #spend}. */
+    public static Asking asking() {
+        return ASKING;
+    }
+
+    /** Whether the server has not answered what {@link #asking} waits for in a while. */
+    public static boolean slow() {
+        return ASKING.slow(ticks);
+    }
+
+    /**
+     * Asks for a draw or an exchange, unless one is under way.
+     *
+     * @param request makes it from its number
+     * @return whether it was sent
+     */
+    public static boolean spend(IntFunction<UnlockWire.Request> request) {
+        return ASKING.waiting() == null && ASKING.ask(request.apply(nextNonce()), ticks, ClientUnlocks::send);
+    }
+
+    /** What the player wants chosen or favoured: sent in turn, within what the server takes. */
+    public static Wishes wishes() {
+        return WISHES;
+    }
+
+    @SubscribeEvent
+    public static void tick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        ticks++;
+        UnlockProjection.View own = own();
+        if (own != null) {
+            UnlockWire.Request next = WISHES.next(ticks, own.config(), ClientUnlocks::nextNonce);
+            if (next != null) {
+                ask(next);
+            }
+        }
+    }
+
     /** A number for the next request, which its answer carries back. */
     public static int nextNonce() {
         return ++nonce;
     }
 
     public static void ask(UnlockWire.Request request) {
-        Network.sendToServer(new UnlockBytes.Request(UnlockWire.encode(request)));
+        send(UnlockWire.encode(request));
+    }
+
+    private static void send(byte[] request) {
+        Network.sendToServer(new UnlockBytes.Request(request));
     }
 
     /** The answer to the request of this number, when it came (and is among the last few). */
@@ -127,10 +211,7 @@ public final class ClientUnlocks {
     }
 
     private static void forget() {
-        PROJECTION.clear();
-        REPLIED.clear();
-        LookResolver.forget();
-        PackGuns.forget();
+        clear();
         warned = false;
     }
 }

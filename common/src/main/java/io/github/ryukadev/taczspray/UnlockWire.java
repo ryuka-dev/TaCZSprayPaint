@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -513,6 +514,15 @@ public final class UnlockWire {
             return new CanResult(pool, pulls);
         } catch (IllegalArgumentException e) {
             throw new Bad(e.getMessage());
+        }
+    }
+
+    /** The number of the request a reply answers, for one whose rest does not read; empty when that does not either. */
+    public static OptionalInt answeredNonce(byte[] bytes) {
+        try {
+            return OptionalInt.of(new In(bytes).varInt(0, Integer.MAX_VALUE));
+        } catch (Bad e) {
+            return OptionalInt.empty();
         }
     }
 
