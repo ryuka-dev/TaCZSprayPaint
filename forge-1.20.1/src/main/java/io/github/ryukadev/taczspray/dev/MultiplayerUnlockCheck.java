@@ -24,14 +24,19 @@ import java.util.UUID;
  * Unlock mode on a dedicated server with two clients running {@link MultiplayerWatch}, off unless the server is
  * started with {@code -Dtaczspray.mpunlock=true} ({@code mp.sh <version> unlock}, in a fresh unlock-mode world). The
  * first player is given a few finishes and asked (in chat, which their client acts on) to choose one for every gun;
- * each client then logs the digest of the views it holds, which mp.sh compares with the server's; a reroll of everyone
- * is counted in bytes. Then whom a gun is drawn for: the two face each other, the first is given guns (in the hand,
- * on the back, in the off hand) and choices (one look for the AK, a random unlocked one otherwise), the second
+ * each client then logs the digest of the views it holds, which the script compares with the server's; a reroll of
+ * everyone is counted in bytes. Then whom a gun is drawn for: the two face each other, the first is given guns (in the
+ * hand, on the back, in the off hand) and choices (one look for the AK, a random unlocked one otherwise), the second
  * another look for every gun; each client notes, from a line that tells it to start, every finish it draws each gun
- * on the first with, and logs them when asked, which mp.sh
- * compares with the server's own pick from the same facts; the first drops the AK (on the ground it is nobody's), the
- * second picks it up (now it is the second's). Then the first player is sent away, and the second's views must lose
- * them. Then {@link MultiplayerCheck#DONE}. Not part of the mod's behaviour.
+ * on the first with, and logs them when asked, which the script compares with the server's own pick from the same
+ * facts; the first drops the AK (on the ground it is nobody's), the second picks it up (now it is the second's), and
+ * chooses to have it drawn as it is, over the look for every gun.
+ *
+ * <p>Then what is told to one player alone: the first uses a can, whose result must reach their client only, with
+ * their own data already new; asks for a draw at a price they were not shown, which must take nothing, and at the one
+ * they were; and is sent away while their client waits for an answer. The second's views must lose them; back on, their
+ * client must be free to ask again, and is answered. Then {@link MultiplayerCheck#DONE}. Not part of the mod's
+ * behaviour.
  */
 public final class MultiplayerUnlockCheck {
     public static final String PROPERTY = "taczspray.mpunlock";
@@ -43,13 +48,22 @@ public final class MultiplayerUnlockCheck {
     static final String HOLDERS = "[mpu] holders ";
     /** A line to every client: from now, note every finish each gun is drawn with, for the next {@link #HOLDERS}. */
     static final String RECORD = "[mpu] record";
+    /**
+     * A line to the first player's client: ask for a draw, {@link #WRONG} at a price one too high, {@link #LOST}
+     * without the request ever leaving it, any other word at the price the server sent.
+     */
+    static final String SPEND = "[mpu] spend ";
+    static final String WRONG = "wrong";
+    static final String LOST = "lost";
     /** Who is asked about when it is the ground. */
     static final String GROUND = "ground";
     private static final String AK = "tacz:ak47";
     private static final String[] GUNS = {"tacz:m4a1", AK, "tacz:glock_17"};
     private static final int SETTLE = 200;
-    /** When the first player is sent away; the holder steps come before. */
-    private static final int AWAY = SETTLE + 400;
+    /** When the first player is sent away; the holder steps and those of one player alone come before. */
+    private static final int AWAY = SETTLE + 660;
+    /** How long the first player has to come back by themselves. */
+    private static final int BACK = AWAY + 2400;
     private final Checks checks = new Checks(TaczSpray.LOG::info);
     private int ticks = -1;
     private UUID first;
@@ -58,6 +72,10 @@ public final class MultiplayerUnlockCheck {
     private UUID second;
     @javax.annotation.Nullable
     private net.minecraft.world.entity.item.ItemEntity dropped;
+    /** The first player's record before a step that is to change it, or not. */
+    private UnlockRecord record;
+    /** The tick the first player was back on. */
+    private int back = -1;
 
     private MultiplayerUnlockCheck() {
     }
@@ -122,13 +140,36 @@ public final class MultiplayerUnlockCheck {
             }
             case SETTLE + 160 -> holdersUp(server, players);
             // each step's change has reached the clients by now: from here every drawing must be as the server picks
-            case SETTLE + 220, SETTLE + 290, SETTLE + 370 -> server.getPlayerList()
+            case SETTLE + 220, SETTLE + 290, SETTLE + 370, SETTLE + 440 -> server.getPlayerList()
                     .broadcastSystemMessage(Component.literal(RECORD), false);
             case SETTLE + 240 -> holders(server, 1, first);
             case SETTLE + 250 -> drop(server);
             case SETTLE + 310 -> holdersOnGround(server, 2);
             case SETTLE + 320 -> pickUp(server);
             case SETTLE + 390 -> holders(server, 3, second);
+            case SETTLE + 400 -> UnlockStore.change(second, r -> r.withGun(AK, UnlockRecord.Plain.PLAIN));
+            case SETTLE + 460 -> {
+                LookPick.Outcome o = LookPick.explain(UnlockSync.view(UnlockStore.get(second)),
+                        UnlockSync.facts().table(), second, AK);
+                checks.check("the second player's own choice for the AK decides, and gives it nothing",
+                        o.pick() == null && o.layer() == LookPick.Layer.GUN, o);
+                holders(server, 4, second);
+            }
+            case SETTLE + 480 -> can(server);
+            case SETTLE + 520 -> {
+                UnlockStore.change(first, r -> r.withBalance("credits", 10 * price()));
+                record = UnlockStore.get(first);
+            }
+            case SETTLE + 540 -> spend(server, WRONG);
+            case SETTLE + 580 -> {
+                checks.check("nothing is taken at a price that was not shown", UnlockStore.get(first).equals(record),
+                        record.balances() + " -> " + UnlockStore.get(first).balances());
+                spend(server, "right");
+            }
+            case SETTLE + 620 -> {
+                paid("the price shown is taken", record);
+                spend(server, LOST);
+            }
             case AWAY -> {
                 ServerPlayer a = server.getPlayerList().getPlayer(first);
                 if (a != null) {
@@ -136,9 +177,74 @@ public final class MultiplayerUnlockCheck {
                 }
             }
             case AWAY + 60 -> digest(server, 3);
-            case AWAY + 120 -> finish(server);
+            default -> {
+                if (ticks > AWAY + 60) {
+                    returned(server);
+                }
+            }
+        }
+    }
+
+    /** From when the second's views were asked about: the first player's client is to come back by itself. */
+    private void returned(MinecraftServer server) {
+        if (back < 0) {
+            if (server.getPlayerList().getPlayer(first) != null) {
+                back = ticks;
+            } else if (ticks >= BACK) {
+                checks.check("the first player comes back", false, "not within " + (BACK - AWAY) + " ticks");
+                finish(server);
+            }
+            return;
+        }
+        switch (ticks - back) {
+            case 100 -> {
+                record = UnlockStore.get(first);
+                digest(server, 4);
+                spend(server, "again");
+            }
+            case 160 -> {
+                paid("back on, the first player's next draw is paid for", record);
+                finish(server);
+            }
             default -> { }
         }
+    }
+
+    /** What one plain draw costs here. */
+    private static long price() {
+        return io.github.ryukadev.taczspray.FinishTables.pools().plain().prices().price();
+    }
+
+    private void paid(String what, UnlockRecord before) {
+        long was = before.balance("credits");
+        long now = UnlockStore.get(first).balance("credits");
+        checks.check(what, was - now == price(), was + " -> " + now + ", a draw costs " + price());
+    }
+
+    private void spend(MinecraftServer server, String how) {
+        ServerPlayer a = server.getPlayerList().getPlayer(first);
+        if (a != null) {
+            a.sendSystemMessage(Component.literal(SPEND + how));
+        }
+    }
+
+    /** The first player uses a can of one finish they do not have. */
+    private void can(MinecraftServer server) {
+        ServerPlayer a = server.getPlayerList().getPlayer(first);
+        UnlockFacts facts = UnlockSync.facts();
+        String none = facts.gunsOfLook().keySet().stream()
+                .filter(l -> !facts.bound().containsKey(l) && !UnlockStore.get(first).has(l)).sorted().findFirst()
+                .orElse(null);
+        if (a == null || none == null) {
+            checks.check("the first player can use a can", false, a == null ? "not on" : "nothing left to unlock");
+            return;
+        }
+        net.minecraft.world.item.ItemStack can = new net.minecraft.world.item.ItemStack(
+                io.github.ryukadev.taczspray.item.ModItems.SPRAY_CAN.get());
+        io.github.ryukadev.taczspray.item.CanLabel.ofLook(none).writeTo(can);
+        TaczSpray.LOG.info("[mp] server: can {} for {}", none, name(a));
+        can.getItem().finishUsingItem(can, a.level(), a);
+        checks.check("the can unlocked its finish", UnlockStore.get(first).has(none), none);
     }
 
     /**

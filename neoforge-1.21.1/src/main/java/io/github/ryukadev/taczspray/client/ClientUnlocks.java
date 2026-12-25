@@ -19,6 +19,7 @@ import javax.annotation.Nullable;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
 /**
@@ -37,6 +38,8 @@ public final class ClientUnlocks {
     private static final Asking ASKING = new Asking();
     private static final Wishes WISHES = new Wishes();
     private static int ticks;
+    @Nullable
+    private static Consumer<UnlockWire.CanResult> canWatch;
     /** A message that did not read is logged once a connection. */
     private static boolean warned;
 
@@ -83,7 +86,11 @@ public final class ClientUnlocks {
     /** What a can the player used gave: {@link #projection} has it already. */
     public static void can(byte[] bytes) {
         try {
-            CanResults.show(UnlockWire.decodeCanResult(bytes));
+            UnlockWire.CanResult result = UnlockWire.decodeCanResult(bytes);
+            if (canWatch != null) {
+                canWatch.accept(result);
+            }
+            CanResults.show(result);
         } catch (UnlockWire.Bad e) {
             warn("can's result", e);
         }
@@ -106,6 +113,11 @@ public final class ClientUnlocks {
         WISHES.clear();
         LookResolver.forget();
         PackGuns.forget();
+    }
+
+    /** Development checks: told of what each can gave, as it arrives. */
+    public static void watchCans(Consumer<UnlockWire.CanResult> watch) {
+        canWatch = watch;
     }
 
     private static void warn(String what, UnlockWire.Bad e) {
