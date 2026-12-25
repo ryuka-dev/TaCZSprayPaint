@@ -262,6 +262,11 @@ public final class GunTextures {
         return frame != null && frame.firstPerson;
     }
 
+    /** Whether a gun is being drawn now on a stage of one of this mod's screens: with the model it has in the hand. */
+    public static boolean onStage() {
+        return GunModel.near();
+    }
+
     /** Whether a gun is being drawn now: one that begins now is drawn inside it. */
     public static boolean drawingAny() {
         return !drawing.isEmpty();

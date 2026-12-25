@@ -1231,6 +1231,33 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         return new Ahead(true, key);
     }
 
+    /**
+     * The full-detail texture of a gun of this finish is composed for a screen that is to show it once it is ready: as
+     * wanted as if it were drawn there, for as long as this is asked again.
+     *
+     * @return false when only drawing the gun tells which texture it is drawn with
+     */
+    boolean aheadOnStage(Finish finish) {
+        asking = Rank.SCREEN;
+        askingDistanceSq = 0;
+        Optional<Read> read;
+        try {
+            read = data(finish.id(), finish.look());
+        } catch (RegionPending e) {
+            handNow(Util.getMillis());
+            return true;
+        }
+        if (read.isEmpty() || !read.get().lands()) {
+            return true;
+        }
+        ResourceLocation original = elsewhere.contains(regionOf.get(finish.id())) ? null : read.get().near();
+        if (original == null) {
+            return false;
+        }
+        compose(finish, original, false, false, false, Rank.SCREEN, 0);
+        return true;
+    }
+
     /** Development checks: whether this is the stack last seen in the player's hand as a frame started. */
     public boolean sawInHand(ItemStack stack) {
         return carried.inHand(stack);
