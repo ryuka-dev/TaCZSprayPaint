@@ -62,6 +62,15 @@ public final class ResultState {
         return closed;
     }
 
+    /** What it is laid out from. */
+    Facts facts() {
+        return facts;
+    }
+
+    Cursor cursor() {
+        return cursor;
+    }
+
     public Scene scene() {
         return cursor.scene();
     }

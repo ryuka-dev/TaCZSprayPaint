@@ -145,6 +145,11 @@ final class Cursor {
         keys = are;
     }
 
+    /** The node that last had the focus in each group. */
+    Map<Node.Group, String> last() {
+        return Map.copyOf(last);
+    }
+
     // --- the mouse
 
     void point(double x, double y) {
