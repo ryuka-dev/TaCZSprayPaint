@@ -19,6 +19,14 @@ class TemplatesTest {
     }
 
     @Test
+    void aPlaceholderInsideJsonIsFilledToo() {
+        // how an owner says a pattern's name in each player's language: the braces of the JSON are not placeholders
+        assertEquals("tellraw @a [{\"text\":\"Steve \"},{\"translate\":\"taczspray.pattern.dragon\"}]",
+                Templates.fill("tellraw @a [{\"text\":\"{name} \"},{\"translate\":\"taczspray.pattern.{look}\"}]",
+                        Map.of("name", "Steve", "look", "dragon")));
+    }
+
+    @Test
     void aValueCannotBreakOutOfItsPlace() {
         assertEquals("say a_b__run_op_x_",
                 Templates.fill("say {v}", Map.of("v", "a b\"\nrun op x}")));
