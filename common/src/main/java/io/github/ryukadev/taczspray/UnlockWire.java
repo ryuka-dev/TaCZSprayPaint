@@ -142,14 +142,42 @@ public final class UnlockWire {
     public record Reroll(int nonce) implements Request {
     }
 
-    public record ExchangeCredits(int nonce, long pigment) implements Request {
+    /** @param seen the credits the player was shown it gives: at any other rate nothing is exchanged */
+    public record ExchangeCredits(int nonce, long pigment, long seen) implements Request {
+        public ExchangeCredits {
+            if (pigment < 1) {
+                throw new IllegalArgumentException("pigment " + pigment);
+            }
+            amount(pigment);
+            amount(seen);
+        }
     }
 
-    public record ExchangePattern(int nonce, String look) implements Request {
+    /** @param seen the pigment the player was shown it takes: at any other price nothing is exchanged */
+    public record ExchangePattern(int nonce, String look, long seen) implements Request {
+        public ExchangePattern {
+            UnlockRecord.check(UnlockRecord.LOOK, look, "look");
+            amount(seen);
+        }
     }
 
-    /** @param series null for the plain pool */
-    public record Draw(int nonce, boolean ten, @Nullable String series) implements Request {
+    /**
+     * @param pool the pool's key ({@link UnlockPool#key}), not the word a command has for it: a series may be called
+     *             "plain" as well
+     * @param seen the credits the player was shown it costs, all ten when {@code ten}: at any other price nothing is
+     *             drawn
+     */
+    public record Draw(int nonce, boolean ten, String pool, long seen) implements Request {
+        public Draw {
+            UnlockRecord.check(UnlockRecord.KEY, pool, "pool");
+            amount(seen);
+        }
+    }
+
+    private static void amount(long n) {
+        if (n < 0 || n > UnlockRecord.MOST) {
+            throw new IllegalArgumentException("amount " + n);
+        }
     }
 
     /**
@@ -385,17 +413,17 @@ public final class UnlockWire {
         } else if (q instanceof ExchangeCredits e) {
             o.raw(3);
             o.varLong(e.pigment());
+            o.varLong(e.seen());
         } else if (q instanceof ExchangePattern e) {
             o.raw(4);
             o.text(e.look());
+            o.varLong(e.seen());
         } else {
             Draw d = (Draw) q;
             o.raw(5);
             o.raw(d.ten() ? 1 : 0);
-            o.raw(d.series() == null ? 0 : 1);
-            if (d.series() != null) {
-                o.text(d.series());
-            }
+            o.text(d.pool());
+            o.varLong(d.seen());
         }
         byte[] bytes = o.bytes();
         if (bytes.length > MOST_REQUEST) {
@@ -429,15 +457,14 @@ public final class UnlockWire {
                 yield new Favorites(nonce, looks);
             }
             case 2 -> new Reroll(nonce);
-            case 3 -> new ExchangeCredits(nonce, in.varLong(1, UnlockRecord.MOST));
-            case 4 -> new ExchangePattern(nonce, in.text(UnlockRecord.LOOK));
+            case 3 -> new ExchangeCredits(nonce, in.varLong(1, UnlockRecord.MOST), in.varLong(0, UnlockRecord.MOST));
+            case 4 -> new ExchangePattern(nonce, in.text(UnlockRecord.LOOK), in.varLong(0, UnlockRecord.MOST));
             case 5 -> {
                 int ten = in.raw();
-                int has = in.raw();
-                if (ten > 1 || has > 1) {
+                if (ten > 1) {
                     throw new Bad("bad draw");
                 }
-                yield new Draw(nonce, ten == 1, has == 1 ? in.text(Series.ID) : null);
+                yield new Draw(nonce, ten == 1, in.text(UnlockRecord.KEY), in.varLong(0, UnlockRecord.MOST));
             }
             default -> throw new Bad("unknown request");
         };

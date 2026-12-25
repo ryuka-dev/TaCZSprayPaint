@@ -1,10 +1,11 @@
 package io.github.ryukadev.taczspray;
 
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 /**
@@ -33,11 +34,12 @@ public final class UnlockRequests {
         /** {@code UnlockStore.change} of the asking player's record; false when it cannot be changed now. */
         boolean change(UnaryOperator<UnlockRecord> change);
 
-        UnlockOutcome draw(boolean ten, @Nullable String series);
+        /** @param pool the pool's key; @param seen the price the player was shown, here and below */
+        UnlockOutcome draw(boolean ten, String pool, long seen);
 
-        UnlockOutcome toCredits(long pigment);
+        UnlockOutcome toCredits(long pigment, long seen);
 
-        UnlockOutcome toPattern(String look);
+        UnlockOutcome toPattern(String look, long seen);
 
         UnlockOutcome reroll();
     }
@@ -112,14 +114,43 @@ public final class UnlockRequests {
         if (q instanceof UnlockWire.Reroll) {
             outcome = server.reroll();
         } else if (q instanceof UnlockWire.ExchangeCredits e) {
-            outcome = server.toCredits(e.pigment());
+            outcome = server.toCredits(e.pigment(), e.seen());
         } else if (q instanceof UnlockWire.ExchangePattern e) {
-            outcome = server.toPattern(e.look());
+            outcome = server.toPattern(e.look(), e.seen());
         } else {
             UnlockWire.Draw d = (UnlockWire.Draw) q;
-            outcome = server.draw(d.ten(), d.series());
+            outcome = server.draw(d.ten(), d.pool(), d.seen());
         }
         return reply(q.nonce(), outcome);
+    }
+
+    /**
+     * Tells a player what something they did came to: what it changed first ({@code ahead}: their own data and view),
+     * then the message, so that whoever shows it finds the new state there. False, and told to {@code failed}, when
+     * that threw: what was done is done, and the caller says so another way.
+     */
+    public static boolean tell(Runnable ahead, Supplier<byte[]> message, Consumer<byte[]> send,
+                               Consumer<RuntimeException> failed) {
+        try {
+            byte[] bytes = message.get();
+            ahead.run();
+            send.accept(bytes);
+            return true;
+        } catch (RuntimeException e) {
+            failed.accept(e);
+            return false;
+        }
+    }
+
+    /**
+     * Answers a request ({@link #tell}). One whose answer fails is answered {@code UNAVAILABLE}, as one that failed to
+     * be done is: the client waits for its answer and spends nothing meanwhile. It is not done again.
+     */
+    public static void answer(UnlockWire.Reply reply, Runnable ahead, Consumer<byte[]> send,
+                              Consumer<RuntimeException> failed) {
+        if (!tell(ahead, () -> UnlockWire.encode(reply), send, failed)) {
+            send.accept(UnlockWire.encode(status(reply.nonce(), UnlockWire.Status.UNAVAILABLE)));
+        }
     }
 
     /**

@@ -258,18 +258,18 @@ public final class UnlockSync {
             }
 
             @Override
-            public UnlockOutcome draw(boolean ten, @Nullable String series) {
-                return UnlockActions.draw(player, ten ? 10 : 1, series);
+            public UnlockOutcome draw(boolean ten, String pool, long seen) {
+                return UnlockActions.drawFrom(player, ten ? 10 : 1, pool, seen);
             }
 
             @Override
-            public UnlockOutcome toCredits(long pigment) {
-                return UnlockActions.toCredits(player, pigment);
+            public UnlockOutcome toCredits(long pigment, long seen) {
+                return UnlockActions.toCredits(player, pigment, seen);
             }
 
             @Override
-            public UnlockOutcome toPattern(String look) {
-                return UnlockActions.toPattern(player, look);
+            public UnlockOutcome toPattern(String look, long seen) {
+                return UnlockActions.toPattern(player, look, seen);
             }
 
             @Override
@@ -277,11 +277,9 @@ public final class UnlockSync {
                 return UnlockActions.reroll(id);
             }
         }, LOG);
-        if (answer.isEmpty()) {
-            return;
-        }
-        sendAhead(player);
-        Network.sendTo(player, new UnlockBytes.Reply(UnlockWire.encode(answer.get())));
+        answer.ifPresent(reply -> UnlockRequests.answer(reply, () -> sendAhead(player),
+                message -> Network.sendTo(player, new UnlockBytes.Reply(message)),
+                e -> TaczSpray.LOG.error("Unlock mode: the answer to {} could not be sent", id, e)));
     }
 
     /**
@@ -309,14 +307,9 @@ public final class UnlockSync {
      * @param pool the pool's key; "" for a can of one finish
      */
     public static boolean canResult(ServerPlayer player, String pool, List<UnlockDraw.Pull> pulls) {
-        try {
-            byte[] result = UnlockWire.encode(new UnlockWire.CanResult(pool, UnlockRequests.pulls(pulls)));
-            sendAhead(player);
-            Network.sendTo(player, new UnlockBytes.Can(result));
-            return true;
-        } catch (RuntimeException e) {
-            TaczSpray.LOG.error("Unlock mode: what a can gave {} could not be sent", player.getUUID(), e);
-            return false;
-        }
+        return UnlockRequests.tell(() -> sendAhead(player),
+                () -> UnlockWire.encode(new UnlockWire.CanResult(pool, UnlockRequests.pulls(pulls))),
+                message -> Network.sendTo(player, new UnlockBytes.Can(message)),
+                e -> TaczSpray.LOG.error("Unlock mode: what a can gave {} could not be sent", player.getUUID(), e));
     }
 }

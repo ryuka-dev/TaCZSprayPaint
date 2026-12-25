@@ -58,6 +58,10 @@ class UnlockEconomyTest {
         return UnlockDraw.draw(r, plain, bound, rules, count, payment, refunds, random);
     }
 
+    private static Exchange.Result toPattern(UnlockRecord r, String look, long seen) {
+        return Exchange.toPattern(r, RULES, plain, bound, look, seen);
+    }
+
     private static UnlockRecord rich() {
         return UnlockRecord.empty(ME).withBalance("credits", 1_000_000);
     }
@@ -443,31 +447,63 @@ class UnlockEconomyTest {
     @Test
     void pigmentBuysCreditsAndChosenPatterns() {
         UnlockRecord r = UnlockRecord.empty(ME).withBalance("pigment", 700);
-        Exchange.Done credits = (Exchange.Done) Exchange.toCredits(r, RULES, 30);
+        Exchange.Done credits = (Exchange.Done) Exchange.toCredits(r, RULES, 30, UnlockDraw.UNSEEN);
         assertEquals(30 * RULES.price() * RULES.creditsPercent() / 100, credits.credits());
         assertEquals(670, credits.record().balance("pigment"));
-        assertEquals(new Exchange.Refused(Exchange.Refusal.PIGMENT), Exchange.toCredits(r, RULES, 701));
-        assertEquals(new Exchange.Refused(Exchange.Refusal.PIGMENT), Exchange.toCredits(r, RULES, Long.MAX_VALUE));
+        assertEquals(new Exchange.Refused(Exchange.Refusal.PIGMENT),
+                Exchange.toCredits(r, RULES, 701, UnlockDraw.UNSEEN));
+        assertEquals(new Exchange.Refused(Exchange.Refusal.PIGMENT), Exchange.toCredits(r, RULES, Long.MAX_VALUE,
+                UnlockDraw.UNSEEN));
         UnlockRules cheap = new UnlockRules(false, true, 5, 50, RULES.pity(), RULES.pigment(), true, 10, true,
                 RULES.patternPrices(), Map.of(), Map.of());
         // half a credit is not paid for with a pigment
-        assertEquals(new Exchange.Refused(Exchange.Refusal.NOTHING), Exchange.toCredits(r, cheap, 1));
-        assertEquals(1, ((Exchange.Done) Exchange.toCredits(r, cheap, 2)).credits());
+        assertEquals(new Exchange.Refused(Exchange.Refusal.NOTHING),
+                Exchange.toCredits(r, cheap, 1, UnlockDraw.UNSEEN));
+        assertEquals(1, ((Exchange.Done) Exchange.toCredits(r, cheap, 2, UnlockDraw.UNSEEN)).credits());
         String collector = plain.looks().get(4).get(0);
-        Exchange.Done chosen = (Exchange.Done) Exchange.toPattern(r, RULES, plain, bound, collector);
+        Exchange.Done chosen = (Exchange.Done) toPattern(r, collector, UnlockDraw.UNSEEN);
         assertTrue(chosen.record().has(collector));
         assertEquals(UnlockDraw.Applied.EVERY_GUN, chosen.applied(), "the first one the player has");
         assertEquals(UnlockDraw.Applied.NONE, credits.applied());
         assertEquals(100, chosen.record().balance("pigment"));
-        assertEquals(new Exchange.Refused(Exchange.Refusal.HAD), Exchange.toPattern(chosen.record(), RULES, plain,
-                bound, collector));
+        assertEquals(new Exchange.Refused(Exchange.Refusal.HAD),
+                toPattern(chosen.record(), collector, UnlockDraw.UNSEEN));
         String unique = plain.looks().get(5).get(0);
-        assertEquals(new Exchange.Refused(Exchange.Refusal.NOT_CHOOSABLE), Exchange.toPattern(r, RULES, plain, bound,
-                unique));
-        assertEquals(new Exchange.Refused(Exchange.Refusal.NOT_CHOOSABLE), Exchange.toPattern(r, RULES, plain, bound,
-                "nope"));
+        assertEquals(new Exchange.Refused(Exchange.Refusal.NOT_CHOOSABLE), toPattern(r, unique, UnlockDraw.UNSEEN));
+        assertEquals(new Exchange.Refused(Exchange.Refusal.NOT_CHOOSABLE), toPattern(r, "nope", UnlockDraw.UNSEEN));
         assertEquals(r.pity(UnlockPool.PLAIN), chosen.record().pity(UnlockPool.PLAIN));
         assertEquals(Long.MAX_VALUE / 2 > 0, Exchange.creditsFor(RULES, UnlockRecord.MOST) == UnlockRecord.MOST);
+    }
+
+    /** Prices change with a reload while a click is on its way: nobody pays what they were not shown. */
+    @Test
+    void nothingIsSpentAtAPriceThatWasNotShown() {
+        UnlockRecord r = rich().withBalance("pigment", 1000);
+        for (int count : new int[]{1, 10}) {
+            long cost = count == 10 ? 450 : 50;
+            for (long seen : new long[]{0, cost - 1, cost + 1, RULES.price(), RULES.tenPrice()}) {
+                assertEquals(new UnlockDraw.Refused(UnlockDraw.Refusal.PRICE_CHANGED), UnlockDraw.draw(r, plain, bound,
+                        RULES, 50, 450, count, seen, UnlockDraw.Payment.CREDITS, true, false, () -> 0.5), count + " "
+                        + seen);
+            }
+            for (long seen : new long[]{cost, UnlockDraw.UNSEEN}) {
+                UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r, plain, bound, RULES, 50, 450, count, seen,
+                        UnlockDraw.Payment.CREDITS, true, false, () -> 0.5);
+                assertEquals(cost, d.cost());
+                assertEquals(1_000_000 - cost, d.record().balance("credits"));
+            }
+        }
+        // a can costs no credits, whatever is said of a price
+        assertInstanceOf(UnlockDraw.Done.class, UnlockDraw.draw(r, plain, bound, RULES, 50, 450, 1, 7,
+                UnlockDraw.Payment.ITEM, false, true, () -> 0.5));
+        // 30 pigment at 10 percent of a draw of 100
+        assertEquals(new Exchange.Refused(Exchange.Refusal.PRICE_CHANGED), Exchange.toCredits(r, RULES, 30, 299));
+        assertEquals(new Exchange.Refused(Exchange.Refusal.PRICE_CHANGED), Exchange.toCredits(r, RULES, 30, 0));
+        assertEquals(300, ((Exchange.Done) Exchange.toCredits(r, RULES, 30, 300)).credits());
+        String standard = plain.looks().get(1).get(0);
+        long price = RULES.patternPrice(1);
+        assertEquals(new Exchange.Refused(Exchange.Refusal.PRICE_CHANGED), toPattern(r, standard, price - 1));
+        assertEquals(price, ((Exchange.Done) toPattern(r, standard, price)).pigment());
     }
 
     @Test

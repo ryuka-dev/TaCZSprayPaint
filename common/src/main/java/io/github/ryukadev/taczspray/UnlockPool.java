@@ -29,6 +29,12 @@ public record UnlockPool(String key, Map<Integer, List<String>> looks, double[] 
         return "series." + series;
     }
 
+    /** What a player types for the pool of this key: {@link #PLAIN}, or the series' id. */
+    public static String word(String key) {
+        String series = seriesKey("");
+        return key.startsWith(series) ? key.substring(series.length()) : key;
+    }
+
     public UnlockPool {
         UnlockRecord.check(UnlockRecord.KEY, key, "pool");
         Map<Integer, List<String>> l = new TreeMap<>();

@@ -42,7 +42,9 @@ public final class UnlockProjection {
     public void acceptLooks(byte[] bytes) {
         UnlockWire.Looks looks = UnlockWire.decodeLooks(bytes);
         if (looks.reset()) {
+            // the first thing a server says of players: the balances of one before it are not this one's
             views.clear();
+            mine = null;
         }
         for (UnlockWire.Entry e : looks.entries()) {
             if (e.forget()) {

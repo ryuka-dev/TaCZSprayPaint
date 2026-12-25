@@ -117,6 +117,16 @@ public final class ClientUnlocks {
 
     @SubscribeEvent
     public static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        forget();
+    }
+
+    /** Before anything the server sends: behind a proxy, this may be another server than the last, never left. */
+    @SubscribeEvent
+    public static void loggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        forget();
+    }
+
+    private static void forget() {
         PROJECTION.clear();
         REPLIED.clear();
         LookResolver.forget();

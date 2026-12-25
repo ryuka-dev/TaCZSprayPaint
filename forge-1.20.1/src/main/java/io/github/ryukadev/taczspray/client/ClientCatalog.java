@@ -42,6 +42,8 @@ public final class ClientCatalog {
     private static volatile Map<String, Map<String, String>> series = Map.of();
     private static final LookInbox inbox = new LookInbox();
     private static volatile double[] bands = Finish.defaultBandUppers();
+    /** Whether the server has sent its catalog: until then the mode here is a guess. */
+    private static volatile boolean known;
     private static volatile Mode mode = Mode.SPRAY;
     private static volatile WearDisplay wear = WearDisplay.SHOWN;
     private static final Map<String, CustomLook> custom = new HashMap<>();
@@ -56,6 +58,7 @@ public final class ClientCatalog {
     }
 
     public static void accept(CatalogMessage message) {
+        known = true;
         series = message.series();
         bands = message.bands();
         mode = message.mode();
@@ -171,6 +174,17 @@ public final class ClientCatalog {
     /** Left the server (or the world): nothing it sent is kept for the next one. */
     @SubscribeEvent
     public static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        forget();
+    }
+
+    /** Before anything the server sends: behind a proxy, this may be another server than the last, never left. */
+    @SubscribeEvent
+    public static void loggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        forget();
+    }
+
+    private static void forget() {
+        known = false;
         series = Map.of();
         inbox.clear();
         bands = Finish.defaultBandUppers();
@@ -184,7 +198,12 @@ public final class ClientCatalog {
         FinishTextures.instance().forgetSoon();
     }
 
-    /** The mode of the world the player is in (spray when the server has not said). */
+    /** Whether the server has said what it has and which mode it is in. */
+    public static boolean known() {
+        return known;
+    }
+
+    /** The mode of the world the player is in (spray when the server has not said: {@link #known}). */
     public static Mode mode() {
         return mode;
     }

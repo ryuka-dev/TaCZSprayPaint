@@ -25,6 +25,9 @@ public final class UnlockDraw {
     private UnlockDraw() {
     }
 
+    /** For {@code seen} where nobody was shown a price first (a command, a can): any price is right. */
+    public static final long UNSEEN = -1;
+
     /** How a draw is paid. */
     public enum Payment {
         /** With credits, at the pool's price; duplicates give pigment. */
@@ -39,6 +42,8 @@ public final class UnlockDraw {
         EMPTY,
         /** {@code duplicates = false} and fewer new patterns are left than the draw gives. */
         NOTHING_NEW,
+        /** It costs something else now than the player was shown. */
+        PRICE_CHANGED,
         /** Not enough credits. */
         CREDITS,
         /** The player's record holds no more (unlocked looks, or pools with a pity count). */
@@ -107,16 +112,20 @@ public final class UnlockDraw {
      */
     public static Result draw(UnlockRecord record, UnlockPool pool, Map<String, String> bound, UnlockRules rules,
                               int count, Payment payment, boolean refunds, DoubleSupplier random) {
-        return draw(record, pool, bound, rules, rules.price(), rules.tenPrice(), count, payment, refunds, true, random);
+        return draw(record, pool, bound, rules, rules.price(), rules.tenPrice(), count, UNSEEN, payment, refunds, true,
+                random);
     }
 
     /**
      * The same at a pool's own prices ({@code price} for one, {@code tenPrice} for ten); with {@code payPigment}
      * false the pigment each pull gives is in the pulls but not yet in the record, for the caller to add (after
      * telling other mods, which may change it).
+     *
+     * @param seen what the player was shown it costs, or {@link #UNSEEN}: prices change with a reload, and nobody pays
+     *             one they were not shown
      */
     public static Result draw(UnlockRecord record, UnlockPool pool, Map<String, String> bound, UnlockRules rules,
-                              long price, long tenPrice, int count, Payment payment, boolean refunds,
+                              long price, long tenPrice, int count, long seen, Payment payment, boolean refunds,
                               boolean payPigment, DoubleSupplier random) {
         if (count < 1) {
             throw new IllegalArgumentException("count " + count);
@@ -137,6 +146,9 @@ public final class UnlockDraw {
         UnlockRecord r = record;
         if (payment == Payment.CREDITS) {
             cost = count == 10 ? tenPrice : price * count;
+            if (seen != UNSEEN && seen != cost) {
+                return new Refused(Refusal.PRICE_CHANGED);
+            }
             if (r.balance("credits") < cost) {
                 return new Refused(Refusal.CREDITS);
             }

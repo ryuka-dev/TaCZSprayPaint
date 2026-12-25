@@ -94,8 +94,10 @@ class UnlockSyncTest {
                 new UnlockWire.Choose(3, UnlockWire.Layer.GUN, "tacz:ak47", UnlockRecord.Plain.PLAIN),
                 new UnlockWire.Choose(3, UnlockWire.Layer.TYPE, "rifle", UnlockRecord.Plain.PLAIN),
                 new UnlockWire.Favorites(4, List.of(pattern, painted)), new UnlockWire.Reroll(Integer.MAX_VALUE),
-                new UnlockWire.ExchangeCredits(6, 12), new UnlockWire.ExchangePattern(7, pattern),
-                new UnlockWire.Draw(8, true, null), new UnlockWire.Draw(9, false, "minerals"));
+                new UnlockWire.ExchangeCredits(6, 12, 0), new UnlockWire.ExchangeCredits(6, 1, UnlockRecord.MOST),
+                new UnlockWire.ExchangePattern(7, pattern, 150), new UnlockWire.Draw(8, true, "plain", 1000),
+                new UnlockWire.Draw(9, false, "series.minerals", 7),
+                new UnlockWire.Draw(10, false, UnlockPool.seriesKey("s".repeat(64)), 0));
         for (UnlockWire.Request q : requests) {
             assertEquals(q, UnlockWire.decodeRequest(UnlockWire.encode(q)));
         }
@@ -111,6 +113,19 @@ class UnlockSyncTest {
             assertEquals(can, UnlockWire.decodeCanResult(UnlockWire.encode(can)));
         }
         assertEquals(facts.table(), UnlockWire.decodeTable(UnlockWire.encodeTable(facts.table())));
+    }
+
+    /** What the server would refuse to read is not sent: it would not be answered, and the asker would wait. */
+    @Test
+    void aRequestTheServerWouldNotReadIsNotMade() {
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.Draw(1, false, "Plain", 1));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.Draw(1, false, "", 1));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.Draw(1, false, "plain", UnlockDraw.UNSEEN));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.ExchangeCredits(1, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.ExchangeCredits(1, 1, -1));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.ExchangePattern(1, "Walnut", 1));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.ExchangePattern(1, "walnut",
+                UnlockRecord.MOST + 1));
     }
 
     /** A type's or every gun's choice of "as it is" does not exist: a view with one is refused, wherever it is from. */
@@ -219,6 +234,20 @@ class UnlockSyncTest {
         assertNull(UnlockFacts.type(null));
     }
 
+    /** Behind a proxy a client comes from one server to the next without leaving: its balances are not the next's. */
+    @Test
+    void theFirstThingAServerSaysStartsOver() {
+        UnlockProjection client = new UnlockProjection();
+        client.acceptLooks(UnlockWire.encode(new UnlockWire.Looks(false, List.of(new UnlockWire.Entry(ME, false, 7,
+                null, null)))));
+        client.acceptMine(UnlockWire.encode(new UnlockWire.Mine(Map.of("credits", 5L), Map.of(), List.of(pattern))));
+        client.acceptLooks(UnlockWire.encode(new UnlockWire.Looks(false, List.of())));
+        assertEquals(5L, client.mine().balances().get("credits"), "no new start");
+        client.acceptLooks(UnlockWire.encode(new UnlockWire.Looks(true, List.of())));
+        assertNull(client.mine());
+        assertEquals(Map.of(), client.views());
+    }
+
     @Test
     void theFactsHoldOnlyIdsARecordCanHold() throws IOException {
         com.google.gson.JsonObject o = JsonParser.parseString(Files.readString(
@@ -280,7 +309,7 @@ class UnlockSyncTest {
                 UnlockWire.encode(new UnlockWire.Mine(Map.of("credits", 5L), Map.of("plain", 3), List.of(pattern))),
                 UnlockWire.encode(new UnlockWire.Choose(1, UnlockWire.Layer.GUN, "tacz:ak47",
                         new UnlockRecord.Look(pattern))),
-                UnlockWire.encode(new UnlockWire.Draw(9, false, "minerals")),
+                UnlockWire.encode(new UnlockWire.Draw(9, false, "series.minerals", 100)),
                 UnlockWire.encode(new UnlockWire.Reply(5, UnlockWire.Status.REFUSED, "taczspray.x", List.of(new UnlockOutcome.Num(1),
                         new UnlockOutcome.Look(pattern)),
                         List.of(new UnlockWire.Pull(pattern, 3, true, false, UnlockDraw.Applied.NONE, 0)))),

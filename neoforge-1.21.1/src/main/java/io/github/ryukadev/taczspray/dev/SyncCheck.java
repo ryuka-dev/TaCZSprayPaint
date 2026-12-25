@@ -1,8 +1,12 @@
 package io.github.ryukadev.taczspray.dev;
 
 import io.github.ryukadev.taczspray.Checks;
+import io.github.ryukadev.taczspray.Exchange;
+import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.UnlockFacts;
+import io.github.ryukadev.taczspray.UnlockPool;
+import io.github.ryukadev.taczspray.UnlockPools;
 import io.github.ryukadev.taczspray.UnlockRecord;
 import io.github.ryukadev.taczspray.UnlockStore;
 import io.github.ryukadev.taczspray.UnlockSync;
@@ -130,8 +134,24 @@ public final class SyncCheck {
                 "no_such_type", UnlockRecord.Random.UNLOCKED), UnlockWire.Status.REFUSED, () -> { }));
         steps.add(new Step("bytes that are no request", null, null, () -> checks.check(
                 "[sync] the player is still on after bytes that are no request", online(), player)));
-        steps.add(new Step("a draw", () -> new UnlockWire.Draw(0, false, null), null, () -> { }));
-        steps.add(new Step("pigment to credits", () -> new UnlockWire.ExchangeCredits(0, 1), null, () -> { }));
+        UnlockPools.Entry pool = FinishTables.pools().plain();
+        long price = pool == null || pool.prices() == null ? 0 : pool.prices().price();
+        steps.add(new Step("a draw", () -> new UnlockWire.Draw(0, false, UnlockPool.PLAIN, price), null, () -> { }));
+        steps.add(new Step("pigment to credits", () -> new UnlockWire.ExchangeCredits(0, 1,
+                Exchange.creditsFor(FinishTables.unlock(), 1)), null, () -> { }));
+        UnlockRecord[] before = new UnlockRecord[1];
+        Runnable nothingTaken = () -> checks.check("[sync] nothing is taken at a price that was not shown",
+                UnlockStore.get(player).equals(before[0])
+                        && "taczspray.unlock.price_changed".equals(ClientSide.replied(nonce).reason()),
+                ClientSide.replied(nonce));
+        steps.add(new Step("a draw at a price the player was not shown", () -> {
+            before[0] = UnlockStore.get(player);
+            return new UnlockWire.Draw(0, false, UnlockPool.PLAIN, price + 1);
+        }, UnlockWire.Status.REFUSED, nothingTaken));
+        steps.add(new Step("an exchange at a rate the player was not shown", () -> {
+            before[0] = UnlockStore.get(player);
+            return new UnlockWire.ExchangeCredits(0, 1, Exchange.creditsFor(FinishTables.unlock(), 1) + 1);
+        }, UnlockWire.Status.REFUSED, nothingTaken));
         steps.add(new Step("the round went up once", null, UnlockWire.Status.DONE, () -> checks.check(
                 "[sync] the reroll raised the round", UnlockStore.get(player).round()
                         > round, round + " -> " + UnlockStore.get(player).round())));
@@ -336,12 +356,12 @@ public final class SyncCheck {
             } else if (q instanceof UnlockWire.Reroll) {
                 return new UnlockWire.Reroll(n);
             } else if (q instanceof UnlockWire.ExchangeCredits e) {
-                return new UnlockWire.ExchangeCredits(n, e.pigment());
+                return new UnlockWire.ExchangeCredits(n, e.pigment(), e.seen());
             } else if (q instanceof UnlockWire.ExchangePattern e) {
-                return new UnlockWire.ExchangePattern(n, e.look());
+                return new UnlockWire.ExchangePattern(n, e.look(), e.seen());
             }
             UnlockWire.Draw d = (UnlockWire.Draw) q;
-            return new UnlockWire.Draw(n, d.ten(), d.series());
+            return new UnlockWire.Draw(n, d.ten(), d.pool(), d.seen());
         }
     }
 }
