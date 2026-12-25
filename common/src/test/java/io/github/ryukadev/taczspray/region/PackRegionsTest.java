@@ -374,6 +374,8 @@ class PackRegionsTest {
         assertEquals(rules.size(), new TreeSet<>(rules.values()).size(), rules.toString());
         // a new guess makes the regions of these guns again, the whole gun's too: its cartridges go by the same words
         rules.forEach((of, r) -> assertTrue(r.contains("guess " + ShellGuess.VERSION), of));
+        // so do other limits: past them a far model costs only itself, and the region is kept all the same
+        rules.forEach((of, r) -> RegionLimits.refusals().forEach(l -> assertTrue(r.contains(l), of + " " + l)));
         // no default gun's rules are written so: theirs are an entry of guns.json
         GunSpec shipped = GunSpec.shipped();
         for (String gun : shipped.guns()) {

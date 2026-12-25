@@ -16,6 +16,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileSystemException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -29,6 +30,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
@@ -50,7 +52,7 @@ import java.util.zip.InflaterInputStream;
  * is not used and is deleted. Files are written whole under another name and then renamed, so that a reader never
  * sees half of one; past {@link #capacity} bytes the least lately used regions are deleted.
  */
-public final class RegionCache {
+public final class RegionCache implements RegionStore {
     /** Raised when the file format changes. */
     static final int FORMAT = 3;
     private static final byte[] MAGIC = {'T', 'S', 'R', 'G'};
@@ -60,10 +62,15 @@ public final class RegionCache {
     /** As large a texel file as the generator can write: the most faces a file holds and {@link RegionLimits#TEXELS}. */
     static final int MAX_PART = SkinTexels.HEAD + 65535 * SkinTexels.FACE_BYTES
             + RegionLimits.TEXELS * SkinTexels.TEXEL_BYTES;
-    /** A refusal's reason, as kept. */
+    /** The layout keys, of whatever version, at the end of a region: this version's take about 140 bytes. */
+    private static final int MAX_LAYOUT = 4096;
+    /** A refusal's reason, as kept; and a refusal whole, the limits it was made under with it. */
     static final int MAX_REASON = 400;
+    static final int MAX_REFUSAL = 8192;
     /** Temporary files older than this are left over from a game that stopped while writing, and are deleted. */
     private static final long STALE_TEMP_MS = 3_600_000L;
+    /** A region only asked after ({@link #kept}) is marked as used once this long after it last was. */
+    private static final long USED_AGAIN_MS = 86_400_000L;
     /**
      * The limits a refusal was made under: a refusal kept under other limits is not taken for one under these (the
      * limits may be widened without the generator's version being raised).
@@ -95,6 +102,7 @@ public final class RegionCache {
     }
 
     /** False when the directory could not be made or read: the cache then keeps nothing. */
+    @Override
     public boolean usable() {
         open();
         return !unusable;
@@ -141,12 +149,7 @@ public final class RegionCache {
     }
 
     static String key(String inputs, String rules, GunSpec.Cover cover, String release) {
-        MessageDigest d;
-        try {
-            d = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        MessageDigest d = sha256();
         // the layout keys are not part of it: a region kept with keys of another version is the same region, and only
         // its keys are worked out again (RegionService)
         for (String part : new String[]{"taczspray region", Integer.toString(RegionGenerator.VERSION), inputs, rules,
@@ -158,7 +161,15 @@ public final class RegionCache {
         return HexFormat.of().formatHex(d.digest());
     }
 
-    /** The region kept under {@code key}, or null when there is none that reads. */
+    static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Override
     @Nullable
     public RegionGenerator.Bins get(String key) {
         Path f = file(key, REGION);
@@ -187,21 +198,43 @@ public final class RegionCache {
         return bins;
     }
 
-    /** Keeps a region under {@code key}; a region that cannot be written is only not kept. */
-    public void put(String key, RegionGenerator.Bins bins) {
+    @Override
+    public long kept(String key) {
         Path f = file(key, REGION);
         if (!usable()) {
-            return;
+            return -1;
+        }
+        try {
+            if (Files.isRegularFile(f)) {
+                long now = System.currentTimeMillis();
+                if (now - modified(f) > USED_AGAIN_MS) {
+                    Files.setLastModifiedTime(f, FileTime.fromMillis(now));
+                }
+                return Files.size(f);
+            }
+        } catch (IOException e) {
+            // as if it were not there
+        }
+        return failed(key) == null ? -1 : sizeOf(file(key, FAILED));
+    }
+
+    @Override
+    public boolean put(String key, RegionGenerator.Bins bins) {
+        Path f = file(key, REGION);
+        if (!usable()) {
+            return false;
         }
         byte[] data = encode(key, bins);
         long before = sizeOf(f);
-        if (write(f, data)) {
-            size.addAndGet(data.length - before);
-            trim();
+        if (!write(f, data)) {
+            return false;
         }
+        size.addAndGet(data.length - before);
+        trim();
+        return true;
     }
 
-    /** The reason the generator refused the files under {@code key}, kept under these limits; or null. */
+    @Override
     @Nullable
     public String failed(String key) {
         Path f = file(key, FAILED);
@@ -212,41 +245,53 @@ public final class RegionCache {
             if (!Files.isRegularFile(f)) {
                 return null;
             }
-            if (Files.size(f) > 8192) {
+            String reason = Files.size(f) > MAX_REFUSAL ? null : refusal(Files.readAllBytes(f));
+            if (reason == null) {
+                // made under other limits, or not ours: worked out again, and kept again if refused again
                 delete(f);
-                return null;
             }
-            String[] lines = new String(Files.readAllBytes(f), StandardCharsets.UTF_8).split("\n", 3);
-            if (lines.length == 3 && lines[0].equals(REFUSED) && lines[1].equals(LIMITS)) {
-                return lines[2].replace('\r', ' ');
-            }
-            // made under other limits, or not ours: worked out again, and kept again if refused again
-            delete(f);
-            return null;
+            return reason;
         } catch (IOException e) {
             return null;
         }
     }
 
-    /** Keeps the generator's refusal of the files under {@code key}: only a refusal of the files themselves. */
-    public void fail(String key, String reason) {
-        Path f = file(key, FAILED);
-        if (!usable()) {
-            return;
-        }
+    /**
+     * The reason of a refusal as {@link #refused} writes one, fit for a line of the log whoever wrote it; null when it
+     * was made under other limits, or is none.
+     */
+    @Nullable
+    static String refusal(byte[] kept) {
+        String[] lines = new String(kept, StandardCharsets.UTF_8).split("\n", 3);
+        return lines.length == 3 && lines[0].equals(REFUSED) && lines[1].equals(LIMITS)
+                && lines[2].length() <= MAX_REASON ? lines[2].replaceAll("\\p{Cntrl}", " ") : null;
+    }
+
+    static byte[] refused(String reason) {
         String r = reason.replace('\n', ' ').replace('\r', ' ');
         if (r.length() > MAX_REASON) {
             r = r.substring(0, MAX_REASON);
         }
-        byte[] data = (REFUSED + "\n" + LIMITS + "\n" + r).getBytes(StandardCharsets.UTF_8);
-        if (write(f, data)) {
-            // counted with the regions, and trimmed with them: a gun pack being worked on leaves one per change
-            size.addAndGet(data.length);
-            trim();
-        }
+        return (REFUSED + "\n" + LIMITS + "\n" + r).getBytes(StandardCharsets.UTF_8);
     }
 
-    /** Drops the region kept under {@code key}: what it holds turned out not to be one. */
+    @Override
+    public boolean fail(String key, String reason) {
+        Path f = file(key, FAILED);
+        if (!usable()) {
+            return false;
+        }
+        byte[] data = refused(reason);
+        if (!write(f, data)) {
+            return false;
+        }
+        // counted with the regions, and trimmed with them: a gun pack being worked on leaves one per change
+        size.addAndGet(data.length);
+        trim();
+        return true;
+    }
+
+    @Override
     public void drop(String key) {
         Path f = file(key, REGION);
         if (usable()) {
@@ -254,6 +299,35 @@ public final class RegionCache {
             if (delete(f)) {
                 size.addAndGet(-before);
             }
+        }
+    }
+
+    /**
+     * The bytes of what is kept under {@code key}, as they are on disk.
+     *
+     * @throws IOException when it is not kept
+     */
+    byte[] raw(String key, boolean refusal) throws IOException {
+        return Files.readAllBytes(file(key, refusal ? FAILED : REGION));
+    }
+
+    /** Deletes what is kept under any other key. */
+    void keepOnly(Set<String> keys) {
+        if (!usable()) {
+            return;
+        }
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*{" + REGION + "," + FAILED + "}")) {
+            for (Path f : files) {
+                String name = f.getFileName().toString();
+                if (!keys.contains(name.substring(0, name.lastIndexOf('.')))) {
+                    long bytes = sizeOf(f);
+                    if (delete(f)) {
+                        size.addAndGet(-bytes);
+                    }
+                }
+            }
+        } catch (IOException | DirectoryIteratorException e) {
+            // it stays, and only takes room
         }
     }
 
@@ -291,7 +365,8 @@ public final class RegionCache {
         }
     }
 
-    private static void move(Path temp, Path f) throws IOException {
+    /** Puts a file in the place of another, at once where the disk can. */
+    static void move(Path temp, Path f) throws IOException {
         try {
             Files.move(temp, f, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException e) {
@@ -416,8 +491,10 @@ public final class RegionCache {
                 }
             }
             if (body.readInt() != LayoutKey.VERSION) {
-                // keys of another version: the region stands, its keys are worked out again before it is used
-                return new RegionGenerator.Bins(parts[0], parts[1], parts[2], null);
+                // keys of another version: the region stands, its keys are worked out again before it is used. Read to
+                // the stream's end all the same: only there is its checksum looked at
+                return body.readNBytes(MAX_LAYOUT + 1).length > MAX_LAYOUT ? null
+                        : new RegionGenerator.Bins(parts[0], parts[1], parts[2], null);
             }
             String near = body.readUTF();
             String far = body.readUTF();

@@ -38,10 +38,12 @@ public final class PackRegions {
     /**
      * What decides the region besides the gun's files and the cover, for its cache key. The guess is in all of them: a
      * shell an override writes falls back on it when it does not fit the model, and the whole gun leaves out the
-     * cartridges by the guess's words for them.
+     * cartridges by the guess's words for them. So are the limits: a far model past them costs only itself, so a region
+     * made under narrower ones is not the one wider ones give.
      */
     public static String rules(@Nullable OverrideFile.Gun override) {
-        return "pack" + (override == null ? "" : " " + override.rules()) + " guess " + ShellGuess.VERSION;
+        return "pack" + (override == null ? "" : " " + override.rules()) + " guess " + ShellGuess.VERSION + " under "
+                + String.join(" | ", RegionLimits.refusals());
     }
 
     /** How a gun's painted bones were settled. */
@@ -54,6 +56,8 @@ public final class PackRegions {
     }
 
     /**
+     * <p>A refusal names neither the gun nor the override's file: it is kept for every gun of the same files and rules.
+     *
      * @param said what the player's log should have: a part of the override that does not fit the model
      * @throws BadModelException        when the gun cannot be painted
      * @throws RegionWork.TooMuch       (a {@link BadModelException}) past {@link RegionLimits}
@@ -62,7 +66,7 @@ public final class PackRegions {
     public static RegionGenerator.Bins generate(PackGun gun, @Nullable OverrideFile.Gun override, GunSpec.Cover cover,
                                                 Consumer<String> said, RegionWork work) {
         if (override != null && !override.painted()) {
-            throw new BadModelException("the override file " + override.file() + " says it is not painted");
+            throw new BadModelException("an override file says it is not painted");
         }
         GunInputs in = gun.files();
         JsonObject geometry = BoxUv.perFace(in.geometry(work), work);

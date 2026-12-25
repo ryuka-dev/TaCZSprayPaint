@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 import io.github.ryukadev.taczspray.region.RegionLimits;
+import io.github.ryukadev.taczspray.region.TexelsWriter;
 import io.github.ryukadev.taczspray.region.TextureAlpha;
 
 /**
@@ -146,16 +147,6 @@ public final class SkinTexels {
     public static final int FACE_BYTES = FACE * 4 + 1;
     /** A texel's bytes. */
     public static final int TEXEL_BYTES = 10;
-    /**
-     * The most samples a file's texels come to drawn up ({@code count * scale * scale}), each of which costs a
-     * composition about 130 bytes: as many as a file holds texels ({@link RegionLimits#TEXELS}, 2^21). The generator
-     * never draws a texture up past 1024 a side, so a file it writes with {@code scale} above 1 comes to 2^20 at most;
-     * the default gun packs' largest comes to 133,224 (hm50b's far model), about a sixteenth of this. A file from
-     * elsewhere (the region cache on disk) that says more is refused before anything is made: 4096 a side drawn up 8
-     * times would be 2^27 samples, gigabytes. A gun's texels joined with its longer magazines' come to twice this at
-     * most.
-     */
-    public static final int MAX_SAMPLES = RegionLimits.TEXELS;
 
     /** A texel file from anywhere (a resource pack, the region cache): every number in it is checked before use. */
     public static SkinTexels read(InputStream in) throws IOException {
@@ -181,9 +172,12 @@ public final class SkinTexels {
                 || HEAD + (long) faceCount * FACE_BYTES + (long) count * TEXEL_BYTES > available) {
             throw new IOException("bad texel file header");
         }
-        if ((long) count * scale * scale > MAX_SAMPLES) {
-            throw new IOException("the texels drawn up " + scale + " times come to " + (long) count * scale * scale
-                    + " samples, more than " + MAX_SAMPLES);
+        // composing makes the whole texture drawn up, however few the texels: 4096 a side drawn up 8 times would be
+        // gigabytes. The generator draws none up past this, so a file that says so is none of its. The texels
+        // themselves then come to 2^20 samples drawn up, and to as many as a file holds otherwise
+        if (scale > 1 && Math.max(width, height) * scale > TexelsWriter.MAX_SIZE) {
+            throw new IOException("a " + width + "x" + height + " texture drawn up " + scale + " times is past "
+                    + TexelsWriter.MAX_SIZE + " a side");
         }
         SkinTexels t = new SkinTexels(width, height, scale, texelSize, faceCount, faceCount, count, count);
         for (int f = 0; f < faceCount; f++) {

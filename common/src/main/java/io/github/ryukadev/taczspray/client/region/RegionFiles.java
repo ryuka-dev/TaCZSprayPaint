@@ -24,6 +24,14 @@ sealed interface RegionFiles {
     RegionService.Textures textures();
 
     /**
+     * A refusal's reason as this player is told it: it is kept without the names of what is only on their machine, as it
+     * is for every gun of these files and rules.
+     */
+    default String told(String why) {
+        return why;
+    }
+
+    /**
      * The layout keys alone, for a region kept with those of another version.
      *
      * @param far whether the region has the far model's texels
@@ -51,7 +59,7 @@ sealed interface RegionFiles {
 
         @Override
         public RegionService.Textures textures() {
-            return new RegionService.Textures(in.textureName(), in.farTextureName());
+            return RegionService.Textures.of(in.textureName(), in.texture(), in.farTextureName(), in.farTexture());
         }
 
         @Override
@@ -75,7 +83,13 @@ sealed interface RegionFiles {
 
         @Override
         public RegionService.Textures textures() {
-            return new RegionService.Textures(gun.texture(), gun.farTexture());
+            return RegionService.Textures.of(gun.texture(), gun.files().texture(), gun.farTexture(),
+                    gun.files().farTexture());
+        }
+
+        @Override
+        public String told(String why) {
+            return override == null ? why : why + " (what is said of it is in " + override.file() + ")";
         }
 
         @Override
