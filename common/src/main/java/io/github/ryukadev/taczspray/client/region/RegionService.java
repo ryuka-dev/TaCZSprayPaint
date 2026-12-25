@@ -145,7 +145,7 @@ public final class RegionService implements RegionSource {
      * @param main           where {@link Events#changed} runs: the render thread
      * @param prewarmAllowed whether regions wanted only ahead of time may be generated now
      */
-    public record Settings(GunInputs.Files files, ResourceEpoch epoch, RegionCache cache, GunSpec spec,
+    public record Settings(GunInputs.Files files, ResourceEpoch epoch, RegionStore cache, GunSpec spec,
                            String release, RegionNames names, Generator generator, Overrides overrides,
                            long othersBytes, HeapWatch heap, Executor main, Events events, LongSupplier clock,
                            BooleanSupplier prewarmAllowed) {

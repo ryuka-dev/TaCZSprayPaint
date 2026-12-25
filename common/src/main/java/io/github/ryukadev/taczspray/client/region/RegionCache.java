@@ -50,7 +50,7 @@ import java.util.zip.InflaterInputStream;
  * is not used and is deleted. Files are written whole under another name and then renamed, so that a reader never
  * sees half of one; past {@link #capacity} bytes the least lately used regions are deleted.
  */
-public final class RegionCache {
+public final class RegionCache implements RegionStore {
     /** Raised when the file format changes. */
     static final int FORMAT = 3;
     private static final byte[] MAGIC = {'T', 'S', 'R', 'G'};
@@ -64,6 +64,8 @@ public final class RegionCache {
     static final int MAX_REASON = 400;
     /** Temporary files older than this are left over from a game that stopped while writing, and are deleted. */
     private static final long STALE_TEMP_MS = 3_600_000L;
+    /** A region only asked after ({@link #kept}) is marked as used once this long after it last was. */
+    private static final long USED_AGAIN_MS = 86_400_000L;
     /**
      * The limits a refusal was made under: a refusal kept under other limits is not taken for one under these (the
      * limits may be widened without the generator's version being raised).
@@ -95,6 +97,7 @@ public final class RegionCache {
     }
 
     /** False when the directory could not be made or read: the cache then keeps nothing. */
+    @Override
     public boolean usable() {
         open();
         return !unusable;
@@ -158,7 +161,7 @@ public final class RegionCache {
         return HexFormat.of().formatHex(d.digest());
     }
 
-    /** The region kept under {@code key}, or null when there is none that reads. */
+    @Override
     @Nullable
     public RegionGenerator.Bins get(String key) {
         Path f = file(key, REGION);
@@ -187,21 +190,43 @@ public final class RegionCache {
         return bins;
     }
 
-    /** Keeps a region under {@code key}; a region that cannot be written is only not kept. */
-    public void put(String key, RegionGenerator.Bins bins) {
+    @Override
+    public long kept(String key) {
         Path f = file(key, REGION);
         if (!usable()) {
-            return;
+            return -1;
+        }
+        try {
+            if (Files.isRegularFile(f)) {
+                long now = System.currentTimeMillis();
+                if (now - modified(f) > USED_AGAIN_MS) {
+                    Files.setLastModifiedTime(f, FileTime.fromMillis(now));
+                }
+                return Files.size(f);
+            }
+        } catch (IOException e) {
+            // as if it were not there
+        }
+        return failed(key) == null ? -1 : sizeOf(file(key, FAILED));
+    }
+
+    @Override
+    public boolean put(String key, RegionGenerator.Bins bins) {
+        Path f = file(key, REGION);
+        if (!usable()) {
+            return false;
         }
         byte[] data = encode(key, bins);
         long before = sizeOf(f);
-        if (write(f, data)) {
-            size.addAndGet(data.length - before);
-            trim();
+        if (!write(f, data)) {
+            return false;
         }
+        size.addAndGet(data.length - before);
+        trim();
+        return true;
     }
 
-    /** The reason the generator refused the files under {@code key}, kept under these limits; or null. */
+    @Override
     @Nullable
     public String failed(String key) {
         Path f = file(key, FAILED);
@@ -228,25 +253,27 @@ public final class RegionCache {
         }
     }
 
-    /** Keeps the generator's refusal of the files under {@code key}: only a refusal of the files themselves. */
-    public void fail(String key, String reason) {
+    @Override
+    public boolean fail(String key, String reason) {
         Path f = file(key, FAILED);
         if (!usable()) {
-            return;
+            return false;
         }
         String r = reason.replace('\n', ' ').replace('\r', ' ');
         if (r.length() > MAX_REASON) {
             r = r.substring(0, MAX_REASON);
         }
         byte[] data = (REFUSED + "\n" + LIMITS + "\n" + r).getBytes(StandardCharsets.UTF_8);
-        if (write(f, data)) {
-            // counted with the regions, and trimmed with them: a gun pack being worked on leaves one per change
-            size.addAndGet(data.length);
-            trim();
+        if (!write(f, data)) {
+            return false;
         }
+        // counted with the regions, and trimmed with them: a gun pack being worked on leaves one per change
+        size.addAndGet(data.length);
+        trim();
+        return true;
     }
 
-    /** Drops the region kept under {@code key}: what it holds turned out not to be one. */
+    @Override
     public void drop(String key) {
         Path f = file(key, REGION);
         if (usable()) {

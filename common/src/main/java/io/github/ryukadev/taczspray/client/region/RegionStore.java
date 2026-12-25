@@ -1,0 +1,38 @@
+package io.github.ryukadev.taczspray.client.region;
+
+import io.github.ryukadev.taczspray.region.RegionGenerator;
+
+import javax.annotation.Nullable;
+
+/**
+ * Where regions, and the refusals of files that make none, are kept under their keys ({@link RegionCache#key}): a
+ * key stands for everything a region is made from, so what is kept under it is that region whoever worked it out.
+ * Asked on the region threads, never on the render thread: every question may read the disk.
+ */
+public interface RegionStore {
+    /** The region kept under {@code key}, or null when there is none that reads. */
+    @Nullable
+    RegionGenerator.Bins get(String key);
+
+    /** The reason the generator refused the files under {@code key}, kept under these limits; or null. */
+    @Nullable
+    String failed(String key);
+
+    /**
+     * How many bytes are kept under {@code key}, a region or a refusal, without reading the region: -1 for none. A
+     * region found so counts as used. What it holds may still turn out not to read, or be gone when it is asked for.
+     */
+    long kept(String key);
+
+    /** Keeps a region under {@code key}; false when it could not be written, and so is not kept. */
+    boolean put(String key, RegionGenerator.Bins bins);
+
+    /** Keeps the generator's refusal of the files themselves under {@code key}; false when it could not be written. */
+    boolean fail(String key, String reason);
+
+    /** Drops the region kept under {@code key}: what it holds turned out not to be one. */
+    void drop(String key);
+
+    /** False when nothing can be kept here. */
+    boolean usable();
+}

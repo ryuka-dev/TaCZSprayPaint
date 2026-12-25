@@ -179,15 +179,39 @@ class RegionCacheTest {
     }
 
     @Test
+    void whatIsKeptIsKnownWithoutReadingItAndCountsAsUsed() throws IOException {
+        RegionCache cache = new RegionCache(dir, 1 << 20);
+        String region = "7".repeat(64);
+        String refused = "8".repeat(64);
+        assertEquals(-1, cache.kept(region));
+        assertTrue(cache.put(region, new RegionGenerator.Bins(new byte[]{1, 2}, null, null, LAYOUT)));
+        assertTrue(cache.fail(refused, "no faces"));
+        Path f = dir.resolve(region + ".region");
+        assertEquals(Files.size(f), cache.kept(region));
+        assertEquals(Files.size(dir.resolve(refused + ".failed")), cache.kept(refused));
+        // marked as used again only once in a while, so that asking after every gun at each start writes nothing
+        FileTime anHourAgo = FileTime.fromMillis(System.currentTimeMillis() / 1000 * 1000 - 3_600_000L);
+        Files.setLastModifiedTime(f, anHourAgo);
+        cache.kept(region);
+        assertEquals(anHourAgo, Files.getLastModifiedTime(f));
+        Files.setLastModifiedTime(f, FileTime.fromMillis(System.currentTimeMillis() - 200_000_000L));
+        cache.kept(region);
+        assertTrue(Files.getLastModifiedTime(f).toMillis() > System.currentTimeMillis() - 60_000);
+        Files.writeString(dir.resolve(refused + ".failed"), "taczspray region refused 1\nother limits\nno faces");
+        assertEquals(-1, cache.kept(refused), "a refusal under other limits is none");
+    }
+
+    @Test
     void aDirectoryThatCannotBeMadeKeepsNothing() throws IOException {
         Path file = dir.resolve("taken");
         Files.write(file, new byte[1]);
         RegionCache cache = new RegionCache(file.resolve("regions"), 1 << 20);
         String key = "e".repeat(64);
-        cache.put(key, new RegionGenerator.Bins(new byte[]{1}, null, null, LAYOUT));
+        assertFalse(cache.put(key, new RegionGenerator.Bins(new byte[]{1}, null, null, LAYOUT)));
         assertNull(cache.get(key));
-        cache.fail(key, "no");
+        assertFalse(cache.fail(key, "no"));
         assertNull(cache.failed(key));
+        assertEquals(-1, cache.kept(key));
         assertFalse(cache.usable());
     }
 
