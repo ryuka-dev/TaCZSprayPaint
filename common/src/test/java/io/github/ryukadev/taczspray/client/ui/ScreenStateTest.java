@@ -1,0 +1,638 @@
+package io.github.ryukadev.taczspray.client.ui;
+
+import io.github.ryukadev.taczspray.Series;
+import io.github.ryukadev.taczspray.UnlockRecord;
+import io.github.ryukadev.taczspray.UnlockRules;
+import io.github.ryukadev.taczspray.UnlockWire;
+import io.github.ryukadev.taczspray.Wallet;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** What clicks and keys do, and what they do not. */
+class ScreenStateTest {
+    private static final String GUN = "tacz:ak47";
+    private static final int LATER = ScreenState.GUARD;
+
+    private long now = 1_000_000;
+
+    private static PlayServer player() {
+        return new PlayServer(Fixture.read("01"));
+    }
+
+    private ScreenState open(PlayServer server) {
+        return new ScreenState(server, Widths.FONT, ScreenState.Last.NONE);
+    }
+
+    /** Clicks a node's middle, as a mouse would, scrolled to where it is seen. */
+    private boolean click(ScreenState s, String key) {
+        Node n = s.scene().node(key);
+        assertNotNull(n, key + " is not there");
+        s.cursor().scrollTo(s.scene().into(n, s.scroll()));
+        return s.click(n.x() + n.w() / 2, n.y() + n.h() / 2 - (n.moving() ? s.scroll() : 0), now);
+    }
+
+    private static Chosen own(PlayServer server) {
+        return Chosen.of(server.record.guns().get(GUN));
+    }
+
+    // --- previews
+
+    @Test
+    void aLookIsPreviewedAndThenApplied() {
+        PlayServer server = player();
+        ScreenState s = open(server);
+        assertEquals(GUN, s.ui().gun());
+        click(s, "look:waves");
+        assertEquals(List.of(), server.asked);
+        assertEquals("waves", s.scene().stage().pick().look());
+        click(s, "layer:gun");
+        assertEquals(List.of("choose GUN " + GUN + " LOOK waves"), server.asked);
+        assertNull(s.ui().preview());
+        assertEquals("waves", s.scene().stage().pick().look());
+    }
+
+    @Test
+    void theSameLookClickedAgainStaysPreviewed() {
+        ScreenState s = open(player());
+        click(s, "look:waves");
+        int laid = s.laidOut();
+        click(s, "look:waves");
+        assertEquals(Chosen.look("waves"), s.ui().preview());
+        assertEquals(laid, s.laidOut());
+    }
+
+    @Test
+    void pointingAtALookShowsItUntilOneIsPreviewed() {
+        ScreenState s = open(player());
+        String shown = s.scene().stage().pick().look();
+        s.point(0, 0, now);
+        point(s, "look:waves");
+        assertEquals("waves", s.scene().stage().pick().look());
+        assertNull(s.ui().preview());
+        assertEquals(Act.Kind.CLEAR, s.scene().node("layer:gun").act().kind());
+        s.point(0, 0, now);
+        assertEquals(shown, s.scene().stage().pick().look());
+        click(s, "look:waves");
+        point(s, "look:sakura");
+        assertEquals("waves", s.scene().stage().pick().look());
+    }
+
+    private void point(ScreenState s, String key) {
+        Node n = s.scene().node(key);
+        s.point(n.x() + n.w() / 2, n.y() + n.h() / 2 - (n.moving() ? s.scroll() : 0), now);
+    }
+
+    @Test
+    void theFocusShowsALookAsTheMouseDoes() {
+        ScreenState s = open(player());
+        s.cursor().focus(s.scene().node("look:!"));
+        assertTrue(s.go(Sweep.Way.RIGHT, now));
+        String look = s.focused().key().substring(LooksPage.CELL.length());
+        assertEquals(look, s.scene().stage().pick().look());
+        assertNull(s.ui().preview());
+    }
+
+    @Test
+    void whatEndsAPreview() {
+        ScreenState s = open(player());
+        click(s, "look:waves");
+        assertTrue(s.back(now));
+        assertNull(s.ui().preview());
+        assertFalse(s.back(now));
+
+        click(s, "look:waves");
+        click(s, "stage:leave");
+        assertNull(s.ui().preview());
+
+        click(s, "look:waves");
+        click(s, "tab:guns");
+        assertNull(s.ui().preview());
+        click(s, "tab:looks");
+        assertNull(s.ui().preview());
+
+        click(s, "look:waves");
+        click(s, "layer:default");
+        assertNull(s.ui().preview());
+    }
+
+    @Test
+    void anotherGunForThePreviewKeepsIt() {
+        PlayServer server = player();
+        ScreenState s = open(server);
+        String look = server.facts().table().looks().entrySet().stream()
+                .filter(e -> !e.getValue().guns().contains(GUN) && server.record.has(e.getKey()))
+                .map(Map.Entry::getKey).findFirst().orElseThrow();
+        click(s, "look:" + look);
+        assertFalse(s.scene().node("layer:gun").enabled());
+        click(s, "stage:other");
+        assertEquals(Chosen.look(look), s.ui().preview());
+        assertTrue(server.facts().table().on(look, s.ui().gun()));
+        assertTrue(s.scene().node("layer:gun").enabled());
+    }
+
+    // --- the layers
+
+    /** The second click of a double one on "apply" is on "clear" by then. */
+    @Test
+    void whatWasJustAppliedIsNotClearedByTheSameClick() {
+        PlayServer server = player();
+        ScreenState s = open(server);
+        click(s, "look:waves");
+        assertTrue(click(s, "layer:gun"));
+        assertEquals(Act.Kind.CLEAR, s.scene().node("layer:gun").act().kind());
+        now += LATER - 1;
+        assertFalse(click(s, "layer:gun"));
+        s.cursor().focus(s.scene().node("layer:gun"));
+        assertFalse(s.press(true, now));
+        assertEquals(Chosen.look("waves"), own(server));
+        now += 1;
+        assertTrue(click(s, "layer:gun"));
+        assertNull(own(server));
+    }
+
+    /** It counts from when the button changes, which may be long after the click when the server is slow. */
+    @Test
+    void theWaitBeginsWhenTheButtonChanges() {
+        PlayServer server = player();
+        ScreenState s = open(server);
+        click(s, "layer:gun");
+        assertFalse(s.scene().node("layer:gun").enabled(), "there is nothing left to clear");
+        now += 10_000;
+        s.update(now);
+        // the choice comes by another way, a command say
+        click(s, "look:waves");
+        server.record = server.record.withGun(GUN, new UnlockRecord.Look("waves"));
+        s.update(now);
+        now += 5_000;
+        s.back(now);
+        assertFalse(click(s, "layer:gun"));
+        now += LATER;
+        assertTrue(click(s, "layer:gun"));
+    }
+
+    @Test
+    void theGunAsItIs() {
+        PlayServer server = player();
+        ScreenState s = open(server);
+        click(s, "look:!");
+        assertFalse(click(s, "layer:type"));
+        assertFalse(click(s, "layer:default"));
+        assertEquals(List.of(), server.asked);
+        assertTrue(click(s, "layer:gun"));
+        assertEquals(Set.of(GUN), server.plain);
+        assertNull(s.scene().stage().pick());
+        now += LATER;
+        click(s, "layer:gun");
+        assertEquals(Set.of(), server.plain);
+    }
+
+    @Test
+    void aChoiceForMoreGunsSaysWhyThisOneDoesNotShowIt() {
+        PlayServer server = player();
+        ScreenState s = open(server);
+        click(s, "look:waves");
+        click(s, "layer:type");
+        assertNotNull(s.scene().node(Notes.CLEAR));
+        assertNotNull(s.takeSaid());
+        now += LATER;
+        click(s, Notes.CLEAR);
+        assertNull(own(server));
+        assertEquals("waves", s.scene().stage().pick().look());
+        assertNull(s.scene().node(Notes.NOTE));
+    }
+
+    // --- spending
+
+    @Test
+    void aLookIsUnlockedAfterBeingAskedAbout() {
+        PlayServer server = PlayServer.rich(Fixture.read("01"));
+        ScreenState s = open(server);
+        String look = lacked(server, 1);
+        long price = server.rules.price(look);
+        click(s, "look:" + look);
+        click(s, "stage:unlock");
+        assertEquals(Dialogs.NO, s.focused().key());
+        assertEquals(List.of(), server.asked);
+        click(s, Dialogs.YES);
+        assertEquals(List.of("unlock " + look + " " + price), server.asked);
+        assertFalse(click(s, Dialogs.YES));
+        s.ended(server.answer(), now);
+        assertNull(s.ui().box());
+        // the preview stays, and what it can now be put on
+        assertEquals(Chosen.look(look), s.ui().preview());
+        assertTrue(s.scene().node("layer:gun").enabled());
+        assertNotNull(s.scene().node(Notes.NOTE));
+        assertEquals(1, server.asked.size());
+    }
+
+    private static String lacked(PlayServer server, int grade) {
+        return server.facts().table().looks().keySet().stream().sorted()
+                .filter(l -> !server.record.has(l) && server.rules.price(l) > 0
+                        && server.facts().table().grade(l) >= grade && server.facts().table().on(l, GUN))
+                .findFirst().orElseThrow();
+    }
+
+    /** Enter pressed again and again on whatever has the focus when a box opens never pays. */
+    @Test
+    void enterInABoxThatJustOpenedSpendsNothing() {
+        PlayServer server = PlayServer.rich(Fixture.read("01"));
+        ScreenState s = open(server);
+        click(s, "look:" + lacked(server, 1));
+        s.cursor().focus(s.scene().node("stage:unlock"));
+        s.press(true, now);
+        assertNotNull(s.ui().box());
+        s.press(true, now);
+        assertNull(s.ui().box());
+        assertEquals("stage:unlock", s.focused().key());
+        s.turn(-1, now);
+        assertEquals(Tab.DRAW, s.ui().tab());
+        s.cursor().focus(s.scene().node(DrawPage.TRADE));
+        s.press(true, now);
+        s.press(true, now);
+        assertEquals(List.of(), server.asked);
+    }
+
+    /** Three seconds of Enter, as the keyboard repeats it, with an answer and a closed result in between. */
+    @Test
+    void enterHeldDrawsOnce() {
+        PlayServer server = PlayServer.rich(Fixture.read("07"));
+        ScreenState s = open(server);
+        s.turn(-1, now);
+        s.cursor().focus(s.scene().node(DrawPage.ONE));
+        for (int i = 0; i < 90; i++) {
+            s.press(i == 0, now);
+            if (server.asking()) {
+                s.ended(server.answer(), now);
+            }
+            now += 33;
+        }
+        assertEquals(List.of("draw plain 1 100"), server.asked);
+    }
+
+    @Test
+    void nothingIsAskedTwiceWhileTheFirstIsUnderWay() {
+        PlayServer server = PlayServer.rich(Fixture.read("07"));
+        ScreenState s = open(server);
+        click(s, "tab:draw");
+        click(s, DrawPage.TEN);
+        assertFalse(click(s, DrawPage.TEN));
+        assertFalse(click(s, DrawPage.ONE));
+        assertFalse(s.scene().node(DrawPage.TRADE).enabled());
+        assertEquals(1, server.asked.size());
+        // closed and opened again: still waiting
+        ScreenState again = open(server);
+        click(again, "tab:draw");
+        assertFalse(click(again, DrawPage.ONE));
+        server.slow = true;
+        again.update(now);
+        assertEquals(Fixture.read("07").facts.words().say(Texts.NOTE_LATE), again.scene().node(Notes.NOTE).speech());
+        again.ended(server.answer(), now);
+        assertNull(again.scene().node(Notes.NOTE));
+        assertTrue(click(again, DrawPage.ONE));
+    }
+
+    @Test
+    void aSeriesIsDrawnFromByItsWholeKey() {
+        PlayServer server = PlayServer.rich(Fixture.read("07"));
+        ScreenState s = open(server);
+        click(s, "tab:draw");
+        click(s, "pool:series.metal");
+        click(s, DrawPage.TEN);
+        assertEquals(List.of("draw series.metal 10 1400"), server.asked);
+    }
+
+    @Test
+    void anAnswerThatDoesNotComeIsLookedUp() {
+        PlayServer server = PlayServer.rich(Fixture.read("01"));
+        ScreenState s = open(server);
+        String look = lacked(server, 1);
+        click(s, "look:" + look);
+        click(s, "stage:unlock");
+        click(s, Dialogs.YES);
+        s.ended(server.lose(), now);
+        assertEquals(new Ui.Note.Unlocked(look), s.ui().note());
+
+        click(s, "look:" + lacked(server, 1));
+        click(s, "stage:unlock");
+        click(s, Dialogs.YES);
+        s.ended(server.reply(UnlockWire.Status.UNAVAILABLE, ""), now);
+        assertEquals(new Ui.Note.Told(Texts.NOTE_CHECK, List.of()), s.ui().note());
+        assertNull(s.ui().box());
+    }
+
+    @Test
+    void whatIsTurnedDownIsSaid() {
+        PlayServer server = PlayServer.rich(Fixture.read("01"));
+        ScreenState s = open(server);
+        click(s, "look:" + lacked(server, 1));
+        click(s, "stage:unlock");
+        click(s, Dialogs.YES);
+        s.takeSaid();
+        s.ended(server.reply(UnlockWire.Status.REFUSED, "taczspray.unlock.price_changed"), now);
+        assertEquals("taczspray.unlock.price_changed", s.scene().node(Notes.NOTE).speech());
+        assertEquals("taczspray.unlock.price_changed", s.takeSaid());
+        s.ended(new Wishes.Outcome(Wishes.Whole.FAVORITES, UnlockWire.Status.REFUSED, "taczspray.unlock.request.full"), now);
+        assertEquals("taczspray.unlock.request.full", s.scene().node(Notes.NOTE).speech());
+        s.ended(new Wishes.Outcome(Wishes.Whole.FAVORITES, UnlockWire.Status.DONE, ""), now);
+        assertEquals("taczspray.unlock.request.full", s.scene().node(Notes.NOTE).speech());
+    }
+
+    /** What the button in the box says is what is paid, or nothing is. */
+    @Test
+    void aBoxClosesWhenItsPriceChanges() {
+        PlayServer server = PlayServer.rich(Fixture.read("01"));
+        ScreenState s = open(server);
+        String look = lacked(server, 1);
+        click(s, "look:" + look);
+        click(s, "stage:unlock");
+        UnlockRules d = UnlockRules.DEFAULT;
+        server.rules = Fixture.rules(UnlockRules.DEFAULT);
+        s.update(now);
+        assertNotNull(s.ui().box(), "the same rules sent again");
+        server.rules = Fixture.rules(new UnlockRules(d.craftCans(), d.duplicates(), d.price(), d.tenPrice(), d.pity(),
+                d.pigment(), true, 10, true, List.of(21L, 51L, 151L, 601L, 0L), Map.of(), Map.of()));
+        s.update(now);
+        assertNull(s.ui().box());
+        assertEquals(new Ui.Note.Told(Texts.NOTE_PRICE, List.of()), s.ui().note());
+        assertEquals(List.of(), server.asked);
+    }
+
+    @Test
+    void aBoxClosesWhenTheLookIsHadByAnotherWay() {
+        PlayServer server = PlayServer.rich(Fixture.read("01"));
+        ScreenState s = open(server);
+        String look = lacked(server, 1);
+        click(s, "look:" + look);
+        click(s, "stage:unlock");
+        server.record = server.record.unlock(look);
+        s.update(now);
+        assertNull(s.ui().box());
+        assertEquals(new Ui.Note.Unlocked(look), s.ui().note());
+    }
+
+    // --- pigment for credits
+
+    @Test
+    void pigmentForWhatTenDrawsLack() {
+        PlayServer server = player();
+        server.record = server.record.withBalance(Wallet.CREDITS, 350).withBalance(Wallet.PIGMENT, 640);
+        ScreenState s = open(server);
+        click(s, "tab:draw");
+        click(s, DrawPage.TRADE);
+        assertEquals(new Ui.Box.Trade(65), s.ui().box());
+        click(s, "box:more");
+        assertEquals(new Ui.Box.Trade(66), s.ui().box());
+        click(s, "box:most");
+        assertEquals(new Ui.Box.Trade(640), s.ui().box());
+        assertFalse(click(s, "box:most"));
+        assertTrue(s.erase(now));
+        assertEquals(new Ui.Box.Trade(64), s.ui().box());
+        s.digit(9, now);
+        // more than there is
+        assertEquals(new Ui.Box.Trade(640), s.ui().box());
+        for (int i = 0; i < 5; i++) {
+            s.erase(now);
+        }
+        assertEquals(new Ui.Box.Trade(0), s.ui().box());
+        assertFalse(click(s, Dialogs.YES));
+        s.digit(7, now);
+        click(s, Dialogs.YES);
+        assertEquals(List.of("trade 7 70"), server.asked);
+        s.ended(server.answer(), now);
+        assertNull(s.ui().box());
+        assertEquals(420, server.record.balance(Wallet.CREDITS));
+    }
+
+    @Test
+    void pigmentThatIsNotEnough() {
+        PlayServer server = player();
+        server.record = server.record.withBalance(Wallet.CREDITS, 0).withBalance(Wallet.PIGMENT, 12);
+        ScreenState s = open(server);
+        click(s, "tab:draw");
+        click(s, DrawPage.TRADE);
+        assertEquals(new Ui.Box.Trade(12), s.ui().box());
+        server.record = server.record.withBalance(Wallet.PIGMENT, 5);
+        s.update(now);
+        assertEquals(new Ui.Box.Trade(5), s.ui().box());
+    }
+
+    // --- one step back
+
+    @Test
+    void escapeLeavesTheBoxThenThePreviewThenTheScreen() {
+        PlayServer server = PlayServer.rich(Fixture.read("01"));
+        ScreenState s = open(server);
+        click(s, "look:" + lacked(server, 1));
+        click(s, "stage:unlock");
+        assertTrue(s.back(now));
+        assertNull(s.ui().box());
+        assertNotNull(s.ui().preview());
+        assertTrue(s.back(now));
+        assertNull(s.ui().preview());
+        assertFalse(s.back(now));
+    }
+
+    // --- the focus
+
+    @Test
+    void theFocusOutlivesTheWindow() {
+        PlayServer server = player();
+        ScreenState s = open(server);
+        for (String key : List.of("look:waves", "layer:gun", "tab:guns", "random:unlocked")) {
+            for (int width : new int[]{427, 320, 640, 480}) {
+                s.cursor().focus(s.scene().node(key));
+                server.width = width;
+                s.update(now);
+                assertEquals(key, s.focused().key());
+                Node n = s.focused();
+                assertTrue(!n.moving() || s.scene().seen(n, s.scroll()));
+            }
+        }
+    }
+
+    @Test
+    void aLookJustUnlockedKeepsTheFocus() {
+        PlayServer server = PlayServer.rich(Fixture.read("01"));
+        ScreenState s = open(server);
+        String look = lacked(server, 1);
+        s.cursor().focus(s.scene().node("look:" + look));
+        s.press(true, now);
+        server.record = server.record.unlock(look);
+        s.update(now);
+        assertEquals("look:" + look, s.focused().key());
+    }
+
+    // --- the guns
+
+    @Test
+    void searchingAndChoosingAGun() {
+        PlayServer server = player();
+        ScreenState s = open(server);
+        click(s, "tab:guns");
+        int all = guns(s);
+        s.search("870", now);
+        assertTrue(guns(s) < all);
+        click(s, "gun:tacz:m870");
+        assertEquals("tacz:m870", s.ui().gun());
+        assertEquals("870", s.search());
+        s.search("no such gun", now);
+        assertEquals(0, guns(s));
+        s.search("", now);
+        assertEquals(all, guns(s));
+        click(s, "stage:swap");
+        assertEquals(Tab.LOOKS, s.ui().tab());
+        assertEquals("tacz:m870", s.last().gun());
+        assertEquals("tacz:m870", new ScreenState(noGuns(server), Widths.FONT, s.last()).ui().gun());
+    }
+
+    private static PlayServer noGuns(PlayServer server) {
+        server.carried = List.of();
+        server.held = null;
+        return server;
+    }
+
+    private static int guns(ScreenState s) {
+        return (int) s.scene().nodes().stream().filter(n -> n.key().startsWith(GunsPage.GUN)).count();
+    }
+
+    @Test
+    void aGunThatWentAwayIsNotShown() {
+        PlayServer server = player();
+        ScreenState s = new ScreenState(noGuns(server), Widths.FONT, new ScreenState.Last("gone:gun", Tab.GUNS));
+        assertTrue(server.facts().table().typeOf().containsKey(s.ui().gun()));
+        assertEquals(Tab.GUNS, s.ui().tab());
+    }
+
+    // --- work
+
+    /** While nothing changes nothing is laid out, and no gun's look is asked for. */
+    @Test
+    void aStillScreenDoesNoWork() {
+        for (String number : List.of("01", "06", "07")) {
+            PlayServer server = new PlayServer(Fixture.read(number));
+            ScreenState s = open(server);
+            for (Tab tab : Tab.values()) {
+                click(s, tab.node());
+                s.point(300, 200, now);
+                int laid = s.laidOut();
+                int asked = s.explained();
+                for (int i = 0; i < 600; i++) {
+                    s.update(now += 16);
+                    s.point(300, 200, now);
+                    s.draw(op -> { });
+                }
+                assertEquals(laid, s.laidOut());
+                assertEquals(asked, s.explained());
+                // scrolling moves what was laid out
+                s.point(5, 5, now);
+                laid = s.laidOut();
+                s.wheel(-1, now);
+                assertEquals(laid, s.laidOut());
+            }
+        }
+    }
+
+    // --- anything at all
+
+    /** A server full of someone's clicking: nothing throws, nothing is asked that the server would not take. */
+    @Test
+    void whateverIsPressed() {
+        for (int seed = 0; seed < 6; seed++) {
+            Random r = new Random(seed);
+            PlayServer server = seed % 2 == 0 ? player() : PlayServer.rich(Fixture.read("12"));
+            if (seed == 5) {
+                server.rules = Fixture.rules(UnlockRules.DEFAULT, List.of(new Series("one", Map.of("*", "One"),
+                        Set.of("waves"), null, new Series.Prices(1, 2))));
+            }
+            ScreenState s = open(server);
+            for (int i = 0; i < 4000; i++) {
+                now += r.nextInt(300);
+                List<Node> nodes = s.scene().nodes();
+                switch (r.nextInt(12)) {
+                    case 0, 1, 2 -> click(s, nodes.get(r.nextInt(nodes.size())).key());
+                    case 3 -> s.click(r.nextInt(server.width), r.nextInt(server.height), now);
+                    case 4, 5 -> s.go(Sweep.Way.values()[r.nextInt(6)], now);
+                    case 6 -> s.press(r.nextBoolean(), now);
+                    case 7 -> {
+                        s.back(now);
+                        s.page(r.nextBoolean() ? 1 : -1, now);
+                    }
+                    case 8 -> {
+                        s.digit(r.nextInt(10), now);
+                        s.wheel(r.nextInt(7) - 3, now);
+                        s.point(r.nextInt(server.width), r.nextInt(server.height), now);
+                    }
+                    case 9 -> {
+                        server.width = 320 + r.nextInt(400);
+                        server.height = 240 + r.nextInt(200);
+                        s.search(r.nextInt(4) == 0 ? "ak" : "", now);
+                    }
+                    case 10 -> {
+                        server.carried = r.nextInt(3) == 0 ? List.of() : List.of(GUN, "tacz:m870");
+                        server.painted = r.nextInt(3) == 0 ? Map.of(GUN, "sakura") : Map.of();
+                        if (r.nextInt(20) == 0) {
+                            server.record = server.record.withBalance(Wallet.CREDITS, 5000);
+                        }
+                    }
+                    default -> {
+                        if (server.asking()) {
+                            s.ended(r.nextInt(5) == 0 ? server.lose() : r.nextInt(5) == 0
+                                    ? server.reply(UnlockWire.Status.LIMITED, "") : server.answer(), now);
+                        }
+                        s.update(now);
+                    }
+                }
+                Node focus = s.focused();
+                assertTrue(focus == null || s.scene().nodes().contains(focus));
+                assertEquals(s.scroll(), s.scene().clamp(s.scroll()));
+            }
+            assertTrue(server.asked.size() > 50, seed + ": " + server.asked.size());
+        }
+    }
+
+    // --- what a draw gave
+
+    @Test
+    void theButtonsUnderAReelWaitAMoment() {
+        PlayServer server = player();
+        Got got = new Got("waves", 3, true, false, Got.Placed.NONE, 0, false);
+        ResultState s = ResultState.reveal(server, Widths.FONT, got, null, now);
+        assertEquals(ResultScenes.GO_ON, s.focused().key());
+        assertFalse(s.press(true, now + LATER - 1));
+        assertFalse(s.closed());
+        assertFalse(s.press(false, now + LATER));
+        s.go(Sweep.Way.LEFT);
+        assertEquals(ResultScenes.PUT_ON, s.focused().key());
+        assertTrue(s.press(true, now + LATER));
+        assertTrue(s.closed());
+        assertEquals(List.of("choose GUN " + GUN + " LOOK waves"), server.asked);
+    }
+
+    @Test
+    void tenAreLookedAtOneByOne() {
+        PlayServer server = player();
+        List<Got> got = List.of("brass", "waves", "rust").stream()
+                .map(l -> new Got(l, 2, true, false, Got.Placed.NONE, 0, false)).toList();
+        ResultState s = ResultState.ten(server, Widths.FONT, got, null, now);
+        now += LATER;
+        assertEquals(ResultScenes.GO_ON, s.focused().key());
+        Node second = s.scene().node("pull:1");
+        assertTrue(s.click(second.x() + 5, second.y() + 5, now));
+        assertEquals("waves", s.shown().look());
+        assertTrue(s.scene().node("pull:1").picked());
+        Node put = s.scene().node(ResultScenes.PUT_ON);
+        assertTrue(s.click(put.x() + 5, put.y() + 5, now));
+        assertFalse(s.closed());
+        assertEquals(List.of("choose GUN " + s.gun() + " LOOK waves"), server.asked);
+    }
+}
