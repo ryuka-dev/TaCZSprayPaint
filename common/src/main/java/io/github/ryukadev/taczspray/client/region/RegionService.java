@@ -953,6 +953,7 @@ public final class RegionService implements RegionSource {
         if (bins.mags() != null) {
             try {
                 painted = main.with(read(bins.mags()));
+                main = painted.standingAlone();
             } catch (IllegalArgumentException e) {
                 throw new IOException("the longer magazines' texels do not fit: " + e.getMessage());
             }
