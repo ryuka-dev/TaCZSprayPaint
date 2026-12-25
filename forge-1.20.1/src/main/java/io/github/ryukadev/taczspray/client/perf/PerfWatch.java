@@ -259,6 +259,10 @@ public final class PerfWatch {
                     + "\tmissed\tlate_by\tunmade\tput_off\twaited_for\tcould_ns\tregion_ns\tbegan_ns\twork_ns\tmade_ns"
                     + "\tunits");
             for (SwapLog log : new SwapLog[]{SwapLog.RENDER, SwapLog.OTHERS}) {
+                if (log.written() > log.size()) {
+                    TaczSpray.LOG.warn("The swap log kept the last {} of {} changes: the first are not in {}",
+                            log.size(), log.written(), file);
+                }
                 for (int k = 0; k < log.size(); k++) {
                     out.println(log.kind(k) + "\t" + log.outcome(k) + "\t" + log.gun(k) + "\t" + log.knownAt(k)
                             + "\t" + log.shownAt(k) + "\t" + log.doneAt(k) + "\t" + log.plainFrames(k) + "\t"

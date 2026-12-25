@@ -388,7 +388,7 @@ class OtherGunsRegionsTest {
         await(s, guns(1).get(0), RegionSource.Ready.class);
         long bytes = s.othersBytes();
         assertEquals(models(s, guns(1).get(0)).main().heapBytes(), bytes);
-        assertTrue(bytes > 22 * 256, "at least its texels: " + bytes);
+        assertTrue(bytes > 11 * 256, "at least its texels: " + bytes);
         s.stop();
         return bytes;
     }

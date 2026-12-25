@@ -79,8 +79,8 @@ public final class RegionService implements RegionSource {
     private static final long POLL_MS = 20;
     /**
      * What the regions of guns the mod has no rules for may take together in memory ({@link #othersMost}). The guns of
-     * other packs measured take 0.2 to 0.3 MB for a region at the median, a little under 1 MB on average and 9 MB at
-     * most, so this holds some three hundred of them; one may come to 69 MB within {@link
+     * other packs measured take 0.1 to 0.15 MB for a region at the median, a little under 0.5 MB on average and 4.5 MB
+     * at most, so this holds some six hundred of them; one may come to 35 MB within {@link
      * io.github.ryukadev.taczspray.region.RegionLimits}, and a server may have 4096 such guns.
      */
     static final long OTHERS_BYTES = 256L << 20;
@@ -1211,6 +1211,7 @@ public final class RegionService implements RegionSource {
         if (bins.mags() != null) {
             try {
                 painted = main.with(read(bins.mags()));
+                main = painted.standingAlone();
             } catch (IllegalArgumentException e) {
                 throw new IOException("the longer magazines' texels do not fit: " + e.getMessage());
             }

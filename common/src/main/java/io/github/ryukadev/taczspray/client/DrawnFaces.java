@@ -56,7 +56,7 @@ public final class DrawnFaces {
         Arrays.fill(texel, -1);
         double[][] place = new double[region.count][];
         for (int k = 0; k < region.count; k++) {
-            texel[region.y[k] * w + region.x[k]] = k;
+            texel[region.pixel(k)] = k;
             place[k] = region.place(k);
         }
         boolean[] found = new boolean[region.count];
@@ -108,7 +108,7 @@ public final class DrawnFaces {
             if (!found[k]) {
                 astray++;
                 if (first == null) {
-                    first = "texel " + region.x[k] + ", " + region.y[k] + " at " + Arrays.toString(place[k]);
+                    first = "texel " + region.pixel(k) % w + ", " + region.pixel(k) / w + " at " + Arrays.toString(place[k]);
                 }
             }
         }

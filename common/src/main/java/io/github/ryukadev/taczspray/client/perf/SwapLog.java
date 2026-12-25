@@ -70,14 +70,15 @@ public final class SwapLog {
     private static final long MS = 1_000_000L;
 
     /**
-     * The render thread's. Keeps the last 256 changes, or, with {@code -Dtaczspray.dev.swaplog=<file>}, 65536 (a
-     * measuring tool writes them out).
+     * How many changes each log keeps: with {@code -Dtaczspray.dev.swaplog=<file>} twice what a measuring run has
+     * written at most (some 3,900), and no more: what the measuring holds in memory is measured with the rest. What
+     * writes it out says so when it kept fewer than there were.
      */
-    public static final SwapLog RENDER = new SwapLog(System.getProperty("taczspray.dev.swaplog") == null ? 256 : 65536,
-            System::nanoTime);
+    private static final int KEPT = System.getProperty("taczspray.dev.swaplog") == null ? 256 : 8192;
+    /** The render thread's. */
+    public static final SwapLog RENDER = new SwapLog(KEPT, System::nanoTime);
     /** The render thread's, for guns in others' hands ({@link OtherHands}): as many, apart from the player's own. */
-    public static final SwapLog OTHERS = new SwapLog(System.getProperty("taczspray.dev.swaplog") == null ? 256 : 65536,
-            System::nanoTime);
+    public static final SwapLog OTHERS = new SwapLog(KEPT, System::nanoTime);
 
     private final int capacity;
     private final LongSupplier clock;
