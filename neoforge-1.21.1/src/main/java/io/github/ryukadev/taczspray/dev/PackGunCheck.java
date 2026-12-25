@@ -136,6 +136,9 @@ public final class PackGunCheck {
     /** The guns known to take no finish at all. */
     private final Set<String> bare = new TreeSet<>();
     private final List<String> onNobody = new ArrayList<>();
+    /** The guns drawn at another wear than their finish starts at, and the wears drawn. */
+    private final List<String> worn = new ArrayList<>();
+    private final Set<Double> wears = new TreeSet<>();
     private int ticks = -1;
     private int at = -1;
     /** Ticks into the step, and since its end was known. */
@@ -299,6 +302,12 @@ public final class PackGunCheck {
             if (drawn && seen.drawn()) {
                 end = End.PAINTED;
                 old = second ? old : seen.finish();
+                double least = ClientUnlocks.projection().table().wearMin(s.look(), s.gun());
+                wears.add(now.wear());
+                // the least it can come out with, by the server's table and, where wear is not shown, by its word on that
+                if (now.wear() != least || ClientCatalog.wear().wear(now.id(), now.look(), least) != least) {
+                    worn.add(key(s) + " at " + now.wear() + ", starts at " + least);
+                }
             } else if (chosen && PackGuns.refused(held, s.cover())) {
                 end = End.UNSUPPORTED;
             } else if (in >= (chosen && said == LookState.PREPARING ? LONGEST : PATIENCE)) {
@@ -493,6 +502,11 @@ public final class PackGunCheck {
                 + steps.size() / 2);
         checks.check(name("what is painted is where TaCZ draws it"), misplaced.isEmpty() && !bones.isEmpty(),
                 misplaced.isEmpty() ? bones.size() + " regions" : misplaced);
+        checks.check(name("each is drawn at the least wear of its finish, wear "
+                + (ClientCatalog.wear().shown() ? "shown" : "not shown")), worn.isEmpty() && !wears.isEmpty(),
+                worn.isEmpty() ? wears : worn);
+        checks.check(name("wear shows as the settings have it"), ClientCatalog.wear().shown()
+                == !Boolean.getBoolean(PROPERTY + ".wearHidden"), ClientCatalog.wear());
         checks.check(name("with nobody holding it a gun is as it is"), onNobody.isEmpty(), onNobody);
         ItemStack held = Minecraft.getInstance().player.getMainHandItem();
         checks.check(name("nothing is written on the gun"), FinishTag.of(held) == null, FinishTag.of(held));
@@ -521,6 +535,8 @@ public final class PackGunCheck {
         colours.clear();
         bare.clear();
         ends.clear();
+        worn.clear();
+        wears.clear();
         steps.clear();
         at = -1;
         ticks = -1;
