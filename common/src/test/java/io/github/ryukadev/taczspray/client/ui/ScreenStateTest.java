@@ -288,6 +288,7 @@ class ScreenStateTest {
     void aLookUnlockedIsStillPreviewedWhereTheGunWearsAnother() {
         PlayServer server = beginner();
         server.carried = List.of(GUN);
+        server.held = GUN;
         ScreenState s = open(server);
         assertEquals(GUN, s.ui().gun());
         String look = lacked(server, 1);
