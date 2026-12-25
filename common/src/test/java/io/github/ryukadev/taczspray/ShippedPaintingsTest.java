@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ShippedPaintingsTest {
@@ -76,6 +77,26 @@ class ShippedPaintingsTest {
                 assertEquals(entry.wearMax(), whole.wearMax());
             }
         }
+    }
+
+    @Test
+    void whoReadsThemIsTold() throws Exception {
+        ShippedPaintings shipped = ShippedPaintings.read(SHIPPED, Layouts.load("1.2.0"));
+        String look = shipped.entries().iterator().next().look();
+        shipped.icon(look);
+        assertEquals(Set.of(), shipped.takeReaders(), "an icon is no more than itself");
+        assertFalse(shipped.read(look));
+        CustomLook first = shipped.content(look).orElseThrow();
+        assertTrue(shipped.read(look));
+        assertEquals(Set.of(Thread.currentThread().getName()), shipped.takeReaders());
+        assertEquals(Set.of(), shipped.takeReaders());
+        Thread other = new Thread(() -> shipped.content(look), "other");
+        other.start();
+        other.join();
+        assertEquals(Set.of("other"), shipped.takeReaders(), "asked for counts, read before or not");
+        shipped.forget(look);
+        assertFalse(shipped.read(look));
+        assertNotSame(first, shipped.content(look).orElseThrow());
     }
 
     @Test

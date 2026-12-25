@@ -7,13 +7,18 @@ import com.tacz.guns.api.event.common.GunDrawEvent;
 import com.tacz.guns.api.item.IGun;
 import io.github.ryukadev.taczspray.Checks;
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.FinishTable;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.Paintings;
+import io.github.ryukadev.taczspray.ReleaseFamily;
+import io.github.ryukadev.taczspray.ShippedPaintings;
 import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.Holder;
 import io.github.ryukadev.taczspray.client.LookState;
+import io.github.ryukadev.taczspray.client.perf.Frames;
 import io.github.ryukadev.taczspray.client.perf.Making;
 import io.github.ryukadev.taczspray.client.compat.Shaders;
 import io.github.ryukadev.taczspray.client.perf.SwapLog;
@@ -38,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -47,7 +53,7 @@ import java.util.function.Consumer;
  * (a copy: it changes the player's hotbar), changes the gun in the hand the ways a player and a server do, each with a
  * known kind and outcome, and checks that {@link SwapLog} recorded exactly those; and that {@code /taczspray perf} runs
  * on the client (its lines are in the log) while {@code /taczspray give} and {@code /taczspray choose} still reach the
- * server. Lines start
+ * server; and, last, that no frame stops for the first gun with each of the mod's own painted finishes. Lines start
  * {@code [swaps]}, verdicts {@code [check]}; then it quits. Not part of the mod's behaviour.
  */
 public final class SwapCheck {
@@ -138,6 +144,12 @@ public final class SwapCheck {
     private boolean letGo;
     private final List<LookState> saidLeft = new ArrayList<>();
     private long othersBefore;
+    /** The longest a frame may take: a stop anyone sees is longer. */
+    private static final double LONGEST_MS = 50;
+    /** Every frame of a step in which one of the mod's own painted finishes is first taken in hand. */
+    private final Frames frames = new Frames(20_000);
+    private List<ShippedPaintings.Entry> paintings = List.of();
+    private int paintingMade;
     /** TaCZ's own word that a gun was drawn, and how many of those the mod's look at each frame's start had not seen. */
     private int draws;
     private int compared;
@@ -163,6 +175,8 @@ public final class SwapCheck {
         MinecraftForge.EVENT_BUS.addListener((TickEvent.RenderTickEvent e) -> {
             if (e.phase == TickEvent.Phase.END) {
                 check.frame();
+            } else {
+                check.frames.frame(System.nanoTime());
             }
         });
     }
@@ -212,6 +226,10 @@ public final class SwapCheck {
                 return;
             }
             n -= 4;
+        }
+        if (n >= CROWD_CHANGES + 6) {
+            painting(mc, n - (CROWD_CHANGES + 6));
+            return;
         }
         switch (n) {
             // the empty slot 9, so that the first change below is from an empty hand
@@ -326,19 +344,75 @@ public final class SwapCheck {
                 given(mc, "never made, given into the hand as " + CROWD + " others change", idOf(mc, unknown), 4);
             }
             case CROWD_CHANGES + 4 -> verifyCrowd();
-            case CROWD_CHANGES + 5 -> commands(mc);
-            case CROWD_CHANGES + 6 -> {
-                // that perf ran on the client is read from the log by the script: its lines start [perf]
-                checks.check("give reached the server", count(mc) > cansBefore, cansBefore + " cans, now " + count(mc));
-                // with no ten-pull in either hand the server says so: that line coming back is choose having reached it
-                checks.check("choose reached the server", choseAnswered, "no answer to /taczspray choose");
-                checks.summary();
-                TaczSpray.LOG.info("[swaps] done");
-                mc.stop();
+            case CROWD_CHANGES + 5 -> {
+                commands(mc);
+                // the painted finishes below are as in a game just started: nothing is kept of any
+                FinishTextures.instance().forget();
             }
             default -> {
             }
         }
+    }
+
+    /**
+     * The last steps: each of the mod's own painted finishes taken in hand for the first time, its folder of pictures
+     * not read before, as when a player joins with such a gun in hand. No frame may stop for it, and the render thread
+     * may not ask for the pictures.
+     */
+    private void painting(Minecraft mc, int k) {
+        ShippedPaintings all = Paintings.shipped();
+        if (k == 0) {
+            // that perf ran on the client is read from the log by the script: its lines start [perf]
+            checks.check("give reached the server", count(mc) > cansBefore, cansBefore + " cans, now " + count(mc));
+            // with no ten-pull in either hand the server says so: that line coming back is choose having reached it
+            checks.check("choose reached the server", choseAnswered, "no answer to /taczspray choose");
+            paintings = List.copyOf(all.entries());
+            boolean before = ReleaseFamily.compare(TaczRelease.version(), ShippedPaintings.SINCE) < 0;
+            checks.check("the mod's own painted finishes are there", paintings.isEmpty() == before, paintings.size()
+                    + " on TaCZ " + TaczRelease.version());
+            List<String> not = paintings.stream().map(ShippedPaintings.Entry::look).filter(l -> !all.read(l)).toList();
+            Set<String> readers = all.takeReaders();
+            if (!before) {
+                checks.check("they were read ahead, and not on the render thread", not.isEmpty() && onlyOthers(readers),
+                        "read on " + readers + (not.isEmpty() ? "" : ", not read: " + not));
+            }
+        } else {
+            ShippedPaintings.Entry e = paintings.get(k - 1);
+            Finish held = FinishTextures.finishOf(mc.player.getMainHandItem(), Holder.NONE);
+            Frames.Stretch took = frames.end();
+            Set<String> readers = all.takeReaders();
+            int as = held == null ? 0 : FinishTextures.instance().madeAs(held.id());
+            SwapLog log = SwapLog.RENDER;
+            TaczSpray.LOG.info("[swaps] first {} in hand: {}; plain {} frames", e.look(), took,
+                    log.size() == 0 ? -1 : log.plainFrames(log.size() - 1));
+            boolean there = held != null && held.look().equals(e.look()) && as > paintingMade;
+            checks.check(e.look() + " first in hand: painted", there, there ? "made" : (held == null ? "nothing"
+                    : held.id()) + " in hand, made as " + as + ", before it " + paintingMade);
+            checks.check(e.look() + " first in hand: no frame over " + (int) LONGEST_MS + " ms",
+                    there && took.within(LONGEST_MS, STEP), took);
+            checks.check(e.look() + " first in hand: its pictures read, not on the render thread", all.read(e.look())
+                    && onlyOthers(readers), "asked for on " + readers);
+        }
+        if (k == paintings.size()) {
+            checks.summary();
+            TaczSpray.LOG.info("[swaps] done");
+            mc.stop();
+            return;
+        }
+        ShippedPaintings.Entry e = paintings.get(k);
+        ItemStack gun = DevGuns.make(e.gun());
+        FinishTag.write(FinishTables.current().roll(e.gun(), FinishTable.Pool.of(e.look()), () -> 0.5).orElseThrow(),
+                gun);
+        all.forget(e.look());
+        paintingMade = FinishTextures.instance().madeCount();
+        frames.begin(System.nanoTime());
+        give(mc, gun);
+    }
+
+    /** Composing in line, the render thread is where everything is read, as it is meant to be. */
+    private static boolean onlyOthers(Set<String> readers) {
+        return FinishTextures.instance().composesInLine() || !readers.isEmpty()
+                && !readers.contains(Thread.currentThread().getName());
     }
 
     /** Slots 1 to 6 painted guns, 7 a gun whose finish does not exist, 8 a stick, all else empty; slot 9 selected. */
