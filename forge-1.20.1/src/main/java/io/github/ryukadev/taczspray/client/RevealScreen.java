@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.client;
 
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.ResultLine;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.net.RevealMessage;
 import net.minecraft.ChatFormatting;
@@ -122,14 +123,7 @@ public final class RevealScreen extends Screen {
     }
 
     public static int gradeColour(int grade) {
-        return switch (grade) {
-            case 1 -> 0x4FB848;
-            case 2 -> 0x4B69FF;
-            case 3 -> 0x8847FF;
-            case 4 -> 0xD32CE6;
-            case 5 -> 0xEB4B4B;
-            default -> 0xA0A0A0;
-        };
+        return ResultLine.gradeColour(grade);
     }
 
     private long elapsed() {
@@ -190,12 +184,7 @@ public final class RevealScreen extends Screen {
 
     /** The finish as one chat line: its name and grade in the grade's colour, the band and wear where wear shows. */
     public static Component resultLine(Finish finish) {
-        Style colour = Style.EMPTY.withColor(TextColor.fromRgb(gradeColour(finish.grade())));
-        Component name = ClientCatalog.lookName(finish.look()).copy().withStyle(colour);
-        Component grade = FinishText.grade(finish.grade()).copy().withStyle(colour);
-        return ClientCatalog.wear().shown() ? Component.translatable("taczspray.reveal.chat", name, grade,
-                FinishText.band(finish.band()), FinishText.wear(finish.wear()))
-                : Component.translatable("taczspray.reveal.chat.no_wear", name, grade);
+        return ResultLine.of(finish, ClientCatalog.lookName(finish.look()), ClientCatalog.wear().shown());
     }
 
     /** The wear band and the wear as the screens say them, or nothing where this server does not show wear. */

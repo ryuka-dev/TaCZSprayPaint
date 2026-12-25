@@ -126,7 +126,7 @@ public final class SprayCanItem extends PaintingItem {
             pull.writeTo(gun);
             player.getInventory().setChanged();
             DrawLog.sprayed(player, payment(self), id, pool(self), rolled, null, pull.nonce());
-            Network.sendTo(player, new ChoiceMessage(gun, pull, true));
+            Network.sendTo(player, new ChoiceMessage(gun, pull, true, TenPullChoices.mayKeep()));
             return 1;
         }
         Finish finish = DevKit.rigged(id, table, random::nextDouble).orElse(rolled.get(0));

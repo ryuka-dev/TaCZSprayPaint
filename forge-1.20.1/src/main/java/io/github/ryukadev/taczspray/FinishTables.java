@@ -98,6 +98,11 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         return pools;
     }
 
+    /** Whether this server shows wear, and what guns are drawn at when it does not. */
+    public static WearDisplay wear() {
+        return wear;
+    }
+
     /** Logs what is wrong with the unlock-mode pools (the world is in unlock mode). */
     public static void tellPoolProblems() {
         poolProblems.forEach(p -> TaczSpray.LOG.warn("Unlock mode: {}", p));

@@ -482,7 +482,7 @@ public final class SelfTest {
         while (ten.size() < TenPull.SIZE) {
             ten.add(FinishTables.current().roll(gunId, random::nextDouble).orElseThrow());
         }
-        PickScreen.open(new io.github.ryukadev.taczspray.net.ChoiceMessage(gun(gunId), new TenPull(1, ten), false));
+        PickScreen.open(new io.github.ryukadev.taczspray.net.ChoiceMessage(gun(gunId), new TenPull(1, ten), false, false));
         TaczSpray.LOG.info("[selftest] a ten with {} painted finishes of ours and one with an icon: {}",
                 painted == null ? 0 : 2, ClientCatalog.preview(ten.get(ten.size() > 2 ? 2 : 0).id(),
                         "custom_selftest_stripes"));
