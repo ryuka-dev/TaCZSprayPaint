@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client;
 import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.UnlockWire;
 import io.github.ryukadev.taczspray.client.ui.Asking;
+import io.github.ryukadev.taczspray.client.ui.Endings;
 import io.github.ryukadev.taczspray.client.ui.Node;
 import io.github.ryukadev.taczspray.client.ui.Op;
 import io.github.ryukadev.taczspray.client.ui.Scene;
@@ -23,7 +24,7 @@ import java.util.function.Consumer;
  * The player's finishes in unlock mode: what is shown on which gun, the guns, the draws. What it shows and does is
  * {@link ScreenState}'s; this hands it the keys, the mouse and the answers of the server.
  */
-public final class FinishesScreen extends SceneScreen {
+public final class FinishesScreen extends SceneScreen implements Endings.Screen {
     private static final int LONGEST_SEARCH = 64;
     /** Which gun and tab it showed when it was last open on this server. */
     private static ScreenState.Last last = ScreenState.Last.NONE;
@@ -79,6 +80,7 @@ public final class FinishesScreen extends SceneScreen {
     @Override
     public void removed() {
         last = state.last();
+        ClientUnlocks.endings().closed(this);
     }
 
     /** Out of the box, out of the preview, then out of the screen. */
@@ -93,24 +95,20 @@ public final class FinishesScreen extends SceneScreen {
 
     // --- what the server answered
 
-    private void answers(long now) {
-        Asking.Result spent = ClientUnlocks.asking().take();
-        if (spent != null) {
-            state.ended(spent, now);
-            UnlockWire.Reply reply = spent.reply();
-            if (reply != null && reply.status() == UnlockWire.Status.DONE && !reply.pulls().isEmpty()) {
-                drawn(reply);
-            }
+    @Override
+    public void ended(Asking.Result spent) {
+        state.ended(spent, now());
+        UnlockWire.Reply reply = spent.reply();
+        if (reply != null && reply.status() == UnlockWire.Status.DONE && !reply.pulls().isEmpty()) {
+            CanResults.show(spent);
         }
-        for (Wishes.Outcome o = ClientUnlocks.wishes().take(); o != null; o = ClientUnlocks.wishes().take()) {
-            state.ended(o, now);
-        }
+        settle();
     }
 
-    private void drawn(UnlockWire.Reply reply) {
-        for (UnlockWire.Pull p : reply.pulls()) {
-            Minecraft.getInstance().gui.getChat().addMessage(CanResults.line(p));
-        }
+    @Override
+    public void ended(Wishes.Outcome outcome) {
+        state.ended(outcome, now());
+        settle();
     }
 
     // --- typing
@@ -135,6 +133,7 @@ public final class FinishesScreen extends SceneScreen {
         // the font may be another
         search = null;
         super.init();
+        ClientUnlocks.endings().opened(this);
     }
 
     @Override
@@ -268,7 +267,6 @@ public final class FinishesScreen extends SceneScreen {
         @Override
         public void update(long now) {
             state.update(now);
-            answers(now);
         }
 
         @Override
