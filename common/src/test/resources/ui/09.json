@@ -1,0 +1,21 @@
+{
+"title":"揭晓-新解锁",
+"lang":"zh_cn",
+"width":480,
+"height":270,
+"player":{"unlocked":["amethyst","gold","damascus","waves","hexgrid","marble","sakura","brass","carbon","celadon","rust","walnut"],"favorites":["amethyst","damascus","hexgrid","gold"],"guns":{"tacz:ak47":"hexgrid"},"types":{"rifle":"damascus","shotgun":"damascus","pistol":"?unlocked"},"fallback":"?favorites","credits":1240,"pigment":640,"pity":53,"carried":["tacz:ak47","tacz:m1911","tacz:m870","tacz:qbz_191"]},
+"gun":"tacz:ak47",
+"look":"titanium",
+"result":"new",
+"page":"reveal",
+"ops":[
+  ["fill",70,137,410,217,"B0000000"],
+  ["text",222,144,2,true,[["烧钛","FFFFFF"]]],
+  ["text",212,166,1,true,[["珍藏","E05CF0"]]],
+  ["fill",237,164,269,175,"FFF2C14E"],
+  ["text",240,166,1,false,[["新解锁","161208"]]],
+  ["button","应用于 K12 改进长型",88,186,148,20,"ON"],
+  ["button","继续",244,186,148,20,"ON"],
+  ["frame",243,185,393,207,"FFFFFFFF"]
+]
+}
