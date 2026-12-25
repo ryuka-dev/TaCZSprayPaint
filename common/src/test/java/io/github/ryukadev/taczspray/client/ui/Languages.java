@@ -18,14 +18,14 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /** The screens' texts in each language: the mod's language file once it has them all, till then the pictures'. */
-final class Languages {
+public final class Languages {
     private static final Path DIR = Path.of("src/main/resources/assets/taczspray/lang");
 
     private Languages() {
     }
 
     /** Every key the screens can ask for. */
-    static Set<String> keys() {
+    public static Set<String> keys() {
         Set<String> out = new TreeSet<>();
         for (Field f : Texts.class.getDeclaredFields()) {
             if (f.getType() == String.class && Modifier.isPublic(f.getModifiers())) {
