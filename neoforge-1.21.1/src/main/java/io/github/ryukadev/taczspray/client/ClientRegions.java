@@ -7,11 +7,14 @@ import io.github.ryukadev.taczspray.ReleaseFamily;
 import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.UnlockFacts;
+import io.github.ryukadev.taczspray.client.region.BakedRegions;
 import io.github.ryukadev.taczspray.client.region.HeapWatch;
+import io.github.ryukadev.taczspray.client.region.LayeredCache;
 import io.github.ryukadev.taczspray.client.region.OverrideFiles;
 import io.github.ryukadev.taczspray.client.region.RegionCache;
 import io.github.ryukadev.taczspray.client.region.RegionNames;
 import io.github.ryukadev.taczspray.client.region.RegionService;
+import io.github.ryukadev.taczspray.client.region.RegionStore;
 import io.github.ryukadev.taczspray.client.region.ResourceEpoch;
 import io.github.ryukadev.taczspray.client.region.ResourceUnavailable;
 import io.github.ryukadev.taczspray.region.BadModelException;
@@ -71,6 +74,9 @@ public final class ClientRegions {
     private static RegionService service;
     @Nullable
     private static String unsupported;
+    /** The regions a pack ships with; null before the service starts, and with made faults. */
+    @Nullable
+    private static BakedRegions baked;
     @Nullable
     private static RegionCheck check;
     private static int ticks;
@@ -171,6 +177,12 @@ public final class ClientRegions {
         return service == null ? null : service.stats();
     }
 
+    /** For {@code /taczspray perf}: the regions the pack ships with; null for no such file asked after. */
+    @Nullable
+    public static BakedRegions.State baked() {
+        return baked == null ? null : baked.state();
+    }
+
     @Nullable
     private static RegionService service() {
         if (service == null && unsupported == null && LOADED.get() && !EPOCH.closed()) {
@@ -202,8 +214,6 @@ public final class ClientRegions {
             // made faults keep their refusals apart: none is left behind for a game started without them
             Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve(faults.isEmpty() ? CACHE_DIR
                     : CACHE_DIR + "-faults");
-            // looked through on first use, on the service's thread
-            RegionCache cache = new RegionCache(dir, CACHE_BYTES);
             GunInputs.Files files = faulty(new GunFilesReader(EPOCH), faults);
             RegionService.Generator generator = faulty((in, cover, work) ->
                     RegionGenerator.generate(in, spec, cover, release, work), faults);
@@ -235,6 +245,13 @@ public final class ClientRegions {
                     }
                 }
             };
+            // both are looked through on first use, on the service's thread
+            RegionStore cache = new RegionCache(dir, CACHE_BYTES);
+            if (faults.isEmpty()) {
+                baked = new BakedRegions(FinishTables.folder().resolve(BakedRegions.NAME),
+                        BakedRegions.versions(release), events::warn);
+                cache = new LayeredCache(baked, (RegionCache) cache);
+            }
             Minecraft mc = Minecraft.getInstance();
             OverrideFiles overrides = new OverrideFiles(FinishTables.folder().resolve(OVERRIDES), UnlockFacts::known,
                     EPOCH::now, events::warn);

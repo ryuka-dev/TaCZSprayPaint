@@ -153,9 +153,12 @@ public final class RegionService implements RegionSource {
                            BooleanSupplier prewarmAllowed) {
     }
 
-    /** Counts, for {@code /taczspray perf}. */
+    /**
+     * Counts, for {@code /taczspray perf}: {@code cached} regions were read from this machine's own cache, {@code
+     * shipped} from the file that came with the pack.
+     */
     public record Stats(long reads, long readsAgain, long cached, long generated, long refused, long unread,
-                        long givenUp, int waiting, int known, long rekeyed) {
+                        long givenUp, int waiting, int known, long rekeyed, long shipped) {
     }
 
     private final Settings s;
@@ -184,6 +187,7 @@ public final class RegionService implements RegionSource {
     private final AtomicLong reads = new AtomicLong();
     private final AtomicLong readsAgain = new AtomicLong();
     private final AtomicLong cached = new AtomicLong();
+    private final AtomicLong shipped = new AtomicLong();
     private final AtomicLong generated = new AtomicLong();
     private final AtomicLong refused = new AtomicLong();
     private final AtomicLong unread = new AtomicLong();
@@ -543,7 +547,7 @@ public final class RegionService implements RegionSource {
     public Stats stats() {
         synchronized (lock) {
             return new Stats(reads.get(), readsAgain.get(), cached.get(), generated.get(), refused.get(), unread.get(),
-                    givenUp.get(), toRead.size() + toGenerate.size(), entries.size(), rekeyed.get());
+                    givenUp.get(), toRead.size() + toGenerate.size(), entries.size(), rekeyed.get(), shipped.get());
         }
     }
 
@@ -655,20 +659,14 @@ public final class RegionService implements RegionSource {
                 return;
             }
         }
-        String refusal = s.cache().failed(key);
-        if (refusal != null) {
-            bindFailure(en, e, key, in.told(refusal), null);
-            return;
-        }
         RegionGenerator.Bins bins = rekeyed(s.cache().get(key), key, in);
         // where TaCZ binds the textures: a function of the display, which the key covers, so the same for every region
         // of these files
         Textures textures = in.textures();
-        in = null;   // the bytes are not kept while the region waits its turn: they are read again to generate it
         if (bins != null) {
             try {
                 Models models = models(bins, en.target.cover(), textures);
-                cached.incrementAndGet();
+                countKept(key);
                 if (publish(en, e, key, models, null)) {
                     s.events().found(en.region, key, bins, true);
                 }
@@ -680,7 +678,19 @@ public final class RegionService implements RegionSource {
                         + "); generating it again");
             }
         }
+        // a region is asked for first: wherever one is kept, a refusal kept elsewhere does not hide it
+        String refusal = s.cache().failed(key);
+        if (refusal != null) {
+            bindFailure(en, e, key, in.told(refusal), null);
+            return;
+        }
+        in = null;   // the bytes are not kept while the region waits its turn: they are read again to generate it
         generateFor(en, key, e, textures);
+    }
+
+    /** A region kept under that key is used: counted by where it was kept. */
+    private void countKept(String key) {
+        (s.cache().shipped(key) ? shipped : cached).incrementAndGet();
     }
 
     /** No longer waits for a region being generated for it (guarded by {@link #lock}). */
@@ -830,7 +840,7 @@ public final class RegionService implements RegionSource {
             if (kept != null && stale == null) {
                 try {
                     Models models = models(kept, job.target.cover(), job.textures);
-                    cached.incrementAndGet();
+                    countKept(job.key);
                     for (Entry en : job.wantersNow()) {
                         if (publish(en, e, job.key, models, job.key)) {
                             s.events().found(en.region, job.key, kept, true);
@@ -864,7 +874,7 @@ public final class RegionService implements RegionSource {
                     s.cache().drop(job.key);
                 }
                 if (models != null) {
-                    cached.incrementAndGet();
+                    countKept(job.key);
                     for (Entry en : job.wantersNow()) {
                         if (publish(en, e, job.key, models, job.key)) {
                             s.events().found(en.region, job.key, rekeyedNow, true);

@@ -19,8 +19,9 @@ public interface RegionStore {
     String failed(String key);
 
     /**
-     * How many bytes are kept under {@code key}, a region or a refusal, without reading the region: -1 for none. A
-     * region found so counts as used. What it holds may still turn out not to read, or be gone when it is asked for.
+     * How many bytes of this machine's own cache what is kept under {@code key} takes, a region or a refusal, without
+     * reading the region: 0 for what came with the pack, which takes none of it; -1 for nothing kept. A region found so
+     * counts as used. What it holds may still turn out not to read, or be gone when it is asked for.
      */
     long kept(String key);
 
@@ -30,8 +31,13 @@ public interface RegionStore {
     /** Keeps the generator's refusal of the files themselves under {@code key}; false when it could not be written. */
     boolean fail(String key, String reason);
 
-    /** Drops the region kept under {@code key}: what it holds turned out not to be one. */
+    /** Drops the region {@link #get} gave for {@code key}: what it holds turned out not to be one. */
     void drop(String key);
+
+    /** Whether the region {@link #get} gives for {@code key} came with the pack and is not this machine's own. */
+    default boolean shipped(String key) {
+        return false;
+    }
 
     /** False when nothing can be kept here. */
     boolean usable();

@@ -1,5 +1,7 @@
 package io.github.ryukadev.taczspray.client.perf;
 
+import io.github.ryukadev.taczspray.client.region.BakedRegions;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -104,8 +106,20 @@ public final class PerfText {
         }
         return "regions: " + s.known() + " asked for, " + s.waiting() + " waiting; read " + s.reads() + " ("
                 + s.readsAgain() + " again after a reload, " + s.unread() + " not given by the resources), "
-                + s.cached() + " from the cache, " + s.generated() + " worked out, " + s.refused() + " refused, "
-                + s.givenUp() + " given way";
+                + s.shipped() + " from " + BakedRegions.NAME + ", " + s.cached() + " from this computer's cache, "
+                + s.generated() + " worked out, " + s.refused() + " refused, " + s.givenUp() + " given way";
+    }
+
+    /** The line of the regions a pack ships with: what the file is, or why it is not used. */
+    public static String baked(@javax.annotation.Nullable BakedRegions.State s) {
+        if (s == null || s.about() == null && s.unused() == null) {
+            return BakedRegions.NAME + ": none";
+        }
+        if (s.unused() != null) {
+            return BakedRegions.NAME + ": not used: " + s.unused();
+        }
+        return BakedRegions.NAME + ": " + s.entries() + " entries, " + (s.bytes() + (1 << 19) >> 20) + " MB, "
+                + s.about() + "; " + s.bad() + " do not read";
     }
 
     public static List<String> lines(Meter m, SwapLog swaps, SwapLog others, String header, String machine,

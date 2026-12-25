@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -208,7 +209,7 @@ class RegionCacheTest {
         assertTrue(why.startsWith("no faces to paint"));
         assertEquals(RegionCache.MAX_REASON, why.length());
         // made under other limits: not taken for a refusal under these
-        Files.writeString(dir.resolve(key + ".failed"), "taczspray region refused 1\nother limits\nno faces");
+        Files.writeString(dir.resolve(key + ".failed"), underOtherLimits("no faces"));
         assertNull(cache.failed(key));
     }
 
@@ -247,7 +248,7 @@ class RegionCacheTest {
         Files.setLastModifiedTime(f, FileTime.fromMillis(System.currentTimeMillis() - 200_000_000L));
         cache.kept(region);
         assertTrue(Files.getLastModifiedTime(f).toMillis() > System.currentTimeMillis() - 60_000);
-        Files.writeString(dir.resolve(refused + ".failed"), "taczspray region refused 1\nother limits\nno faces");
+        Files.writeString(dir.resolve(refused + ".failed"), underOtherLimits("no faces"));
         assertEquals(-1, cache.kept(refused), "a refusal under other limits is none");
     }
 
@@ -269,9 +270,22 @@ class RegionCacheTest {
     void aRefusalUnderOtherLimitsGoes() throws IOException {
         RegionCache cache = new RegionCache(dir, 1 << 20);
         String key = "f".repeat(64);
-        Files.writeString(dir.resolve(key + ".failed"), "taczspray region refused 1\nother limits\nno faces");
-        assertNull(cache.failed(key));
-        assertFalse(Files.exists(dir.resolve(key + ".failed")));
+        String good = new String(RegionCache.refused("no faces"), StandardCharsets.UTF_8);
+        Files.writeString(dir.resolve(key + ".failed"), good);
+        assertEquals("no faces", cache.failed(key), "what the ones below are changes of");
+        for (String other : List.of(underOtherLimits("no faces"), good.replaceFirst("[0-9]+", "0"),
+                good.replaceFirst("layout [0-9]+", "layout 0"))) {
+            assertNotEquals(good, other);
+            Files.writeString(dir.resolve(key + ".failed"), other);
+            assertNull(cache.failed(key), other);
+            assertFalse(Files.exists(dir.resolve(key + ".failed")), other);
+        }
+    }
+
+    /** A refusal as this version writes it, but for its second line, what the generator would take. */
+    static String underOtherLimits(String why) {
+        String[] lines = new String(RegionCache.refused(why), StandardCharsets.UTF_8).split("\n", 3);
+        return lines[0] + "\n" + lines[1].replaceFirst("[0-9]+", "1") + "\n" + lines[2];
     }
 
     @Test

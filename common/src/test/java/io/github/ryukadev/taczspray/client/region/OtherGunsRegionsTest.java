@@ -61,6 +61,10 @@ class OtherGunsRegionsTest {
 
     /** @param most what the regions of these guns may take together */
     private RegionService service(long most) {
+        return service(most, new RegionCache(dir.resolve("cache"), 1 << 30));
+    }
+
+    private RegionService service(long most, RegionStore cache) {
         RegionService.Events events = new RegionService.Events() {
             @Override
             public void changed(String region) {
@@ -73,8 +77,7 @@ class OtherGunsRegionsTest {
             }
         };
         OverrideFiles overrides = new OverrideFiles(dir.resolve("guns"), UnlockFacts::known, epoch::now, events::warn);
-        RegionService s = new RegionService(new RegionService.Settings(pack, epoch,
-                new RegionCache(dir.resolve("cache"), 1 << 30), GunSpec.shipped(), "1.2.0",
+        RegionService s = new RegionService(new RegionService.Settings(pack, epoch, cache, GunSpec.shipped(), "1.2.0",
                 RegionNames.read(JsonParser.parseString("{\"tacz:ak47\": {\"full\": \"ak47_full\"}}").getAsJsonObject(),
                         f -> null), (in, cover, work) -> {
                     throw new AssertionError("a gun the mod has no rules for, worked out by them");
@@ -204,6 +207,52 @@ class OtherGunsRegionsTest {
         Files.delete(dir.resolve("guns").resolve("mine.json"));
         reload();
         await(c, FULL, RegionSource.Ready.class);
+    }
+
+    /**
+     * With a file that came with the pack: its region is used and counted apart; a refusal in it hides no region this
+     * machine worked out; and a region in it that is of another texture is passed over for one worked out here.
+     */
+    @Test
+    void whatCameWithThePackIsUsedAsFarAsItIsRight() throws IOException {
+        RegionService a = service();
+        int shell = await(a, SHELL, RegionSource.Ready.class).models().main().count;
+        a.stop();
+        String key;
+        try (var files = Files.list(dir.resolve("cache"))) {
+            key = files.map(f -> f.getFileName().toString()).filter(f -> f.endsWith(".region")).findFirst().orElseThrow()
+                    .replace(".region", "");
+        }
+        byte[] region = Files.readAllBytes(dir.resolve("cache").resolve(key + ".region"));
+
+        // nothing of this machine's own
+        RegionService fresh = service(Long.MAX_VALUE / 2, layered("fresh", key, false, region));
+        assertEquals(shell, await(fresh, SHELL, RegionSource.Ready.class).models().main().count);
+        await(fresh, FULL, RegionSource.Ready.class);
+        assertEquals(1, fresh.stats().shipped());
+        assertEquals(0, fresh.stats().cached());
+        assertEquals(1, fresh.stats().generated(), "the one that is not in the file");
+
+        RegionService refused = service(Long.MAX_VALUE / 2, layered("cache", key, true, RegionCache.refused("no")));
+        assertEquals(shell, await(refused, SHELL, RegionSource.Ready.class).models().main().count);
+        assertEquals(1, refused.stats().cached());
+        assertEquals(0, refused.stats().shipped());
+        RegionService only = service(Long.MAX_VALUE / 2, layered("none", key, true, RegionCache.refused("no")));
+        assertTrue(await(only, SHELL, RegionSource.Failed.class).cause().getMessage().endsWith("no"));
+        assertEquals(0, only.stats().generated());
+
+        io.github.ryukadev.taczspray.region.RegionGenerator.Bins other =
+                io.github.ryukadev.taczspray.region.SmallRegions.of("m4", false);
+        RegionService odd = service(Long.MAX_VALUE / 2, layered("odd", key, false, RegionCache.encode(key, other)));
+        assertEquals(shell, await(odd, SHELL, RegionSource.Ready.class).models().main().count);
+        assertEquals(1, odd.stats().generated());
+        assertEquals(0, odd.stats().shipped());
+    }
+
+    private LayeredCache layered(String own, String key, boolean refusal, byte[] body) throws IOException {
+        Path file = dir.resolve(own + ".bin");
+        BakedWriter.write(file, "v", "", List.of(new BakedWriter.Entry(key, refusal, body.length, "m4")), k -> body);
+        return new LayeredCache(new BakedRegions(file, "v", warnings::add), new RegionCache(dir.resolve(own), 1 << 30));
     }
 
     /** Two guns drawn from one display file have one region, worked out once; each keeps what its own override says. */

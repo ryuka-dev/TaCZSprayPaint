@@ -62,8 +62,9 @@ public final class RegionCache implements RegionStore {
             + RegionLimits.TEXELS * SkinTexels.TEXEL_BYTES;
     /** The layout keys, of whatever version, at the end of a region: this version's take about 140 bytes. */
     private static final int MAX_LAYOUT = 4096;
-    /** A refusal's reason, as kept. */
+    /** A refusal's reason, as kept; and a refusal whole, the limits it was made under with it. */
     static final int MAX_REASON = 400;
+    static final int MAX_REFUSAL = 8192;
     /** Temporary files older than this are left over from a game that stopped while writing, and are deleted. */
     private static final long STALE_TEMP_MS = 3_600_000L;
     /** A region only asked after ({@link #kept}) is marked as used once this long after it last was. */
@@ -146,12 +147,7 @@ public final class RegionCache implements RegionStore {
     }
 
     static String key(String inputs, String rules, GunSpec.Cover cover, String release) {
-        MessageDigest d;
-        try {
-            d = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        MessageDigest d = sha256();
         // the layout keys are not part of it: a region kept with keys of another version is the same region, and only
         // its keys are worked out again (RegionService)
         for (String part : new String[]{"taczspray region", Integer.toString(RegionGenerator.VERSION), inputs, rules,
@@ -161,6 +157,14 @@ public final class RegionCache implements RegionStore {
             d.update(b);
         }
         return HexFormat.of().formatHex(d.digest());
+    }
+
+    static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Override
@@ -239,20 +243,34 @@ public final class RegionCache implements RegionStore {
             if (!Files.isRegularFile(f)) {
                 return null;
             }
-            if (Files.size(f) > 8192) {
+            String reason = Files.size(f) > MAX_REFUSAL ? null : refusal(Files.readAllBytes(f));
+            if (reason == null) {
+                // made under other limits, or not ours: worked out again, and kept again if refused again
                 delete(f);
-                return null;
             }
-            String[] lines = new String(Files.readAllBytes(f), StandardCharsets.UTF_8).split("\n", 3);
-            if (lines.length == 3 && lines[0].equals(REFUSED) && lines[1].equals(LIMITS)) {
-                return lines[2].replace('\r', ' ');
-            }
-            // made under other limits, or not ours: worked out again, and kept again if refused again
-            delete(f);
-            return null;
+            return reason;
         } catch (IOException e) {
             return null;
         }
+    }
+
+    /**
+     * The reason of a refusal as {@link #refused} writes one, fit for a line of the log whoever wrote it; null when it
+     * was made under other limits, or is none.
+     */
+    @Nullable
+    static String refusal(byte[] kept) {
+        String[] lines = new String(kept, StandardCharsets.UTF_8).split("\n", 3);
+        return lines.length == 3 && lines[0].equals(REFUSED) && lines[1].equals(LIMITS)
+                && lines[2].length() <= MAX_REASON ? lines[2].replaceAll("\\p{Cntrl}", " ") : null;
+    }
+
+    static byte[] refused(String reason) {
+        String r = reason.replace('\n', ' ').replace('\r', ' ');
+        if (r.length() > MAX_REASON) {
+            r = r.substring(0, MAX_REASON);
+        }
+        return (REFUSED + "\n" + LIMITS + "\n" + r).getBytes(StandardCharsets.UTF_8);
     }
 
     @Override
@@ -261,11 +279,7 @@ public final class RegionCache implements RegionStore {
         if (!usable()) {
             return false;
         }
-        String r = reason.replace('\n', ' ').replace('\r', ' ');
-        if (r.length() > MAX_REASON) {
-            r = r.substring(0, MAX_REASON);
-        }
-        byte[] data = (REFUSED + "\n" + LIMITS + "\n" + r).getBytes(StandardCharsets.UTF_8);
+        byte[] data = refused(reason);
         if (!write(f, data)) {
             return false;
         }
