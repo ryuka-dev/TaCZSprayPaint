@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client.region;
 import io.github.ryukadev.taczspray.region.GunInputs;
 import io.github.ryukadev.taczspray.region.GunSpec;
 import io.github.ryukadev.taczspray.region.LayoutKey;
+import io.github.ryukadev.taczspray.region.RegionCheckpoint;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
 import io.github.ryukadev.taczspray.client.SkinTexels;
 import io.github.ryukadev.taczspray.region.RegionLimits;
@@ -60,6 +61,8 @@ public final class RegionCache implements RegionStore {
     /** As large a texel file as the generator can write: the most faces a file holds and {@link RegionLimits#TEXELS}. */
     static final int MAX_PART = SkinTexels.HEAD + 65535 * SkinTexels.FACE_BYTES
             + RegionLimits.TEXELS * SkinTexels.TEXEL_BYTES;
+    /** How much of a region is packed at a time: about a millisecond's worth (1.6 MB takes some 28 ms). */
+    private static final int PIECE = 64 << 10;
     /** A refusal's reason, as kept. */
     static final int MAX_REASON = 400;
     /** Temporary files older than this are left over from a game that stopped while writing, and are deleted. */
@@ -211,12 +214,12 @@ public final class RegionCache implements RegionStore {
     }
 
     @Override
-    public boolean put(String key, RegionGenerator.Bins bins) {
+    public boolean put(String key, RegionGenerator.Bins bins, RegionCheckpoint between) {
         Path f = file(key, REGION);
         if (!usable()) {
             return false;
         }
-        byte[] data = encode(key, bins);
+        byte[] data = encode(key, bins, LayoutKey.VERSION, between);
         long before = sizeOf(f);
         if (!write(f, data)) {
             return false;
@@ -387,6 +390,11 @@ public final class RegionCache implements RegionStore {
 
     /** As {@link #encode(String, RegionGenerator.Bins)}, saying the layout keys are of {@code keyVersion}. */
     static byte[] encode(String key, RegionGenerator.Bins bins, int keyVersion) {
+        return encode(key, bins, keyVersion, RegionCheckpoint.NONE);
+    }
+
+    /** @param between reached after each {@link #PIECE} bytes packed */
+    private static byte[] encode(String key, RegionGenerator.Bins bins, int keyVersion, RegionCheckpoint between) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try {
             out.write(MAGIC);
@@ -396,8 +404,9 @@ public final class RegionCache implements RegionStore {
             try (DataOutputStream body = new DataOutputStream(new DeflaterOutputStream(out))) {
                 for (byte[] part : new byte[][]{bins.main(), bins.lod(), bins.mags()}) {
                     body.writeInt(part == null ? -1 : part.length);
-                    if (part != null) {
-                        body.write(part);
+                    for (int at = 0; part != null && at < part.length; at += PIECE) {
+                        body.write(part, at, Math.min(PIECE, part.length - at));
+                        between.reached();
                     }
                 }
                 LayoutKey.Keys layout = Objects.requireNonNull(bins.layout(), "a region is kept with its layout");

@@ -35,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 class RegionServiceTest {
     private static final String AK = "ak47_full_12";
     private static final String M4 = "m4a1_full_12";
+    private static final String M16 = "m16a1_full_12";
 
     @TempDir
     Path dir;
@@ -47,8 +48,8 @@ class RegionServiceTest {
     private volatile Function<String, RuntimeException> readFault = path -> null;
     private final AtomicInteger changed = new AtomicInteger();
     private final List<String> warnings = new ArrayList<>();
-    /** Whether regions wanted ahead may be generated now. */
-    private volatile boolean prewarmAllowed = true;
+    /** Whether regions are worked out here. */
+    private volatile boolean generates = true;
 
     @AfterEach
     void stop() throws InterruptedException {
@@ -95,7 +96,8 @@ class RegionServiceTest {
 
     private RegionService service(RegionService.Generator generator) throws IOException {
         RegionNames names = RegionNames.read(JsonParser.parseString(
-                "{\"ak47\":{\"full\":\"" + AK + "\"},\"m4a1\":{\"full\":\"" + M4 + "\"}}").getAsJsonObject(), f -> null);
+                "{\"ak47\":{\"full\":\"" + AK + "\"},\"m4a1\":{\"full\":\"" + M4 + "\"},\"m16a1\":{\"full\":\"" + M16
+                        + "\"}}").getAsJsonObject(), f -> null);
         RegionService s = new RegionService(new RegionService.Settings(files(), epoch, new RegionCache(dir, 1 << 30),
                 GunSpec.shipped(), "1.2.0", names, generator, RegionService.Overrides.NONE,
                 0,   // for guns the mod has no rules for: what those it has take is no matter
@@ -112,7 +114,7 @@ class RegionServiceTest {
                             warnings.add(message);
                         }
                     }
-                }, System::currentTimeMillis, () -> prewarmAllowed));
+                }, System::currentTimeMillis, () -> generates));
         services.add(s);
         s.start();
         return s;
@@ -360,28 +362,38 @@ class RegionServiceTest {
         String key = kept.getFileName().toString().replace(".region", "");
         Files.delete(kept);
 
-        // wanted ahead while that may not be generated: looked for, not found, and left waiting its turn
-        prewarmAllowed = false;
-        AtomicInteger read = new AtomicInteger();
-        readFault = path -> {
-            if (path.startsWith("geo_models/")) {
-                read.incrementAndGet();
+        // wanted while both threads have a region each: looked for, not found, and left waiting for one of them
+        textures.put("m4a1", new byte[]{43});
+        textures.put("m16a1", new byte[]{44});
+        AtomicInteger busy = new AtomicInteger();
+        AtomicBoolean release = new AtomicBoolean();
+        RegionService b = service((in, cover, work) -> {
+            if (in.gun().equals("ak47")) {
+                return counting(count).generate(in, cover, work);
             }
-            return null;
-        };
-        RegionService b = service(counting(count));
-        b.want(AK, RegionService.Priority.PREWARM);
+            busy.incrementAndGet();
+            while (!release.get()) {
+                sleep(1);
+            }
+            return shipped(in.gun());
+        });
+        b.want(M4, RegionService.Priority.DRAWN);
+        b.want(M16, RegionService.Priority.DRAWN);
         long until = System.currentTimeMillis() + 20_000;
-        while (!(read.get() >= 1 && b.stats().waiting() == 1)) {
+        while (!(busy.get() == 1 && b.stats().reads() == 2 && b.stats().waiting() == 0)) {
+            assertTrue(System.currentTimeMillis() < until, "both threads have a region: " + b.stats());
+            sleep(5);
+        }
+        b.want(AK, RegionService.Priority.PREDICT);
+        while (!(b.stats().reads() == 3 && b.stats().waiting() == 1)) {
             assertTrue(System.currentTimeMillis() < until, "the region waits to be generated: " + b.stats());
             sleep(5);
         }
         assertEquals(0, b.stats().cached());
         Files.write(kept, RegionCache.encode(key, shipped("ak47"), LayoutKey.VERSION - 1));
-        prewarmAllowed = true;
+        release.set(true);
         RegionSource.Ready ready = (RegionSource.Ready) await(b, AK, RegionSource.Ready.class);
         assertEquals(1, count.get(), "not generated again");
-        assertEquals(0, b.stats().generated());
         assertEquals(1, b.stats().rekeyed());
         LayoutKey.Keys keys = LayoutKey.of(GunInputs.read("ak47", files()));
         assertEquals(keys, ready.models().layout());
@@ -580,6 +592,32 @@ class RegionServiceTest {
         textures.put("m4a1", new byte[]{15});
         await(a, M4, RegionSource.Ready.class);
         release.set(true);
+    }
+
+    /** Turned off, only what is kept is to be had: said once, and nothing written that would outlast it. */
+    @Test
+    void whereNoneIsWorkedOutOnlyTheKeptAreToBeHad() throws IOException {
+        textures.put("ak47", new byte[]{31});
+        textures.put("m4a1", new byte[]{32});
+        textures.put("m16a1", new byte[]{33});
+        AtomicInteger count = new AtomicInteger();
+        RegionService a = service(counting(count));
+        await(a, AK, RegionSource.Ready.class);
+        a.stop();
+        generates = false;
+        RegionService b = service(counting(count));
+        await(b, AK, RegionSource.Ready.class);
+        await(b, M4, RegionSource.Failed.class);
+        await(b, M16, RegionSource.Failed.class);
+        assertEquals(1, count.get());
+        synchronized (warnings) {
+            assertEquals(1, warnings.stream().filter(w -> w.contains("turned off")).count(), warnings.toString());
+        }
+        try (var files = Files.list(dir)) {
+            assertTrue(files.noneMatch(f -> f.toString().endsWith(".failed")), "not a refusal of the files");
+        }
+        generates = true;
+        await(service(counting(count)), M4, RegionSource.Ready.class);
     }
 
     @Test

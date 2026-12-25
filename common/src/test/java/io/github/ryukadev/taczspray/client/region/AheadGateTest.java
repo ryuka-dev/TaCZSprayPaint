@@ -1,0 +1,173 @@
+package io.github.ryukadev.taczspray.client.region;
+
+import io.github.ryukadev.taczspray.client.region.AheadGate.Facts;
+import io.github.ryukadev.taczspray.client.region.AheadGate.Prewarm;
+import io.github.ryukadev.taczspray.client.region.AheadGate.Screen;
+import io.github.ryukadev.taczspray.client.region.AheadGate.State;
+import org.junit.jupiter.api.Test;
+
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AheadGateTest {
+    private static final boolean[] EITHER = {false, true};
+    private static final Facts AT_TITLE = title(Prewarm.DEFAULT_GUNS);
+    private static final Facts ON_SCREEN = world(Prewarm.DEFAULT_GUNS, Screen.OTHER);
+
+    private final AtomicLong nanos = new AtomicLong(5);
+    private final AheadGate gate = new AheadGate(nanos::get);
+
+    private static Facts title(Prewarm prewarm) {
+        return new Facts(prewarm, Screen.TITLE, false, false, false, false, false, false, false);
+    }
+
+    private static Facts world(Prewarm prewarm, Screen screen) {
+        return new Facts(prewarm, screen, true, true, false, true, false, true, false);
+    }
+
+    private void tick(Facts f, long millis) {
+        nanos.addAndGet(millis * 1_000_000);
+        gate.tick(() -> f);
+    }
+
+    /** Every combination there is, against what each state needs, said once more another way. */
+    @Test
+    void whatItMayBeWithTheGameDoingAnything() {
+        int title = 0;
+        int screens = 0;
+        for (Prewarm p : Prewarm.values()) {
+            for (Screen on : Screen.values()) {
+                for (int bits = 0; bits < 1 << 7; bits++) {
+                    boolean world = (bits & 1) != 0;
+                    boolean player = (bits & 2) != 0;
+                    boolean server = (bits & 4) != 0;
+                    boolean connection = (bits & 8) != 0;
+                    boolean overlay = (bits & 16) != 0;
+                    boolean catalog = (bits & 32) != 0;
+                    boolean loop = (bits & 64) != 0;
+                    Facts f = new Facts(p, on, world, player, server, connection, overlay, catalog, loop);
+                    State want = State.SHUT;
+                    if (!overlay && on != Screen.LOADING) {
+                        if (world && player && loop) {
+                            want = State.LOOP;
+                        } else if (world && player && catalog && on == Screen.OTHER && p != Prewarm.OFF) {
+                            want = State.SCREEN;
+                        } else if ((bits & 15) == 0 && on == Screen.TITLE && p != Prewarm.OFF && p != Prewarm.IN_GAME) {
+                            want = State.TITLE;
+                        }
+                    }
+                    assertEquals(want, AheadGate.of(f), f.toString());
+                    title += want == State.TITLE ? 1 : 0;
+                    screens += want == State.SCREEN ? 1 : 0;
+                }
+            }
+        }
+        assertEquals(2 * 4, title, "the mod's own guns or all, whatever a catalogue left over or the switch says");
+        assertEquals(3 * 4, screens, "any but off, on a server of one's own or another's");
+    }
+
+    @Test
+    void itOpensOnceTheGameHasBeenAtRestForASecond() {
+        tick(AT_TITLE, 0);
+        tick(AT_TITLE, 999);
+        assertFalse(gate.open());
+        tick(AT_TITLE, 1);
+        assertEquals(State.TITLE, gate.state());
+    }
+
+    @Test
+    void aScreenPassedThroughStartsTheSecondAgain() {
+        tick(ON_SCREEN, 0);
+        tick(ON_SCREEN, 900);
+        tick(world(Prewarm.DEFAULT_GUNS, Screen.NONE), 50);
+        tick(ON_SCREEN, 50);
+        tick(ON_SCREEN, 900);
+        assertFalse(gate.open());
+        tick(ON_SCREEN, 100);
+        assertEquals(State.SCREEN, gate.state());
+        // and so does one state following another
+        tick(AT_TITLE, 50);
+        assertFalse(gate.open());
+        tick(AT_TITLE, 1000);
+        assertEquals(State.TITLE, gate.state());
+    }
+
+    @Test
+    void itShutsOnTheTickThatFindsTheGameAtWork() {
+        tick(ON_SCREEN, 0);
+        tick(ON_SCREEN, 1000);
+        assertTrue(gate.open());
+        tick(world(Prewarm.DEFAULT_GUNS, Screen.NONE), 50);
+        assertFalse(gate.open());
+        assertEquals(nanos.get(), gate.shutAt());
+    }
+
+    @Test
+    void itShutsAsAScreenOpensAndOnlyTicksOpenIt() {
+        tick(ON_SCREEN, 0);
+        tick(ON_SCREEN, 1000);
+        nanos.addAndGet(7);
+        gate.shut(() -> ON_SCREEN);
+        assertFalse(gate.open(), "whatever the screen that comes is");
+        assertEquals(nanos.get(), gate.shutAt());
+        tick(ON_SCREEN, 2000);
+        assertFalse(gate.open(), "a tick only starts the second");
+        tick(ON_SCREEN, 1000);
+        assertTrue(gate.open());
+    }
+
+    @Test
+    void factsThatCannotBeHadCountAsShut() {
+        tick(ON_SCREEN, 0);
+        tick(ON_SCREEN, 1000);
+        assertTrue(gate.open());
+        gate.tick(() -> {
+            throw new NoSuchFieldError("a screen another mod changed");
+        });
+        assertFalse(gate.open());
+        for (int i = 0; i < 100; i++) {
+            nanos.addAndGet(1_000_000_000);
+            gate.tick(() -> {
+                throw new IllegalStateException();
+            });
+            assertFalse(gate.open());
+        }
+        gate.shut(() -> {
+            throw new IllegalStateException();
+        });
+        assertFalse(gate.open());
+    }
+
+    @Test
+    void aWorldIsBeingEnteredFromTheLoadingScreenToThePlayer() {
+        tick(AT_TITLE, 0);
+        assertFalse(gate.entering());
+        // the game draws the screen it loads behind without a tick between
+        gate.shut(() -> new Facts(Prewarm.DEFAULT_GUNS, Screen.LOADING, false, false, false, false, false, false, false));
+        assertTrue(gate.entering());
+        // and closes the one before after that
+        gate.shut();
+        assertTrue(gate.entering());
+        tick(new Facts(Prewarm.DEFAULT_GUNS, Screen.LOADING, true, false, true, true, false, false, false), 50);
+        assertTrue(gate.entering());
+        tick(world(Prewarm.DEFAULT_GUNS, Screen.NONE), 50);
+        assertFalse(gate.entering());
+        assertFalse(gate.open());
+    }
+
+    @Test
+    void whatThePlayerWroteIsReadAsWritten() {
+        for (Prewarm p : Prewarm.values()) {
+            assertEquals(p, Prewarm.of(p.key(), Prewarm.OFF));
+        }
+        assertEquals(Prewarm.OFF, Prewarm.of("everything", Prewarm.OFF));
+        assertEquals(Prewarm.IN_GAME, Prewarm.of(null, Prewarm.IN_GAME));
+        for (boolean overlay : EITHER) {
+            assertEquals(State.SHUT, AheadGate.of(new Facts(Prewarm.OFF, Screen.TITLE, false, false, false, false,
+                    overlay, false, true)), "the switch is for worlds only");
+        }
+    }
+}

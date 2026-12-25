@@ -240,7 +240,7 @@ public final class ClientRegions {
                     EPOCH::now, events::warn);
             service = new RegionService(new RegionService.Settings(files, EPOCH, cache, spec, release, names,
                     generator, overrides::of, RegionService.othersMost(Runtime.getRuntime().maxMemory()),
-                    new HeapWatch(), mc::tell, events, Util::getMillis, () -> false));
+                    new HeapWatch(), mc::tell, events, Util::getMillis, () -> true));
             service.start();
             TaczSpray.LOG.info("Regions are worked out for TaCZ {} ({}), kept in {}", TaczRelease.version(),
                     release, dir);

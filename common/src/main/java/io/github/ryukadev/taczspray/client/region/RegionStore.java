@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.client.region;
 
+import io.github.ryukadev.taczspray.region.RegionCheckpoint;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
 
 import javax.annotation.Nullable;
@@ -25,7 +26,16 @@ public interface RegionStore {
     long kept(String key);
 
     /** Keeps a region under {@code key}; false when it could not be written, and so is not kept. */
-    boolean put(String key, RegionGenerator.Bins bins);
+    default boolean put(String key, RegionGenerator.Bins bins) {
+        return put(key, bins, RegionCheckpoint.NONE);
+    }
+
+    /**
+     * As {@link #put(String, RegionGenerator.Bins)}, for a region worked out while nobody waits for it: {@code
+     * between} is reached after each piece of packing it, and may wait there or throw {@link
+     * RegionCheckpoint.Stopped}, which goes on to the caller, nothing kept.
+     */
+    boolean put(String key, RegionGenerator.Bins bins, RegionCheckpoint between);
 
     /** Keeps the generator's refusal of the files themselves under {@code key}; false when it could not be written. */
     boolean fail(String key, String reason);
