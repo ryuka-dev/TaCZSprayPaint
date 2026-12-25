@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.GlUtil;
 import com.tacz.guns.api.TimelessAPI;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.ItemData;
+import io.github.ryukadev.taczspray.LookPicks;
 import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.WearDisplay;
@@ -203,6 +204,9 @@ public final class PerfWatch {
         }
         String id = f.getString("id");
         String look = f.getString("look");
+        if (LookPicks.isOwn(id)) {
+            return 0;   // no gun has one, as LookResolver has it
+        }
         // the wear it is drawn at, as LookResolver has it: the key is held against that of the finish drawn
         return SwapLog.finishKey(id, look, ClientCatalog.wear().wear(id, look, f.getDouble("wear")),
                 f.getInt("pattern_no"), f.getInt("wear_no"));

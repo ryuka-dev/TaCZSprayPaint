@@ -220,7 +220,7 @@ public record FinishOffer(FinishTable table, Map<String, CustomFinish> custom, M
                     }
                 });
                 LOG.warn("Series {}: no such patterns {}{}", s.id(), unknown, own.isEmpty() ? ""
-                        : " (your own finishes are named custom_ and then the folder's name: " + own + ")");
+                        : " (a custom finish is named custom_ followed by its folder's name: " + own + ")");
             }
             if (looks.isEmpty()) {
                 LOG.error("Series {} left out: none of its patterns exist", s.id());

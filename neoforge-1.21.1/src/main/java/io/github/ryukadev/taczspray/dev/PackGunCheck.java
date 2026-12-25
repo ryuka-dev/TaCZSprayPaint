@@ -79,6 +79,9 @@ import java.util.function.Consumer;
  * The mini pack's guns have a colour of their own for each kind of part, which tells from the composed texture that the
  * parts that must change did, and that no other did.
  *
+ * <p>With {@code -Dtaczspray.dev.thirdParty.wearHidden=true} the server must not show wear, and the two finishes are to
+ * start at 0.2 and 0.3: each gun must be drawn at exactly that.
+ *
  * <p>With {@code minipack} the pack's index is then changed as another server's would be (one gun drawn from another
  * display file, one new, one gone), the world left and joined again, and what is drawn must be the new index's. In a
  * spray-mode world nothing at all is done for these guns, and a can leaves them as they are.
@@ -96,6 +99,8 @@ public final class PackGunCheck {
     private static final int BODY = 0xffc85096;
     private static final int BARE = 0xff3c78c8;
     private static final int ROUND = 0xffe6c83c;
+    /** The wears the two finishes of the run with wear not shown start at ({@code .looks}, by their owner's files). */
+    private static final Set<Double> WORN = Set.of(0.2, 0.3);
     /** A part painted is so nearly all over: what a finish wears off shows the gun's own colour. */
     private static final double MOSTLY = 0.8;
     /** The far model has no names to go by: where it touches the shell, some of what is not of it is painted too. */
@@ -505,8 +510,15 @@ public final class PackGunCheck {
         checks.check(name("each is drawn at the least wear of its finish, wear "
                 + (ClientCatalog.wear().shown() ? "shown" : "not shown")), worn.isEmpty() && !wears.isEmpty(),
                 worn.isEmpty() ? wears : worn);
-        checks.check(name("wear shows as the settings have it"), ClientCatalog.wear().shown()
-                == !Boolean.getBoolean(PROPERTY + ".wearHidden"), ClientCatalog.wear());
+        boolean hidden = Boolean.getBoolean(PROPERTY + ".wearHidden");
+        checks.check(name("wear shows as the settings have it"), ClientCatalog.wear().shown() == !hidden,
+                ClientCatalog.wear());
+        if (hidden) {
+            Set<Double> drawn = new TreeSet<>();
+            wears.forEach(w -> drawn.add(Math.round(w * 1000) / 1000.0));
+            checks.check(name("they are drawn at the wears their owner's files start them at"), drawn.equals(WORN),
+                    wears);
+        }
         checks.check(name("with nobody holding it a gun is as it is"), onNobody.isEmpty(), onNobody);
         ItemStack held = Minecraft.getInstance().player.getMainHandItem();
         checks.check(name("nothing is written on the gun"), FinishTag.of(held) == null, FinishTag.of(held));

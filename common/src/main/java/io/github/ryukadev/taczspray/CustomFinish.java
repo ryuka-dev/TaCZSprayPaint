@@ -493,7 +493,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         });
         if (!image.getColorModel().hasAlpha()) {
             throw new IllegalArgumentException("paint.png has no see-through pixels: it is to hold only the paint, "
-                    + "not the gun's whole texture (/taczpaint writes it from the texture you paint on)");
+                    + "not the gun's whole texture (/taczpaint writes it from the texture that is painted on)");
         }
         int w = image.getWidth();
         int h = image.getHeight();

@@ -2,6 +2,7 @@ package io.github.ryukadev.taczspray.client;
 
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.LookPicks;
 import io.github.ryukadev.taczspray.TenPull;
 import net.minecraft.ChatFormatting;
 import com.mojang.datafixers.util.Either;
@@ -12,11 +13,13 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.client.event.RenderTooltipEvent;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Locale;
 
@@ -41,6 +44,13 @@ public final class FinishText {
         return String.format(Locale.ROOT, "%.6f", wear);
     }
 
+    /** The finish on the gun, none for one called as this client's own are: such a gun is drawn without it. */
+    @Nullable
+    private static Finish shownOn(ItemStack gun) {
+        Finish on = FinishTag.of(gun);
+        return on == null || LookPicks.isOwn(on.id()) ? null : on;
+    }
+
     /** Under the gun's name: the finish's name in its grade's colour and the grade; then the band and the wear. */
     @SubscribeEvent
     public static void tooltip(ItemTooltipEvent event) {
@@ -49,7 +59,7 @@ public final class FinishText {
             lines.add(Math.min(1, lines.size()), Component.translatable("taczspray.tooltip.pending", TenPull.SIZE)
                     .withStyle(ChatFormatting.GOLD));
         }
-        Finish finish = FinishTag.of(event.getItemStack());
+        Finish finish = shownOn(event.getItemStack());
         if (finish == null) {
             return;
         }
@@ -69,7 +79,7 @@ public final class FinishText {
     /** Under the band and wear line, the wear bar (a tooltip can only draw such a part at this later stage). */
     @SubscribeEvent
     public static void wearBar(RenderTooltipEvent.GatherComponents event) {
-        Finish finish = ClientCatalog.wear().shown() ? FinishTag.of(event.getItemStack()) : null;
+        Finish finish = ClientCatalog.wear().shown() ? shownOn(event.getItemStack()) : null;
         if (finish == null) {
             return;
         }

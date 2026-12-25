@@ -42,7 +42,8 @@ public record CatalogMessage(Map<String, Map<String, String>> series, Set<String
     /**
      * The whole message at most, well under the 1 MiB the game allows a message from the server. Without the table it
      * cannot come near (256 series of 16 names of 64 characters are about 840 KB, an owner's 64 finishes a few KB, the
-     * least wears at most {@link WearDisplay#MOST_BYTES}); a table that would take it over is left out ({@link #of}).
+     * least wears at most {@link WearDisplay#MOST_BYTES}); a table that would take it over goes without the guns of
+     * other gun packs, and one that still would is left out ({@link #of}).
      * At realistic sizes (64 series in every language, every finish of the owner's, 2000 guns and 300 looks, every id
      * long) the whole is under 450 KiB ({@code CatalogMessageTest}).
      */
