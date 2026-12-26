@@ -7,6 +7,7 @@ import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.NewGuns;
 import io.github.ryukadev.taczspray.RulesWire;
+import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.UnlockOutcome;
 import io.github.ryukadev.taczspray.UnlockProjection;
 import io.github.ryukadev.taczspray.UnlockRules;
@@ -19,14 +20,19 @@ import io.github.ryukadev.taczspray.client.ui.Rules;
 import io.github.ryukadev.taczspray.client.ui.Words;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -47,9 +53,13 @@ final class ScreenFacts implements Host {
     private static final Words WORDS = Words.clean(new GameWords());
     /** What a series' pool is called, before the series' own name. */
     private static final String SERIES = "series.";
+    private static final ResourceLocation ENGLISH = ResourceLocation.tryBuild("tacz", "lang/en_us.json");
     /** A player who is not there: nothing is chosen for them. */
     private static final UUID NOBODY = new UUID(0, 0);
 
+    /** {@link #english()}; null until it is needed. */
+    @Nullable
+    private static Map<String, String> english;
     /** How often the resources or the gun packs were read, or the font changed. */
     private static int reads;
     private static boolean unicode;
@@ -75,6 +85,7 @@ final class ScreenFacts implements Host {
     /** The resources were read anew: names, the font and pictures may be others. */
     static void reloaded() {
         reads++;
+        english = null;
         Swatches.forget();
         Silhouettes.forget();
     }
@@ -224,6 +235,22 @@ final class ScreenFacts implements Host {
 
     // --- what things are called
 
+    /** What TaCZ and its packs call things in English, for a language whose file has a name blank; read when one is. */
+    private static Map<String, String> english() {
+        if (english == null) {
+            Map<String, String> read = new HashMap<>();
+            for (Resource file : Minecraft.getInstance().getResourceManager().getResourceStack(ENGLISH)) {
+                try (InputStream in = file.open()) {
+                    Language.loadFromJson(in, read::put);
+                } catch (IOException | RuntimeException e) {
+                    TaczSpray.LOG.warn("Could not read {} of {}", ENGLISH, file.sourcePackId(), e);
+                }
+            }
+            english = read;
+        }
+        return english;
+    }
+
     private static final class GameWords implements Words {
         @Override
         public String say(String key, Object... args) {
@@ -244,7 +271,8 @@ final class ScreenFacts implements Host {
 
         @Override
         public String type(String type) {
-            return Component.translatable("tacz.type." + type + ".name").getString();
+            String key = "tacz.type." + type + ".name";
+            return Words.or(Component.translatable(key).getString(), key, () -> english().get(key), type);
         }
 
         @Override
