@@ -45,7 +45,8 @@ public final class Tips {
 
     private static List<Op.Run> look(Pen pen, String look, boolean ready) {
         int grade = Tone.gradeText(pen.grade(look));
-        return List.of(Pen.run(pen.look(look), grade),
+        // as its owner coloured it, which on an item it always was
+        return List.of(Pen.run(Words.line(pen.facts.words().look(look)), grade),
                 ready ? Pen.run("  " + pen.gradeName(pen.grade(look)), grade)
                         : Pen.run("  " + pen.say(Texts.TIP_WAIT), GREY));
     }

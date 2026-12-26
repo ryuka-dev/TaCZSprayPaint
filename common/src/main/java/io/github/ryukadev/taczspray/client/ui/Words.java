@@ -1,13 +1,13 @@
 package io.github.ryukadev.taczspray.client.ui;
 
-import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.UnlockOutcome;
 
 import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * What things are called in the player's language. A loader answers from the game's language files, the gun packs and
+ * What things are called in the player's language, as whoever named them wrote it: an owner may have coloured a name with
+ * formatting codes. The screens draw them through {@link #clean}. A loader answers from the game's language files, the gun packs and
  * what the server sent; the last two are other people's texts, so the screens only read them {@link #clean}.
  */
 public interface Words {
@@ -75,8 +75,31 @@ public interface Words {
         };
     }
 
-    /** {@link Series#plain}. */
+    /** A name on one line, without formatting codes and marks that turn the direction of what follows. */
     static String plain(String name) {
-        return Series.plain(name);
+        StringBuilder out = null;
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            boolean turns = c == '\u061C' || c == '\u200E' || c == '\u200F' || c >= '\u202A' && c <= '\u202E'
+                    || c >= '\u2066' && c <= '\u2069';
+            if (c == '\u00A7' || turns || Character.isISOControl(c)) {
+                if (out == null) {
+                    out = new StringBuilder(name.substring(0, i));
+                }
+                if (c == '\n' || c == '\t') {
+                    out.append(' ');
+                } else if (c == '\u00A7') {
+                    i++;
+                }
+            } else if (out != null) {
+                out.append(c);
+            }
+        }
+        return out == null ? name : out.toString();
+    }
+
+    /** A name on one line, coloured as its owner has it: for the chat and what the game shows of an item. */
+    static String line(String name) {
+        return name.replace("\r", "").replace('\n', ' ');
     }
 }

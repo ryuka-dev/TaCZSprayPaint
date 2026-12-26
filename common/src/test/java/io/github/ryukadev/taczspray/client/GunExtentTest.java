@@ -98,6 +98,22 @@ class GunExtentTest {
         assertEquals(maxY - minY, seen.height(), 1e-4);
     }
 
+    /** Which way it is turned: a slanting plate is seen in its whole length one way and on its edge the other. */
+    @Test
+    void itIsTurnedAndTippedAsItIsDrawn() {
+        GunExtent.Corners across = new GunExtent.Corners();
+        GunExtent.Corners up = new GunExtent.Corners();
+        for (int[] c : new int[][]{{-1, -1}, {-1, 1}, {1, 1}, {1, -1}}) {
+            across.add(c[0], c[1], c[0]);
+            up.add(c[1], c[0], c[0]);
+        }
+        float length = (float) Math.sqrt(8);
+        assertEquals(length, across.extent(0, 45).seen().width(), 1e-5);
+        assertNull(across.extent(0, -45).seen(), "on its edge");
+        assertEquals(length, up.extent(-45, 0).seen().height(), 1e-5);
+        assertNull(up.extent(45, 0).seen(), "on its edge");
+    }
+
     @Test
     void aModelWithoutSizeHasNone() {
         GunExtent.Corners c = new GunExtent.Corners();

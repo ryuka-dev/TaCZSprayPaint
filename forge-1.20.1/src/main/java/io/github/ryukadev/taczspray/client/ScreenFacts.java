@@ -50,7 +50,7 @@ final class ScreenFacts implements Host {
     /** TaCZ's types of guns, in the order its own table lists them. */
     private static final List<String> TYPES = Arrays.stream(GunTabType.values())
             .map(t -> t.name().toLowerCase(Locale.ROOT)).toList();
-    private static final Words WORDS = Words.clean(new GameWords());
+    private static final Words WORDS = new GameWords();
     /** What a series' pool is called, before the series' own name. */
     private static final String SERIES = "series.";
     private static final ResourceLocation ENGLISH = ResourceLocation.tryBuild("tacz", "lang/en_us.json");

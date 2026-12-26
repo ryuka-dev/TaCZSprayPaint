@@ -85,9 +85,10 @@ final class Fits {
     private void cut(String text) {
         String stem = text.substring(0, text.length() - Wrap.MORE.length());
         List<String> names = new ArrayList<>();
-        facts.table().looks().keySet().forEach(l -> names.add(facts.words().look(l)));
-        facts.table().typeOf().keySet().forEach(g -> names.add(facts.words().gun(g)));
-        facts.types().forEach(t -> names.add(facts.words().say(Texts.layer(LookPick.Layer.TYPE), facts.words().type(t))));
+        Words words = Words.clean(facts.words());
+        facts.table().looks().keySet().forEach(l -> names.add(words.look(l)));
+        facts.table().typeOf().keySet().forEach(g -> names.add(words.gun(g)));
+        facts.types().forEach(t -> names.add(words.say(Texts.layer(LookPick.Layer.TYPE), words.type(t))));
         // a name's second line is cut where it does not fit
         if (names.stream().noneMatch(n -> n.contains(stem) || n.replace(" ", "").contains(stem.replace(" ", "")))) {
             problems.add("cut: " + text);

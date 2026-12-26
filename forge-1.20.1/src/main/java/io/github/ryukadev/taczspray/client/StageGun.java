@@ -5,6 +5,7 @@ import io.github.ryukadev.taczspray.client.ui.Op;
 import io.github.ryukadev.taczspray.client.ui.Scene;
 import io.github.ryukadev.taczspray.client.ui.ScreenCounts;
 import io.github.ryukadev.taczspray.client.ui.Texts;
+import io.github.ryukadev.taczspray.client.ui.Words;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -131,7 +132,7 @@ final class StageGun {
     private String refused(@Nullable Finish finish) {
         return stage.pick() == null && finish == null || next.refused()
                 ? Component.translatable(Texts.TIP_NONE).getString()
-                : Component.translatable(Texts.MISSING, ClientCatalog.lookName(finish != null ? finish.look()
-                        : stage.pick().look())).getString();
+                : Component.translatable(Texts.MISSING, Words.plain(ClientCatalog.lookName(finish != null
+                        ? finish.look() : stage.pick().look()).getString())).getString();
     }
 }

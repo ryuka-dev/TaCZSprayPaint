@@ -8,6 +8,7 @@ import io.github.ryukadev.taczspray.Wallet;
 import io.github.ryukadev.taczspray.client.ui.Asking;
 import io.github.ryukadev.taczspray.client.ui.Texts;
 import io.github.ryukadev.taczspray.client.ui.Wishes;
+import io.github.ryukadev.taczspray.client.ui.Words;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -48,7 +49,7 @@ public final class CanResults {
             case REFUSED -> say(Component.translatable(reply.reason(), args(reply.args())));
             default -> {
                 if (result.asked() instanceof UnlockWire.ExchangePattern e) {
-                    say(Component.translatable("taczspray.unlock.exchanged_pattern", ClientCatalog.lookName(e.look()),
+                    say(Component.translatable("taczspray.unlock.exchanged_pattern", look(e.look()),
                             e.seen(), currency(Wallet.PIGMENT)));
                 } else if (result.asked() instanceof UnlockWire.ExchangeCredits e) {
                     say(Component.translatable("taczspray.unlock.exchanged_credits", e.pigment(),
@@ -75,7 +76,7 @@ public final class CanResults {
 
     /** One pull as a chat line: the finish and its grade, new or one the player had, and what that gave back. */
     static Component line(UnlockWire.Pull p) {
-        Component name = ClientCatalog.lookName(p.look());
+        Component name = look(p.look());
         Component grade = Component.translatable("taczspray.grade." + p.grade());
         return p.fresh() ? Component.translatable("taczspray.message.unlocked", name, grade)
                 : p.pigment() > 0 ? Component.translatable("taczspray.unlock.duplicate_pigment", name, grade,
@@ -92,8 +93,16 @@ public final class CanResults {
                 return t.text();
             }
             return a instanceof UnlockOutcome.Currency c ? currency(c.key())
-                    : ClientCatalog.lookName(((UnlockOutcome.Look) a).look());
+                    : look(((UnlockOutcome.Look) a).look());
         }).toArray();
+    }
+
+    /** A look's name with its owner's colours, on one line. */
+    private static Component look(String look) {
+        Component name = ClientCatalog.lookName(look);
+        String text = name.getString();
+        String line = Words.line(text);
+        return line.equals(text) ? name : Component.literal(line);
     }
 
     /** The owner's name for a currency in the game's language, else ours. */
@@ -101,6 +110,6 @@ public final class CanResults {
         RulesWire.Rules rules = ClientUnlocks.rules();
         String own = rules == null ? null : UnlockRules.nameFor(key.equals(Wallet.CREDITS)
                 ? rules.rules().creditsNames() : rules.rules().pigmentNames(), ClientCatalog.language());
-        return own != null ? Component.literal(own) : Component.translatable("taczspray.currency." + key);
+        return own != null ? Component.literal(Words.line(own)) : Component.translatable("taczspray.currency." + key);
     }
 }
