@@ -419,7 +419,7 @@
   "taczspray.screen.ten.duplicate_nothing": "Duplicat",
   "taczspray.screen.ten.at": "%1$s de %2$s",
   "taczspray.screen.keep": "Conserva l'acabat actual",
-  "taczspray.screen.keep.sure": "Prem de nou per confirmar",
+  "taczspray.screen.keep.sure": "Confirma: cal prémer de nou",
   "taczspray.screen.keep.none": "Es descartaran tots deu acabats",
   "taczspray.screen.tip.painted": "Pintada. La configuració tindrà efecte un cop treta la pintura amb el decapant",
   "taczspray.screen.tip.wait": "S'està carregant",
