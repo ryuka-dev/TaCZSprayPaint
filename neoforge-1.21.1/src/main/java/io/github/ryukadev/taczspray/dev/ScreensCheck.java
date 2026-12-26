@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.dev;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import io.github.ryukadev.taczspray.item.CanLabel;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTable;
@@ -17,6 +18,7 @@ import io.github.ryukadev.taczspray.client.ui.Approved;
 import io.github.ryukadev.taczspray.client.ui.Got;
 import io.github.ryukadev.taczspray.client.ui.Op;
 import io.github.ryukadev.taczspray.client.ui.Rules;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
@@ -34,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -55,7 +58,6 @@ import org.lwjgl.glfw.GLFW;
  */
 public final class ScreensCheck extends ScreenScript {
     public static final String PROPERTY = "taczspray.dev.screens";
-    /** The folder of the pictures ({@code common/src/test/resources/ui}): they do not ship. */
     /** Where the photographs go. */
     private static final String OUT = "taczspray.dev.screens.out";
     private static final int SCALE = 2;
@@ -112,6 +114,15 @@ public final class ScreensCheck extends ScreenScript {
     private static final int DRAWS = 20;
     /** Draws after which the next gives a high grade for sure, with the pictures' rules. */
     private static final int DUE = 89;
+
+    /** A gun and a look on it whose paint is one hue, with nothing that moves over it, to tell from how the gun is lit. */
+    private static final String LIT_GUN = "tacz:ak47";
+    private static final String LIT_LOOK = "hexgrid";
+    /** How bright that paint is in the approved pictures, of 255; and how much another light may make it. */
+    private static final double LIT = 119;
+    private static final double LIT_MARGIN = 0.12;
+    /** Less of it than this, in the screen's own pixels, is no gun in the round. */
+    private static final int LIT_LEAST = 300;
 
     private final Path out = Path.of(System.getProperty(OUT, "screenshots/taczspray-screens"));
     private Map<String, String> gunNames = Map.of();
@@ -306,6 +317,42 @@ public final class ScreensCheck extends ScreenScript {
         checks.check(title + ": its pictures are there", there, there ? "" : "still waited for");
         ticks(2);
         photograph(out.resolve(s.name() + ".png"));
+        if (LIT_LOOK.equals(drawn) && on(() -> LIT_GUN.equals(shown().state().last().gun()))) {
+            lit(title);
+        }
+    }
+
+    /** The gun is lit as in the pictures: from the side it is seen from, and not from behind or above. */
+    private void lit(String title) throws Exception {
+        double[] paint = on(() -> paint((Op.Gun) shown().scene().under().stream().filter(Op.Gun.class::isInstance)
+                .findFirst().orElseThrow()));
+        checks.check(title + ": the gun is as bright as approved", paint[0] >= LIT_LEAST
+                        && Math.abs(paint[1] - LIT) <= LIT * LIT_MARGIN,
+                String.format(Locale.ROOT, "%.0f, approved is %.0f; of %.0f pixels", paint[1], LIT, paint[0]));
+    }
+
+    /** How much there is of the look's hue where the gun is drawn, in the screen's own pixels, and how bright. */
+    private double[] paint(Op.Gun at) {
+        double scale = mc.getWindow().getGuiScale();
+        long n = 0;
+        long sum = 0;
+        try (NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+            int right = Math.min(image.getWidth(), (int) (at.x1() * scale));
+            int bottom = Math.min(image.getHeight(), (int) (at.y1() * scale));
+            for (int y = (int) (at.y0() * scale); y < bottom; y++) {
+                for (int x = (int) (at.x0() * scale); x < right; x++) {
+                    int abgr = image.getPixelRGBA(x, y);
+                    int r = abgr & 0xFF;
+                    int g = abgr >> 8 & 0xFF;
+                    int b = abgr >> 16 & 0xFF;
+                    if (g > 25 && g > 1.6 * r && b > 1.4 * r) {
+                        n++;
+                        sum += Math.max(g, b);
+                    }
+                }
+            }
+        }
+        return new double[]{n / (scale * scale), n == 0 ? 0 : (double) sum / n};
     }
 
     // --- what a draw gave
