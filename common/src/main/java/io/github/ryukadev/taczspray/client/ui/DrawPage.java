@@ -276,10 +276,18 @@ final class DrawPage {
         String pigment = pen.facts.pigmentName();
         String full = pen.say(Texts.CONVERT, pigment, credits);
         String label = Amounts.first(pen, left - 8, full, pen.say(Texts.CONVERT_SHORT, pigment));
+        boolean cut = pen.width(label) > left - 8;
+        if (cut) {
+            int room = left - 8 - pen.width(pen.say(Texts.CONVERT_SHORT, ""));
+            label = pen.say(Texts.CONVERT_SHORT, pen.wrap.fit(pigment, room));
+        }
         boolean on = pen.facts.pigment() > 0 && !ui.asking();
         pen.button(label, x, y, left, 16, on, TRADE);
-        pen.node(TRADE, Node.Group.LEFT, Node.Role.BUTTON, x, y, left, 16).says(full)
-                .off(on ? null : pen.say(ui.asking() ? Texts.WAITING : Texts.NO_PIGMENT, pigment))
+        Pen.Making node = pen.node(TRADE, Node.Group.LEFT, Node.Role.BUTTON, x, y, left, 16).says(full);
+        if (cut) {
+            node.tip(full, Tone.WHITE);
+        }
+        node.off(on ? null : pen.say(ui.asking() ? Texts.WAITING : Texts.NO_PIGMENT, pigment))
                 .add(Act.of(Act.Kind.ASK_CREDITS));
     }
 

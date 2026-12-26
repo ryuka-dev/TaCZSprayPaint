@@ -13,12 +13,9 @@ final class Header {
         int high = Pen.HEADER;
         pen.fill(0, 0, pen.width, high, Tone.BAR);
         pen.fill(0, high, pen.width, high + 1, Tone.LINE);
-        List<Op.Run> money = money(pen, false);
-        if (!pen.narrow && tabs(pen, pen.width(money)) < LEAST_PAD) {
-            money = money(pen, true);
-        }
+        List<Op.Run> money = money(pen);
         int wide = pen.width(money);
-        int pad = Math.max(1, Math.min(10, tabs(pen, wide)));
+        int pad = Math.max(1, Math.min(10, Math.floorDiv(beside(pen) - (pen.narrow ? 0 : wide), 2 * Tab.values().length)));
         float x = 6;
         for (Tab tab : Tab.values()) {
             String label = pen.say(tab.text);
@@ -49,21 +46,35 @@ final class Header {
                 .says(credits, pigment).tip(credits, Tone.WHITE).tip(pigment, Tone.WHITE).add(Act.READ);
     }
 
-    /** What is left beside each tab's name when the balances take so much. */
-    private static int tabs(Pen pen, int money) {
-        int room = pen.width - 6 - (pen.narrow ? 0 : money + 14);
+    /** What the tabs' names leave of their line, for what is on either side of each and for the balances there. */
+    private static int beside(Pen pen) {
+        int room = pen.width - 6 - (pen.narrow ? 0 : 14);
         for (Tab tab : Tab.values()) {
             room -= pen.width(pen.say(tab.text));
         }
-        return Math.floorDiv(room, 6);
+        return room;
     }
 
-    private static List<Op.Run> money(Pen pen, boolean brief) {
-        long credits = pen.facts.credits();
-        long pigment = pen.facts.pigment();
-        return List.of(Pen.run(pen.facts.creditsName() + " ", Tone.SUB),
-                Pen.run(brief ? Amounts.held(credits) : pen.amount(credits), Tone.GOLD),
-                Pen.run("   " + pen.facts.pigmentName() + " ", Tone.SUB),
-                Pen.run(brief ? Amounts.held(pigment) : pen.amount(pigment), Tone.GOLD));
+    /** The two balances: where they do not fit the amounts are written shorter, and then the names, which are the owner's. */
+    private static List<Op.Run> money(Pen pen) {
+        String credits = pen.facts.creditsName();
+        String pigment = pen.facts.pigmentName();
+        List<Op.Run> full = money(credits, pen.amount(pen.facts.credits()), pigment, pen.amount(pen.facts.pigment()));
+        int room = pen.narrow ? pen.width - 2 * Pen.EDGE : beside(pen) - 2 * Tab.values().length * LEAST_PAD;
+        if (pen.width(full) <= room) {
+            return full;
+        }
+        String had = Amounts.held(pen.facts.credits());
+        String left = Amounts.held(pen.facts.pigment());
+        int names = Math.max(0, Math.min(pen.width(credits) + pen.width(pigment),
+                room - pen.width(money("", had, "", left))));
+        // half of it for each, and what one does not need for the other
+        int first = Math.min(pen.width(credits), Math.max(names / 2, names - pen.width(pigment)));
+        return money(pen.wrap.fit(credits, first), had, pen.wrap.fit(pigment, names - first), left);
+    }
+
+    private static List<Op.Run> money(String credits, String had, String pigment, String left) {
+        return List.of(Pen.run(credits + " ", Tone.SUB), Pen.run(had, Tone.GOLD),
+                Pen.run("   " + pigment + " ", Tone.SUB), Pen.run(left, Tone.GOLD));
     }
 }

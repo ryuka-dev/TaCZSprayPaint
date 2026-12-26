@@ -45,7 +45,7 @@ final class Fixture {
     final Facts facts;
     final String page;
 
-    private Fixture(String number, JsonObject json, @Nullable Words words, int width, int height) {
+    private Fixture(String number, JsonObject json, @Nullable Words words, int width, int height, Rules rules) {
         this.number = number;
         this.json = json;
         this.page = json.get("page").getAsString();
@@ -66,19 +66,28 @@ final class Fixture {
                 new UnlockProjection.View(TABLE.get("round").getAsInt(), config, unlocked), config,
                 new UnlockWire.Mine(Map.of(Wallet.CREDITS, p.get("credits").getAsLong(), Wallet.PIGMENT,
                         p.get("pigment").getAsLong()), Map.of("plain", p.get("pity").getAsInt()), unlocked),
-                LOOKS, RULES, words == null ? new Named(lang, json) : words,
+                LOOKS, rules, words == null ? new Named(lang, json) : words,
                 new ArrayList<>(TABLE.getAsJsonObject("types").keySet()), carried,
                 carried.isEmpty() ? null : carried.get(0), painted, false, false);
     }
 
     static Fixture read(String number) {
         JsonObject o = Widths.read(number + ".json");
-        return new Fixture(number, o, null, o.get("width").getAsInt(), o.get("height").getAsInt());
+        return new Fixture(number, o, null, o.get("width").getAsInt(), o.get("height").getAsInt(), RULES);
     }
 
     /** The same state in another language and window. */
     Fixture as(Words words, int width, int height) {
-        return new Fixture(number, json, words, width, height);
+        return new Fixture(number, json, words, width, height, facts.rules());
+    }
+
+    /** The same where the owner calls the currencies so. */
+    Fixture calling(String credits, String pigment) {
+        UnlockRules d = UnlockRules.DEFAULT;
+        return new Fixture(number, json, facts.words(), facts.width(), facts.height(), new Rules(new UnlockRules(
+                d.craftCans(), d.duplicates(), d.price(), d.tenPrice(), d.pity(), d.pigment(), d.creditsExchange(),
+                d.creditsPercent(), d.patternExchange(), d.patternPrices(), Map.of("*", credits), Map.of("*", pigment)),
+                RULES.pools()));
     }
 
     /** Every picture's state in other windows: narrow, the two most common, a wide one. */

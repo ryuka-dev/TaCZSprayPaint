@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.BinaryOperator;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,9 +37,12 @@ class RoomTest {
 
     /** In every language, in the narrowest window and the usual ones. */
     private static void everywhere(String number, BiConsumer<Fixture, String> test) {
-        Fixture f = Fixture.read(number);
+        everywhere(Fixture.read(number), SIZES, test);
+    }
+
+    private static void everywhere(Fixture f, int[][] sizes, BiConsumer<Fixture, String> test) {
         for (Map.Entry<String, Words> words : Languages.words(f).entrySet()) {
-            for (int[] size : SIZES) {
+            for (int[] size : sizes) {
                 test.accept(f.as(words.getValue(), size[0], size[1]), words.getKey() + " " + size[0]);
             }
         }
@@ -98,6 +102,80 @@ class RoomTest {
         });
         assertEquals(List.of(), close);
         assertTrue(scrolled[0] > 0);
+    }
+
+    /** An owner may call the currencies something of up to 32 characters, one word or several. */
+    private static final List<String> LONG_NAMES = List.of("W".repeat(32), "Commemorative Spray Paint Tokens",
+            "\u6F06".repeat(32));
+
+    /** However the currencies are called, their names lie on no tab, and are told in full where they were cut. */
+    @Test
+    void theTabsCanBePressedWhateverTheCurrenciesAreCalled() {
+        List<String> wrong = new ArrayList<>();
+        for (String number : List.of("01", "04", "22")) {
+            for (String name : LONG_NAMES) {
+                for (List<String> names : List.of(List.of(name, name + "!".repeat(32 - name.length())),
+                        List.of(name, "Ink"), List.of("Ink", name))) {
+                    Fixture f = Fixture.read(number).calling(names.get(0), names.get(1));
+                    everywhere(f, new int[][]{{320, 240}, {400, 240}, {427, 240}, {480, 270}}, (g, where) -> {
+                        String at = number + " " + where + " " + names;
+                        Scene s = g.scene();
+                        for (Tab tab : Tab.values()) {
+                            Node n = s.node(tab.node());
+                            for (float x : new float[]{n.x() + 1, n.x() + n.w() / 2, n.right() - 1}) {
+                                if (s.at(x, n.y() + n.h() / 2, 0) != n) {
+                                    wrong.add(at + ": " + tab + " at " + x);
+                                }
+                            }
+                        }
+                        Fits.problems(s, g.facts, g.wrap).stream()
+                                .filter(p -> s.scroll() == null || !cutGrade(g, p)).forEach(p -> wrong.add(at + ": " + p));
+                        for (String of : names) {
+                            assertTrue(s.node("balances").speech().contains(of), at);
+                        }
+                        String tip = tip(s.node("balances"));
+                        assertTrue(tip.contains(names.get(0).replace(" ", "")) && tip.contains(names.get(1).replace(" ", "")),
+                                at + " " + tip);
+                    });
+                }
+            }
+        }
+        assertEquals(List.of(), wrong.stream().map(w -> w.length() > 220 ? w.substring(0, 220) : w).limit(40).toList());
+    }
+
+    /** Whether that is a grade's name cut in the table of chances: where a page scrolls, one may have to give way. */
+    private static boolean cutGrade(Fixture f, String problem) {
+        return IntStream.rangeClosed(1, Finish.GRADES).mapToObj(g -> f.facts.words().say(Texts.grade(g)))
+                .anyMatch(g -> problem.startsWith("cut: ") && problem.endsWith(Wrap.MORE)
+                        && g.startsWith(problem.substring(5, problem.length() - Wrap.MORE.length())));
+    }
+
+    /** The lines beside the pointer as one text without its spaces: they are broken anywhere. */
+    private static String tip(Node n) {
+        StringBuilder out = new StringBuilder();
+        n.tip().forEach(l -> l.forEach(r -> out.append(r.text().replace(" ", ""))));
+        return out.toString();
+    }
+
+    /** What the button that exchanges pigment says fits it, and says so of all of it beside the pointer. */
+    @Test
+    void theExchangeFitsItsButton() {
+        int[] cut = {0};
+        for (String name : LONG_NAMES) {
+            everywhere(Fixture.read("22").calling("Ink", name), SIZES, (f, where) -> {
+                Scene s = f.scene();
+                Node n = s.node(DrawPage.TRADE);
+                String label = says(s, DrawPage.TRADE);
+                assertTrue(Widths.FONT.width(label) <= n.w() - 8, where + " " + label);
+                assertTrue(n.speech().contains(name), where);
+                if (!label.contains(name)) {
+                    cut[0]++;
+                    assertTrue(label.contains(Wrap.MORE), where + " " + label);
+                    assertTrue(tip(n).contains(name.replace(" ", "")), where + " " + tip(n));
+                }
+            });
+        }
+        assertTrue(cut[0] > 0);
     }
 
     /** A grade called something longer than there is room for is cut, not its chances, and is told in full by the mouse. */

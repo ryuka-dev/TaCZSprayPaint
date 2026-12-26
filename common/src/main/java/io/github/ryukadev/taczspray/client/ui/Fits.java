@@ -134,6 +134,8 @@ final class Fits {
         facts.table().looks().keySet().forEach(l -> names.add(words.look(l)));
         facts.table().typeOf().keySet().forEach(g -> names.add(words.gun(g)));
         facts.types().forEach(t -> names.add(words.say(Texts.layer(LookPick.Layer.TYPE), words.type(t))));
+        names.add(facts.creditsName());
+        names.add(facts.pigmentName());
         // a name's second line is cut where it does not fit
         if (names.stream().noneMatch(n -> n.contains(stem) || n.replace(" ", "").contains(stem.replace(" ", "")))) {
             problems.add("cut: " + text);
