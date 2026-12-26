@@ -4,6 +4,8 @@ import com.mojang.datafixers.util.Either;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.LookPicks;
+import io.github.ryukadev.taczspray.Mode;
+import io.github.ryukadev.taczspray.ResultLine;
 import io.github.ryukadev.taczspray.TenPull;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -22,7 +24,6 @@ import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 import javax.annotation.Nullable;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * How a finish is named: in the reveal and as two lines in a painted gun's tooltip. On a server that does not show wear
@@ -42,23 +43,31 @@ public final class FinishText {
     }
 
     public static String wear(double wear) {
-        return String.format(Locale.ROOT, "%.6f", wear);
+        return ResultLine.wear(wear);
     }
 
     /** The finish on the gun, none for one called as this client's own are: such a gun is drawn without it. */
     @Nullable
-    private static Finish shownOn(ItemStack gun) {
+    static Finish shownOn(ItemStack gun) {
         Finish on = FinishTag.of(gun);
         return on == null || LookPicks.isOwn(on.id()) ? null : on;
     }
 
-    /** Under the gun's name: the finish's name in its grade's colour and the grade; then the band and the wear. */
+    /**
+     * Under the gun's name: the finish's name in its grade's colour and the grade; then the band and the wear. In unlock
+     * mode what {@link UnlockTips} says instead.
+     */
     @SubscribeEvent
     public static void tooltip(ItemTooltipEvent event) {
         if (TenPull.of(event.getItemStack()) != null) {
             List<Component> lines = event.getToolTip();
             lines.add(Math.min(1, lines.size()), Component.translatable("taczspray.tooltip.pending", TenPull.SIZE)
                     .withStyle(ChatFormatting.GOLD));
+        }
+        if (ClientCatalog.mode() == Mode.UNLOCK) {
+            List<Component> lines = event.getToolTip();
+            lines.addAll(Math.min(1, lines.size()), UnlockTips.gun(event.getItemStack()));
+            return;
         }
         Finish finish = shownOn(event.getItemStack());
         if (finish == null) {
@@ -80,7 +89,8 @@ public final class FinishText {
     /** Under the band and wear line, the wear bar (a tooltip can only draw such a part at this later stage). */
     @SubscribeEvent
     public static void wearBar(RenderTooltipEvent.GatherComponents event) {
-        Finish finish = ClientCatalog.wear().shown() ? shownOn(event.getItemStack()) : null;
+        Finish finish = ClientCatalog.wear().shown() && ClientCatalog.mode() == Mode.SPRAY
+                ? shownOn(event.getItemStack()) : null;
         if (finish == null) {
             return;
         }

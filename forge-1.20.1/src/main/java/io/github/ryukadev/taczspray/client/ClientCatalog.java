@@ -11,6 +11,7 @@ import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.ShippedPaintings;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.WearDisplay;
+import io.github.ryukadev.taczspray.client.ui.ScreenCounts;
 import io.github.ryukadev.taczspray.net.CatalogMessage;
 import io.github.ryukadev.taczspray.net.CustomLookMessage;
 import io.github.ryukadev.taczspray.net.PicturePartMessage;
@@ -26,8 +27,10 @@ import net.minecraftforge.fml.common.Mod;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -44,6 +47,8 @@ public final class ClientCatalog {
     private static volatile Map<String, Map<String, String>> series = Map.of();
     private static final LookInbox inbox = new LookInbox();
     private static volatile double[] bands = Finish.defaultBandUppers();
+    /** Whether the server has sent its catalog: until then the mode here is a guess. */
+    private static volatile boolean known;
     private static volatile Mode mode = Mode.SPRAY;
     private static volatile WearDisplay wear = WearDisplay.SHOWN;
     private static final Map<String, CustomLook> custom = new HashMap<>();
@@ -54,20 +59,26 @@ public final class ClientCatalog {
     private static final Map<String, ResourceLocation[]> icons = new HashMap<>();
     /** Those of the mod's own painted finishes, made when first shown; they outlast a server. */
     private static final Map<String, ResourceLocation[]> shippedIcons = new HashMap<>();
+    /** Those of them that were asked for an icon and have none. */
+    private static final Set<String> without = new HashSet<>();
     private static final AtomicBoolean READ_AHEAD = new AtomicBoolean();
 
     private ClientCatalog() {
     }
 
     public static void accept(CatalogMessage message) {
+        known = true;
         series = message.series();
         bands = message.bands();
         mode = message.mode();
         wear = message.wear();
         if (mode == Mode.SPRAY) {
             ClientUnlocks.sprayMode();
+        } else {
+            ScreensAhead.begin();
         }
-        ClientUnlocks.table(message.table());
+        // a server in spray mode has no rules of unlock mode, whatever it sent
+        ClientUnlocks.catalog(message.table(), mode == Mode.UNLOCK ? message.rules() : new byte[0]);
         inbox.list(message.custom());
         // one still listed stays as it was until the server sends it again
         List.copyOf(custom.keySet()).stream().filter(look -> !inbox.lists(look)).forEach(ClientCatalog::drop);
@@ -192,6 +203,17 @@ public final class ClientCatalog {
     /** Left the server (or the world): nothing it sent is kept for the next one. */
     @SubscribeEvent
     public static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        forget();
+    }
+
+    /** Before anything the server sends: behind a proxy, this may be another server than the last, never left. */
+    @SubscribeEvent
+    public static void loggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        forget();
+    }
+
+    private static void forget() {
+        known = false;
         series = Map.of();
         inbox.clear();
         bands = Finish.defaultBandUppers();
@@ -205,7 +227,12 @@ public final class ClientCatalog {
         FinishTextures.instance().forgetSoon();
     }
 
-    /** The mode of the world the player is in (spray when the server has not said). */
+    /** Whether the server has said what it has and which mode it is in. */
+    public static boolean known() {
+        return known;
+    }
+
+    /** The mode of the world the player is in (spray when the server has not said: {@link #known}). */
     public static Mode mode() {
         return mode;
     }
@@ -285,7 +312,27 @@ public final class ClientCatalog {
         return new Preview(null, null, pattern, known.picture() != null);
     }
 
-    private static String language() {
+    /**
+     * {@link #preview} of one of the mod's own painted finishes, for a screen that shows many: its textures are made
+     * within what a frame may make ({@link ScreenCounts#take}), and its folder is never read here. Null until it can be
+     * shown.
+     */
+    @Nullable
+    static Preview painted(String look) {
+        if (!shippedIcons.containsKey(look) && !shipped.containsKey(look)) {
+            ShippedPaintings all = Paintings.shipped();
+            if (without.contains(look) && !all.read(look) || !ScreenCounts.take()) {
+                return null;
+            }
+            if (!without.contains(look) && all.icon(look).isEmpty()) {
+                without.add(look);
+                return null;
+            }
+        }
+        return preview("", look);
+    }
+
+    static String language() {
         return Minecraft.getInstance().getLanguageManager().getSelected();
     }
 }

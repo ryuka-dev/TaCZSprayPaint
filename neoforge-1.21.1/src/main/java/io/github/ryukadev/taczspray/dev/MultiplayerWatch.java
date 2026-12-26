@@ -4,10 +4,16 @@ import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.Picture;
+import io.github.ryukadev.taczspray.RulesWire;
 import io.github.ryukadev.taczspray.TaczSpray;
+import io.github.ryukadev.taczspray.UnlockPool;
+import io.github.ryukadev.taczspray.UnlockPools;
+import io.github.ryukadev.taczspray.UnlockWire;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
+import io.github.ryukadev.taczspray.client.ClientUnlocks;
 import io.github.ryukadev.taczspray.client.PickScreen;
 import io.github.ryukadev.taczspray.client.RevealScreen;
+import io.github.ryukadev.taczspray.client.UnlockResultScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.world.entity.player.Player;
@@ -24,13 +30,16 @@ import java.util.zip.CRC32;
  * Development check for a client on a server running {@link MultiplayerCheck}, off unless the client is started with
  * {@code -Dtaczspray.mpwatch=true}. Logs every change it sees in what the players near it hold in the main hand (the
  * finish as this client reads it from the gun) and when the reveal opens, screenshots each a moment later, and quits
- * when the server says the check is done (or after five minutes). Not part of the mod's behaviour.
+ * when the server says the check is done (or after eight minutes). In the unlock check it also notes, from when the
+ * server says to start, every finish each gun it draws on a player (or on the ground) is drawn with, and logs them when
+ * asked, notes what the server says a can gave, asks for draws as told, and comes back once when it is sent away. Not
+ * part of the mod's behaviour.
  */
 public final class MultiplayerWatch {
     public static final String PROPERTY = "taczspray.mpwatch";
     private static final int SHOT_DELAY = 40;
     private static final int REVEAL_SHOT_DELAY = 140;
-    private static final int GIVE_UP = 20 * 60 * 5;
+    private static final int GIVE_UP = 20 * 60 * 8;
 
     private final Map<String, String> held = new HashMap<>();
     private int ticks;
@@ -40,7 +49,20 @@ public final class MultiplayerWatch {
     private String shotName;
     private boolean revealSeen;
     private int closeRevealAt = -1;
+    /** Ticks since what a can gave was told. */
+    private int resultTicks;
     private int quitAt = -1;
+    /** Asked to choose in the unlock check: this is the player the server sends away. They come back, once. */
+    private boolean unlockAsked;
+    @javax.annotation.Nullable
+    private net.minecraft.client.multiplayer.ServerData server;
+    private int returnAt = -1;
+    private boolean returned;
+    /** The draws the server asked for that are not answered yet: how each was to be made, by its number. */
+    private final Map<Integer, String> spent = new java.util.TreeMap<>();
+    /** Every finish drawn on each player (by name, or the ground), by gun, since the server said to start. */
+    private final Map<String, Map<String, java.util.Set<String>>> drew = new HashMap<>();
+    private boolean recording;
 
     private MultiplayerWatch() {
     }
@@ -53,9 +75,135 @@ public final class MultiplayerWatch {
         MultiplayerWatch watch = new MultiplayerWatch();
         NeoForge.EVENT_BUS.addListener(watch::tick);
         NeoForge.EVENT_BUS.addListener(watch::chat);
+        io.github.ryukadev.taczspray.client.GunTextures.watch(watch.new Drew());
+        // the server says to one player's client alone what a can gave, after that player's own data has it
+        ClientUnlocks.watchCans(result -> {
+            UnlockWire.Mine mine = ClientUnlocks.projection().mine();
+            TaczSpray.LOG.info("[mp] client: can {} known={}", result.pulls().stream()
+                            .map(p -> p.look() + (p.fresh() ? " new" : " had"))
+                            .collect(java.util.stream.Collectors.joining(";")),
+                    mine != null && result.pulls().stream().allMatch(p -> mine.unlocked().contains(p.look())));
+        });
+    }
+
+    /** Asks for a draw as the screen would, the way the server's line says. */
+    private void spend(String how) {
+        RulesWire.Rules rules = ClientUnlocks.rules();
+        UnlockPools.Entry plain = rules == null ? null : rules.pools().plain();
+        if (plain == null || plain.prices() == null) {
+            TaczSpray.LOG.info("[mp] client: spend {}: no prices reached this client", how);
+            return;
+        }
+        long price = plain.prices().price() + (how.equals(MultiplayerUnlockCheck.WRONG) ? 1 : 0);
+        java.util.function.IntFunction<UnlockWire.Request> draw =
+                n -> new UnlockWire.Draw(n, false, UnlockPool.PLAIN, price);
+        // the lost one is waited for like any other and never leaves this client: no answer can come to it
+        boolean asked = how.equals(MultiplayerUnlockCheck.LOST)
+                ? ClientUnlocks.asking().ask(draw.apply(ClientUnlocks.nextNonce()), 0, bytes -> { })
+                : ClientUnlocks.spend(draw);
+        if (asked) {
+            spent.put(ClientUnlocks.asking().waiting().nonce(), how);
+        }
+        server = Minecraft.getInstance().getCurrentServer();
+        TaczSpray.LOG.info("[mp] client: spend {} at {}: asked={}", how, price, asked);
+    }
+
+    private void answers() {
+        spent.entrySet().removeIf(e -> {
+            UnlockWire.Reply r = ClientUnlocks.replied(e.getKey());
+            if (r != null) {
+                TaczSpray.LOG.info("[mp] client: spent {}: {} {} waiting={}", e.getValue(), r.status(),
+                        r.reason().isEmpty() ? "-" : r.reason(), ClientUnlocks.asking().waiting() != null);
+            }
+            return r != null;
+        });
+    }
+
+    /** Sent away by the server: back on after a while, the first time. */
+    private void away(Minecraft mc) {
+        if (returnAt < 0 && !returned && server != null) {
+            TaczSpray.LOG.info("[mp] client: sent away with {} unanswered, waiting={}", spent.values(),
+                    ClientUnlocks.asking().waiting() != null);
+            spent.clear();
+            // the other client's views are asked about meanwhile
+            returnAt = ticks + 160;
+        } else if (ticks == returnAt) {
+            returned = true;
+            TaczSpray.LOG.info("[mp] client: going back to {}", server.ip);
+            net.minecraft.client.gui.screens.ConnectScreen.startConnecting(
+                    new net.minecraft.client.gui.screens.TitleScreen(), mc,
+                    net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(server.ip), server, false,
+                    null);
+        }
+    }
+
+    /** Notes the finish each gun drawn on a player, or on the ground, was drawn with. */
+    private final class Drew implements io.github.ryukadev.taczspray.client.GunTextures.Watch {
+        @Override
+        public void entered(net.minecraft.world.item.ItemStack gun, io.github.ryukadev.taczspray.client.Holder holder,
+                            @javax.annotation.Nullable Finish finish, boolean firstPerson) {
+            Minecraft mc = Minecraft.getInstance();
+            String who = null;
+            if (firstPerson) {
+                who = mc.player == null ? null : mc.player.getGameProfile().getName();
+            } else if (io.github.ryukadev.taczspray.client.HeldGuns.seatOn() instanceof Player p) {
+                who = p.getGameProfile().getName();
+            } else if (io.github.ryukadev.taczspray.client.HeldGuns.seatOn() == null
+                    && io.github.ryukadev.taczspray.client.HeldGuns.seatContext()
+                    == net.minecraft.world.item.ItemDisplayContext.GROUND) {
+                who = MultiplayerUnlockCheck.GROUND;
+            }
+            String id = who == null || !recording ? null : io.github.ryukadev.taczspray.FinishTables.gunId(gun);
+            if (id != null) {
+                drew.computeIfAbsent(who, k -> new java.util.TreeMap<>())
+                        .computeIfAbsent(id, k -> new java.util.TreeSet<>()).add(finish == null ? "none" : finish.id());
+            }
+        }
+
+        @Override
+        public void exited(boolean finish, boolean beyondLimit, io.github.ryukadev.taczspray.client.GunTextures.Mesh mesh,
+                           int ours, int own) {
+        }
     }
 
     private void chat(ClientChatReceivedEvent event) {
+        String said = event.getMessage().getString();
+        if (said.startsWith(MultiplayerUnlockCheck.ASK)) {
+            // unlock mode: the server asks this player to choose a look for every gun, as the screen would
+            String look = said.substring(MultiplayerUnlockCheck.ASK.length()).trim();
+            ClientUnlocks.wishes().choose(UnlockWire.Layer.DEFAULT, null,
+                    new io.github.ryukadev.taczspray.UnlockRecord.Look(look));
+            TaczSpray.LOG.info("[mp] client: asked for {} for every gun", look);
+            unlockAsked = true;
+            return;
+        }
+        if (said.startsWith(MultiplayerUnlockCheck.SPEND)) {
+            spend(said.substring(MultiplayerUnlockCheck.SPEND.length()).trim());
+            return;
+        }
+        if (said.equals(MultiplayerUnlockCheck.RECORD)) {
+            drew.clear();
+            recording = true;
+            return;
+        }
+        if (said.startsWith(MultiplayerUnlockCheck.HOLDERS)) {
+            // every finish this client drew each gun on that player (or the ground) with since it was told to start
+            String[] asked = said.substring(MultiplayerUnlockCheck.HOLDERS.length()).trim().split(" ");
+            Map<String, java.util.Set<String>> seen = drew.getOrDefault(asked[1], Map.of());
+            TaczSpray.LOG.info("[mp] client: holders {} {} {}", asked[0], asked[1], seen.isEmpty() ? "-"
+                    : seen.entrySet().stream().map(e -> e.getKey() + "=" + String.join("|", e.getValue()))
+                    .collect(java.util.stream.Collectors.joining(";")));
+            drew.clear();
+            recording = false;
+            return;
+        }
+        if (said.startsWith(MultiplayerUnlockCheck.DIGEST)) {
+            io.github.ryukadev.taczspray.UnlockProjection p = ClientUnlocks.projection();
+            TaczSpray.LOG.info("[mp] client: digest {} {} of {} players, table of {} looks",
+                    said.substring(MultiplayerUnlockCheck.DIGEST.length()).trim(), p.digest(), p.views().size(),
+                    ClientUnlocks.gunsOfLook().size());
+            return;
+        }
         if (quitAt < 0 && event.getMessage().getString().contains(MultiplayerCheck.DONE)) {
             TaczSpray.LOG.info("[mp] client: the server says done; series metal is called \"{}\", {} \"{}\"",
                     ClientCatalog.seriesName("metal"), MultiplayerCheck.LOOK,
@@ -125,8 +273,12 @@ public final class MultiplayerWatch {
             return;
         }
         if (mc.player == null || mc.level == null) {
+            if (unlockAsked && quitAt < 0) {
+                away(mc);
+            }
             return;
         }
+        answers();
         String me = mc.player.getGameProfile().getName();
         if (!revealSeen && mc.screen instanceof RevealScreen) {
             revealSeen = true;
@@ -136,6 +288,12 @@ public final class MultiplayerWatch {
         }
         if (ticks == closeRevealAt && mc.screen instanceof RevealScreen) {
             mc.setScreen(null);
+        }
+        // in unlock mode a can has another screen; it would lie over all that is photographed later
+        if (mc.screen instanceof UnlockResultScreen given && given.state() != null && ++resultTicks > REVEAL_SHOT_DELAY) {
+            resultTicks = 0;
+            mc.setScreen(null);
+            TaczSpray.LOG.info("[mp] client {}: what was given closed", me);
         }
         // a ten-pull: turn the ten over, keep the second
         if (pickAt < 0 && mc.screen instanceof PickScreen) {

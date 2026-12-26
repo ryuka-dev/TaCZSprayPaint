@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -430,8 +431,9 @@ public final class UnlockStore {
     }
 
     /**
-     * Tells a player joining what changed since they last played (the mode, the prices) and keeps what they saw. Not
-     * when the record is read-only this run: it could not keep that they were told, and they would be told each time.
+     * Tells a player joining where finishes are set, the first time, or what changed since they last played (the mode,
+     * the prices), and keeps what they saw. Not when the record is read-only this run: it could not keep that they were
+     * told, and they would be told each time.
      */
     private static void hint(ServerPlayer player, @Nullable Slot slot, Mode mode, String prices) {
         if (slot == null || !slot.writable) {
@@ -444,7 +446,9 @@ public final class UnlockStore {
             return result.record();
         });
         if (hint[0] != JoinHints.Hint.NONE) {
-            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(hint[0].key()));
+            player.sendSystemMessage(hint[0] == JoinHints.Hint.FIRST
+                    ? Component.translatable(hint[0].key(), Component.keybind(JoinHints.FINISHES_KEY))
+                    : Component.translatable(hint[0].key()));
         }
     }
 

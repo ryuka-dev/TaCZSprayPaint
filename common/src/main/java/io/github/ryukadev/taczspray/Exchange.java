@@ -14,6 +14,8 @@ public final class Exchange {
     public enum Refusal {
         /** The owner turned this exchange off. */
         OFF,
+        /** It gives or takes something else now than the player was shown. */
+        PRICE_CHANGED,
         /** Not that much pigment. */
         PIGMENT,
         /** The pattern is not in a pool that can be chosen from, or its grade cannot be chosen. */
@@ -29,7 +31,9 @@ public final class Exchange {
     public sealed interface Result permits Done, Refused {
     }
 
-    public record Done(UnlockRecord record, long pigment, long credits) implements Result {
+    /** @param applied what the pattern unlocked was put on (nothing when pigment became credits) */
+    public record Done(UnlockRecord record, long pigment, long credits, UnlockDraw.Applied applied)
+            implements Result {
     }
 
     public record Refused(Refusal why) implements Result {
@@ -45,36 +49,41 @@ public final class Exchange {
         return exact.min(BigInteger.valueOf(UnlockRecord.MOST)).longValueExact();
     }
 
-    public static Result toCredits(UnlockRecord r, UnlockRules rules, long pigment) {
+    /** @param seen the credits the player was shown it gives, or {@link UnlockDraw#UNSEEN} */
+    public static Result toCredits(UnlockRecord r, UnlockRules rules, long pigment, long seen) {
         if (!rules.creditsExchange() || rules.creditsPercent() == 0) {
             return new Refused(Refusal.OFF);
         }
         if (pigment <= 0) {
             return new Refused(Refusal.NOTHING);
         }
+        long credits = creditsFor(rules, pigment);
+        if (seen != UnlockDraw.UNSEEN && seen != credits) {
+            return new Refused(Refusal.PRICE_CHANGED);
+        }
         if (pigment > r.balance(Wallet.PIGMENT)) {
             return new Refused(Refusal.PIGMENT);
         }
-        long credits = creditsFor(rules, pigment);
         if (credits == 0) {
             // too little for one credit: nothing taken for nothing
             return new Refused(Refusal.NOTHING);
         }
         UnlockRecord paid = Wallet.take(r, Wallet.PIGMENT, pigment);
-        return new Done(Wallet.add(paid, Wallet.CREDITS, credits), pigment, credits);
+        return new Done(Wallet.add(paid, Wallet.CREDITS, credits), pigment, credits, UnlockDraw.Applied.NONE);
     }
 
     /**
-     * @param pool a pool patterns may be chosen from: the plain pool, or a series whose file allows it (the caller
-     *             decides which)
+     * A look for its grade's price in the pool it can be had from ({@link UnlockPools#choosableFrom}).
+     *
+     * @param seen  the pigment the player was shown it takes, or {@link UnlockDraw#UNSEEN}
      */
-    public static Result toPattern(UnlockRecord r, UnlockRules rules, UnlockPool pool, String look) {
+    public static Result toPattern(UnlockRecord r, UnlockRules rules, UnlockPools pools, String look, long seen) {
         if (!rules.patternExchange()) {
             return new Refused(Refusal.OFF);
         }
-        int grade = pool.gradeOf(look);
-        long price = rules.patternPrice(grade);
-        if (grade == 0 || price <= 0) {
+        UnlockPools.Choosable from = pools.choosableFrom(look);
+        long price = from == null ? 0 : rules.patternPrice(from.grade());
+        if (price <= 0) {
             return new Refused(Refusal.NOT_CHOOSABLE);
         }
         if (r.has(look)) {
@@ -83,10 +92,15 @@ public final class Exchange {
         if (r.unlocked().size() >= UnlockRecord.MAX_UNLOCKED) {
             return new Refused(Refusal.FULL);
         }
+        if (seen != UnlockDraw.UNSEEN && seen != price) {
+            return new Refused(Refusal.PRICE_CHANGED);
+        }
         UnlockRecord paid = Wallet.take(r, Wallet.PIGMENT, price);
         if (paid == null) {
             return new Refused(Refusal.PIGMENT);
         }
-        return new Done(UnlockDraw.place(paid.unlock(look), look, pool), price, 0);
+        UnlockRecord unlocked = paid.unlock(look);
+        UnlockRecord placed = UnlockDraw.place(unlocked, look, pools);
+        return new Done(placed, price, 0, UnlockDraw.applied(unlocked, placed));
     }
 }

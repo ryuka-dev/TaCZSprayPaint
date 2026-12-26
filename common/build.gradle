@@ -30,6 +30,11 @@ tasks.named('test', Test).configure {
         // against the default gun packs, which are not in the repository: parityTest
         excludeTags 'parity', 'corpus', 'census'
     }
+    // LangTest looks for the texts the loaders' code asks for
+    ['forge-1.20.1', 'neoforge-1.21.1'].each {
+        inputs.dir(rootProject.file("$it/src/main/java")).withPathSensitivity(PathSensitivity.RELATIVE)
+                .withPropertyName("sourcesOf_$it")
+    }
 }
 
 // The region generator's port against the generator the shipped regions were made with, on the default gun packs

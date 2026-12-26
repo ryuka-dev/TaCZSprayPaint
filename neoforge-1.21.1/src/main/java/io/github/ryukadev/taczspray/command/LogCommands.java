@@ -10,6 +10,7 @@ import io.github.ryukadev.taczspray.DrawLog;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.Settings;
 import io.github.ryukadev.taczspray.UnlockStore;
+import io.github.ryukadev.taczspray.Wallet;
 import io.github.ryukadev.taczspray.drawlog.DrawLogFormat;
 import io.github.ryukadev.taczspray.drawlog.DrawLogJudge.Status;
 import io.github.ryukadev.taczspray.drawlog.DrawLogQueries;
@@ -250,24 +251,29 @@ final class LogCommands {
         if (kind == null) {
             return Component.literal(row.get(DrawLogFormat.KIND));
         }
+        Component credits = UnlockCommands.currency(Wallet.CREDITS, language);
+        Component pigment = UnlockCommands.currency(Wallet.PIGMENT, language);
         return switch (kind) {
             case DRAW -> Component.translatable(row.flag(DrawLogFormat.NEW) ? "taczspray.log.draw_new"
-                    : "taczspray.log.draw", pay(row), look(look, language), grade(row.get(DrawLogFormat.GRADE)));
+                    : "taczspray.log.draw", pay(row, pigment), look(look, language),
+                    grade(row.get(DrawLogFormat.GRADE)));
             case EXCHANGE -> look.isEmpty()
-                    ? Component.translatable("taczspray.log.exchange_credits",
-                    -row.number(DrawLogFormat.PIGMENT, 0), row.number(DrawLogFormat.CREDITS, 0))
-                    : Component.translatable("taczspray.log.exchange_pattern",
-                    -row.number(DrawLogFormat.PIGMENT, 0), look(look, language));
-            case REFUND -> Component.translatable("taczspray.log.refund", row.number(DrawLogFormat.PIGMENT, 0));
-            case BALANCE -> Component.translatable("taczspray.log.balance", signed(row, DrawLogFormat.CREDITS),
-                    signed(row, DrawLogFormat.PIGMENT));
+                    ? Component.translatable("taczspray.log.exchange_to_credits",
+                    -row.number(DrawLogFormat.PIGMENT, 0), pigment, row.number(DrawLogFormat.CREDITS, 0), credits)
+                    : Component.translatable("taczspray.log.exchange_to_pattern",
+                    -row.number(DrawLogFormat.PIGMENT, 0), pigment, look(look, language));
+            case REFUND -> Component.translatable("taczspray.log.refunded", row.number(DrawLogFormat.PIGMENT, 0),
+                    pigment);
+            case BALANCE -> Component.translatable("taczspray.log.balance_change", signed(row, DrawLogFormat.CREDITS),
+                    credits, signed(row, DrawLogFormat.PIGMENT), pigment);
             case UNLOCK -> look.equals("*")
                     ? Component.translatable("taczspray.log.unlock_many", count(row.get(DrawLogFormat.NOTE)))
                     : Component.translatable("taczspray.log.unlock", look(look, language));
             case LOCK -> Component.translatable("taczspray.log.lock", look(look, language));
-            case DEPOSIT -> Component.translatable("taczspray.log.deposit", row.get(DrawLogFormat.POOL),
-                    row.number(DrawLogFormat.CREDITS, 0));
-            case PICK -> Component.translatable("taczspray.log.pick", look(look, language),
+            case DEPOSIT -> Component.translatable("taczspray.log.deposited", row.get(DrawLogFormat.POOL),
+                    row.number(DrawLogFormat.CREDITS, 0), credits);
+            case PICK -> look.isEmpty() ? Component.translatable("taczspray.log.kept")
+                    : Component.translatable("taczspray.log.pick", look(look, language),
                     grade(row.get(DrawLogFormat.GRADE)));
             case STRIP -> {
                 String[] was = row.get(DrawLogFormat.REPLACED).split(":");
@@ -279,10 +285,15 @@ final class LogCommands {
         };
     }
 
-    private static Component pay(Row row) {
+    private static Component pay(Row row, Component pigment) {
         Payment p = row.pay();
-        return p == null ? Component.literal(row.get(DrawLogFormat.PAY))
-                : Component.translatable("taczspray.log.pay." + p.code());
+        return p == null ? Component.literal(row.get(DrawLogFormat.PAY)) : pay(p.code(), pigment);
+    }
+
+    /** A payment by its word in the log; an exchange by what is exchanged, as the owner calls it. */
+    private static Component pay(String code, Component pigment) {
+        return code.equals(Payment.PIGMENT.code()) ? Component.translatable("taczspray.log.pay.exchange", pigment)
+                : Component.translatable("taczspray.log.pay." + code);
     }
 
     private static Component look(String look, String language) {
@@ -311,6 +322,9 @@ final class LogCommands {
         }
         Tally k = r.kept();
         Tally b = r.back();
+        String language = language(source);
+        Component credits = UnlockCommands.currency(Wallet.CREDITS, language);
+        Component pigment = UnlockCommands.currency(Wallet.PIGMENT, language);
         source.sendSystemMessage(Component.translatable("taczspray.log.stats.head", r.from().toString(), days));
         MutableComponent paid = Component.empty();
         boolean first = true;
@@ -322,7 +336,7 @@ final class LogCommands {
                 paid.append(", ");
             }
             first = false;
-            paid.append(Component.translatable("taczspray.log.pay." + e.getKey())).append(" " + e.getValue());
+            paid.append(pay(e.getKey(), pigment)).append(" " + e.getValue());
         }
         source.sendSystemMessage(Component.translatable("taczspray.log.stats.payments", k.paymentCount(), paid));
         if (k.free > 0) {
@@ -336,13 +350,13 @@ final class LogCommands {
             grades.append(Component.translatable("taczspray.grade." + g)).append(" " + k.grades[g]);
         }
         source.sendSystemMessage(Component.translatable("taczspray.log.stats.grades", grades, k.pity, k.fresh));
-        source.sendSystemMessage(Component.translatable("taczspray.log.stats.credits", k.creditsSpent,
-                k.creditsDeposited, k.creditsExchanged, k.creditsAdded, k.creditsTaken));
-        source.sendSystemMessage(Component.translatable("taczspray.log.stats.pigment", k.pigmentRefunded,
-                k.pigmentSpent, k.pigmentAdded, k.pigmentTaken));
+        source.sendSystemMessage(Component.translatable("taczspray.log.stats.credits_total", credits, pigment,
+                k.creditsSpent, k.creditsDeposited, k.creditsExchanged, k.creditsAdded, k.creditsTaken));
+        source.sendSystemMessage(Component.translatable("taczspray.log.stats.pigment_total", pigment,
+                k.pigmentRefunded, k.pigmentSpent, k.pigmentAdded, k.pigmentTaken));
         long back = r.payments().getOrDefault(Status.VOID, 0L) + r.payments().getOrDefault(Status.DROPPED, 0L);
-        source.sendSystemMessage(Component.translatable("taczspray.log.stats.back", back, b.creditsSpent,
-                b.pigmentRefunded).withStyle(back > 0 ? ChatFormatting.RED : ChatFormatting.GRAY));
+        source.sendSystemMessage(Component.translatable("taczspray.log.stats.back_total", back, b.creditsSpent,
+                credits, b.pigmentRefunded, pigment).withStyle(back > 0 ? ChatFormatting.RED : ChatFormatting.GRAY));
         source.sendSystemMessage(Component.translatable("taczspray.log.stats.open",
                 r.payments().getOrDefault(Status.UNCHECKED, 0L), r.payments().getOrDefault(Status.PENDING, 0L))
                 .withStyle(ChatFormatting.GRAY));

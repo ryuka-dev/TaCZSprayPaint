@@ -76,7 +76,8 @@ class UnlockSyncTest {
     @Test
     void everyMessageComesBackAsItWent() {
         UnlockWire.Config c = new UnlockWire.Config(List.of(pattern), Map.of("tacz:ak47",
-                new UnlockRecord.Look(pattern), "tacz:m4a1", UnlockRecord.Random.UNLOCKED),
+                new UnlockRecord.Look(pattern), "tacz:m4a1", UnlockRecord.Random.UNLOCKED,
+                "tacz:deagle", UnlockRecord.Plain.PLAIN),
                 Map.of("rifle", UnlockRecord.Random.FAVORITES), new UnlockRecord.Look(pattern));
         UnlockWire.Looks looks = new UnlockWire.Looks(true, List.of(
                 new UnlockWire.Entry(ME, false, 7, c, List.of(pattern, painted)),
@@ -90,18 +91,90 @@ class UnlockSyncTest {
                 new UnlockWire.Choose(1, UnlockWire.Layer.GUN, "tacz:ak47", new UnlockRecord.Look(pattern)),
                 new UnlockWire.Choose(2, UnlockWire.Layer.TYPE, "rifle", null),
                 new UnlockWire.Choose(3, UnlockWire.Layer.DEFAULT, null, UnlockRecord.Random.UNLOCKED),
+                new UnlockWire.Choose(3, UnlockWire.Layer.GUN, "tacz:ak47", UnlockRecord.Plain.PLAIN),
+                new UnlockWire.Choose(3, UnlockWire.Layer.TYPE, "rifle", UnlockRecord.Plain.PLAIN),
                 new UnlockWire.Favorites(4, List.of(pattern, painted)), new UnlockWire.Reroll(Integer.MAX_VALUE),
-                new UnlockWire.ExchangeCredits(6, 12), new UnlockWire.ExchangePattern(7, pattern),
-                new UnlockWire.Draw(8, true, null), new UnlockWire.Draw(9, false, "minerals"));
+                new UnlockWire.ExchangeCredits(6, 12, 0), new UnlockWire.ExchangeCredits(6, 1, UnlockRecord.MOST),
+                new UnlockWire.ExchangePattern(7, pattern, 150), new UnlockWire.Draw(8, true, "plain", 1000),
+                new UnlockWire.Draw(9, false, "series.minerals", 7),
+                new UnlockWire.Draw(10, false, UnlockPool.seriesKey("s".repeat(64)), 0));
         for (UnlockWire.Request q : requests) {
             assertEquals(q, UnlockWire.decodeRequest(UnlockWire.encode(q)));
         }
         UnlockWire.Reply reply = new UnlockWire.Reply(5, UnlockWire.Status.DONE, "taczspray.x", List.of(
                 new UnlockOutcome.Num(12), new UnlockOutcome.Num(-3), new UnlockOutcome.Text("a b"),
                 new UnlockOutcome.Currency("credits")),
-                List.of(new UnlockWire.Pull(pattern, 3, true, 0), new UnlockWire.Pull(painted, 5, false, 100)));
+                List.of(new UnlockWire.Pull(pattern, 3, true, false, UnlockDraw.Applied.EVERY_GUN, 0),
+                        new UnlockWire.Pull(painted, 5, false, true, UnlockDraw.Applied.NONE, 100)));
         assertEquals(reply, UnlockWire.decodeReply(UnlockWire.encode(reply)));
+        for (String pool : List.of("", "plain", UnlockPool.seriesKey("s".repeat(64)))) {
+            UnlockWire.CanResult can = new UnlockWire.CanResult(pool, List.of(
+                    new UnlockWire.Pull(painted, 5, true, true, UnlockDraw.Applied.ITS_GUN, 0)));
+            assertEquals(can, UnlockWire.decodeCanResult(UnlockWire.encode(can)));
+        }
         assertEquals(facts.table(), UnlockWire.decodeTable(UnlockWire.encodeTable(facts.table())));
+    }
+
+    /** What the server would refuse to read is not sent: it would not be answered, and the asker would wait. */
+    @Test
+    void aRequestTheServerWouldNotReadIsNotMade() {
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.Draw(1, false, "Plain", 1));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.Draw(1, false, "", 1));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.Draw(1, false, "plain", UnlockDraw.UNSEEN));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.ExchangeCredits(1, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.ExchangeCredits(1, 1, -1));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.ExchangePattern(1, "Walnut", 1));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.ExchangePattern(1, "walnut",
+                UnlockRecord.MOST + 1));
+    }
+
+    /** A type's or every gun's choice of "as it is" does not exist: a view with one is refused, wherever it is from. */
+    @Test
+    void onlyAGunsChoiceCanBeAsItIs() {
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.Config(List.of(), Map.of(),
+                Map.of("rifle", UnlockRecord.Plain.PLAIN), null));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.Config(List.of(), Map.of(), Map.of(),
+                UnlockRecord.Plain.PLAIN));
+        UnlockWire.Config c = new UnlockWire.Config(List.of(), Map.of(), Map.of("rifle",
+                UnlockRecord.Random.FAVORITES), UnlockRecord.Random.UNLOCKED);
+        byte[] good = UnlockWire.encode(new UnlockWire.Looks(false, List.of(new UnlockWire.Entry(ME, false, null, c,
+                null))));
+        assertEquals(c, UnlockWire.decodeLooks(good).entries().get(0).config());
+        // the last byte is every gun's choice, the one before it the type's
+        for (int back = 1; back <= 2; back++) {
+            byte[] bad = good.clone();
+            bad[bad.length - back] = 4;
+            assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeLooks(bad), back + " from the end");
+        }
+    }
+
+    /** Only what cannot be is refused: a result the client cannot read is one whose credits are spent all the same. */
+    @Test
+    void aPullIsNewOrNotAndPutOnOneThingAtMost() {
+        UnlockWire.CanResult can = new UnlockWire.CanResult("", List.of(
+                new UnlockWire.Pull("walnut", 3, true, false, UnlockDraw.Applied.NONE, 0)));
+        byte[] bytes = UnlockWire.encode(can);
+        // the flags are the last byte but the pigment's
+        int flags = bytes.length - 2;
+        assertEquals(1, bytes[flags]);
+        for (int f = 0; f < 256; f++) {
+            byte[] b = bytes.clone();
+            b[flags] = (byte) f;
+            boolean stands = f < 16 && (f & 12) != 12 && ((f & 12) == 0 || (f & 1) != 0);
+            if (stands) {
+                UnlockWire.Pull p = UnlockWire.decodeCanResult(b).pulls().get(0);
+                assertEquals((f & 1) != 0, p.fresh());
+                assertEquals((f & 2) != 0, p.pity());
+                assertEquals((f & 4) != 0 ? UnlockDraw.Applied.EVERY_GUN : (f & 8) != 0 ? UnlockDraw.Applied.ITS_GUN
+                        : UnlockDraw.Applied.NONE, p.applied());
+            } else {
+                assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeCanResult(b), "flags " + f);
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.CanResult("", List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.CanResult("Not a pool", can.pulls()));
+        assertThrows(IllegalArgumentException.class, () -> new UnlockWire.CanResult("plain",
+                java.util.Collections.nCopies(UnlockWire.MOST_PULLS + 1, can.pulls().get(0))));
     }
 
     @Test
@@ -159,6 +232,20 @@ class UnlockSyncTest {
         assertEquals("rifle", UnlockFacts.type("rifle"));
         assertNull(UnlockFacts.type("Bad Type"));
         assertNull(UnlockFacts.type(null));
+    }
+
+    /** Behind a proxy a client comes from one server to the next without leaving: its balances are not the next's. */
+    @Test
+    void theFirstThingAServerSaysStartsOver() {
+        UnlockProjection client = new UnlockProjection();
+        client.acceptLooks(UnlockWire.encode(new UnlockWire.Looks(false, List.of(new UnlockWire.Entry(ME, false, 7,
+                null, null)))));
+        client.acceptMine(UnlockWire.encode(new UnlockWire.Mine(Map.of("credits", 5L), Map.of(), List.of(pattern))));
+        client.acceptLooks(UnlockWire.encode(new UnlockWire.Looks(false, List.of())));
+        assertEquals(5L, client.mine().balances().get("credits"), "no new start");
+        client.acceptLooks(UnlockWire.encode(new UnlockWire.Looks(true, List.of())));
+        assertNull(client.mine());
+        assertEquals(Map.of(), client.views());
     }
 
     @Test
@@ -222,10 +309,12 @@ class UnlockSyncTest {
                 UnlockWire.encode(new UnlockWire.Mine(Map.of("credits", 5L), Map.of("plain", 3), List.of(pattern))),
                 UnlockWire.encode(new UnlockWire.Choose(1, UnlockWire.Layer.GUN, "tacz:ak47",
                         new UnlockRecord.Look(pattern))),
-                UnlockWire.encode(new UnlockWire.Draw(9, false, "minerals")),
+                UnlockWire.encode(new UnlockWire.Draw(9, false, "series.minerals", 100)),
                 UnlockWire.encode(new UnlockWire.Reply(5, UnlockWire.Status.REFUSED, "taczspray.x", List.of(new UnlockOutcome.Num(1),
                         new UnlockOutcome.Look(pattern)),
-                        List.of(new UnlockWire.Pull(pattern, 3, true, 0)))),
+                        List.of(new UnlockWire.Pull(pattern, 3, true, false, UnlockDraw.Applied.NONE, 0)))),
+                UnlockWire.encode(new UnlockWire.CanResult("plain", List.of(
+                        new UnlockWire.Pull(pattern, 3, true, false, UnlockDraw.Applied.EVERY_GUN, 0)))),
                 UnlockWire.encodeTable(facts.table()));
         for (int i = 0; i < 100_000; i++) {
             byte[] b;
@@ -237,13 +326,14 @@ class UnlockSyncTest {
                 b = v.clone();
                 b[random.nextInt(b.length)] = (byte) random.nextInt(256);
             }
-            for (int kind = 0; kind < 5; kind++) {
+            for (int kind = 0; kind < 6; kind++) {
                 try {
                     switch (kind) {
                         case 0 -> UnlockWire.decodeLooks(b);
                         case 1 -> UnlockWire.decodeMine(b);
                         case 2 -> UnlockWire.decodeRequest(b);
                         case 3 -> UnlockWire.decodeReply(b);
+                        case 4 -> UnlockWire.decodeCanResult(b);
                         default -> UnlockWire.decodeTable(b);
                     }
                 } catch (UnlockWire.Bad expected) {
@@ -269,6 +359,13 @@ class UnlockSyncTest {
         SyncState.Flush f = s.flush(records::get, records::containsKey, problems::add);
         assertEquals(List.of(), problems);
         return f;
+    }
+
+    /** What goes ahead of an answer to {@code ME}. */
+    private static SyncState.Early early(SyncState s) {
+        return s.early(ME, () -> records.get(ME), problem -> {
+            throw new AssertionError(problem);
+        });
     }
 
     private static List<UnlockWire.Entry> entries(List<byte[]> messages) {
@@ -422,13 +519,14 @@ class UnlockSyncTest {
         SyncState.Flush f = flush(s);
         f.toAll().forEach(early::acceptLooks);
         f.toAll().forEach(late::acceptLooks);
-        records.put(ME, records.get(ME).nextRound().withGun(paintedGun, new UnlockRecord.Look(painted)));
+        records.put(ME, records.get(ME).nextRound().withGun(paintedGun, UnlockRecord.Plain.PLAIN));
         s.changed(ME);
         f = flush(s);
         f.toAll().forEach(early::acceptLooks);
         f.toAll().forEach(late::acceptLooks);
         assertEquals(s.digest(), early.digest());
         assertEquals(s.digest(), late.digest());
+        assertEquals(UnlockRecord.Plain.PLAIN, late.view(ME).config().guns().get(paintedGun));
         s.left(YOU);
         flush(s).toAll().forEach(early::acceptLooks);
         assertNull(early.view(YOU));
@@ -444,10 +542,11 @@ class UnlockSyncTest {
         records.put(ME, mine());
         s.joined(ME);
         flush(s);
-        assertNull(s.own(ME, records.get(ME)), "nothing changed");
+        s.changed(ME);
+        assertEquals(SyncState.Early.NONE, early(s), "nothing changed");
         records.put(ME, records.get(ME).withBalance("credits", 1));
         s.changed(ME);
-        assertNotNull(s.own(ME, records.get(ME)));
+        assertNotNull(early(s).mine());
         assertEquals(Set.of(), flush(s).mine().keySet());
     }
 
@@ -462,7 +561,8 @@ class UnlockSyncTest {
         s.left(ME);
         // a request of theirs handled after they left
         records.put(ME, records.get(ME).withBalance("credits", 9));
-        assertNotNull(s.own(ME, records.get(ME)));
+        s.changed(ME);
+        assertNotNull(early(s).mine());
         s.joined(ME);
         SyncState.Flush f = flush(s);
         assertNotNull(f.mine().get(ME), "their client starts over: their own data goes again");
@@ -480,10 +580,11 @@ class UnlockSyncTest {
         records.put(ME, mine());
         s.joined(ME).forEach(client::acceptLooks);
         flush(s).toAll().forEach(client::acceptLooks);
-        assertNull(s.viewNow(ME, records.get(ME), p -> { }), "nothing changed");
+        s.changed(ME);
+        assertEquals(SyncState.Early.NONE, early(s), "nothing changed");
         records.put(ME, records.get(ME).nextRound().withFavorites(List.of(pattern)));
         s.changed(ME);
-        byte[] now = s.viewNow(ME, records.get(ME), p -> { });
+        byte[] now = early(s).looks();
         UnlockWire.Looks looks = UnlockWire.decodeLooks(now);
         assertFalse(looks.reset());
         assertEquals(1, looks.entries().get(0).round());
@@ -604,6 +705,20 @@ class UnlockSyncTest {
     }
 
     @Test
+    void asItIsIsForOneGunOnlyAndSaidSoOtherwise() {
+        UnlockRecord r = changed(ask(mine(), new UnlockWire.Choose(1, UnlockWire.Layer.GUN, paintedGun,
+                UnlockRecord.Plain.PLAIN)));
+        assertEquals(UnlockRecord.Plain.PLAIN, r.guns().get(paintedGun));
+        assertEquals(RequestCheck.Reason.GUN_ONLY, refused(ask(mine(), new UnlockWire.Choose(1,
+                UnlockWire.Layer.TYPE, "rifle", UnlockRecord.Plain.PLAIN))));
+        assertEquals(RequestCheck.Reason.GUN_ONLY, refused(ask(mine(), new UnlockWire.Choose(1,
+                UnlockWire.Layer.DEFAULT, null, UnlockRecord.Plain.PLAIN))));
+        assertEquals(RequestCheck.Reason.NO_GUN, refused(ask(mine(), new UnlockWire.Choose(1, UnlockWire.Layer.GUN,
+                "tacz:not_here", UnlockRecord.Plain.PLAIN))));
+        assertEquals("taczspray.unlock.request.gun_only", RequestCheck.Reason.GUN_ONLY.key());
+    }
+
+    @Test
     void aChoiceCanAlwaysBeTakenAwayEvenForAGunNoLongerHere() {
         UnlockRecord r = mine().withGun("tacz:gone_gun", new UnlockRecord.Look(pattern));
         UnlockRecord after = changed(ask(r, new UnlockWire.Choose(1, UnlockWire.Layer.GUN, "tacz:gone_gun", null)));
@@ -687,7 +802,9 @@ class UnlockSyncTest {
         assertTrue(UnlockRecord.FINGERPRINT.matcher(a).matches());
 
         JoinHints.Result first = JoinHints.on(mine(), Mode.UNLOCK, a);
-        assertEquals(JoinHints.Hint.NONE, first.hint());
+        assertEquals(JoinHints.Hint.FIRST, first.hint(), "where finishes are set, also to someone with a balance");
+        assertEquals(JoinHints.Hint.FIRST, JoinHints.on(UnlockRecord.empty(ME), Mode.UNLOCK, a).hint());
+        assertEquals("taczspray.unlock.join.first", first.hint().key());
         assertEquals(JoinHints.Hint.NONE, JoinHints.on(first.record(), Mode.UNLOCK, a).hint());
         JoinHints.Result changed = JoinHints.on(first.record(), Mode.UNLOCK, b);
         assertEquals(JoinHints.Hint.PRICES_CHANGED, changed.hint());
@@ -700,6 +817,7 @@ class UnlockSyncTest {
         // a spray-mode world keeps no record of who played: one never in unlock mode is left as it is
         UnlockRecord never = UnlockRecord.empty(ME);
         assertEquals(never, JoinHints.on(never, Mode.SPRAY, "").record());
+        assertEquals(JoinHints.Hint.NONE, JoinHints.on(never, Mode.SPRAY, "").hint());
         // someone who never had anything from unlock mode is not told it is kept
         assertEquals(JoinHints.Hint.NONE, JoinHints.on(UnlockRecord.empty(ME).withSeen(UnlockRecord.SEEN_UNLOCK),
                 Mode.SPRAY, b).hint());

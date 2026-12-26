@@ -122,19 +122,15 @@ public final class SyncState {
                 continue;
             }
             UnlockRecord r = records.apply(p);
-            byte[] entry = viewEntry(p, r, problems);
-            if (entry != null) {
-                entries.add(entry);
+            Change view = viewChange(p, r, problems);
+            if (view != null) {
+                sent.put(p, view.now());
+                entries.add(view.entry());
             }
-            byte[] m = UnlockWire.encode(new UnlockWire.Mine(r.balances(), r.pity(), looks(r.unlocked())));
-            if (!Arrays.equals(m, mine.get(p))) {
-                if (m.length > UnlockWire.BUDGET) {
-                    problems.accept(p + "'s own unlock data is " + m.length + " bytes, more than a message holds: "
-                            + "not sent");
-                } else {
-                    mine.put(p, m);
-                    own.put(p, m);
-                }
+            byte[] m = ownChange(p, r, problems);
+            if (m != null) {
+                mine.put(p, m);
+                own.put(p, m);
             }
         }
         dirty.clear();
@@ -154,34 +150,40 @@ public final class SyncState {
             return Early.NONE;
         }
         UnlockRecord r = record.get();
-        return new Early(own(player, r), viewNow(player, r, problems));
+        // both are made before either is kept as sent: when one cannot be, neither goes out, and the flush sends them
+        byte[] own = ownChange(player, r, problems);
+        Change view = viewChange(player, r, problems);
+        byte[] looks = view == null ? null : UnlockWire.looks(false, List.of(view.entry()));
+        if (own != null) {
+            mine.put(player, own);
+        }
+        if (view != null) {
+            sent.put(player, view.now());
+        }
+        return new Early(own, looks);
     }
 
-    /** The player's own data, now, when it differs from what they were last sent (null when it does not, or is too large). */
+    /** The player's own data when it differs from what they were last sent; null when it does not, or is too large. */
     @Nullable
-    byte[] own(UUID player, UnlockRecord r) {
+    private byte[] ownChange(UUID p, UnlockRecord r, Consumer<String> problems) {
         byte[] m = UnlockWire.encode(new UnlockWire.Mine(r.balances(), r.pity(), looks(r.unlocked())));
-        if (m.length > UnlockWire.BUDGET || Arrays.equals(m, mine.get(player))) {
+        if (Arrays.equals(m, mine.get(p))) {
             return null;
         }
-        mine.put(player, m);
+        if (m.length > UnlockWire.BUDGET) {
+            problems.accept(p + "'s own unlock data is " + m.length + " bytes, more than a message holds: not sent");
+            return null;
+        }
         return m;
     }
 
-    /**
-     * The player's view, now, as a message for everyone, when parts of it differ from what was last sent (null when none
-     * do, or it is too large to send): for an answer to their request, which should not arrive before the view it
-     * changed. What it holds is not sent again at the next {@link #flush}.
-     */
-    @Nullable
-    byte[] viewNow(UUID player, UnlockRecord r, Consumer<String> problems) {
-        byte[] entry = viewEntry(player, r, problems);
-        return entry == null ? null : UnlockWire.looks(false, List.of(entry));
+    /** @param entry the parts of a view that changed. @param now what has been sent of it once that is */
+    private record Change(Sent now, byte[] entry) {
     }
 
-    /** The entry for the parts of the player's view that changed, kept as sent; null when none did or it is too large. */
+    /** What changed of the player's view since it was last sent; null when nothing did, or it is too large. */
     @Nullable
-    private byte[] viewEntry(UUID p, UnlockRecord r, Consumer<String> problems) {
+    private Change viewChange(UUID p, UnlockRecord r, Consumer<String> problems) {
         UnlockProjection.View v = view(r);
         Sent now = new Sent(UnlockWire.round(v.round()), UnlockWire.config(v.config()),
                 UnlockWire.unlocked(v.unlocked()));
@@ -193,8 +195,7 @@ public final class SyncState {
             problems.accept(p + "'s unlock view is " + entry.length + " bytes, more than a message holds: not sent");
             return null;
         }
-        sent.put(p, now);
-        return entry;
+        return new Change(now, entry);
     }
 
     /** A digest of every view sent, as {@link UnlockProjection#digest} has it on a client that took them all. */
@@ -241,7 +242,10 @@ public final class SyncState {
     }
 
     private boolean shown(UnlockRecord.Choice c) {
-        return !(c instanceof UnlockRecord.Look l) || facts.inTable(l.look());
+        return switch (c.kind()) {
+            case LOOK -> facts.inTable(((UnlockRecord.Look) c).look());
+            case FAVORITES, UNLOCKED, PLAIN -> true;
+        };
     }
 
     private List<String> looks(Iterable<String> looks) {

@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.DoubleSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -27,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class UnlockEconomyTest {
     private static final UUID ME = UUID.fromString("0b9e0d3c-6d8e-4f36-9a1f-2a3a2f6a7b10");
     private static UnlockPool plain;
+    private static UnlockPools pools;
     private static final UnlockRules RULES = UnlockRules.DEFAULT;
 
     @BeforeAll
@@ -39,6 +41,8 @@ class UnlockEconomyTest {
                         new java.util.HashSet<>());
         List<String> problems = new ArrayList<>();
         plain = UnlockPool.of(UnlockPool.PLAIN, table, FinishTable.Pool.ALL, problems::add);
+        pools = UnlockPools.build(FinishOffer.build(table, () -> null, () -> null, null, List.of(), List.of()), RULES,
+                p -> { });
         assertEquals(List.of(), problems, "every pattern has one grade");
     }
 
@@ -47,6 +51,16 @@ class UnlockEconomyTest {
         return new UnlockRules(d.craftCans(), duplicates, d.price(), d.tenPrice(),
                 new UnlockRules.Pity(pityOn, pityGrade, pityDraws), d.pigment(), d.creditsExchange(), d.creditsPercent(),
                 d.patternExchange(), d.patternPrices(), d.creditsNames(), d.pigmentNames());
+    }
+
+    /** A draw from the plain pool. */
+    private static UnlockDraw.Result draw(UnlockRecord r, UnlockRules rules, int count, UnlockDraw.Payment payment,
+                                          boolean refunds, DoubleSupplier random) {
+        return UnlockDraw.draw(r, plain, pools, rules, count, payment, refunds, random);
+    }
+
+    private static Exchange.Result toPattern(UnlockRecord r, String look, long seen) {
+        return Exchange.toPattern(r, RULES, pools, look, seen);
     }
 
     private static UnlockRecord rich() {
@@ -93,7 +107,7 @@ class UnlockEconomyTest {
             UnlockRecord r = rich();
             int n = 1_000_000;
             for (int i = 0; i < n / 10; i++) {
-                UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r.withBalance("credits", 1_000_000), plain, rules,
+                UnlockDraw.Done d = (UnlockDraw.Done) draw(r.withBalance("credits", 1_000_000), rules,
                         10, UnlockDraw.Payment.CREDITS, true, random::nextDouble);
                 d.pulls().forEach(p -> counts[p.grade() - 1]++);
                 r = d.record();
@@ -124,7 +138,7 @@ class UnlockEconomyTest {
             UnlockRecord r = rich();
             int draws = 0;
             while (!r.has(target)) {
-                UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r.withBalance("credits", 1_000_000), plain,
+                UnlockDraw.Done d = (UnlockDraw.Done) draw(r.withBalance("credits", 1_000_000),
                         RULES, 1, UnlockDraw.Payment.CREDITS, true, random::nextDouble);
                 r = d.record();
                 draws++;
@@ -143,7 +157,7 @@ class UnlockEconomyTest {
             int n = 0;
             boolean got = false;
             while (!got) {
-                UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r.withBalance("credits", 1_000_000), plain, rules,
+                UnlockDraw.Done d = (UnlockDraw.Done) draw(r.withBalance("credits", 1_000_000), rules,
                         1, UnlockDraw.Payment.CREDITS, true, random::nextDouble);
                 r = d.record();
                 n++;
@@ -198,7 +212,7 @@ class UnlockEconomyTest {
             int draws = 0;
             double perPigment = FarmCheck.creditsPerPigment(rules);
             for (int k = 0; k < 400; k++) {
-                UnlockDraw.Done one = (UnlockDraw.Done) UnlockDraw.draw(r.withBalance("credits", 1_000_000), plain,
+                UnlockDraw.Done one = (UnlockDraw.Done) draw(r.withBalance("credits", 1_000_000),
                         rules, 10, UnlockDraw.Payment.CREDITS, true, random::nextDouble);
                 back += one.pigment() * perPigment;
                 draws += 10;
@@ -218,10 +232,10 @@ class UnlockEconomyTest {
     @Test
     void tenAtOnceIsAllOrNothing() {
         UnlockRecord poor = UnlockRecord.empty(ME).withBalance("credits", RULES.tenPrice() - 1);
-        UnlockDraw.Result r = UnlockDraw.draw(poor, plain, RULES, 10, UnlockDraw.Payment.CREDITS, true,
+        UnlockDraw.Result r = draw(poor, RULES, 10, UnlockDraw.Payment.CREDITS, true,
                 new Random(1)::nextDouble);
         assertEquals(new UnlockDraw.Refused(UnlockDraw.Refusal.CREDITS), r);
-        UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(poor.withBalance("credits", RULES.tenPrice()), plain,
+        UnlockDraw.Done d = (UnlockDraw.Done) draw(poor.withBalance("credits", RULES.tenPrice()),
                 RULES, 10, UnlockDraw.Payment.CREDITS, true, new Random(1)::nextDouble);
         assertEquals(10, d.pulls().size());
         assertEquals(RULES.tenPrice(), d.cost());
@@ -231,12 +245,12 @@ class UnlockEconomyTest {
     @Test
     void aCansDuplicatesGiveNothingCreditsDuplicatesGivePigment() {
         UnlockRecord all = hasAll(rich());
-        UnlockDraw.Done can = (UnlockDraw.Done) UnlockDraw.draw(all, plain, RULES, 10, UnlockDraw.Payment.ITEM, true,
+        UnlockDraw.Done can = (UnlockDraw.Done) draw(all, RULES, 10, UnlockDraw.Payment.ITEM, true,
                 new Random(2)::nextDouble);
         assertEquals(0, can.pigment());
         assertEquals(0, can.cost());
         assertEquals(all.balance("credits"), can.record().balance("credits"));
-        UnlockDraw.Done paid = (UnlockDraw.Done) UnlockDraw.draw(all, plain, RULES, 10, UnlockDraw.Payment.CREDITS, true,
+        UnlockDraw.Done paid = (UnlockDraw.Done) draw(all, RULES, 10, UnlockDraw.Payment.CREDITS, true,
                 new Random(2)::nextDouble);
         long expected = 0;
         for (UnlockDraw.Pull p : paid.pulls()) {
@@ -245,7 +259,7 @@ class UnlockEconomyTest {
         }
         assertEquals(expected, paid.pigment());
         assertEquals(expected, paid.record().balance("pigment"));
-        UnlockDraw.Done off = (UnlockDraw.Done) UnlockDraw.draw(all, plain, RULES, 10, UnlockDraw.Payment.CREDITS,
+        UnlockDraw.Done off = (UnlockDraw.Done) draw(all, RULES, 10, UnlockDraw.Payment.CREDITS,
                 false, new Random(2)::nextDouble);
         assertEquals(0, off.pigment());
     }
@@ -255,7 +269,7 @@ class UnlockEconomyTest {
         UnlockRules noDup = rules(false, 4, 90, true);
         UnlockRecord r = rich();
         for (int i = 0; i < plain.size() / 10; i++) {
-            UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r, plain, noDup, 10, UnlockDraw.Payment.CREDITS, true,
+            UnlockDraw.Done d = (UnlockDraw.Done) draw(r, noDup, 10, UnlockDraw.Payment.CREDITS, true,
                     new Random(i)::nextDouble);
             d.pulls().forEach(p -> assertTrue(p.fresh(), p.look()));
             r = d.record();
@@ -263,10 +277,10 @@ class UnlockEconomyTest {
         int left = plain.size() - r.unlocked().size();
         assertTrue(left < 10);
         UnlockRecord before = r;
-        assertEquals(new UnlockDraw.Refused(UnlockDraw.Refusal.NOTHING_NEW), UnlockDraw.draw(before, plain, noDup, 10,
+        assertEquals(new UnlockDraw.Refused(UnlockDraw.Refusal.NOTHING_NEW), draw(before, noDup, 10,
                 UnlockDraw.Payment.CREDITS, true, new Random(9)::nextDouble));
         if (left > 0) {
-            UnlockDraw.Done one = (UnlockDraw.Done) UnlockDraw.draw(before, plain, noDup, 1, UnlockDraw.Payment.CREDITS,
+            UnlockDraw.Done one = (UnlockDraw.Done) draw(before, noDup, 1, UnlockDraw.Payment.CREDITS,
                     true, new Random(9)::nextDouble);
             assertTrue(one.pulls().get(0).fresh());
         }
@@ -276,13 +290,13 @@ class UnlockEconomyTest {
     void thePityForcesTheLastDrawAndCountsPerPool() {
         UnlockRules rules = rules(true, 4, 5, true);
         UnlockRecord r = rich().withPity(UnlockPool.PLAIN, 4).withPity("other", 3);
-        UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r, plain, rules, 1, UnlockDraw.Payment.CREDITS, true,
+        UnlockDraw.Done d = (UnlockDraw.Done) draw(r, rules, 1, UnlockDraw.Payment.CREDITS, true,
                 () -> 0.0);
         assertTrue(d.pulls().get(0).forced());
         assertTrue(d.pulls().get(0).grade() >= 4);
         assertEquals(0, d.record().pity(UnlockPool.PLAIN));
         assertEquals(3, d.record().pity("other"));
-        UnlockDraw.Done low = (UnlockDraw.Done) UnlockDraw.draw(rich(), plain, rules, 1, UnlockDraw.Payment.CREDITS,
+        UnlockDraw.Done low = (UnlockDraw.Done) draw(rich(), rules, 1, UnlockDraw.Payment.CREDITS,
                 true, () -> 0.0);
         assertEquals(1, low.pulls().get(0).grade());
         assertEquals(1, low.record().pity(UnlockPool.PLAIN));
@@ -290,15 +304,17 @@ class UnlockEconomyTest {
 
     @Test
     void theFirstUnlockShowsAndAPaintedOneGoesOnItsGun() {
-        UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(rich(), plain, RULES, 1, UnlockDraw.Payment.ITEM, true,
+        UnlockDraw.Done d = (UnlockDraw.Done) draw(rich(), RULES, 1, UnlockDraw.Payment.ITEM, true,
                 () -> 0.0);
         String first = d.pulls().get(0).look();
         assertEquals(new UnlockRecord.Look(first), d.record().fallback());
-        UnlockDraw.Done again = (UnlockDraw.Done) UnlockDraw.draw(d.record(), plain, RULES, 1, UnlockDraw.Payment.ITEM,
+        UnlockDraw.Done again = (UnlockDraw.Done) draw(d.record(), RULES, 1, UnlockDraw.Payment.ITEM,
                 true, () -> 0.999);
         assertEquals(new UnlockRecord.Look(first), again.record().fallback(), "a choice already made stays");
+        assertEquals(UnlockDraw.Applied.EVERY_GUN, d.pulls().get(0).applied());
+        assertTrue(again.pulls().get(0).applied() != UnlockDraw.Applied.EVERY_GUN);
         Map.Entry<String, String> painted = plain.boundGuns().entrySet().iterator().next();
-        UnlockRecord placed = UnlockDraw.place(rich().unlock(painted.getKey()), painted.getKey(), plain);
+        UnlockRecord placed = UnlockDraw.place(rich().unlock(painted.getKey()), painted.getKey(), pools);
         assertEquals(new UnlockRecord.Look(painted.getKey()), placed.guns().get(painted.getValue()));
         assertNull(placed.fallback());
     }
@@ -310,16 +326,54 @@ class UnlockEconomyTest {
             full = full.withGun("tacz:filler_" + i, UnlockRecord.Random.FAVORITES);
         }
         Map.Entry<String, String> painted = plain.boundGuns().entrySet().iterator().next();
-        UnlockRecord placed = UnlockDraw.place(full.unlock(painted.getKey()), painted.getKey(), plain);
+        UnlockRecord placed = UnlockDraw.place(full.unlock(painted.getKey()), painted.getKey(), pools);
         assertTrue(placed.has(painted.getKey()));
         assertNull(placed.guns().get(painted.getValue()));
     }
 
+    /** What each of ten put on a gun is what the record then has: the pulls are told, not the record compared. */
+    @Test
+    void thePullsSayWhatTheyWerePutOn() {
+        Random random = new Random(12);
+        int every = 0;
+        int its = 0;
+        for (int i = 0; i < 300; i++) {
+            UnlockRecord r = rich();
+            UnlockDraw.Done d = (UnlockDraw.Done) draw(r, RULES, 10, UnlockDraw.Payment.CREDITS, true,
+                    random::nextDouble);
+            for (UnlockDraw.Pull p : d.pulls()) {
+                switch (p.applied()) {
+                    case EVERY_GUN -> {
+                        every++;
+                        assertEquals(new UnlockRecord.Look(p.look()), d.record().fallback());
+                    }
+                    case ITS_GUN -> {
+                        its++;
+                        assertEquals(new UnlockRecord.Look(p.look()),
+                                d.record().guns().get(pools.bound().get(p.look())));
+                    }
+                    case NONE -> assertTrue(!p.fresh() || !new UnlockRecord.Look(p.look())
+                            .equals(d.record().fallback()), p.toString());
+                }
+            }
+            assertEquals(d.record().guns().size() + (d.record().fallback() != null ? 1 : 0),
+                    d.pulls().stream().filter(p -> p.applied() != UnlockDraw.Applied.NONE).count());
+        }
+        assertTrue(every == 300 && its > 0, every + " " + its);
+    }
+
+    /** Other mods may change what a duplicate gives, and nothing else of the pull. */
+    @Test
+    void aPullWithOtherPigmentIsTheSameOtherwise() {
+        UnlockDraw.Pull p = new UnlockDraw.Pull("walnut", 3, true, 0, true, UnlockDraw.Applied.EVERY_GUN);
+        assertEquals(new UnlockDraw.Pull("walnut", 3, true, 7, true, UnlockDraw.Applied.EVERY_GUN), p.withPigment(7));
+    }
+
     @Test
     void theSameNumbersGiveTheSameDraw() {
-        UnlockDraw.Result a = UnlockDraw.draw(rich(), plain, RULES, 10, UnlockDraw.Payment.CREDITS, true,
+        UnlockDraw.Result a = draw(rich(), RULES, 10, UnlockDraw.Payment.CREDITS, true,
                 new Random(5)::nextDouble);
-        UnlockDraw.Result b = UnlockDraw.draw(rich(), plain, RULES, 10, UnlockDraw.Payment.CREDITS, true,
+        UnlockDraw.Result b = draw(rich(), RULES, 10, UnlockDraw.Payment.CREDITS, true,
                 new Random(5)::nextDouble);
         assertEquals(a, b);
     }
@@ -333,7 +387,7 @@ class UnlockEconomyTest {
                 r = r.unlock(l);
             }
         }
-        UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r, plain, rules, 10, UnlockDraw.Payment.CREDITS, true,
+        UnlockDraw.Done d = (UnlockDraw.Done) draw(r, rules, 10, UnlockDraw.Payment.CREDITS, true,
                 new Random(4)::nextDouble);
         d.pulls().forEach(p -> assertTrue(p.fresh() && p.grade() < 4 && !p.forced(), p.toString()));
     }
@@ -341,7 +395,7 @@ class UnlockEconomyTest {
     @Test
     void numbersAtTheEndsOfTheRangeDraw() {
         for (double x : new double[]{0, Math.nextDown(1.0), 1.0, 7, -3, Double.NaN}) {
-            UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(rich(), plain, RULES, 10, UnlockDraw.Payment.ITEM,
+            UnlockDraw.Done d = (UnlockDraw.Done) draw(rich(), RULES, 10, UnlockDraw.Payment.ITEM,
                     true, () -> x);
             assertEquals(10, d.pulls().size());
         }
@@ -349,10 +403,10 @@ class UnlockEconomyTest {
 
     @Test
     void aPlayerWhoChoseToSeeGunsAsTheyAreIsNotOverruled() {
-        UnlockDraw.Done first = (UnlockDraw.Done) UnlockDraw.draw(rich(), plain, RULES, 1, UnlockDraw.Payment.ITEM,
+        UnlockDraw.Done first = (UnlockDraw.Done) draw(rich(), RULES, 1, UnlockDraw.Payment.ITEM,
                 true, () -> 0.0);
         UnlockRecord cleared = first.record().withFallback(null);
-        UnlockDraw.Done next = (UnlockDraw.Done) UnlockDraw.draw(cleared, plain, RULES, 1, UnlockDraw.Payment.ITEM,
+        UnlockDraw.Done next = (UnlockDraw.Done) draw(cleared, RULES, 1, UnlockDraw.Payment.ITEM,
                 true, () -> 0.5);
         assertTrue(next.pulls().get(0).fresh());
         assertNull(next.record().fallback());
@@ -361,7 +415,7 @@ class UnlockEconomyTest {
     @Test
     void aPityThatCannotActKeepsItsCount() {
         UnlockRecord r = rich().withPity(UnlockPool.PLAIN, 40);
-        UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r, plain, rules(true, 4, 90, false), 1,
+        UnlockDraw.Done d = (UnlockDraw.Done) draw(r, rules(true, 4, 90, false), 1,
                 UnlockDraw.Payment.ITEM, true, () -> 0.0);
         assertEquals(40, d.record().pity(UnlockPool.PLAIN));
     }
@@ -377,7 +431,7 @@ class UnlockEconomyTest {
         int forced = 0;
         for (int i = 0; i < 20_000; i++) {
             boolean last = r.pity(UnlockPool.PLAIN) == 89;
-            UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r.withBalance("credits", 1_000_000), plain, rules, 1,
+            UnlockDraw.Done d = (UnlockDraw.Done) draw(r.withBalance("credits", 1_000_000), rules, 1,
                     last ? UnlockDraw.Payment.CREDITS : UnlockDraw.Payment.ITEM, true, random::nextDouble);
             if (last) {
                 paid += rules.price();
@@ -395,27 +449,63 @@ class UnlockEconomyTest {
     @Test
     void pigmentBuysCreditsAndChosenPatterns() {
         UnlockRecord r = UnlockRecord.empty(ME).withBalance("pigment", 700);
-        Exchange.Done credits = (Exchange.Done) Exchange.toCredits(r, RULES, 30);
+        Exchange.Done credits = (Exchange.Done) Exchange.toCredits(r, RULES, 30, UnlockDraw.UNSEEN);
         assertEquals(30 * RULES.price() * RULES.creditsPercent() / 100, credits.credits());
         assertEquals(670, credits.record().balance("pigment"));
-        assertEquals(new Exchange.Refused(Exchange.Refusal.PIGMENT), Exchange.toCredits(r, RULES, 701));
-        assertEquals(new Exchange.Refused(Exchange.Refusal.PIGMENT), Exchange.toCredits(r, RULES, Long.MAX_VALUE));
+        assertEquals(new Exchange.Refused(Exchange.Refusal.PIGMENT),
+                Exchange.toCredits(r, RULES, 701, UnlockDraw.UNSEEN));
+        assertEquals(new Exchange.Refused(Exchange.Refusal.PIGMENT), Exchange.toCredits(r, RULES, Long.MAX_VALUE,
+                UnlockDraw.UNSEEN));
         UnlockRules cheap = new UnlockRules(false, true, 5, 50, RULES.pity(), RULES.pigment(), true, 10, true,
                 RULES.patternPrices(), Map.of(), Map.of());
         // half a credit is not paid for with a pigment
-        assertEquals(new Exchange.Refused(Exchange.Refusal.NOTHING), Exchange.toCredits(r, cheap, 1));
-        assertEquals(1, ((Exchange.Done) Exchange.toCredits(r, cheap, 2)).credits());
+        assertEquals(new Exchange.Refused(Exchange.Refusal.NOTHING),
+                Exchange.toCredits(r, cheap, 1, UnlockDraw.UNSEEN));
+        assertEquals(1, ((Exchange.Done) Exchange.toCredits(r, cheap, 2, UnlockDraw.UNSEEN)).credits());
         String collector = plain.looks().get(4).get(0);
-        Exchange.Done chosen = (Exchange.Done) Exchange.toPattern(r, RULES, plain, collector);
+        Exchange.Done chosen = (Exchange.Done) toPattern(r, collector, UnlockDraw.UNSEEN);
         assertTrue(chosen.record().has(collector));
+        assertEquals(UnlockDraw.Applied.EVERY_GUN, chosen.applied(), "the first one the player has");
+        assertEquals(UnlockDraw.Applied.NONE, credits.applied());
         assertEquals(100, chosen.record().balance("pigment"));
-        assertEquals(new Exchange.Refused(Exchange.Refusal.HAD), Exchange.toPattern(chosen.record(), RULES, plain,
-                collector));
+        assertEquals(new Exchange.Refused(Exchange.Refusal.HAD),
+                toPattern(chosen.record(), collector, UnlockDraw.UNSEEN));
         String unique = plain.looks().get(5).get(0);
-        assertEquals(new Exchange.Refused(Exchange.Refusal.NOT_CHOOSABLE), Exchange.toPattern(r, RULES, plain, unique));
-        assertEquals(new Exchange.Refused(Exchange.Refusal.NOT_CHOOSABLE), Exchange.toPattern(r, RULES, plain, "nope"));
+        assertEquals(new Exchange.Refused(Exchange.Refusal.NOT_CHOOSABLE), toPattern(r, unique, UnlockDraw.UNSEEN));
+        assertEquals(new Exchange.Refused(Exchange.Refusal.NOT_CHOOSABLE), toPattern(r, "nope", UnlockDraw.UNSEEN));
         assertEquals(r.pity(UnlockPool.PLAIN), chosen.record().pity(UnlockPool.PLAIN));
         assertEquals(Long.MAX_VALUE / 2 > 0, Exchange.creditsFor(RULES, UnlockRecord.MOST) == UnlockRecord.MOST);
+    }
+
+    /** Prices change with a reload while a click is on its way: nobody pays what they were not shown. */
+    @Test
+    void nothingIsSpentAtAPriceThatWasNotShown() {
+        UnlockRecord r = rich().withBalance("pigment", 1000);
+        for (int count : new int[]{1, 10}) {
+            long cost = count == 10 ? 450 : 50;
+            for (long seen : new long[]{0, cost - 1, cost + 1, RULES.price(), RULES.tenPrice()}) {
+                assertEquals(new UnlockDraw.Refused(UnlockDraw.Refusal.PRICE_CHANGED), UnlockDraw.draw(r, plain, pools,
+                        RULES, 50, 450, count, seen, UnlockDraw.Payment.CREDITS, true, false, () -> 0.5), count + " "
+                        + seen);
+            }
+            for (long seen : new long[]{cost, UnlockDraw.UNSEEN}) {
+                UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r, plain, pools, RULES, 50, 450, count, seen,
+                        UnlockDraw.Payment.CREDITS, true, false, () -> 0.5);
+                assertEquals(cost, d.cost());
+                assertEquals(1_000_000 - cost, d.record().balance("credits"));
+            }
+        }
+        // a can costs no credits, whatever is said of a price
+        assertInstanceOf(UnlockDraw.Done.class, UnlockDraw.draw(r, plain, pools, RULES, 50, 450, 1, 7,
+                UnlockDraw.Payment.ITEM, false, true, () -> 0.5));
+        // 30 pigment at 10 percent of a draw of 100
+        assertEquals(new Exchange.Refused(Exchange.Refusal.PRICE_CHANGED), Exchange.toCredits(r, RULES, 30, 299));
+        assertEquals(new Exchange.Refused(Exchange.Refusal.PRICE_CHANGED), Exchange.toCredits(r, RULES, 30, 0));
+        assertEquals(300, ((Exchange.Done) Exchange.toCredits(r, RULES, 30, 300)).credits());
+        String standard = plain.looks().get(1).get(0);
+        long price = RULES.patternPrice(1);
+        assertEquals(new Exchange.Refused(Exchange.Refusal.PRICE_CHANGED), toPattern(r, standard, price - 1));
+        assertEquals(price, ((Exchange.Done) toPattern(r, standard, price)).pigment());
     }
 
     @Test

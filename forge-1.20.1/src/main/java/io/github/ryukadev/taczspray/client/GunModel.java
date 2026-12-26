@@ -6,9 +6,12 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.api.item.attachment.AttachmentType;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.mixin.RenderBuffersAccess;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LightTexture;
@@ -18,40 +21,36 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
+import javax.annotation.Nullable;
 import java.util.Map;
 
 /**
  * A gun drawn in a screen as an item frame shows it: the 3D model, with its finish (the finish is on the stack's tag,
  * and the gun's texture is swapped wherever TaCZ draws it), fitted to a box and turning a little. TaCZ's item frame
- * pose keeps each gun's real size and does not centre it, so each gun's model is measured once (by catching the
- * corners it draws) and then scaled and centred to fit.
+ * pose keeps each gun's real size and does not centre it, so each gun's model is measured once and then scaled and
+ * centred to fit. The corners it draws are caught where it is drawn, on the render thread; what they come to is worked
+ * out on a thread of its own ({@link GunExtents}), and the gun is not drawn before that is known: a few frames.
  */
 final class GunModel {
-    private static final Map<String, Bounds> BOUNDS = new HashMap<>();
+    /** By the gun's id; on a stage by {@link #mounted}, which is always longer. */
+    private static final GunExtents EXTENTS = new GunExtents();
+    /** How far a gun is tipped towards the player, in degrees: a little of its top is seen. */
+    private static final float TIP = 12;
+    /** How a gun on a stage is turned through its swing: as far as it goes to either side, and between. */
+    private static final float[] SWING = {StageGun.ANGLE - StageGun.SWING, StageGun.ANGLE - StageGun.SWING / 2,
+            StageGun.ANGLE, StageGun.ANGLE + StageGun.SWING / 2, StageGun.ANGLE + StageGun.SWING};
     private static boolean measuring;
     /** How deep in drawing a gun for a screen ({@link #draw}): such a gun is never left to TaCZ's cached meshes. */
     private static int drawing;
+    /** The gun being drawn, or measured, is on a stage: drawn with the model it has in the hand. */
+    private static boolean near;
 
     private GunModel() {
     }
 
-    /** The model's extent in the item frame pose, in blocks. */
-    private record Bounds(float minX, float maxX, float minY, float maxY, float minZ, float maxZ) {
-        float width() {
-            return maxX - minX;
-        }
-
-        float height() {
-            return maxY - minY;
-        }
-    }
-
-    /** Forgets the measured guns (a resource reload may change the models). */
+    /** Forgets the measured guns, and what is still being worked out (a resource reload may change the models). */
     static void forget() {
-        BOUNDS.clear();
+        EXTENTS.forget();
     }
 
     /**
@@ -67,16 +66,48 @@ final class GunModel {
      * The same, the gun leaned in the screen's plane: its muzzle end raised by {@code lean} degrees, as much of it
      * as fits the box that way.
      *
-     * @return whether it was drawn: not a gun whose size could not be told
+     * @return false for a gun of no size; true too while that is still being worked out, with nothing drawn
      */
     static boolean draw(GuiGraphics g, ItemStack gun, float x, float y, float w, float h, float yaw, float lean) {
-        Bounds b = bounds(gun);
+        return draw(g, gun, FinishTables.gunId(gun), x, y, w, h, yaw, lean);
+    }
+
+    /**
+     * The same on a screen's stage: with the model it has in the hand, which TaCZ keeps for guns nearby, and as large
+     * as fits the box, with what is mounted on it, all through the swing of {@link StageGun}.
+     *
+     * @param mounted {@link #mounted} of it, told once for as long as it stays the same
+     */
+    static boolean drawNear(GuiGraphics g, ItemStack gun, @Nullable String mounted, float x, float y, float w, float h,
+                            float yaw) {
+        near = true;
+        try {
+            return draw(g, gun, mounted, x, y, w, h, yaw, 0);
+        } finally {
+            near = false;
+        }
+    }
+
+    private static boolean draw(GuiGraphics g, ItemStack gun, @Nullable String key, float x, float y, float w, float h,
+                                float yaw, float lean) {
+        if (key == null) {
+            return false;
+        }
+        measure(gun, key);
+        if (!measured(key)) {
+            return true;
+        }
+        GunExtent b = EXTENTS.of(key);
         if (b == null) {
             return false;
         }
         float c = Math.abs((float) Math.cos(Math.toRadians(lean)));
         float s = Math.abs((float) Math.sin(Math.toRadians(lean)));
         float size = Math.min(w / (b.width() * c + b.height() * s), h / (b.width() * s + b.height() * c));
+        GunExtent.Seen seen = b.seen();
+        if (seen != null) {
+            size = Math.min(w / seen.width(), h / seen.height());
+        }
         Minecraft mc = Minecraft.getInstance();
         // what the screen drew so far goes out first; TaCZ's model (a scope's, on 1.1.8) may leave the matrices
         // changed, so they are put back after it
@@ -90,9 +121,12 @@ final class GunModel {
             pose.translate(x, y, 150);
             // screens count y downwards, models upwards
             pose.scale(size, -size, size);
+            if (seen != null) {
+                pose.translate(-(seen.minX() + seen.maxX()) / 2, -(seen.minY() + seen.maxY()) / 2, 0);
+            }
             // drawn from its side the muzzle is on the left
             pose.mulPose(Axis.ZP.rotationDegrees(-lean));
-            pose.mulPose(Axis.XP.rotationDegrees(12));
+            pose.mulPose(Axis.XP.rotationDegrees(TIP));
             pose.mulPose(Axis.YP.rotationDegrees(yaw));
             pose.translate(-(b.minX() + b.maxX()) / 2, -(b.minY() + b.maxY()) / 2, -(b.minZ() + b.maxZ()) / 2);
             Lighting.setupFor3DItems();
@@ -119,7 +153,45 @@ final class GunModel {
      * draws a gun it may set things up, which can spoil that one frame.
      */
     static void prepare(ItemStack gun) {
-        bounds(gun);
+        String key = FinishTables.gunId(gun);
+        if (key != null) {
+            measure(gun, key);
+        }
+    }
+
+    /**
+     * {@link #prepare} for {@link #drawNear}, which measures a gun by itself: with what is mounted on it.
+     *
+     * @return whether it was drawn for that: not when it is measured already, or being so
+     */
+    static boolean prepareNear(ItemStack gun, @Nullable String mounted) {
+        if (mounted == null) {
+            return false;
+        }
+        near = true;
+        try {
+            return measure(gun, mounted);
+        } finally {
+            near = false;
+        }
+    }
+
+    /**
+     * Whether it is known how large the gun is, or that it has no size: until then {@link #draw} draws nothing of it.
+     *
+     * @param key the gun's id, or for {@link #drawNear} its {@link #mounted}; null for a gun that is none of TaCZ's
+     */
+    static boolean measured(@Nullable String key) {
+        return key == null || EXTENTS.known(key);
+    }
+
+    /** Measures something made up, so that measuring the first gun has no classes to load. On any thread. */
+    static void rehearse() {
+        Caught caught = new Caught();
+        for (int i = 0; i < 4096; i++) {
+            caught.corners.add(i % 64, i % 7, i % 5);
+        }
+        caught.corners.extent(TIP, SWING);
     }
 
     /** Whether a gun is being drawn only to be measured: nothing of it is to reach the screen. */
@@ -135,28 +207,50 @@ final class GunModel {
         return measuring || drawing > 0;
     }
 
-    private static Bounds bounds(ItemStack gun) {
-        String key = FinishTables.gunId(gun);
-        if (key == null) {
+    /** Whether the gun being drawn is on a stage: as if it were nearby. */
+    static boolean near() {
+        return near;
+    }
+
+    /** The gun with what is mounted on it, by which it is measured for a stage; null when it is none of TaCZ's. */
+    @Nullable
+    static String mounted(ItemStack gun) {
+        IGun tacz = IGun.getIGunOrNull(gun);
+        String id = FinishTables.gunId(gun);
+        if (tacz == null || id == null) {
             return null;
         }
-        Bounds known = BOUNDS.get(key);
-        if (known != null) {
-            return known;
+        StringBuilder key = new StringBuilder(id);
+        for (AttachmentType type : AttachmentType.values()) {
+            if (type != AttachmentType.NONE) {
+                key.append(' ').append(tacz.getAttachmentId(gun, type));
+            }
         }
-        Corners corners = new Corners();
+        return key.toString();
+    }
+
+    /**
+     * Has the gun measured, once: it is drawn here, to catch its corners.
+     *
+     * @return whether that was done now
+     */
+    private static boolean measure(ItemStack gun, String key) {
+        if (!EXTENTS.due(key, Util.getMillis())) {
+            return false;
+        }
+        Caught caught = new Caught();
         Minecraft mc = Minecraft.getInstance();
         measuring = true;
         // TaCZ 1.2 draws into the buffers it is handed, 1.1.8 into the game's shared ones: catch both
         RenderBuffersAccess buffers = (RenderBuffersAccess) mc.renderBuffers();
         MultiBufferSource.BufferSource shared = buffers.taczspray$bufferSource();
-        buffers.taczspray$setBufferSource(new Catcher(corners));
+        buffers.taczspray$setBufferSource(new Catcher(caught));
         RenderSystem.backupProjectionMatrix();
         PoseStack view = RenderSystem.getModelViewStack();
         view.pushPose();
         try {
             mc.getItemRenderer().renderStatic(gun, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT,
-                    OverlayTexture.NO_OVERLAY, new PoseStack(), type -> corners, mc.level, 0);
+                    OverlayTexture.NO_OVERLAY, new PoseStack(), type -> caught, mc.level, 0);
         } finally {
             measuring = false;
             buffers.taczspray$setBufferSource(shared);
@@ -164,26 +258,25 @@ final class GunModel {
             RenderSystem.applyModelViewMatrix();
             RenderSystem.restoreProjectionMatrix();
         }
-        Bounds b = corners.bounds();
-        TaczSpray.LOG.debug("Gun model {} measured for screens: {} ({} vertices)", key, b, corners.count);
-        if (b != null) {
-            BOUNDS.put(key, b);
-        }
-        return b;
+        TaczSpray.LOG.debug("Gun model {} measured for screens: {} vertices", key, caught.corners.count());
+        GunExtent.Corners corners = caught.corners;
+        boolean stage = near;
+        EXTENTS.measure(key, () -> stage ? corners.extent(TIP, SWING) : corners.extent(), Util.getMillis());
+        return true;
     }
 
-    /** Stands in for the game's shared buffers while a gun is measured: every buffer is the one that notes corners. */
+    /** Stands in for the game's shared buffers while a gun is measured: every buffer is the one that catches corners. */
     private static final class Catcher extends MultiBufferSource.BufferSource {
-        private final Corners corners;
+        private final Caught caught;
 
-        Catcher(Corners corners) {
+        Catcher(Caught caught) {
             super(new BufferBuilder(256), Map.of());
-            this.corners = corners;
+            this.caught = caught;
         }
 
         @Override
         public VertexConsumer getBuffer(RenderType type) {
-            return corners;
+            return caught;
         }
 
         @Override
@@ -199,79 +292,13 @@ final class GunModel {
         }
     }
 
-    /**
-     * Takes in vertices to note how far the gun reaches. Some models also draw helper faces nobody sees (a transparent
-     * sheet above the gun, a point at the muzzle); they lie apart from the gun. So on each axis, the faces' spans are
-     * joined where they overlap or nearly touch, and the extent is that of the group with the most faces.
-     */
-    private static final class Corners implements VertexConsumer {
-        /** Spans closer than this share of the whole extent count as touching. */
-        private static final float TOUCH = 0.01f;
-        private final List<float[]> faces = new ArrayList<>();
-        private float[] face;
-        private int corners;
-        private int count;
-
-        Bounds bounds() {
-            if (faces.isEmpty()) {
-                return null;
-            }
-            float[] x = run(0);
-            float[] y = run(1);
-            float[] z = run(2);
-            return x[1] > x[0] && y[1] > y[0] ? new Bounds(x[0], x[1], y[0], y[1], z[0], z[1]) : null;
-        }
-
-        /** On one axis: the joined spans with the most faces. */
-        private float[] run(int axis) {
-            List<float[]> spans = new ArrayList<>();
-            float lo = Float.MAX_VALUE;
-            float hi = -Float.MAX_VALUE;
-            for (float[] f : faces) {
-                spans.add(new float[]{f[axis * 2], f[axis * 2 + 1]});
-                lo = Math.min(lo, f[axis * 2]);
-                hi = Math.max(hi, f[axis * 2 + 1]);
-            }
-            spans.sort((a, b) -> Float.compare(a[0], b[0]));
-            float touch = Math.max(1e-4f, (hi - lo) * TOUCH);
-            float[] best = null;
-            int bestCount = 0;
-            float[] now = null;
-            int nowCount = 0;
-            for (float[] span : spans) {
-                if (now != null && span[0] <= now[1] + touch) {
-                    now[1] = Math.max(now[1], span[1]);
-                    nowCount++;
-                } else {
-                    now = span.clone();
-                    nowCount = 1;
-                }
-                if (nowCount > bestCount) {
-                    best = now;
-                    bestCount = nowCount;
-                }
-            }
-            return best;
-        }
+    /** Takes in vertices for where they are, and nothing else of them. */
+    private static final class Caught implements VertexConsumer {
+        private final GunExtent.Corners corners = new GunExtent.Corners();
 
         @Override
         public VertexConsumer vertex(double x, double y, double z) {
-            count++;
-            if (face == null) {
-                face = new float[]{Float.MAX_VALUE, -Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE,
-                        Float.MAX_VALUE, -Float.MAX_VALUE};
-            }
-            float[] v = {(float) x, (float) y, (float) z};
-            for (int a = 0; a < 3; a++) {
-                face[a * 2] = Math.min(face[a * 2], v[a]);
-                face[a * 2 + 1] = Math.max(face[a * 2 + 1], v[a]);
-            }
-            // quads: every four corners make a face
-            if (++corners == 4) {
-                faces.add(face);
-                face = null;
-                corners = 0;
-            }
+            corners.add((float) x, (float) y, (float) z);
             return this;
         }
 

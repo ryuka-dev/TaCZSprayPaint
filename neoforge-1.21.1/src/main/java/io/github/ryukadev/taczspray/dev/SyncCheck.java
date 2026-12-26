@@ -1,8 +1,15 @@
 package io.github.ryukadev.taczspray.dev;
 
 import io.github.ryukadev.taczspray.Checks;
+import io.github.ryukadev.taczspray.Exchange;
+import io.github.ryukadev.taczspray.FinishTables;
+import io.github.ryukadev.taczspray.RulesWire;
+import io.github.ryukadev.taczspray.Series;
+import io.github.ryukadev.taczspray.Settings;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.UnlockFacts;
+import io.github.ryukadev.taczspray.UnlockPool;
+import io.github.ryukadev.taczspray.UnlockPools;
 import io.github.ryukadev.taczspray.UnlockRecord;
 import io.github.ryukadev.taczspray.UnlockStore;
 import io.github.ryukadev.taczspray.UnlockSync;
@@ -20,8 +27,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -31,7 +41,8 @@ import java.util.function.Supplier;
  * Unlock mode's requests and views between a single-player client and its server, after {@link UnlockCheck}: the
  * client's copy of every view matches what the server sent; requests from the client, lawful and not, and bytes that
  * are no request, are answered or dropped and never drop the connection; then the player dies as the first change
- * after a save, respawns (a new round) and the world is saved and the game ended. Run 2
+ * after a save, respawns (a new round) and the world is saved; last the owner changes the price of a draw and reloads,
+ * and the client must have the new price, and the old one once it is put back, before the game is ended. Run 2
  * ({@code -Dtaczspray.synccheck=2}, selftest.sh unlock2, the same world) checks the record taken up on joining again
  * is the one saved. Not part of the mod's behaviour.
  */
@@ -40,6 +51,8 @@ public final class SyncCheck {
     /** Between requests: the rate limit gives one back each second. */
     private static final int APART = 22;
     private static final int SETTLE = 100;
+    /** For the game to read the settings file again, and for a reload, which reads the gun packs again. */
+    private static final int PATIENCE = 1200;
     private final Checks checks;
     private final UUID player;
     private final List<Step> steps = new ArrayList<>();
@@ -121,12 +134,33 @@ public final class SyncCheck {
                 new UnlockRecord.Look(notHad)), UnlockWire.Status.REFUSED, () -> checks.check(
                 "[sync] the refused choice changed nothing", new UnlockRecord.Look(on).equals(UnlockStore.get(player)
                         .guns().get(gun)), UnlockStore.get(player).guns())));
+        steps.add(new Step("the gun as it is", () -> new UnlockWire.Choose(0, UnlockWire.Layer.GUN, gun,
+                UnlockRecord.Plain.PLAIN), UnlockWire.Status.DONE, () -> checks.check("[sync] the gun is kept as it is",
+                UnlockRecord.Plain.PLAIN == UnlockStore.get(player).guns().get(gun), UnlockStore.get(player).guns())));
+        steps.add(new Step("a type as it is", () -> new UnlockWire.Choose(0, UnlockWire.Layer.TYPE, type,
+                UnlockRecord.Plain.PLAIN), UnlockWire.Status.REFUSED, () -> { }));
         steps.add(new Step("a type the server does not have", () -> new UnlockWire.Choose(0, UnlockWire.Layer.TYPE,
                 "no_such_type", UnlockRecord.Random.UNLOCKED), UnlockWire.Status.REFUSED, () -> { }));
         steps.add(new Step("bytes that are no request", null, null, () -> checks.check(
                 "[sync] the player is still on after bytes that are no request", online(), player)));
-        steps.add(new Step("a draw", () -> new UnlockWire.Draw(0, false, null), null, () -> { }));
-        steps.add(new Step("pigment to credits", () -> new UnlockWire.ExchangeCredits(0, 1), null, () -> { }));
+        UnlockPools.Entry pool = FinishTables.pools().plain();
+        long price = pool == null || pool.prices() == null ? 0 : pool.prices().price();
+        steps.add(new Step("a draw", () -> new UnlockWire.Draw(0, false, UnlockPool.PLAIN, price), null, () -> { }));
+        steps.add(new Step("pigment to credits", () -> new UnlockWire.ExchangeCredits(0, 1,
+                Exchange.creditsFor(FinishTables.unlock(), 1)), null, () -> { }));
+        UnlockRecord[] before = new UnlockRecord[1];
+        Runnable nothingTaken = () -> checks.check("[sync] nothing is taken at a price that was not shown",
+                UnlockStore.get(player).equals(before[0])
+                        && "taczspray.unlock.price_changed".equals(ClientSide.replied(nonce).reason()),
+                ClientSide.replied(nonce));
+        steps.add(new Step("a draw at a price the player was not shown", () -> {
+            before[0] = UnlockStore.get(player);
+            return new UnlockWire.Draw(0, false, UnlockPool.PLAIN, price + 1);
+        }, UnlockWire.Status.REFUSED, nothingTaken));
+        steps.add(new Step("an exchange at a rate the player was not shown", () -> {
+            before[0] = UnlockStore.get(player);
+            return new UnlockWire.ExchangeCredits(0, 1, Exchange.creditsFor(FinishTables.unlock(), 1) + 1);
+        }, UnlockWire.Status.REFUSED, nothingTaken));
         steps.add(new Step("the round went up once", null, UnlockWire.Status.DONE, () -> checks.check(
                 "[sync] the reroll raised the round", UnlockStore.get(player).round()
                         > round, round + " -> " + UnlockStore.get(player).round())));
@@ -140,6 +174,13 @@ public final class SyncCheck {
     private int nonce = -1;
     private int stage;
     private int round0;
+    /** What a draw is to cost after each of two reloads: another price, then the owner's. Null before and after. */
+    private long[] prices;
+    private int turn;
+    private int patience;
+    /** The rules the client had before a reload, and the ones it has, once its thread got to say. */
+    private RulesWire.Rules before;
+    private CompletableFuture<RulesWire.Rules> now;
 
     private void tick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
@@ -240,14 +281,84 @@ public final class SyncCheck {
                 server.saveEverything(false, true, true);
                 write(server, r.round() + " " + r.unlocked().size());
                 TaczSpray.LOG.info("[sync] saved after the respawn: round {}", r.round());
-                end();
+                long price = FinishTables.unlock().price();
+                prices = new long[]{price + 23, price};
+                now = ClientSide.rules();
+                price(prices[0]);
+                stage = 6;
+            }
+            case 6 -> {
+                if (Settings.unlockRules().price() != prices[turn] || !now.isDone()) {
+                    late("the settings file is read again");
+                    return;
+                }
+                before = now.join();
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "reload");
+                now = ClientSide.rules();
+                stage = 7;
+            }
+            case 7 -> {
+                if (!now.isDone() || now.join() == before) {
+                    if (now.isDone()) {
+                        now = ClientSide.rules();
+                    }
+                    late("the client has other rules after a reload");
+                    return;
+                }
+                RulesWire.Rules has = now.join();
+                checks.check("[sync] after a reload the client has a draw's new price, " + prices[turn],
+                        has != null && FinishTables.unlock().price() == prices[turn]
+                                && has.rules().price() == prices[turn]
+                                && prices(has.pools()).equals(prices(FinishTables.pools())),
+                        has == null ? "no rules" : has.rules().price() + " " + prices(has.pools()) + " / "
+                                + FinishTables.unlock().price() + " " + prices(FinishTables.pools()));
+                if (++turn < prices.length) {
+                    price(prices[turn]);
+                    stage = 6;
+                } else {
+                    prices = null;
+                    end();
+                }
             }
             default -> { }
         }
     }
 
+    /** Not yet: the check stays where it is, but not for ever. */
+    private void late(String what) {
+        if (++patience > PATIENCE) {
+            checks.check("[sync] " + what, false, "not in " + PATIENCE + " ticks, the price to be "
+                    + prices[turn]);
+            end();
+        }
+    }
+
+    private void price(long price) {
+        patience = 0;
+        try {
+            SettingsEdit.set("unlock", "price", String.valueOf(price));
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** What each pool costs; null for one credits do not draw from. */
+    private static Map<String, Series.Prices> prices(UnlockPools pools) {
+        Map<String, Series.Prices> out = new TreeMap<>();
+        pools.all().forEach((key, e) -> out.put(key, e.prices()));
+        return out;
+    }
+
     private void end() {
         stage = -1;
+        if (prices != null) {
+            // the check ended in the middle: the owner's price stays in the file
+            try {
+                SettingsEdit.set("unlock", "price", String.valueOf(prices[prices.length - 1]));
+            } catch (IOException e) {
+                TaczSpray.LOG.error("[sync] could not put the price back", e);
+            }
+        }
         checks.summary();
         Runtime.getRuntime().halt(0);
     }
@@ -286,6 +397,12 @@ public final class SyncCheck {
 
         static String digest() {
             return onClient(() -> io.github.ryukadev.taczspray.client.ClientUnlocks.projection().digest());
+        }
+
+        /** Not waited for: the client reads the gun packs again on a reload, and answers after that. */
+        static CompletableFuture<RulesWire.Rules> rules() {
+            return net.minecraft.client.Minecraft.getInstance().submit(
+                    io.github.ryukadev.taczspray.client.ClientUnlocks::rules);
         }
 
         static UnlockWire.Mine mine() {
@@ -331,12 +448,12 @@ public final class SyncCheck {
             } else if (q instanceof UnlockWire.Reroll) {
                 return new UnlockWire.Reroll(n);
             } else if (q instanceof UnlockWire.ExchangeCredits e) {
-                return new UnlockWire.ExchangeCredits(n, e.pigment());
+                return new UnlockWire.ExchangeCredits(n, e.pigment(), e.seen());
             } else if (q instanceof UnlockWire.ExchangePattern e) {
-                return new UnlockWire.ExchangePattern(n, e.look());
+                return new UnlockWire.ExchangePattern(n, e.look(), e.seen());
             }
             UnlockWire.Draw d = (UnlockWire.Draw) q;
-            return new UnlockWire.Draw(n, d.ten(), d.series());
+            return new UnlockWire.Draw(n, d.ten(), d.pool(), d.seen());
         }
     }
 }

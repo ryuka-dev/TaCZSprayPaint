@@ -14,7 +14,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -44,6 +46,7 @@ public final class ShippedPaintings {
     private final Layouts layouts;
     private final Map<String, Optional<CustomLook>> pictures = new ConcurrentHashMap<>();
     private final Map<String, Optional<Icon>> icons = new ConcurrentHashMap<>();
+    private final Set<String> readers = ConcurrentHashMap.newKeySet();
 
     private ShippedPaintings(Map<String, Entry> entries, Map<String, Path> folders, @Nullable Layouts layouts) {
         this.entries = Collections.unmodifiableMap(entries);
@@ -170,6 +173,7 @@ public final class ShippedPaintings {
         if (folder == null) {
             return Optional.empty();
         }
+        readers.add(Thread.currentThread().getName());
         return pictures.computeIfAbsent(look, l -> {
             try {
                 return Optional.of(CustomFinish.readFolder(folder, layouts).look());
@@ -179,6 +183,11 @@ public final class ShippedPaintings {
                 return Optional.empty();
             }
         });
+    }
+
+    /** Whether {@link #content} has its answer already and gives it at once. Never waits. */
+    public boolean read(String look) {
+        return pictures.containsKey(look);
     }
 
     /** The icon of one alone, for where finishes are listed: read the first time it is asked for, without the rest. */
@@ -196,5 +205,17 @@ public final class ShippedPaintings {
                 return Optional.empty();
             }
         });
+    }
+
+    /** Development checks: the threads {@link #content} was asked on since this was last called, by name. */
+    public Set<String> takeReaders() {
+        Set<String> were = new TreeSet<>(readers);
+        readers.removeAll(were);
+        return were;
+    }
+
+    /** Development checks: the pictures of one are read again when next asked for, as if this were the first time. */
+    public void forget(String look) {
+        pictures.remove(look);
     }
 }

@@ -144,8 +144,10 @@ public final class RecordCodec {
             int before = favorites.size();
             favorites.removeIf(f -> !unlocked.contains(f));
             dropped[0] += before - favorites.size();
-            Function<UnlockRecord.Choice, Boolean> dangling = c -> c instanceof UnlockRecord.Look l
-                    && !unlocked.contains(l.look());
+            Function<UnlockRecord.Choice, Boolean> dangling = c -> switch (c.kind()) {
+                case LOOK -> !unlocked.contains(((UnlockRecord.Look) c).look());
+                case FAVORITES, UNLOCKED, PLAIN -> false;
+            };
             Map<String, UnlockRecord.Choice> guns = choiceMap(o, "guns", UnlockRecord.MAX_GUNS);
             Map<String, UnlockRecord.Choice> types = choiceMap(o, "types", UnlockRecord.MAX_TYPES);
             for (Map<String, UnlockRecord.Choice> m : List.of(guns, types)) {
@@ -197,12 +199,20 @@ public final class RecordCodec {
 
     private static JsonObject choice(UnlockRecord.Choice c) {
         JsonObject o = new JsonObject();
-        if (c instanceof UnlockRecord.Look look) {
-            o.addProperty("look", look.look());
-        } else {
-            o.addProperty("random", ((UnlockRecord.Random) c).key());
-        }
-        return o;
+        return switch (c.kind()) {
+            case LOOK -> {
+                o.addProperty("look", ((UnlockRecord.Look) c).look());
+                yield o;
+            }
+            case FAVORITES, UNLOCKED -> {
+                o.addProperty("random", ((UnlockRecord.Random) c).key());
+                yield o;
+            }
+            case PLAIN -> {
+                o.addProperty("plain", true);
+                yield o;
+            }
+        };
     }
 
     // --- reading; every value checked for its kind here, for its content by the record
@@ -316,8 +326,9 @@ public final class RecordCodec {
     }
 
     private static UnlockRecord.Choice choiceOf(@Nullable JsonElement e, String what) {
+        String should = " is not {\"look\": ...}, {\"random\": ...} or {\"plain\": true}";
         if (e == null || !e.isJsonObject() || e.getAsJsonObject().size() != 1) {
-            throw new IllegalArgumentException(what + " is not {\"look\": ...} or {\"random\": ...}");
+            throw new IllegalArgumentException(what + should);
         }
         JsonObject c = e.getAsJsonObject();
         if (c.has("look")) {
@@ -330,6 +341,9 @@ public final class RecordCodec {
             }
             return r;
         }
-        throw new IllegalArgumentException(what + " is not {\"look\": ...} or {\"random\": ...}");
+        if (new JsonPrimitive(true).equals(c.get("plain"))) {
+            return UnlockRecord.Plain.PLAIN;
+        }
+        throw new IllegalArgumentException(what + should);
     }
 }

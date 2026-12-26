@@ -46,7 +46,8 @@ public final class FinishReport {
             "pulse", Set.of("type", "period", "amount"),
             "hue", Set.of("type", "period", "degrees"),
             "sweep", Set.of("type", "period", "width", "strength"));
-    private static final Set<String> SERIES_FIELDS = Set.of("v", "name", "looks", "grades");
+    private static final Set<String> SERIES_FIELDS = Set.of("v", "name", "looks", "grades", "credits");
+    private static final Set<String> CREDITS_FIELDS = Set.of("price", "ten_price");
     /**
      * Each table of a {@code finish.json}'s fields by its name, as {@link #fieldsUsed} says where a field was: the
      * top level, an item of {@code "inside"} and its {@code "seated"}, {@code "material"}, {@code "paper"}, an item of
@@ -261,6 +262,9 @@ public final class FinishReport {
             if (!note(key) && !SERIES_FIELDS.contains(key)) {
                 out.add(quoted(key) + NOT_READ + meant(key, SERIES_FIELDS));
             }
+        }
+        if (json.get("credits") instanceof JsonObject credits) {
+            within(credits, CREDITS_FIELDS, "credits", "\"credits\"", out, null);
         }
         return out;
     }

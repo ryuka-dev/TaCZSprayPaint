@@ -12,7 +12,8 @@ import java.util.UUID;
 
 /**
  * Which look a player's choices give a gun in unlock mode: the gun's own layer, then its type's, then the default, the
- * first that can be used on this gun winning; none when no layer can. A layer can be used when it names a look the
+ * first that can be used on this gun winning; none when no layer can, or when the gun's own layer says the gun is to be
+ * drawn as it is ({@link UnlockRecord.Plain}: no layer after it is asked). A layer can be used when it names a look the
  * table has on the gun (a look bound to one gun, a finish painted for it, only in that gun's own layer), or picks at
  * random from a set of which one or more looks are on the gun: the player's favourites, or every look they have
  * unlocked. A random pick in any layer takes a look bound to this gun as it takes any other on it.
@@ -56,7 +57,7 @@ public final class LookPick {
         }
 
         /** The finish by the name this client has for it. */
-        Finish finish(String id, double[] bandUppers) {
+        public Finish finish(String id, double[] bandUppers) {
             return new Finish(id, look, grade, Finish.band(wearMin, bandUppers), wearMin, 0, 0);
         }
     }
@@ -146,7 +147,8 @@ public final class LookPick {
      * One layer as it was asked.
      *
      * @param choice  what the player chose there; null for nothing
-     * @param skipped why it gave nothing; null for the layer that gave the look
+     * @param skipped why it gave nothing; null for the layer that decided: it gave the look, or it is the gun's own
+     *                layer saying the gun is drawn as it is
      */
     public record Step(Layer layer, @Nullable UnlockRecord.Choice choice, @Nullable Skip skipped) {
     }
@@ -154,9 +156,10 @@ public final class LookPick {
     /**
      * What a player's choices give a gun, and how.
      *
-     * @param pick  the look; null when no layer gives one (the gun is then drawn as it is)
-     * @param steps the layers asked, in order: every one but the last skipped; the last gave {@code pick}, or was
-     *              skipped too when it is null. Empty when there is no view of the player.
+     * @param pick  the look; null when no layer gives one, or the gun's own says so (the gun is then drawn as it is)
+     * @param steps the layers asked, in order: every one but the last skipped; the last decided ({@code pick}, or null
+     *              for {@link UnlockRecord.Plain}), or was skipped too when no layer did. Empty when there is no view
+     *              of the player.
      */
     public record Outcome(@Nullable Pick pick, List<Step> steps) {
         public static final Outcome NO_VIEW = new Outcome(null, List.of());
@@ -165,14 +168,15 @@ public final class LookPick {
             steps = List.copyOf(steps);
         }
 
-        /** The layer that gave the look; null when none did. */
+        /** The layer that decided: gave the look, or has the gun drawn as it is; null when none did. */
         @Nullable
         public Layer layer() {
-            return pick == null ? null : steps.get(steps.size() - 1).layer();
+            Step last = steps.isEmpty() ? null : steps.get(steps.size() - 1);
+            return last == null || last.skipped() != null ? null : last.layer();
         }
     }
 
-    /** What the player's view gives the gun; null when it gives nothing (the gun is then drawn as it is). */
+    /** What the player's view gives the gun; null when it gives nothing or says so (the gun is drawn as it is). */
     @Nullable
     public static Pick pick(@Nullable UnlockProjection.View view, LookTable table, UUID player, String gun) {
         return view == null ? null : pick(new Chooser(player, view), table, gun);
@@ -212,21 +216,23 @@ public final class LookPick {
                 steps.add(new Step(layer, null, Skip.NOT_SET));
                 continue;
             }
-            String look;
-            Skip skip;
-            if (choice instanceof UnlockRecord.Look l) {
-                look = l.look();
-                skip = !table.on(look, gun) ? Skip.NOT_ON_GUN
+            String look = switch (choice.kind()) {
+                case LOOK -> ((UnlockRecord.Look) choice).look();
+                case FAVORITES -> random(chooser.favorites(), chooser, table, gun);
+                case UNLOCKED -> random(chooser.unlocked(), chooser, table, gun);
+                case PLAIN -> null;
+            };
+            Skip skip = switch (choice.kind()) {
+                case LOOK -> !table.on(look, gun) ? Skip.NOT_ON_GUN
                         : layer != Layer.GUN && table.bound(look) ? Skip.ONE_GUN_FINISH : null;
-            } else {
-                boolean favorites = choice == UnlockRecord.Random.FAVORITES;
-                look = random(favorites ? chooser.favorites() : chooser.unlocked(), chooser, table, gun);
-                skip = look != null ? null : favorites ? Skip.NO_FAVORITE_ON_GUN : Skip.NO_UNLOCKED_ON_GUN;
-            }
+                case FAVORITES -> look == null ? Skip.NO_FAVORITE_ON_GUN : null;
+                case UNLOCKED -> look == null ? Skip.NO_UNLOCKED_ON_GUN : null;
+                case PLAIN -> null;
+            };
             steps.add(new Step(layer, choice, skip));
             if (skip == null) {
-                return new Outcome(new Pick(look, table.id(look, gun), table.grade(look), table.wearMin(look, gun)),
-                        steps);
+                return new Outcome(look == null ? null : new Pick(look, table.id(look, gun), table.grade(look),
+                        table.wearMin(look, gun)), steps);
             }
         }
         return new Outcome(null, steps);

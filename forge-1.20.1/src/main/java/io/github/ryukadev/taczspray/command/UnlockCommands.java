@@ -39,6 +39,8 @@ import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.ObjectiveArgument;
 import net.minecraft.commands.arguments.ScoreHolderArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
@@ -72,7 +74,7 @@ final class UnlockCommands {
     private static final double[] ANY_GRADE = {1, 1, 1, 1, 1};
     /** Trigger objectives deposited from this run, each warned of once. */
     private static final java.util.Set<String> TRIGGERS_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    /** Patterns listed when hovering over a grade's line of the odds, at most. */
+    /** Patterns listed for a grade when hovering, at most. */
     private static final int MOST_HOVERED = 40;
     private static final SimpleCommandExceptionType SPRAY_MODE = new SimpleCommandExceptionType(
             Component.translatable("taczspray.unlock.spray_mode"));
@@ -177,9 +179,12 @@ final class UnlockCommands {
         return false;
     }
 
-    private static void needUnlock() throws CommandSyntaxException {
+    private static void needUnlock(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
         if (WorldMode.current() != Mode.UNLOCK) {
-            throw SPRAY_MODE.create();
+            CommandSourceStack source = c.getSource();
+            // someone who may change it is told where
+            throw admin(source) ? fail(Component.translatable("taczspray.unlock.spray_mode.admin",
+                    WorldMode.fileToTell(source.getServer()))) : SPRAY_MODE.create();
         }
     }
 
@@ -251,11 +256,27 @@ final class UnlockCommands {
     }
 
     private static Component currency(String currency, CommandSourceStack source) {
+        return currency(currency, source.getEntity() instanceof ServerPlayer p ? p.getLanguage() : "en_us");
+    }
+
+    /** A currency by the owner's name for it, or the mod's own. */
+    static Component currency(String currency, String language) {
         UnlockRules rules = FinishTables.unlock();
-        String language = source.getEntity() instanceof ServerPlayer p ? p.getLanguage() : "en_us";
         String own = UnlockRules.nameFor(currency.equals(Wallet.CREDITS) ? rules.creditsNames() : rules.pigmentNames(),
                 language);
         return own != null ? Component.literal(own) : Component.translatable("taczspray.currency." + currency);
+    }
+
+    /** Several things in a row, with the language's own separator between them. */
+    private static MutableComponent listed(List<Component> items) {
+        MutableComponent out = Component.empty();
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) {
+                out.append(Component.translatable("taczspray.unlock.list_separator"));
+            }
+            out.append(items.get(i));
+        }
+        return out;
     }
 
     private static int clamp(long n) {
@@ -265,7 +286,7 @@ final class UnlockCommands {
     // --- balances
 
     private static int get(CommandContext<CommandSourceStack> c, String currency) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         List<Target> one = targets(c, List.of(ScoreHolderArgument.getName(c, "target")), true);
         if (one.isEmpty()) {
             throw NOBODY.create();
@@ -292,7 +313,7 @@ final class UnlockCommands {
 
     private static int balance(CommandContext<CommandSourceStack> c, String verb, String currency, Amount change)
             throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         long amount = LongArgumentType.getLong(c, "amount");
         List<Target> targets = targets(c, ScoreHolderArgument.getNamesWithDefaultWildcard(c, "targets"),
                 !expanded(c, "targets"));
@@ -341,7 +362,7 @@ final class UnlockCommands {
 
     private static int deposit(CommandContext<CommandSourceStack> c, @Nullable String rateText)
             throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         CommandSourceStack source = c.getSource();
         UnlockHooks hooks = FinishTables.hooks();
         DepositBatch.Rate rate = hooks.rate();
@@ -349,7 +370,8 @@ final class UnlockCommands {
             try {
                 rate = DepositBatch.Rate.parse(rateText);
             } catch (IllegalArgumentException e) {
-                throw fail(Component.translatable("taczspray.unlock.bad_rate", rateText));
+                throw fail(Component.translatable("taczspray.unlock.bad_rate", rateText,
+                        currency(Wallet.CREDITS, source)));
             }
         }
         String objective = ObjectiveArgument.getObjective(c, "objective").getName();
@@ -403,9 +425,8 @@ final class UnlockCommands {
             // one row for the whole deposit: one a player would outgrow the draws a timed deposit runs beside
             DrawLog.deposited(objective, planned.batch(), players, credits, DrawLog.by(source.getTextName()));
         }
-        Map<DepositBatch.Skip, Integer> skipped = new LinkedHashMap<>(planned.plan().skipped());
+        Map<DepositBatch.Skip, Integer> skipped = planned.plan().leftAlone();
         int seen = planned.plan().seen().size();
-        skipped.remove(DepositBatch.Skip.SEEN);
         long points = planned.plan().take().values().stream().mapToLong(Integer::longValue).sum();
         // a deposit run every tick from a function would fill the log: one that moved nothing is only DEBUG
         if (points > 0) {
@@ -418,6 +439,11 @@ final class UnlockCommands {
         source.sendSuccess(() -> Component.translatable(seen > 0 ? "taczspray.unlock.deposited_seen"
                 : "taczspray.unlock.deposited", objective, planned.batch(), credits,
                 currency(Wallet.CREDITS, source), players, skippedCount, seen), false);
+        if (skippedCount > 0) {
+            source.sendSuccess(() -> Component.translatable("taczspray.unlock.deposit.skipped", listed(skipped.entrySet()
+                    .stream().map(e -> (Component) Component.translatable(e.getKey().key(), e.getValue())).toList())),
+                    false);
+        }
         return clamp(credits);
     }
 
@@ -488,35 +514,35 @@ final class UnlockCommands {
     }
 
     private static int lockOrUnlock(CommandContext<CommandSourceStack> c, boolean unlock) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         String look = StringArgumentType.getString(c, "look");
         if (!FinishTables.current().looks().contains(look)) {
             String meant = io.github.ryukadev.taczspray.CustomLook.meant(look, FinishTables.current().looks());
             throw meant != null ? fail(Component.translatable("taczspray.command.no_look_try", look, meant))
                     : NO_LOOK.create(look);
         }
-        UnlockPool every = every();
+        UnlockPools pools = FinishTables.pools();
         return each(c, unlock ? "unlocked_for" : "locked_for", look, r -> {
             if (!unlock) {
                 return r.lock(look);
             }
             return r.has(look) || r.unlocked().size() >= UnlockRecord.MAX_UNLOCKED ? r
-                    : UnlockDraw.place(r.unlock(look), look, every);
+                    : UnlockDraw.place(r.unlock(look), look, pools);
         });
     }
 
     private static int unlockAll(CommandContext<CommandSourceStack> c, @Nullable String pool)
             throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         UnlockPool from = pool == null ? every() : entry(pool).pool();
-        UnlockPool every = every();
+        UnlockPools pools = FinishTables.pools();
         List<String> looks = new ArrayList<>();
         from.looks().values().forEach(looks::addAll);
         return each(c, "unlocked_all_for", pool == null ? "*" : pool, r -> {
             UnlockRecord out = r;
             for (String look : looks) {
                 if (!out.has(look) && out.unlocked().size() < UnlockRecord.MAX_UNLOCKED) {
-                    out = UnlockDraw.place(out.unlock(look), look, every);
+                    out = UnlockDraw.place(out.unlock(look), look, pools);
                 }
             }
             return out;
@@ -553,7 +579,7 @@ final class UnlockCommands {
     }
 
     private static int show(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         List<Target> one = targets(c, List.of(ScoreHolderArgument.getName(c, "target")), true);
         if (one.isEmpty()) {
             throw NOBODY.create();
@@ -565,16 +591,49 @@ final class UnlockCommands {
         s.sendSuccess(() -> Component.translatable("taczspray.unlock.show.balances",
                 r.balance(Wallet.CREDITS), currency(Wallet.CREDITS, s), r.balance(Wallet.PIGMENT),
                 currency(Wallet.PIGMENT, s)), false);
-        s.sendSuccess(() -> Component.translatable("taczspray.unlock.show.unlocked", r.unlocked().size(),
-                FinishTables.current().looks().size()), false);
+        Component unlocked = Component.translatable("taczspray.unlock.show.unlocked", r.unlocked().size(),
+                FinishTables.current().looks().size());
+        Component which = unlockedByGrade(r, s);
+        s.sendSuccess(() -> r.unlocked().isEmpty() ? unlocked : unlocked.copy().withStyle(st -> st.withHoverEvent(
+                new HoverEvent(HoverEvent.Action.SHOW_TEXT, which))), false);
         s.sendSuccess(() -> Component.translatable("taczspray.unlock.show.pity", String.valueOf(r.pity())), false);
         s.sendSuccess(() -> Component.translatable("taczspray.unlock.show.batches", String.valueOf(r.batches())),
                 false);
         return r.unlocked().size();
     }
 
+    /** What a player has unlocked, a line for each grade, rarest first; last how many are not on this server now. */
+    private static Component unlockedByGrade(UnlockRecord r, CommandSourceStack source) {
+        String language = source.getEntity() instanceof ServerPlayer p ? p.getLanguage() : "en_us";
+        Map<Integer, List<String>> byGrade = every().looks();
+        List<Component> lines = new ArrayList<>();
+        int here = 0;
+        for (int g = 5; g >= 1; g--) {
+            List<String> had = byGrade.getOrDefault(g, List.of()).stream().filter(r::has).toList();
+            if (had.isEmpty()) {
+                continue;
+            }
+            here += had.size();
+            MutableComponent names = listed(had.stream().limit(MOST_HOVERED)
+                    .map(look -> FinishTables.lookName(look, language)).toList());
+            if (had.size() > MOST_HOVERED) {
+                names.append(Component.translatable("taczspray.unlock.odds.more", had.size() - MOST_HOVERED));
+            }
+            lines.add(Component.translatable("taczspray.unlock.show.grade",
+                    Component.translatable("taczspray.grade." + g), had.size(), names));
+        }
+        if (here < r.unlocked().size()) {
+            lines.add(Component.translatable("taczspray.unlock.show.not_here", r.unlocked().size() - here));
+        }
+        MutableComponent out = Component.empty();
+        for (int i = 0; i < lines.size(); i++) {
+            out.append(i == 0 ? "" : "\n").append(lines.get(i));
+        }
+        return out;
+    }
+
     private static int rerollSelf(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         ServerPlayer player = c.getSource().getPlayerOrException();
         if (UnlockActions.reroll(player.getUUID()) instanceof UnlockOutcome.Unavailable) {
             throw UNAVAILABLE.create();
@@ -584,7 +643,7 @@ final class UnlockCommands {
     }
 
     private static int rerollOthers(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         return each(c, "rerolled_for", "", UnlockRecord::nextRound);
     }
 
@@ -613,7 +672,7 @@ final class UnlockCommands {
 
     private static int draw(CommandContext<CommandSourceStack> c, int count, @Nullable String pool)
             throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         ServerPlayer player = c.getSource().getPlayerOrException();
         UnlockOutcome o = UnlockActions.draw(player, count, pool);
         if (!(o instanceof UnlockOutcome.Drawn drawn)) {
@@ -632,7 +691,7 @@ final class UnlockCommands {
     }
 
     private static int toCredits(CommandContext<CommandSourceStack> c, long pigment) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         ServerPlayer player = c.getSource().getPlayerOrException();
         UnlockOutcome o = UnlockActions.toCredits(player, pigment);
         if (!(o instanceof UnlockOutcome.Exchanged d)) {
@@ -657,7 +716,7 @@ final class UnlockCommands {
     }
 
     private static int toPattern(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         ServerPlayer player = c.getSource().getPlayerOrException();
         String look = StringArgumentType.getString(c, "look");
         UnlockOutcome o = UnlockActions.toPattern(player, look);
@@ -674,7 +733,7 @@ final class UnlockCommands {
 
     private static int odds(CommandContext<CommandSourceStack> c, @Nullable String pool, boolean admin)
             throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         UnlockPools.Entry entry = entry(pool);
         UnlockRules rules = FinishTables.unlock();
         Series.Prices prices = entry.prices() != null ? entry.prices()
@@ -692,7 +751,7 @@ final class UnlockCommands {
                 continue;
             }
             // each pattern's chance on hovering
-            net.minecraft.network.chat.MutableComponent each = Component.empty();
+            MutableComponent each = Component.empty();
             for (int i = 0; i < in.size() && i < MOST_HOVERED; i++) {
                 OddsView.LookChance l = in.get(i);
                 if (i > 0) {
@@ -705,8 +764,8 @@ final class UnlockCommands {
             }
             Component line = Component.translatable("taczspray.unlock.odds.grade",
                     Component.translatable("taczspray.grade." + grade), in.size(), percent(v.base()[grade - 1]),
-                    percent(v.longRun()[grade - 1])).withStyle(st -> st.withHoverEvent(new net.minecraft.network.chat
-                    .HoverEvent(net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, each)));
+                    percent(v.longRun()[grade - 1])).withStyle(st -> st.withHoverEvent(
+                    new HoverEvent(HoverEvent.Action.SHOW_TEXT, each)));
             s.sendSuccess(() -> line, false);
         }
         if (v.pity()) {
@@ -724,7 +783,15 @@ final class UnlockCommands {
             s.sendSuccess(() -> Component.translatable("taczspray.unlock.odds.admin", String.format(Locale.ROOT,
                     "%.2f", a.pigmentPerDraw()), String.format(Locale.ROOT, "%.2f", a.creditsPerDraw()),
                     String.format(Locale.ROOT, "%.1f", a.limit()), Double.isInfinite(a.breakEven()) ? "-"
-                            : String.format(Locale.ROOT, "%.1f", a.breakEven())), false);
+                            : String.format(Locale.ROOT, "%.1f", a.breakEven()), currency(Wallet.PIGMENT, s),
+                    currency(Wallet.CREDITS, s)), false);
+            // nothing to say of a pool credits do not draw from: its duplicates give nothing anyway
+            if (!a.refunds() && entry.prices() != null) {
+                s.sendSuccess(() -> a.least() == null
+                        ? Component.translatable("taczspray.unlock.odds.no_refunds")
+                        : Component.translatable("taczspray.unlock.odds.no_refunds_price", a.least().price(),
+                                a.least().tenPrice()), false);
+            }
         }
         return v.size();
     }
@@ -746,7 +813,7 @@ final class UnlockCommands {
     /** Every pattern's chance, to {@code <world>/taczspray/odds-<pool>.txt}, for the owner to publish. */
     private static int export(CommandContext<CommandSourceStack> c, @Nullable String pool)
             throws CommandSyntaxException {
-        needUnlock();
+        needUnlock(c);
         UnlockPools.Entry entry = entry(pool);
         UnlockRules rules = FinishTables.unlock();
         Series.Prices prices = entry.prices() != null ? entry.prices()

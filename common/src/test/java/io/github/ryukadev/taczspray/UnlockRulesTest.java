@@ -107,6 +107,13 @@ class UnlockRulesTest {
         problems.clear();
         read(Map.of("price", 100, "ten_price", 50));
         assertEquals(1, problems.size(), problems.toString());
+        assertTrue(problems.get(0).contains("less than one draw"), problems.toString());
+        // ten for less than five draws' price: more likely one price changed without the other than a sale
+        read(Map.of("price", 100, "ten_price", 499));
+        assertEquals(1, problems.size(), problems.toString());
+        assertTrue(problems.get(0).contains("less than half of ten single draws (1000)"), problems.toString());
+        read(Map.of("price", 100, "ten_price", 500));
+        assertEquals(List.of(), problems);
         problems.clear();
         read(Map.of("exchange.credits_percent", 0));
         assertEquals(1, problems.size(), problems.toString());
@@ -116,6 +123,15 @@ class UnlockRulesTest {
         assertThrows(IllegalArgumentException.class, () -> new UnlockRules(false, true, 100, 1000,
                 UnlockRules.DEFAULT.pity(), List.of(1L, 2L), true, 10, true, UnlockRules.DEFAULT.patternPrices(),
                 Map.of(), Map.of()));
+    }
+
+    @Test
+    void theRulesInEffectAreSaidInOneLine() {
+        assertEquals("unlock: one draw 100, ten 1000; pity grade 4 within 90 draws; duplicates on; cans craftable: no",
+                UnlockRules.DEFAULT.inEffect());
+        assertEquals("unlock: one draw 60, ten 480; no pity; duplicates off; cans craftable: yes",
+                read(Map.of("price", 60, "ten_price", 480, "pity.enabled", false, "duplicates", false, "craft_cans",
+                        true)).inEffect());
     }
 
     @Test

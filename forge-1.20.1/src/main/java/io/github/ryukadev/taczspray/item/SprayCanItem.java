@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.item;
 
 import io.github.ryukadev.taczspray.UnlockPool;
+import io.github.ryukadev.taczspray.UnlockSync;
 import io.github.ryukadev.taczspray.Bank;
 import io.github.ryukadev.taczspray.DrawRandom;
 import io.github.ryukadev.taczspray.Draws;
@@ -23,6 +24,7 @@ import io.github.ryukadev.taczspray.PaintableGuns;
 import io.github.ryukadev.taczspray.Series;
 import io.github.ryukadev.taczspray.TenPull;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
+import io.github.ryukadev.taczspray.client.UnlockTips;
 import io.github.ryukadev.taczspray.dev.DevKit;
 import io.github.ryukadev.taczspray.net.ChoiceMessage;
 import io.github.ryukadev.taczspray.net.Network;
@@ -125,7 +127,7 @@ public final class SprayCanItem extends PaintingItem {
             pull.writeTo(gun);
             player.getInventory().setChanged();
             DrawLog.sprayed(player, payment(self), id, pool(self), rolled, null, pull.nonce());
-            Network.sendTo(player, new ChoiceMessage(gun, pull, true));
+            Network.sendTo(player, new ChoiceMessage(gun, pull, true, TenPullChoices.mayKeep()));
             return 1;
         }
         Finish finish = DevKit.rigged(id, table, random::nextDouble).orElse(rolled.get(0));
@@ -144,8 +146,8 @@ public final class SprayCanItem extends PaintingItem {
     }
 
     /**
-     * Unlock mode: draws (or unlocks the one finish of a labelled can) into the player's record, and says what came
-     * out in the chat. Nothing is taken when the draw is refused or the record cannot be changed now.
+     * Unlock mode: draws (or unlocks the one finish of a labelled can) into the player's record, and tells their client
+     * what came out. Nothing is taken when the draw is refused or the record cannot be changed now.
      */
     @Override
     protected int applyAlone(ServerPlayer player, ItemStack self) {
@@ -184,11 +186,14 @@ public final class SprayCanItem extends PaintingItem {
         List<UnlockDraw.Pull> pulls = ((UnlockCan.Done) result[0]).pulls();
         Bank.tell(kept.get(), "draw", "can", pool(self), pulls, 0,
                 Paid.item(payment(self), player.getAbilities().instabuild));
-        for (UnlockDraw.Pull p : pulls) {
-            player.sendSystemMessage(Component.translatable(p.fresh() ? "taczspray.message.unlocked"
-                    : "taczspray.message.duplicate", FinishTables.lookName(p.look(), language),
-                    Component.translatable("taczspray.grade." + p.grade())));
+        if (!UnlockSync.canResult(player, pool(self), pulls)) {
+            for (UnlockDraw.Pull p : pulls) {
+                player.sendSystemMessage(Component.translatable(p.fresh() ? "taczspray.message.unlocked"
+                        : "taczspray.message.duplicate", FinishTables.lookName(p.look(), language),
+                        Component.translatable("taczspray.grade." + p.grade())));
+            }
         }
+        // the finishes are unlocked: the can is used up whatever became of telling
         return 1;
     }
 
@@ -221,15 +226,14 @@ public final class SprayCanItem extends PaintingItem {
         };
     }
 
-    @Override
-    protected String descriptionKey() {
-        return super.descriptionKey() + (ClientCatalog.mode() == Mode.UNLOCK ? "_unlock" : "");
-    }
-
     /** The series or the finish a labelled can gives. Client only (tooltips), with the names the server sent. */
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        super.appendHoverText(stack, level, tooltip, flag);
+        if (ClientCatalog.mode() == Mode.UNLOCK) {
+            tooltip.addAll(UnlockTips.can(rolls > 1));
+        } else {
+            super.appendHoverText(stack, level, tooltip, flag);
+        }
         CanLabel.of(stack).ifPresentOrElse(l -> {
             if (l.series() != null) {
                 tooltip.add(Component.translatable("taczspray.tooltip.series", ClientCatalog.seriesName(l.series()))

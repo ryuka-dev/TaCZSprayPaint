@@ -254,6 +254,14 @@ public final class DrawLog {
         }
     }
 
+    /** Spray mode: none of a ten picked, the gun left as it was. */
+    public static void kept(ServerPlayer player, String gun, long nonce, @Nullable Finish kept) {
+        DrawLogSession s = session;
+        if (s != null) {
+            guard(() -> s.write(DrawRows.kept(who(player), gun, DrawRows.ref(nonce), kept)));
+        }
+    }
+
     /** A finish taken off with paint remover. */
     public static void stripped(ServerPlayer player, String gun, Finish removed) {
         DrawLogSession s = session;

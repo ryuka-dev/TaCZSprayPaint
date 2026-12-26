@@ -70,7 +70,12 @@ public final class DepositBatch {
         /** The record holds as many deposit sources as it can. */
         FULL,
         /** Entered before a rollback: the points are taken, nothing is entered. */
-        SEEN
+        SEEN;
+
+        /** What the command says of it: a sentence's part with the number of lines. */
+        public String key() {
+            return "taczspray.unlock.deposit.skip." + name().toLowerCase(java.util.Locale.ROOT);
+        }
     }
 
     /** Who a score holder is, as the caller resolved it. */
@@ -94,6 +99,17 @@ public final class DepositBatch {
                        Map<UUID, Long> seen, Map<Skip, Integer> skipped) {
         public long credits() {
             return entered.values().stream().mapToLong(Long::longValue).sum();
+        }
+
+        /** The lines whose points were left where they are, by reason, in the reasons' order; none with no line. */
+        public Map<Skip, Integer> leftAlone() {
+            Map<Skip, Integer> out = new java.util.EnumMap<>(Skip.class);
+            skipped.forEach((why, lines) -> {
+                if (why != Skip.SEEN && lines > 0) {
+                    out.put(why, lines);
+                }
+            });
+            return out;
         }
     }
 

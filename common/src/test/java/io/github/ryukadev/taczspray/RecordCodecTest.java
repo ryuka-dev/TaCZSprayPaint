@@ -33,8 +33,27 @@ class RecordCodecTest {
 
     @Test
     void aRecordReadsBackTheSame() {
-        for (UnlockRecord r : List.of(UnlockRecord.empty(ME), full())) {
+        for (UnlockRecord r : List.of(UnlockRecord.empty(ME), full(),
+                full().withGun("tacz:m4a1", UnlockRecord.Plain.PLAIN))) {
             assertEquals(r, RecordCodec.decode(RecordCodec.encode(r), ME));
+        }
+    }
+
+    @Test
+    void aGunDrawnAsItIsIsWrittenAsSuchAndOnlyForAGun() {
+        JsonObject o = json(RecordCodec.encode(full().withGun("tacz:m4a1", UnlockRecord.Plain.PLAIN)));
+        assertEquals(JsonParser.parseString("{\"plain\": true}"), o.getAsJsonObject("guns").get("tacz:m4a1"));
+        assertThrows(IllegalArgumentException.class, () -> full().withType("rifle", UnlockRecord.Plain.PLAIN));
+        assertThrows(IllegalArgumentException.class, () -> full().withFallback(UnlockRecord.Plain.PLAIN));
+        assertEquals(full(), full().withGun("tacz:m4a1", UnlockRecord.Plain.PLAIN).withGun("tacz:m4a1", null));
+        // a look taken away leaves it
+        assertEquals(UnlockRecord.Plain.PLAIN,
+                full().withGun("tacz:m4a1", UnlockRecord.Plain.PLAIN).lock("gold").guns().get("tacz:m4a1"));
+        for (String wrong : List.of("{\"plain\": false}", "{\"plain\": \"true\"}", "{\"plain\": 1}",
+                "{\"plain\": true, \"look\": \"gold\"}", "{}")) {
+            JsonObject b = json(RecordCodec.encode(full()));
+            b.getAsJsonObject("guns").add("tacz:m4a1", JsonParser.parseString(wrong));
+            assertThrows(IllegalArgumentException.class, () -> decode(b), wrong);
         }
     }
 
@@ -79,6 +98,12 @@ class RecordCodecTest {
         });
         JsonObject missing = json(RecordCodec.encode(full()));
         missing.remove("unlocked");
+        for (String layer : List.of("types", "default")) {
+            JsonObject o = json(RecordCodec.encode(full()));
+            o.add(layer, JsonParser.parseString(layer.equals("types") ? "{\"rifle\": {\"plain\": true}}"
+                    : "{\"plain\": true}"));
+            assertThrows(IllegalArgumentException.class, () -> decode(o), layer);
+        }
         assertThrows(IllegalArgumentException.class, () -> decode(missing));
         assertThrows(IllegalArgumentException.class, () -> RecordCodec.decode("{} trailing".getBytes(), ME));
         assertThrows(IllegalArgumentException.class, () -> RecordCodec.decode(new byte[0], ME));

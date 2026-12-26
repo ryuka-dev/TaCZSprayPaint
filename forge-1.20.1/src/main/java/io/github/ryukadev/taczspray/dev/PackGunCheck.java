@@ -24,6 +24,7 @@ import io.github.ryukadev.taczspray.client.Holder;
 import io.github.ryukadev.taczspray.client.LookState;
 import io.github.ryukadev.taczspray.client.PackGuns;
 import io.github.ryukadev.taczspray.client.SkinTexels;
+import io.github.ryukadev.taczspray.client.ui.Texts;
 import io.github.ryukadev.taczspray.item.ModItems;
 import io.github.ryukadev.taczspray.mixin.BedrockModelAccess;
 import io.github.ryukadev.taczspray.region.GunSpec;
@@ -40,6 +41,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 
@@ -140,6 +142,8 @@ public final class PackGunCheck {
     private final List<String> misplaced = new ArrayList<>();
     /** The guns known to take no finish at all. */
     private final Set<String> bare = new TreeSet<>();
+    /** Those whose lines, beside the mouse, say so. */
+    private final Set<String> saying = new TreeSet<>();
     private final List<String> onNobody = new ArrayList<>();
     /** The guns drawn at another wear than their finish starts at, and the wears drawn. */
     private final List<String> worn = new ArrayList<>();
@@ -326,6 +330,11 @@ public final class PackGunCheck {
             if (PackGuns.unsupported(held)) {
                 bare.add(s.gun());
             }
+            String none = Component.translatable(Texts.TIP_NONE).getString();
+            if (held.getTooltipLines(mc.player, TooltipFlag.NORMAL).stream()
+                    .anyMatch(line -> line.getString().equals(none))) {
+                saying.add(s.gun());
+            }
             if (GunTextures.paints(held, Holder.NONE)) {
                 onNobody.add(key(s));
             }
@@ -455,6 +464,7 @@ public final class PackGunCheck {
                 ends.get(LEGACY + " shell") == End.UNSUPPORTED && ends.get(LEGACY + " full") == End.UNSUPPORTED,
                 ends.get(LEGACY + " shell") + ", " + ends.get(LEGACY + " full"));
         checks.check("and it alone to take no finish at all", bare.equals(Set.of(LEGACY)), bare);
+        checks.check("and to say so in its lines", saying.equals(bare), saying + ", not " + bare);
         parts(GUESSED + " shell", 0, Set.of("body", "handguard", "stock", "grip"), Set.of("barrel", "magazine",
                 "iron_sight", "trigger", "ammo1"));
         parts(GUESSED + " full", 0, Set.of("body", "handguard", "stock", "grip", "barrel", "magazine", "iron_sight",
@@ -549,6 +559,7 @@ public final class PackGunCheck {
         bones.clear();
         colours.clear();
         bare.clear();
+        saying.clear();
         ends.clear();
         worn.clear();
         wears.clear();

@@ -68,4 +68,15 @@ public final class UnlockBytes {
             return TYPE;
         }
     }
+
+    /** What a can gave the player: a {@link UnlockWire.CanResult}. */
+    public record Can(byte[] bytes) implements CustomPacketPayload {
+        public static final Type<Can> TYPE = new Type<>(TaczSpray.id("unlock_can"));
+        static final StreamCodec<ByteBuf, Can> CODEC = array(MOST_FROM_SERVER).map(Can::new, Can::bytes);
+
+        @Override
+        public Type<Can> type() {
+            return TYPE;
+        }
+    }
 }

@@ -19,7 +19,7 @@ import java.util.function.Consumer;
  * @param key       the pool: {@link #PLAIN} for plain cans and credits, else {@link #seriesKey}
  * @param looks     the patterns by grade (1 to 5), each list sorted, grades without any left out
  * @param weights   five grade weights
- * @param boundGuns a look the table has on one gun only, to that gun
+ * @param boundGuns a look of this pool the table has on one gun only, to that gun
  */
 public record UnlockPool(String key, Map<Integer, List<String>> looks, double[] weights, Map<String, String> boundGuns) {
     public static final String PLAIN = "plain";
@@ -27,6 +27,12 @@ public record UnlockPool(String key, Map<Integer, List<String>> looks, double[] 
     /** A series' pool key: never the plain pool's, whatever the series is called. */
     public static String seriesKey(String series) {
         return "series." + series;
+    }
+
+    /** What a player types for the pool of this key: {@link #PLAIN}, or the series' id. */
+    public static String word(String key) {
+        String series = seriesKey("");
+        return key.startsWith(series) ? key.substring(series.length()) : key;
     }
 
     public UnlockPool {
@@ -89,6 +95,16 @@ public record UnlockPool(String key, Map<Integer, List<String>> looks, double[] 
             }
         });
         return new UnlockPool(key, looks, weights, boundGuns);
+    }
+
+    private static final double[] ANY_GRADE = {1, 1, 1, 1, 1};
+
+    /**
+     * The looks {@code table} has on one gun only, to that gun, whatever any pool draws from: what is bound to a gun is
+     * the server's whole table's to say, so that a player's look means the same whichever pool gave it.
+     */
+    static Map<String, String> bound(FinishTable table) {
+        return of("look", table, new FinishTable.Pool(null, ANY_GRADE), p -> { }).boundGuns();
     }
 
     public int size() {

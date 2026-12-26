@@ -95,6 +95,21 @@ class DepositBatchTest {
     }
 
     @Test
+    void theReasonsForLeavingLinesAloneAreCountedApart() {
+        Map<UUID, UnlockRecord> rs = new HashMap<>();
+        rs.put(A, UnlockRecord.empty(A).withBatch("kills", 5));
+        DepositBatch.Plan p = DepositBatch.plan(List.of(new DepositBatch.Row("Bob", 3), new DepositBatch.Row("Zoe", 9),
+                        new DepositBatch.Row("Max", 9), new DepositBatch.Row("Ann", 9), new DepositBatch.Row("Twin", 9)),
+                "kills", 5, ONE, 5, 1_000_000, h -> h.equals("Twin")
+                        ? new DepositBatch.Unknown(DepositBatch.Skip.AMBIGUOUS)
+                        : names(Map.of("Ann", A, "Bob", B)).apply(h), records(rs));
+        // Ann's points are taken (a rollback), so hers is not a line left alone
+        assertEquals(1, p.skipped().get(DepositBatch.Skip.SEEN));
+        assertEquals("{NOT_A_PLAYER=2, AMBIGUOUS=1, TOO_LITTLE=1}", p.leftAlone().toString());
+        assertEquals("taczspray.unlock.deposit.skip.too_little", DepositBatch.Skip.TOO_LITTLE.key());
+    }
+
+    @Test
     void theBatchNumber() {
         assertEquals(1L, DepositBatch.nextBatch(null, false));
         assertNull(DepositBatch.nextBatch(null, true));

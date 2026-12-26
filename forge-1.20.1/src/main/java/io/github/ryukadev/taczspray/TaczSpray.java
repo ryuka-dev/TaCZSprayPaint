@@ -43,6 +43,9 @@ public final class TaczSpray {
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, Settings.SPEC, Settings.FILE);
         // the player's own, client.toml: only a game with a screen reads or writes it
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, PlayerSettings.SPEC, PlayerSettings.FILE);
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            io.github.ryukadev.taczspray.client.SettingsScreen.register();
+        }
         ModItems.register(modBus);
         UnlockStore.listen(UnlockSync::changed);
         modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(Network::register));
@@ -73,6 +76,14 @@ public final class TaczSpray {
             io.github.ryukadev.taczspray.dev.PackGunCheck.start();
         } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.PageCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.PageCheck.start();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.SettingsCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.SettingsCheck.start();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.ScreensCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.ScreensCheck.begin();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.KeysCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.KeysCheck.begin();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.FramesCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.FramesCheck.begin();
         }
         if (MultiplayerCheck.enabled()) {
             MultiplayerCheck.start();
