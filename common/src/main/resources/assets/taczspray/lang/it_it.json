@@ -142,7 +142,7 @@
   "taczspray.unlock.unavailable": "Gli sblocchi di %s non possono essere modificati (motivo nel registro del server)",
   "taczspray.unlock.short": "Saldo di %s insufficiente: %s %s. Nulla è stato sottratto ad alcun giocatore",
   "taczspray.unlock.balance": "Saldo di %s: %s %s",
-  "taczspray.unlock.balances_changed": "Saldo modificato per %s giocatori (%s)",
+  "taczspray.unlock.balances_changed": "Saldo modificato: %2$s (giocatori: %1$s)",
   "taczspray.unlock.bad_rate": "«%1$s» non è un tasso valido. Il formato è punti:%2$s, ad esempio 1:1 o 50:1",
   "taczspray.unlock.deposit.no_objective": "Nessun obiettivo chiamato %s",
   "taczspray.unlock.deposit.read_only": "%s è gestito dal gioco (livello, salute, statistiche e altro). Non è possibile sottrarne punti",

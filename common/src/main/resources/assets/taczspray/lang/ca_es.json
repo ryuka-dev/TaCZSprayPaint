@@ -142,7 +142,7 @@
   "taczspray.unlock.unavailable": "Els desbloquejos de %s no es poden modificar (motiu al registre del servidor)",
   "taczspray.unlock.short": "Saldo insuficient de %s: %s %s. No s'ha descomptat res a cap jugador",
   "taczspray.unlock.balance": "Saldo de %s: %s %s",
-  "taczspray.unlock.balances_changed": "Saldo modificat per a %s jugadors (%s)",
+  "taczspray.unlock.balances_changed": "Saldo modificat: %2$s (jugadors: %1$s)",
   "taczspray.unlock.bad_rate": "«%1$s» no és una taxa vàlida. El format és punts:%2$s, per exemple 1:1 o 50:1",
   "taczspray.unlock.deposit.no_objective": "No hi ha cap objectiu anomenat %s",
   "taczspray.unlock.deposit.read_only": "El joc gestiona %s (nivell, salut, estadístiques, etc.). No se'n poden restar punts",
