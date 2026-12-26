@@ -82,6 +82,8 @@ public final class TaczSpray {
             io.github.ryukadev.taczspray.dev.ChatCheck.begin();
         } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.FramesCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.FramesCheck.begin();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.AheadCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.AheadCheck.begin();
         }
         if (MultiplayerCheck.enabled()) {
             MultiplayerCheck.start();
