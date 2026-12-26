@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.client.region;
 
+import io.github.ryukadev.taczspray.client.perf.PerfText;
 import io.github.ryukadev.taczspray.region.LayoutKey;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,7 +18,6 @@ import java.util.TreeMap;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -28,6 +28,7 @@ class LayeredCacheTest {
     private static final String A = "a".repeat(64);
     private static final String B = "b".repeat(64);
     private static final String C = "c".repeat(64);
+    private static final String D = "d".repeat(64);
     private static final byte[] PACKS = {1};
     private static final byte[] OWN = {2};
 
@@ -37,6 +38,7 @@ class LayeredCacheTest {
     private final List<String> refusals = new ArrayList<>();
     private final List<String> said = new ArrayList<>();
     private RegionCache own;
+    private BakedRegions pack;
 
     @BeforeEach
     void start() {
@@ -60,7 +62,8 @@ class LayeredCacheTest {
 
     /** The same files, as the next game finds them. */
     private LayeredCache nextGame() {
-        return new LayeredCache(new BakedRegions(dir.resolve(BakedRegions.NAME), "v", said::add), own);
+        pack = new BakedRegions(dir.resolve(BakedRegions.NAME), "v", said::add);
+        return new LayeredCache(pack, own);
     }
 
     private List<String> kept() throws IOException {
@@ -103,10 +106,17 @@ class LayeredCacheTest {
         assertArrayEquals(OWN, cache.get(A).main());
         assertFalse(cache.shipped(A));
         assertNull(cache.get(B));
-        assertEquals("the pack's says no", cache.failed(B));
-        assertEquals("the pack's says no", cache.failed(C));
         assertEquals(0, cache.kept(C), "kept, a refusal");
+        assertEquals(0, pack.state().refused(), "looked for, and not yet an answer to anyone");
+        assertEquals(BakedRegions.NAME + " says: the pack's says no", cache.failed(B));
+        assertEquals(BakedRegions.NAME + " says: the pack's says no", cache.failed(C));
+        assertEquals(BakedRegions.NAME + " says: the pack's says no", cache.failed(C));
+        assertEquals(2, pack.state().refused());
+        assertTrue(PerfText.baked(pack.state()).contains("0 do not read, 2 refusals used"), PerfText.baked(pack.state()));
         assertTrue(cache.kept(A) > 0);
+        // this machine's own are told as they are
+        own.fail(D, "this machine's says no");
+        assertEquals("this machine's says no", cache.failed(D));
     }
 
     /** What the pack has of a region does not read: this machine's is used, and with none it is worked out here. */
@@ -146,36 +156,57 @@ class LayeredCacheTest {
     }
 
     /**
-     * The pack's file is older than the layout keys: a region of it is used without them until they are worked out,
-     * which is kept here and used from then on, so that they are worked out once and not in every game.
+     * The pack's file is older than the layout keys: a region of it is given without them, and comes with the pack
+     * still, so that whoever works them out knows not to keep it here.
      */
     @Test
-    void keysWorkedOutAgainForOneOfThePacksAreKeptHere() throws IOException {
+    void oneOfThePacksWithoutKeysIsStillThePacks() throws IOException {
         bodies.put(A, RegionCache.encode(A, bins(PACKS, OTHER_KEYS), LayoutKey.VERSION - 1));
+        own.put(A, bins(OWN, KEYS));
         LayeredCache cache = cache();
-        RegionGenerator.Bins stale = cache.get(A);
-        assertArrayEquals(PACKS, stale.main());
-        assertNull(stale.layout());
-        assertTrue(cache.shipped(A));
-        cache.put(A, stale.with(KEYS));
-        for (LayeredCache c : List.of(cache, nextGame())) {
-            assertEquals(KEYS, c.get(A).layout());
-            assertFalse(c.shipped(A));
+        for (int turn = 0; turn < 2; turn++) {
+            RegionGenerator.Bins stale = cache.get(A);
+            assertArrayEquals(PACKS, stale.main());
+            assertNull(stale.layout());
+            assertTrue(cache.shipped(A));
         }
         assertEquals(List.of(), said, "out of date, not wrong");
-        // found not to be one after all: this machine's goes first, then the pack's
-        cache.drop(A);
-        assertNotNull(cache.get(A));
-        assertNull(cache.get(A).layout());
-        assertEquals(List.of(), kept());
-        cache.drop(A);
+    }
+
+    /**
+     * Memory ran out over the pack's: it is not read again in this game, this machine's is asked for, and when it
+     * runs out over that too, that is not either; the next game reads both again.
+     */
+    @Test
+    void whatMemoryRanOutOverIsNotReadAgainInThisGame() throws IOException {
+        bodies.put(A, RegionCache.encode(A, bins(PACKS, KEYS)));
+        own.put(A, bins(OWN, KEYS));
+        LayeredCache cache = cache();
+        cache.skip(A);
+        assertFalse(cache.shipped(A));
+        assertArrayEquals(OWN, cache.get(A).main());
+        assertEquals(1, said.size(), said.toString());
+        assertTrue(said.get(0).contains("memory"), said.get(0));
+        cache.skip(A);
         assertNull(cache.get(A));
-        // this machine's own older one is no better than the pack's
-        Files.write(dir.resolve("own").resolve(A + ".region"),
-                RegionCache.encode(A, bins(OWN, OTHER_KEYS), LayoutKey.VERSION - 1));
-        LayeredCache next = cache();
+        assertEquals(-1, cache.kept(A), "worked out as if there were none");
+        own = new RegionCache(dir.resolve("own"), 1 << 20);
+        LayeredCache next = nextGame();
         assertArrayEquals(PACKS, next.get(A).main());
-        assertTrue(next.shipped(A));
+        next.drop(A);
+        assertArrayEquals(OWN, next.get(A).main());
+    }
+
+    /** One of the pack's found to be none is not counted as kept: it is worked out ahead of time like any other. */
+    @Test
+    void oneFoundBadIsNotCountedAsKept() throws IOException {
+        bodies.put(A, RegionCache.encode(A, bins(PACKS, KEYS)));
+        LayeredCache cache = cache();
+        assertEquals(0, cache.kept(A));
+        cache.drop(A);
+        assertEquals(-1, cache.kept(A));
+        own.put(A, bins(OWN, KEYS));
+        assertTrue(cache.kept(A) > 0, "this machine's");
     }
 
     /** Whatever the player's machine cannot do with its own folder, what the pack has is still used. */

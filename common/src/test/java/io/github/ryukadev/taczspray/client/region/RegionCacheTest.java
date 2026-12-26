@@ -1,10 +1,13 @@
 package io.github.ryukadev.taczspray.client.region;
 
+import io.github.ryukadev.taczspray.client.SkinTexels;
 import io.github.ryukadev.taczspray.region.GunInputs;
 import io.github.ryukadev.taczspray.region.GunSpec;
 import io.github.ryukadev.taczspray.region.LayoutKey;
 import io.github.ryukadev.taczspray.region.RegionCheckpoint;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
+import io.github.ryukadev.taczspray.region.RegionLimits;
+import io.github.ryukadev.taczspray.region.SmallRegions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -91,7 +94,8 @@ class RegionCacheTest {
     void oneGivenUpAsItIsPackedIsNotKept() throws IOException {
         RegionCache cache = new RegionCache(dir, 1 << 20);
         String key = "9".repeat(64);
-        RegionGenerator.Bins bins = new RegionGenerator.Bins(new byte[(128 << 10) + 1], new byte[64 << 10], null, LAYOUT);
+        RegionGenerator.Bins bins = new RegionGenerator.Bins(SmallRegions.noise((128 << 10) + 10),
+                SmallRegions.noise(64 << 10), null, LAYOUT);
         int[] pieces = {0};
         assertThrows(RegionCheckpoint.Stopped.class, () -> cache.put(key, bins, () -> {
             if (++pieces[0] == 3) {
@@ -166,12 +170,13 @@ class RegionCacheTest {
     void whatDoesNotReadIsNotUsedAndGoes() throws IOException {
         RegionCache cache = new RegionCache(dir, 1 << 20);
         String key = "b".repeat(64);
-        byte[] good = RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null, LAYOUT));
+        byte[] good = RegionCache.encode(key,
+                new RegionGenerator.Bins(SmallRegions.noise(100), new byte[5], null, LAYOUT));
         byte[][] bad = {Arrays.copyOf(good, good.length - 3), Arrays.copyOf(good, 10), new byte[0],
                 RegionCache.encode("c".repeat(64), new RegionGenerator.Bins(new byte[1], null, null, LAYOUT)),
-                RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null,
+                RegionCache.encode(key, new RegionGenerator.Bins(SmallRegions.noise(100), new byte[5], null,
                         new LayoutKey.Keys("not a layout", null))),
-                RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null,
+                RegionCache.encode(key, new RegionGenerator.Bins(SmallRegions.noise(100), new byte[5], null,
                         new LayoutKey.Keys("d".repeat(64), "not a layout"))),
                 withByte(good, 4, (byte) 9)};
         for (byte[] b : bad) {
@@ -189,8 +194,7 @@ class RegionCacheTest {
     @Test
     void aBitWrongAnywhereIsFoundOut() {
         String key = "a".repeat(64);
-        byte[] main = new byte[3000];
-        new java.util.Random(7).nextBytes(main);   // kept nearly as it is, so that most bits are the region's own
+        byte[] main = SmallRegions.noise(3000);   // kept nearly as it is, so that most bits are the region's own
         RegionGenerator.Bins bins = new RegionGenerator.Bins(main, null, null, LAYOUT);
         for (int version : new int[]{LayoutKey.VERSION, LayoutKey.VERSION - 1}) {
             byte[] good = RegionCache.encode(key, bins, version);
@@ -206,6 +210,54 @@ class RegionCacheTest {
             }
             assertTrue(taken <= 1, taken + " of them taken");
         }
+    }
+
+    /** A texel file that says that many texels and has as many bytes, all of them zero. */
+    private static byte[] says(int texels) {
+        byte[] b = new byte[SkinTexels.HEAD + texels * SkinTexels.TEXEL_BYTES];
+        System.arraycopy(SmallRegions.noise(0), 0, b, 0, SkinTexels.HEAD);
+        java.nio.ByteBuffer.wrap(b).putInt(18, texels);
+        return b;
+    }
+
+    /**
+     * What is packed small may be large: three files, each within what one may have, come to twice a region. Their heads
+     * are looked at first, and nothing is unpacked past one region.
+     */
+    @Test
+    void moreThanOneRegionIsNotUnpacked() {
+        String key = "a".repeat(64);
+        int half = RegionLimits.REGION_PIXELS / 2;
+        byte[] whole = RegionCache.encode(key, new RegionGenerator.Bins(says(half), says(half), null, LAYOUT));
+        assertEquals(says(half).length, RegionCache.decode(whole, key).lod().length, "as large as one may be");
+        assertNull(RegionCache.decode(RegionCache.encode(key, new RegionGenerator.Bins(says(half), says(half), says(1),
+                LAYOUT)), key));
+        // a file longer or shorter than its head says, or of no size a texture has
+        for (int texels : new int[]{0, 2, -1, Integer.MAX_VALUE}) {
+            byte[] lie = says(1);
+            java.nio.ByteBuffer.wrap(lie).putInt(18, texels);
+            assertNull(RegionCache.decode(RegionCache.encode(key, new RegionGenerator.Bins(lie, null, null, LAYOUT)),
+                    key), texels + " said");
+        }
+    }
+
+    /**
+     * What memory ran out over is not read again in this game, and not deleted: it may well be a region. Worked out
+     * anew it is read as any.
+     */
+    @Test
+    void whatIsSkippedIsNotReadInThisGame() throws IOException {
+        RegionCache cache = new RegionCache(dir, 1 << 20);
+        String key = "a".repeat(64);
+        RegionGenerator.Bins bins = new RegionGenerator.Bins(SmallRegions.noise(100), null, null, LAYOUT);
+        cache.put(key, bins);
+        cache.skip(key);
+        assertNull(cache.get(key));
+        assertEquals(-1, cache.kept(key), "to be worked out as if there were none");
+        assertArrayEquals(bins.main(), new RegionCache(dir, 1 << 20).get(key).main(), "the next game's");
+        cache.put(key, bins);
+        assertArrayEquals(bins.main(), cache.get(key).main());
+        assertTrue(cache.kept(key) > 0);
     }
 
     /** Keys of another version may be laid out otherwise, but not take any amount of room. */
@@ -258,9 +310,8 @@ class RegionCacheTest {
         String[] keys = {"1".repeat(64), "2".repeat(64), "3".repeat(64)};
         long t = System.currentTimeMillis() - 100_000;
         for (String k : keys) {
-            byte[] noise = new byte[1200];
-            new java.util.Random(k.hashCode()).nextBytes(noise);   // deflates to about itself
-            cache.put(k, new RegionGenerator.Bins(noise, null, null, LAYOUT));
+            // deflates to about itself
+            cache.put(k, new RegionGenerator.Bins(SmallRegions.noise(1200), null, null, LAYOUT));
             Files.setLastModifiedTime(dir.resolve(k + ".region"), FileTime.fromMillis(t += 1000));
         }
         assertNull(cache.get(keys[0]), "the oldest went");

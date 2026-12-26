@@ -757,9 +757,15 @@ final class Composer {
                 throw new IllegalArgumentException("no full-detail texels to carry the picture over from");
             }
             int fine = Math.max(main.scale, Picture.times(of.width(), of.height(), main.width, main.height));
-            far = SkinAlgo.farPicture(main.expand(fine), resting(caches, painted, d, of, main.width, main.height),
-                    of.width(), painted.near.readiness(), samples, height * n, texels.texelSize / n);
-            painted.carry(main, texels, d, n, far);
+            try {
+                far = SkinAlgo.farPicture(main.expand(fine), resting(caches, painted, d, of, main.width, main.height),
+                        of.width(), painted.near.readiness(), samples, height * n, texels.texelSize / n);
+            } catch (SkinAlgo.TooThick e) {
+                // it takes long to find out, and is so however worn: not looked for again for the finish's other wears
+                painted.carry(main, texels, d, n, null, e);
+                throw e;
+            }
+            painted.carry(main, texels, d, n, far, null);
         }
         return far;
     }

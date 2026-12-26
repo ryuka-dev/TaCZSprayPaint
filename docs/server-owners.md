@@ -188,12 +188,12 @@ The command's messages and the report are in English only. These forms of the co
 | Command | Description |
 |---|---|
 | `/taczspray regions bake [threads] [default_guns]` | Works out the guns and writes the file. `threads`, from 1 to 8, is how many at once; the default is up to 4, depending on the processor. More take more memory; a game given less than 4 GB always works out one at a time, whatever number is given. `default_guns` leaves out the guns of other gun packs. |
-| `/taczspray regions check` | Tells what in the file is out of date and what is not in it. A gun has up to two entries, `shell` for the patterns that paint its shell and `full` for those that paint all of it. It writes nothing. |
+| `/taczspray regions check` | Tells what in the file is out of date or damaged, and what is not in it. A gun has up to two entries, `shell` for the patterns that paint its shell and `full` for those that paint all of it. It writes nothing. |
 | `/taczspray regions stop` | Ends the bake or check that is running. |
 
 After an update of TaCZ, of a gun pack or of this mod, `check` tells whether to bake again. A gun whose files have changed is worked out on the player's computer, so a file that is out of date never puts a finish in the wrong place. A file that is cut short, or was made by a version of this mod that works guns out differently, is not used at all; when a single entry is damaged, only that entry is left out. The player's log says so in both cases, and the player's computer works out what is missing. `/taczspray perf` shows how many entries came from the file.
 
-The file holds data worked out from the models and textures of the gun packs. To share it, the licence of each of those packs, or its author, has to allow that; `default_guns` leaves out every pack but TaCZ's own.
+The file holds data worked out from the models and textures of the gun packs. To share it, the licence of each of those packs, or its author, has to allow that. The same goes for a resource pack that replaces files of the guns; the report lists these. `default_guns` leaves out every pack but TaCZ's own.
 
 ## Commands
 

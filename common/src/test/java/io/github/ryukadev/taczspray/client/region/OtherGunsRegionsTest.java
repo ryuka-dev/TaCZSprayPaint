@@ -7,7 +7,10 @@ import io.github.ryukadev.taczspray.client.LookState;
 import io.github.ryukadev.taczspray.client.RegionSource;
 import io.github.ryukadev.taczspray.region.BadModelException;
 import io.github.ryukadev.taczspray.region.GunSpec;
+import io.github.ryukadev.taczspray.region.LayoutKey;
 import io.github.ryukadev.taczspray.region.PackGuns;
+import io.github.ryukadev.taczspray.region.RegionCheckpoint;
+import io.github.ryukadev.taczspray.region.RegionGenerator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -17,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -45,6 +49,7 @@ class OtherGunsRegionsTest {
     private final AtomicInteger changed = new AtomicInteger();
     /** How far the service's clock is ahead. */
     private final AtomicLong skipped = new AtomicLong();
+    private boolean generates = true;
     private final List<String> warnings = java.util.Collections.synchronizedList(new ArrayList<>());
 
     @AfterEach
@@ -82,7 +87,7 @@ class OtherGunsRegionsTest {
                         f -> null), (in, cover, work) -> {
                     throw new AssertionError("a gun the mod has no rules for, worked out by them");
                 }, overrides::of, most, new HeapWatch(), Runnable::run, events,
-                () -> System.currentTimeMillis() + skipped.get(), () -> true));
+                () -> System.currentTimeMillis() + skipped.get(), () -> generates));
         services.add(s);
         s.start();
         return s;
@@ -209,6 +214,22 @@ class OtherGunsRegionsTest {
         await(c, FULL, RegionSource.Ready.class);
     }
 
+    /** One that no reader would take is refused once and for all, not worked out in every game to be thrown away. */
+    @Test
+    void aGunFurtherOutThanARegionReachesIsRefusedOnce() throws IOException {
+        pack.put("pack:geo_models/gun/m4_geo.json", MODEL.replace("\"origin\": [0, 6, 0]", "\"origin\": [99999, 6, 0]"));
+        RegionService a = service();
+        RegionSource.Failed failed = await(a, FULL, RegionSource.Failed.class);
+        assertTrue(failed.refused() && failed.cause().getMessage().contains("past"), failed.cause().getMessage());
+        assertEquals(1, a.stats().refused());
+        a.stop();
+        assertEquals(1, kept(".failed"));
+        assertEquals(0, kept(".region"));
+        RegionService b = service();
+        assertTrue(await(b, FULL, RegionSource.Failed.class).refused());
+        assertEquals(0, b.stats().refused() + b.stats().generated(), "taken from the cache");
+    }
+
     /**
      * With a file that came with the pack: its region is used and counted apart; a refusal in it hides no region this
      * machine worked out; and a region in it that is of another texture is passed over for one worked out here.
@@ -247,6 +268,205 @@ class OtherGunsRegionsTest {
         assertEquals(shell, await(odd, SHELL, RegionSource.Ready.class).models().main().count);
         assertEquals(1, odd.stats().generated());
         assertEquals(0, odd.stats().shipped());
+    }
+
+    /** The key the shell is kept under, and its region as this machine works it out; nothing is kept after. */
+    private Map.Entry<String, byte[]> shell() throws IOException {
+        RegionService s = service();
+        await(s, SHELL, RegionSource.Ready.class);
+        s.stop();
+        Path kept;
+        try (var files = Files.list(dir.resolve("cache"))) {
+            kept = files.filter(f -> f.toString().endsWith(".region")).findFirst().orElseThrow();
+        }
+        byte[] region = Files.readAllBytes(kept);
+        Files.delete(kept);
+        return Map.entry(kept.getFileName().toString().replace(".region", ""), region);
+    }
+
+    private List<String> keptIn(String folder) throws IOException {
+        if (!Files.isDirectory(dir.resolve(folder))) {
+            return List.of();
+        }
+        try (var files = Files.list(dir.resolve(folder))) {
+            return files.map(f -> f.getFileName().toString()).sorted().toList();
+        }
+    }
+
+    /**
+     * A region the pack ships with whose layout keys are of another version: they are worked out again in each game,
+     * for that game. Kept on this machine it would pass for its own work, wrong or right, and go from there into the
+     * next file its player bakes.
+     */
+    @Test
+    void theKeysOfOneOfThePacksAreWorkedOutForThisGameAlone() throws IOException {
+        Map.Entry<String, byte[]> shell = shell();
+        String key = shell.getKey();
+        byte[] older = RegionCache.encode(key, RegionCache.decode(shell.getValue(), key), LayoutKey.VERSION - 1);
+        for (int game = 0; game < 2; game++) {
+            RegionService s = service(Long.MAX_VALUE / 2, layered("own", key, false, older));
+            RegionSource.Models models = await(s, SHELL, RegionSource.Ready.class).models();
+            assertEquals(RegionCache.decode(shell.getValue(), key).layout(), models.layout());
+            assertEquals(1, s.stats().rekeyed());
+            assertEquals(1, s.stats().shipped());
+            assertEquals(0, s.stats().generated());
+            assertEquals(List.of(), keptIn("own"));
+        }
+    }
+
+    /**
+     * What the pack has turns out not to be the gun's, and this machine has it right: that is used, where no region is
+     * worked out too. With this machine's wrong as well, both are passed over and it is worked out once.
+     */
+    @Test
+    void whatThePackHasWrongIsAskedOfThisMachine() throws IOException {
+        Map.Entry<String, byte[]> shell = shell();
+        String key = shell.getKey();
+        byte[] odd = RegionCache.encode(key, io.github.ryukadev.taczspray.region.SmallRegions.of("m4", false));
+        byte[] unkeyed = RegionCache.encode(key, io.github.ryukadev.taczspray.region.SmallRegions.of("m4", false),
+                LayoutKey.VERSION - 1);
+        for (byte[] wrong : new byte[][]{odd, unkeyed}) {
+            generates = false;
+            Files.createDirectories(dir.resolve("own"));
+            Files.write(dir.resolve("own").resolve(key + ".region"), shell.getValue());
+            RegionService s = service(Long.MAX_VALUE / 2, layered("own", key, false, wrong));
+            await(s, SHELL, RegionSource.Ready.class);
+            assertEquals(1, s.stats().cached());
+            assertEquals(0, s.stats().shipped());
+            s.stop();
+            generates = true;
+            warnings.clear();
+            Files.write(dir.resolve("own").resolve(key + ".region"), odd);
+            RegionService both = service(Long.MAX_VALUE / 2, layered("own", key, false, wrong));
+            await(both, SHELL, RegionSource.Ready.class);
+            assertEquals(1, both.stats().generated());
+            assertEquals(2, warnings.stream().filter(w -> w.contains("the cached one does not read")).count(),
+                    "each once: " + warnings);
+            both.stop();
+        }
+    }
+
+    /** The same where no keys can be worked out for what the pack has: the gun's model does not read. */
+    @Test
+    void whatThePackHasThatCannotBeKeyedIsAskedOfThisMachine() throws IOException {
+        Map.Entry<String, byte[]> shell = shell();
+        RegionGenerator.Bins right = RegionCache.decode(shell.getValue(), shell.getKey());
+        pack.put("pack:geo_models/gun/m4_geo.json", "{");
+        RegionService refusing = service();
+        await(refusing, SHELL, RegionSource.Failed.class);
+        refusing.stop();
+        String key = keptIn("cache").stream().filter(f -> f.endsWith(".failed")).findFirst().orElseThrow()
+                .replace(".failed", "");
+        generates = false;
+        Files.createDirectories(dir.resolve("own"));
+        Files.write(dir.resolve("own").resolve(key + ".region"), RegionCache.encode(key, right));
+        RegionService s = service(Long.MAX_VALUE / 2, layered("own", key, false,
+                RegionCache.encode(key, right, LayoutKey.VERSION - 1)));
+        await(s, SHELL, RegionSource.Ready.class);
+        assertEquals(1, s.stats().cached());
+        assertEquals(0, s.stats().rekeyed());
+    }
+
+    /** A store over whose regions memory runs out each time one is read: those the pack ships with, or every one. */
+    private static final class Short implements RegionStore {
+        final LayeredCache in;
+        final boolean all;
+        final AtomicInteger ranOut = new AtomicInteger();
+
+        Short(LayeredCache in, boolean all) {
+            this.in = in;
+            this.all = all;
+        }
+
+        @Override
+        public RegionGenerator.Bins get(String key) {
+            RegionGenerator.Bins bins = in.get(key);
+            if (bins != null && (all || in.shipped(key))) {
+                ranOut.incrementAndGet();
+                throw new OutOfMemoryError("made up");
+            }
+            return bins;
+        }
+
+        @Override
+        public String failed(String key) {
+            return in.failed(key);
+        }
+
+        @Override
+        public long kept(String key) {
+            return in.kept(key);
+        }
+
+        @Override
+        public boolean put(String key, RegionGenerator.Bins bins, RegionCheckpoint between) {
+            return in.put(key, bins, between);
+        }
+
+        @Override
+        public boolean fail(String key, String reason) {
+            return in.fail(key, reason);
+        }
+
+        @Override
+        public void drop(String key) {
+            in.drop(key);
+        }
+
+        @Override
+        public void skip(String key) {
+            in.skip(key);
+        }
+
+        @Override
+        public boolean shipped(String key) {
+            return in.shipped(key);
+        }
+
+        @Override
+        public boolean usable() {
+            return in.usable();
+        }
+    }
+
+    /** Memory runs out over a region as it is read: once, and not each time the resources are loaded again. */
+    @Test
+    void whatMemoryRunsOutOverIsReadOnce() throws IOException {
+        Map.Entry<String, byte[]> shell = shell();
+        generates = false;
+        Short store = new Short(layered("own", shell.getKey(), false, shell.getValue()), false);
+        RegionService s = service(Long.MAX_VALUE / 2, store);
+        await(s, SHELL, RegionSource.Failed.class);
+        for (int turn = 0; turn < 2; turn++) {
+            long reads = s.stats().reads();
+            reload();
+            long until = System.currentTimeMillis() + 20_000;
+            while (s.stats().reads() == reads && System.currentTimeMillis() < until) {
+                s.get(SHELL);
+                sleep();
+            }
+            await(s, SHELL, RegionSource.Failed.class);
+        }
+        assertEquals(1, store.ranOut.get());
+        assertEquals(1, warnings.stream().filter(w -> w.contains("not enough memory to read")).count(),
+                warnings.toString());
+        s.stop();
+        // and where it may be worked out it is, at once
+        generates = true;
+        store = new Short(layered("own", shell.getKey(), false, shell.getValue()), false);
+        RegionService other = service(Long.MAX_VALUE / 2, store);
+        await(other, SHELL, RegionSource.Ready.class);
+        assertEquals(1, store.ranOut.get());
+        assertEquals(1, other.stats().generated());
+        assertEquals(List.of(shell.getKey() + ".region"), keptIn("own"));
+        other.stop();
+        // over this machine's own too: neither is read again, and its file stays for the next game
+        generates = false;
+        store = new Short(layered("own", shell.getKey(), false, shell.getValue()), true);
+        RegionService neither = service(Long.MAX_VALUE / 2, store);
+        await(neither, SHELL, RegionSource.Failed.class);
+        assertEquals(2, store.ranOut.get());
+        assertEquals(List.of(shell.getKey() + ".region"), keptIn("own"));
     }
 
     private LayeredCache layered(String own, String key, boolean refusal, byte[] body) throws IOException {

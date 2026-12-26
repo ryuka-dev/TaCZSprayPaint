@@ -59,6 +59,7 @@ class RegionBakeTest {
     private final AtomicInteger made = new AtomicInteger();
     private RegionService.Generator generator = (in, cover, work) -> SmallRegions.of(in.gun(), false);
     private HeapWatch heap = new HeapWatch();
+    private java.util.function.Consumer<Thread> starts = Thread::start;
     private String release = "1.2.0";
     /** Whether the game works regions out as they are asked for. */
     private volatile boolean generates = true;
@@ -163,7 +164,7 @@ class RegionBakeTest {
                         return file.equals("pack:textures/gun/uv/m4.png") ? List.of("guns.zip", "file/Shiny") : List.of("x");
                     }
                 }, index::get, RegionBakeTest::known, overrides::stale, dir.resolve("config/guns"), file(), report(),
-                dir, "taczspray 1, TaCZ 2", said::add, said::add), 8, ROOMY);
+                dir, "taczspray 1, TaCZ 2", said::add, said::add), 8, ROOMY, t -> starts.accept(t));
     }
 
     private RegionBake.Request all(int threads) {
@@ -360,7 +361,8 @@ class RegionBakeTest {
             assertTrue(told(how == 0 ? "resources were loaded again" : "guns were loaded again"), said.toString());
             assertTrue(told("no file written") && told("goes on from there"), said.toString());
             assertEquals("the one before", Files.readString(file()));
-            assertFalse(Files.exists(file().resolveSibling(BakedRegions.NAME + ".tmp")));
+            assertEquals(1, files("config"), "nothing beside it");
+            assertEquals(0, temporary());
 
             generator = (in, cover, work) -> SmallRegions.of(in.gun(), false);
             o = bake(1);
@@ -578,7 +580,8 @@ class RegionBakeTest {
         said.clear();
         baker().checkNow(all(1));
         assertTrue(told("9 regions are up to date, 1 are out of date, 0 are not in it"), said.toString());
-        assertTrue(told("Out of date (the gun's files or its override changed): ak47_full"), said.toString());
+        assertTrue(told("Out of date (the gun's files, its override or this mod changed): ak47_full"), said.toString());
+        assertFalse(told("damaged"), said.toString());
         // out of date altogether: told once, by the file's own words
         release = "1.1.8";
         said.clear();
@@ -587,13 +590,141 @@ class RegionBakeTest {
         assertTrue(told("needs baking again"), said.toString());
     }
 
+    /** The file as it is, but for the bytes of one of its entries, by what it is of. */
+    private void rewrite(String name, java.util.function.UnaryOperator<byte[]> change) throws IOException {
+        byte[] now = Files.readAllBytes(file());
+        TreeMap<String, byte[]> bodies = new TreeMap<>();
+        List<BakedWriter.Entry> entries = new ArrayList<>();
+        new TreeMap<>(new BakedRegions(file(), BakedRegions.versions(release), said::add).slots()).forEach((key, slot) -> {
+            byte[] body = java.util.Arrays.copyOfRange(now, (int) slot.at(), (int) slot.at() + slot.length());
+            bodies.put(key, slot.name().equals(name) ? change.apply(body) : body);
+            entries.add(new BakedWriter.Entry(key, slot.refusal(), bodies.get(key).length, slot.name()));
+        });
+        BakedWriter.write(file(), BakedRegions.versions(release), "", entries, bodies::get);
+    }
+
+    /** The key a kept region says it is under: the first 64 hex digits in a row. */
+    private static String keyIn(byte[] region) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[0-9a-f]{64}")
+                .matcher(new String(region, java.nio.charset.StandardCharsets.ISO_8859_1));
+        assertTrue(m.find());
+        return m.group();
+    }
+
+    /**
+     * What a player's game would do with each entry is what the author is told: a region without the layout keys of
+     * this version has them worked out in every game, and one that is no region of the gun's is worked out anew.
+     */
+    @Test
+    void theCheckTellsWhatIsOldFromWhatIsDamaged() throws IOException {
+        bake(1);
+        rewrite("ak47_full", body -> {
+            String key = keyIn(body);
+            return RegionCache.encode(key, RegionCache.decode(body, key), LayoutKey.VERSION - 1);
+        });
+        rewrite("m4a1_full", body -> new byte[body.length]);
+        rewrite("pack:m4_display shell", body -> {
+            // whole, and of another texture
+            String key = keyIn(body);
+            return RegionCache.encode(key, SmallRegions.of("m4", false));
+        });
+        rewrite("pack:clear_display full", body -> new String(body, java.nio.charset.StandardCharsets.UTF_8)
+                .replace("work ", "work 1").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        said.clear();
+        baker().checkNow(all(1));
+        assertTrue(told("6 regions are up to date, 2 are out of date, 0 are not in it, 2 in it are damaged, 2 have files"),
+                said.toString());
+        assertTrue(told("changed): ak47_full, pack:clear_display full"), said.toString());
+        assertTrue(told("Damaged: m4a1_full, pack:m4_display shell"), said.toString());
+        assertTrue(told("writes the file again"), said.toString());
+    }
+
+    private long temporary() throws IOException {
+        try (var files = Files.walk(dir)) {
+            return files.filter(f -> f.getFileName().toString().contains(".tmp")).count();
+        }
+    }
+
+    /**
+     * The file is put together in the folder of what is worked out, under a name no other game in the same folder has:
+     * what one that ended meanwhile left there goes with the next bake, what one is writing now does not.
+     */
+    @Test
+    void whatIsWrittenIsNotAmongThePacksFilesUntilItIsWhole() throws IOException {
+        Path work = dir.resolve("cache/baking");
+        Files.createDirectories(work);
+        Path left = Files.write(work.resolve(BakedRegions.NAME + ".tmp-1"), new byte[1]);
+        java.nio.file.attribute.FileTime longAgo =
+                java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 7_200_000);
+        Files.setLastModifiedTime(left, longAgo);
+        Path others = Files.write(work.resolve(BakedRegions.NAME + ".tmp-2"), new byte[1]);
+        List<String> seen = Collections.synchronizedList(new ArrayList<>());
+        RegionBake baker = baker();
+        generator = (in, cover, w) -> {
+            // left behind since the folder was first looked at
+            seen.add(Files.exists(left) + "");
+            return SmallRegions.of(in.gun(), false);
+        };
+        assertTrue(own().usable());
+        assertNull(baker.bakeNow(all(1)).stopped(), said.toString());
+        assertEquals(List.of("false", "false"), seen);
+        assertTrue(Files.exists(others));
+        assertEquals(1, temporary());
+        assertEquals(1, files("config"));
+        // the same game bakes again, and another ended meanwhile
+        Files.write(left, new byte[1]);
+        Files.setLastModifiedTime(left, longAgo);
+        baker.bakeNow(all(1));
+        assertFalse(Files.exists(left));
+        // nothing beside the file is written, so nothing there is in the way
+        Files.createDirectories(file().resolveSibling(BakedRegions.NAME + ".tmp").resolve("mine"));
+        assertNull(baker.bakeNow(all(1)).stopped(), said.toString());
+    }
+
+    /** No thread for it: told so, and not taken for running ever after; and with only some of the threads, on those. */
+    @Test
+    void whereNoThreadCanBeStartedItIsSaidAndOver() throws Exception {
+        starts = t -> {
+            throw new OutOfMemoryError("unable to create native thread");
+        };
+        RegionBake baker = baker();
+        baker.bake(all(1));
+        assertFalse(baker.running());
+        assertTrue(told("no thread could be started"), said.toString());
+        baker.check(all(1));
+        assertFalse(told("is running already"), said.toString());
+        AtomicInteger asked = new AtomicInteger();
+        starts = t -> {
+            if (asked.incrementAndGet() > 1) {
+                throw new OutOfMemoryError("unable to create native thread");
+            }
+            t.start();
+        };
+        said.clear();
+        RegionBake.Outcome o = baker.bakeNow(all(4));
+        assertNull(o.stopped(), said.toString());
+        assertEquals(0, o.leftOut());
+        assertEquals(10, o.regions() + o.refusals());
+        assertEquals(2, asked.get(), "not asked for more once one could not be");
+        assertTrue(told("Baking on 2 of 4 threads"), said.toString());
+        // none at all beside this one
+        starts = t -> {
+            throw new OutOfMemoryError("unable to create native thread");
+        };
+        clean(dir.resolve("cache"));
+        o = baker().bakeNow(all(4));
+        assertNull(o.stopped(), said.toString());
+        assertEquals(0, o.leftOut());
+    }
+
     @Test
     void theReportSaysWhatTheAuthorHasToKnow() throws IOException {
         bake(2);
         String report = Files.readString(report()).replace("\r\n", "\n");
         for (String line : List.of("COMPLETE: baked-regions.bin has every region",
                 "5 guns can be painted, 2 cannot", "pack:bare", "pack:clear", "  config/baked-regions.bin\n",
-                "It includes the guns of other gun packs.", "subject to their licenses: pack, tacz", "  file/Shiny: 1 file",
+                "It includes the guns of other gun packs.", "subject to their licenses: pack, tacz",
+                "their licenses apply as well", "  file/Shiny: 1 file",
                 "The largest textures:", "pack:m4_display shell: 256x256", "The longest to work out:",
                 "taczspray 1, TaCZ 2; generator ")) {
             assertTrue(report.contains(line), line + "\n" + report);
@@ -610,6 +741,13 @@ class RegionBakeTest {
         pack.files.keySet().removeIf(f -> f.contains("m6"));
         bake(1);
         assertEquals(8, files("cache/baking"));
+        // asked for all of them where there are no others
+        guns.keySet().removeIf(g -> !g.startsWith("tacz:"));
+        pack.files.keySet().removeIf(f -> f.startsWith("pack:"));
+        bake(1);
+        report = Files.readString(report());
+        assertTrue(report.contains("This game has no guns of other gun packs."), report);
+        assertFalse(report.contains("includes the guns"), report);
     }
 
     /** One entry for each display file: whichever guns are drawn from it, and those a gun may hold instead of its own. */
@@ -656,6 +794,7 @@ class RegionBakeTest {
         assertEquals("the one before", Files.readString(file()));
         assertTrue(told("does not read back"), said.toString());
         assertEquals(1, files("config"), "nothing left beside it");
+        assertEquals(0, temporary());
     }
 
     @Test

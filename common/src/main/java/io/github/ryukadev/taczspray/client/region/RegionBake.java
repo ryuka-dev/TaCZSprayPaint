@@ -43,8 +43,8 @@ import java.util.function.Predicate;
  * <p>What is worked out is kept in a folder of its own ({@link Settings#work}) as it comes, so that a bake stopped, by
  * the author or because the guns' files changed, goes on from there the next time. Regions are taken from there and
  * from this machine's own cache, both worked out here; never from a file baked before, whose mistakes would be carried
- * on with it. The new file is written beside the old one, read back whole as a player's game reads it, and only then
- * takes its place.
+ * on with it. The new file is written in that folder, read back whole as a player's game reads it, and only then takes
+ * the old one's place: what a game that ends meanwhile leaves behind is not among the files a pack is made of.
  */
 public final class RegionBake {
     public static final int MAX_THREADS = 8;
@@ -175,6 +175,7 @@ public final class RegionBake {
     private final Settings s;
     private final int processors;
     private final long heap;
+    private final Consumer<Thread> starts;
     private final AtomicReference<Run> running = new AtomicReference<>();
 
     public RegionBake(Settings settings) {
@@ -182,9 +183,15 @@ public final class RegionBake {
     }
 
     RegionBake(Settings settings, int processors, long heap) {
+        this(settings, processors, heap, Thread::start);
+    }
+
+    /** @param starts starts a thread, or throws what {@link Thread#start} does */
+    RegionBake(Settings settings, int processors, long heap, Consumer<Thread> starts) {
         this.s = settings;
         this.processors = processors;
         this.heap = heap;
+        this.starts = starts;
     }
 
     /** Whether a bake or a check is under way. */
@@ -218,15 +225,21 @@ public final class RegionBake {
             s.said().accept("A bake or check is running already; /taczspray regions stop ends it.");
             return;
         }
-        thread("taczspray-bake", () -> {
-            try {
-                what.accept(run);
-            } catch (Throwable t) {
-                s.said().accept("Failed: " + t);
-            } finally {
-                running.set(null);
-            }
-        }).start();
+        try {
+            starts.accept(thread("taczspray-bake", () -> {
+                try {
+                    what.accept(run);
+                } catch (Throwable t) {
+                    s.said().accept("Failed: " + t);
+                } finally {
+                    running.set(null);
+                }
+            }));
+        } catch (Throwable t) {
+            // a process out of threads or of memory for one: nothing runs that would say so, or end
+            running.set(null);
+            s.said().accept("Failed: no thread could be started for it: " + t);
+        }
     }
 
     /** As {@link #bake}, on this thread. */
@@ -282,6 +295,9 @@ public final class RegionBake {
             }
         }
     }
+
+    /** What {@link Run#check} finds of a region in the file. */
+    private enum Found { GOOD, OLD, BAD, NONE }
 
     /** One bake or check. */
     private final class Run {
@@ -375,6 +391,7 @@ public final class RegionBake {
             }
             List<String> old = new ArrayList<>();
             List<String> none = new ArrayList<>();
+            List<String> bad = new ArrayList<>();
             int has = 0;
             int unread = 0;
             try {
@@ -387,10 +404,16 @@ public final class RegionBake {
                     }
                     if (in == null) {
                         unread++;
-                    } else if (file.get(in.key()) != null || file.failed(in.key()) != null) {
-                        has++;
-                    } else {
-                        (names.contains(item.name) ? old : none).add(item.name);
+                        continue;
+                    }
+                    switch (state(file, slots.get(in.key()), in, item)) {
+                        case GOOD -> has++;
+                        case OLD -> old.add(item.name);
+                        case BAD -> bad.add(item.name);
+                        case NONE -> (names.contains(item.name) ? old : none).add(item.name);
+                    }
+                    if (file.state().unused() != null) {
+                        return;   // changed meanwhile: said so
                     }
                 }
             } catch (ResourceUnavailable e) {
@@ -401,13 +424,40 @@ public final class RegionBake {
                 return;
             }
             s.said().accept(s.file().getFileName() + ": " + has + " regions are up to date, " + old.size()
-                    + " are out of date, " + none.size() + " are not in it" + (unread == 0 ? "" : ", " + unread
-                    + " have files that do not read") + ".");
-            names("Out of date (the gun's files or its override changed)", old);
+                    + " are out of date, " + none.size() + " are not in it"
+                    + (bad.isEmpty() ? "" : ", " + bad.size() + " in it are damaged")
+                    + (unread == 0 ? "" : ", " + unread + " have files that do not read") + ".");
+            names("Out of date (the gun's files, its override or this mod changed)", old);
             names("Not in it", none);
-            if (!old.isEmpty() || !none.isEmpty()) {
+            names("Damaged", bad);
+            if (!old.isEmpty() || !none.isEmpty() || !bad.isEmpty()) {
                 s.said().accept("/taczspray regions bake writes the file again.");
             }
+        }
+
+        /** What an entry of the file is worth to a player's game that asks for it. */
+        private Found state(BakedRegions file, @Nullable BakedRegions.Slot slot, RegionFiles in, Item item) {
+            String key = in.key();
+            if (slot == null) {
+                return Found.NONE;
+            }
+            if (slot.refusal()) {
+                // one that is no longer taken was made under other limits
+                return file.refuses(key) ? Found.GOOD : Found.OLD;
+            }
+            RegionGenerator.Bins bins = file.get(key);
+            if (bins == null) {
+                return Found.BAD;
+            }
+            if (bins.layout() == null) {
+                return Found.OLD;   // its layout keys are another version's: used, and worked out anew in every game
+            }
+            try {
+                RegionService.models(bins, item.target.cover(), in.textures());
+            } catch (IOException | RuntimeException e) {
+                return Found.BAD;
+            }
+            return Found.GOOD;
         }
 
         private void names(String what, List<String> names) {
@@ -433,6 +483,7 @@ public final class RegionBake {
                     if (!s.work().usable()) {
                         stop("the folder of what is worked out cannot be written to");
                     } else {
+                        s.work().sweep();
                         s.said().accept("Baking the regions of " + guns(items).size() + " guns on " + threads
                                 + (threads == 1 ? " thread" : " threads") + (request.threads() > threads
                                 ? " (" + request.threads() + " asked for)" : "") + ". /taczspray regions stop ends it.");
@@ -454,19 +505,22 @@ public final class RegionBake {
         private void workOut(List<Item> items) {
             AtomicInteger next = new AtomicInteger();
             List<Thread> workers = new ArrayList<>();
-            for (int i = 0; i < Math.min(threads, items.size()); i++) {
-                int worker = i;
-                workers.add(thread("taczspray-bake-" + i, () -> {
-                    int at;
-                    while ((worker == 0 || !single) && stopped.get() == null
-                            && (at = next.getAndIncrement()) < items.size()) {
-                        guarded(items.get(at), false);
-                        progress(items.size());
-                    }
-                }));
+            for (int i = 1; i < Math.min(threads, items.size()); i++) {
+                Thread worker = thread("taczspray-bake-" + i, () -> work(items, next, false));
+                try {
+                    starts.accept(worker);
+                } catch (OutOfMemoryError e) {
+                    s.logged().accept("Baking on " + i + " of " + threads + " threads: no more could be started");
+                    break;
+                }
+                workers.add(worker);
             }
-            workers.forEach(Thread::start);
-            workers.forEach(Run::join);
+            // this thread is one of them, so that there is one however few could be started
+            try {
+                work(items, next, true);
+            } finally {
+                workers.forEach(Run::join);
+            }
             // what gave way for want of memory, or ran out of it, once more with nothing beside it
             List<Item> left = new ArrayList<>(again);
             left.sort(Comparator.comparingInt(items::indexOf));
@@ -475,6 +529,15 @@ public final class RegionBake {
                     return;
                 }
                 guarded(item, true);
+            }
+        }
+
+        /** Works out what is left of the items, one after another. */
+        private void work(List<Item> items, AtomicInteger next, boolean first) {
+            int at;
+            while ((first || !single) && stopped.get() == null && (at = next.getAndIncrement()) < items.size()) {
+                guarded(items.get(at), false);
+                progress(items.size());
             }
         }
 
@@ -711,7 +774,7 @@ public final class RegionBake {
                         p.name()));
             }
             String versions = BakedRegions.versions(regions.release());
-            Path temp = s.file().resolveSibling(s.file().getFileName() + ".tmp");
+            Path temp = s.work().temp(s.file().getFileName().toString());
             long bytes;
             String content;
             try {
@@ -821,7 +884,8 @@ public final class RegionBake {
                     + " at once" + (request.threads() > 0 ? " (" + request.threads() + " asked for)" : "")
                     + ", " + most + " at most in fact");
             out.add(request.defaults() ? "It does not include guns of other gun packs (default_guns)."
-                    : "It includes the guns of other gun packs.");
+                    : items.stream().allMatch(i -> i.gun.startsWith(GunInputs.NAMESPACE + ":"))
+                    ? "This game has no guns of other gun packs." : "It includes the guns of other gun packs.");
 
             Map<String, List<Item>> guns = guns(items);
             Map<String, Set<String>> not = new TreeMap<>();
@@ -851,7 +915,8 @@ public final class RegionBake {
             if (!over.isEmpty()) {
                 out.add("");
                 out.add("Packs in use that replace files of these guns. Without the same pack a gun's files are"
-                        + " others, and its region is worked out on the player's computer:");
+                        + " others, and its region is worked out on the player's computer. The file is worked out from"
+                        + " these packs too, and their licenses apply as well:");
                 over.forEach((pack, files) -> out.add("  " + pack + ": " + files + (files == 1 ? " file" : " files")));
             }
 

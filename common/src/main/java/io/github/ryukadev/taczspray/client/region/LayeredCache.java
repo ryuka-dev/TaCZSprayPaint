@@ -4,20 +4,16 @@ import io.github.ryukadev.taczspray.region.RegionCheckpoint;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
 
 import javax.annotation.Nullable;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The regions a pack ships with ({@link BakedRegions}) before this machine's own ({@link RegionCache}), and any region
  * before any refusal, which is asked for after ({@link RegionService}): what one of the two has wrong never hides what
- * the other has right. Written to this machine's alone. What the pack has is not copied there; only a region it has
- * with layout keys of another version is, once they are worked out again, and is taken from there from then on.
+ * the other has right. Written to this machine's alone, and nothing the pack has is copied there: what is kept there
+ * was worked out here, which a bake takes for granted ({@link RegionBake}).
  */
 public final class LayeredCache implements RegionStore {
     private final BakedRegions pack;
     private final RegionCache own;
-    /** Regions the pack has too, taken from this machine's own cache, which has their keys as they are now. */
-    private final Set<String> ownKeyed = ConcurrentHashMap.newKeySet();
 
     public LayeredCache(BakedRegions pack, RegionCache own) {
         this.pack = pack;
@@ -28,25 +24,15 @@ public final class LayeredCache implements RegionStore {
     @Nullable
     public RegionGenerator.Bins get(String key) {
         RegionGenerator.Bins shipped = pack.get(key);
-        if (shipped == null) {
-            return own.get(key);
-        }
-        if (shipped.layout() == null) {
-            RegionGenerator.Bins keyed = own.get(key);
-            if (keyed != null && keyed.layout() != null) {
-                ownKeyed.add(key);
-                return keyed;
-            }
-        }
-        ownKeyed.remove(key);
-        return shipped;
+        return shipped != null ? shipped : own.get(key);
     }
 
+    /** One the pack ships with says so: whoever wonders at a plain gun would look for the reason on this machine. */
     @Override
     @Nullable
     public String failed(String key) {
         String shipped = pack.failed(key);
-        return shipped != null ? shipped : own.failed(key);
+        return shipped != null ? BakedRegions.NAME + " says: " + shipped : own.failed(key);
     }
 
     @Override
@@ -55,7 +41,7 @@ public final class LayeredCache implements RegionStore {
             return 0;
         }
         long bytes = own.kept(key);
-        return bytes < 0 && pack.failed(key) != null ? 0 : bytes;
+        return bytes < 0 && pack.refuses(key) ? 0 : bytes;
     }
 
     @Override
@@ -74,13 +60,21 @@ public final class LayeredCache implements RegionStore {
             pack.ignore(key);
         } else {
             own.drop(key);
-            ownKeyed.remove(key);
+        }
+    }
+
+    @Override
+    public void skip(String key) {
+        if (shipped(key)) {
+            pack.skip(key);
+        } else {
+            own.skip(key);
         }
     }
 
     @Override
     public boolean shipped(String key) {
-        return pack.holds(key) && !ownKeyed.contains(key);
+        return pack.holds(key);
     }
 
     @Override

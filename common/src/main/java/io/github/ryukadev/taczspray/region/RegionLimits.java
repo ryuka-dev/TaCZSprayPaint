@@ -50,8 +50,8 @@ public final class RegionLimits {
                 + GunInputs.MAX_ANIMATION_BYTES + " " + GunInputs.MAX_JSON_DEPTH + " texture " + TextureAlpha.MAX_SIDE
                 + " " + TextureAlpha.MAX_BYTES + " model " + ModelFaces.MAX_BONES + " " + ModelFaces.DEEPEST + " "
                 + ModelFaces.MAX_CUBES + " " + ModelFaces.MAX_FACES + " " + ModelFaces.MAX_NAME + " written "
-                + TexelsWriter.MAX_N + " " + TexelsWriter.MAX_SIZE + " step "
-                + RegionWork.STEP + " chunk " + RegionWork.Kind.CHUNK);
+                + TexelsWriter.MAX_N + " " + TexelsWriter.MAX_SIZE + " reach " + FaceReach.LIMIT
+                + " step " + RegionWork.STEP + " chunk " + RegionWork.Kind.CHUNK);
         for (RegionWork.Kind k : RegionWork.Kind.values()) {
             parts.add(k.name() + " " + k.weight);
         }

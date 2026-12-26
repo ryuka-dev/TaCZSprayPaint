@@ -5,9 +5,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -69,7 +71,9 @@ final class BakedWriter {
             throw new IOException("the file would have " + length + " bytes; at most " + BakedRegions.MAX_BYTES
                     + " are read");
         }
-        try (OutputStream to = new BufferedOutputStream(Files.newOutputStream(file), 1 << 16)) {
+        try (FileChannel disk = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+                StandardOpenOption.WRITE);
+             OutputStream to = new BufferedOutputStream(Channels.newOutputStream(disk), 1 << 16)) {
             head.writeTo(to);
             to.write(RegionCache.sha256().digest(head.toByteArray()));
             for (Entry e : entries) {
@@ -79,6 +83,10 @@ final class BakedWriter {
                 }
                 to.write(body);
             }
+            to.flush();
+            // it takes another file's place next: renamed before its bytes are on the disk, a power cut would leave the
+            // name with nothing in it, and the file before gone
+            disk.force(true);
         }
         return length;
     }

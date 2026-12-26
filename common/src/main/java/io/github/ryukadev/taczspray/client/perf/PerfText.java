@@ -119,7 +119,7 @@ public final class PerfText {
             return BakedRegions.NAME + ": not used: " + s.unused();
         }
         return BakedRegions.NAME + ": " + s.entries() + " entries, " + (s.bytes() + (1 << 19) >> 20) + " MB, "
-                + s.about() + "; " + s.bad() + " do not read";
+                + s.about() + "; " + s.bad() + " do not read, " + s.refused() + " refusals used";
     }
 
     /** The line of what the region service did before anything asked for it, and how quickly it stood still. */

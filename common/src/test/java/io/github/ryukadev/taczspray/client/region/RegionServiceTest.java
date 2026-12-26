@@ -7,6 +7,7 @@ import io.github.ryukadev.taczspray.region.GunInputs;
 import io.github.ryukadev.taczspray.region.GunSpec;
 import io.github.ryukadev.taczspray.region.LayoutKey;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
+import io.github.ryukadev.taczspray.region.RegionLimits;
 import io.github.ryukadev.taczspray.region.RegionWork;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -293,17 +294,23 @@ class RegionServiceTest {
             kept = files.filter(f -> f.toString().endsWith(".region")).findFirst().orElseThrow();
         }
         String key = kept.getFileName().toString().replace(".region", "");
-        // a well-formed file whose texels say a texture of 16384 x 16384 with 2^27 of them: not believed
-        byte[] lie = java.nio.ByteBuffer.allocate(22).put("DSK1".getBytes(StandardCharsets.US_ASCII))
-                .putShort((short) 3).putShort((short) 16384).putShort((short) 16384).put((byte) 1).put((byte) 0)
-                .putFloat(1f).putShort((short) 0).putInt(1 << 27).array();
-        Files.write(kept, RegionCache.encode(key, new RegionGenerator.Bins(lie, null, null,
-                new LayoutKey.Keys("e".repeat(64), null))));
-        RegionService b = service(counting(count));
-        await(b, AK, RegionSource.Ready.class);
-        assertEquals(2, count.get(), "generated again");
-        synchronized (warnings) {
-            assertTrue(warnings.stream().anyMatch(w -> w.contains("does not read")), warnings.toString());
+        // a texel on no face is found when it is used, and said so; 2^27 of them on a texture of 16384 x 16384 are not
+        // believed as they are unpacked
+        for (int texels : new int[]{1, 1 << 27}) {
+            short side = (short) (texels == 1 ? 16 : 16384);
+            byte[] lie = java.nio.ByteBuffer.allocate(32).put("DSK1".getBytes(StandardCharsets.US_ASCII))
+                    .putShort((short) 3).putShort(side).putShort(side).put((byte) 1).put((byte) 0)
+                    .putFloat(1f).putShort((short) 0).putInt(texels).array();
+            Files.write(kept, RegionCache.encode(key, new RegionGenerator.Bins(lie, null, null,
+                    new LayoutKey.Keys("e".repeat(64), null))));
+            int before = count.get();
+            RegionService b = service(counting(count));
+            await(b, AK, RegionSource.Ready.class);
+            assertEquals(before + 1, count.get(), "generated again");
+            b.stop();
+            synchronized (warnings) {
+                assertEquals(1, warnings.stream().filter(w -> w.contains("does not read")).count(), warnings.toString());
+            }
         }
     }
 
@@ -370,6 +377,27 @@ class RegionServiceTest {
         IOException e = org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> RegionService.models(
                 new RegionGenerator.Bins(near, far, mags, keys), GunSpec.Cover.FULL, any));
         assertTrue(e.getMessage().contains("more than a region has"), e.getMessage());
+    }
+
+    /** What the three files say of themselves is looked at first, before anything is made of one. */
+    @Test
+    void theHeadsAreHeldToTheGunBeforeAnythingIsMadeOfThem() throws IOException {
+        LayoutKey.Keys keys = new LayoutKey.Keys("e".repeat(64), null);
+        byte[] near = many(16, 1);
+        java.nio.ByteBuffer.wrap(near).putFloat(22, Float.NaN);
+        RegionService.Textures of = RegionService.Textures.of("a", png(16, 16), "b", png(8, 8));
+        for (byte[] far : new byte[][]{many(32, 1), many(2048, RegionLimits.TEXELS)}) {
+            IOException e = org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> RegionService.models(
+                    new RegionGenerator.Bins(near, far, far, keys), GunSpec.Cover.FULL, of));
+            assertTrue(e.getMessage().contains(far.length < 1000 ? "a 32x32 far one" : "more than a region has"),
+                    e.getMessage());
+        }
+        IOException e = org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> RegionService.models(
+                new RegionGenerator.Bins(near, null, null, keys), GunSpec.Cover.FULL, of));
+        assertTrue(e.getMessage().contains("face 0"), e.getMessage());
+        e = org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> RegionService.models(
+                new RegionGenerator.Bins(new byte[3], null, null, keys), GunSpec.Cover.FULL, of));
+        assertTrue(e.getMessage().contains("cut short"), e.getMessage());
     }
 
     /** So many texels in the order of their places on a square texture, on one face over all of it. */

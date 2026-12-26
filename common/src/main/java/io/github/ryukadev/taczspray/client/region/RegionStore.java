@@ -44,6 +44,13 @@ public interface RegionStore {
     /** Drops the region {@link #get} gave for {@code key}: what it holds turned out not to be one. */
     void drop(String key);
 
+    /**
+     * Memory ran out over the region {@link #get} gave for {@code key}, or would have: it is not read again while the
+     * game runs. Nothing says it is not one, so it is not dropped, and another game may read it.
+     */
+    default void skip(String key) {
+    }
+
     /** Whether the region {@link #get} gives for {@code key} came with the pack and is not this machine's own. */
     default boolean shipped(String key) {
         return false;

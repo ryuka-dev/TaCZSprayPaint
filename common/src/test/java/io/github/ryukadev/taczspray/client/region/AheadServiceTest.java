@@ -143,7 +143,7 @@ class AheadServiceTest {
                 throw (RuntimeException) t;
             }
             done.add(gun);
-            return large.containsKey(gun) ? new RegionGenerator.Bins(new byte[large.get(gun)], null, null,
+            return large.containsKey(gun) ? new RegionGenerator.Bins(SmallRegions.noise(large.get(gun)), null, null,
                     new LayoutKey.Keys("e".repeat(64), null))
                     : SmallRegions.of(gun, false);
         }
