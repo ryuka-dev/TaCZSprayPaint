@@ -238,6 +238,48 @@ class PackRegionsTest {
         }
     }
 
+    /** A bone's bar, so far from the rest of the gun; or as long. */
+    private static String moved(String model, int bone, String x, String length) {
+        String was = "\"origin\": [0, " + bone * 6 + ", 0], \"size\": [";
+        assertTrue(model.contains(was), was);
+        int at = model.indexOf(was);
+        int size = at + was.length();
+        return model.substring(0, at) + "\"origin\": [" + x + ", " + bone * 6 + ", 0], \"size\": ["
+                + (length == null ? model.substring(size) : length + model.substring(model.indexOf(',', size)));
+    }
+
+    /**
+     * What composes a gun's paint goes through the space it lies in: a gun painted further out than any reader of its
+     * region takes is refused, which is kept, and not worked out into what is thrown away each time.
+     */
+    @Test
+    void aGunPaintedFurtherOutThanARegionReachesIsRefused() {
+        int body = 1;
+        for (String far : new String[]{moved(NAMED, body, "1073741824", null), moved(NAMED, body, "-65600", null),
+                moved(NAMED, body, "0", "4000000")}) {
+            BadModelException e = assertThrows(BadModelException.class, () -> PackRegions.generate(PackGuns.read(
+                    PackGuns.gun("m4", far), "m4"), null, GunSpec.Cover.FULL, said::add, RegionWork.unpaused()));
+            assertTrue(e.getMessage().contains("body") && e.getMessage().contains("past " + FaceReach.LIMIT),
+                    e.getMessage());
+        }
+        // a bone that is not painted may be anywhere: many packs have one that marks a place
+        String marker = moved(NAMED, 6, "1073741824", null);
+        assertNotNull(PackRegions.generate(PackGuns.read(PackGuns.gun("m4", marker), "m4"), null, GunSpec.Cover.FULL,
+                said::add, RegionWork.unpaused()));
+        assertEquals(List.of(), said);
+        // and a far model painted that far out is left plain, not the gun
+        String display = "{\"model\": \"pack:gun/m4_geo\", \"texture\": \"pack:gun/uv/m4\", \"lod\": {\"model\": "
+                + "\"pack:gun/far\", \"texture\": \"pack:gun/uv/m4\"}}";
+        PackGuns.Pack p = PackGuns.gun("m4", NAMED).put("pack:display/guns/m4_display.json", display)
+                .put("pack:geo_models/gun/far.json", moved(PackGuns.model("root - 0", "far root 20"), body, "0",
+                        "4000000"));
+        RegionGenerator.Bins b = PackRegions.generate(PackGuns.read(p, "m4"), null, GunSpec.Cover.FULL, said::add,
+                RegionWork.unpaused());
+        assertNull(b.lod());
+        assertEquals(1, said.size(), said.toString());
+        assertTrue(said.get(0).contains("far model") && said.get(0).contains("past"), said.get(0));
+    }
+
     /** Two models of many faces take their product to compare: past the limit the far one is left, not the gun. */
     @Test
     void aFarModelThatTakesTooMuchWorkIsDrawnPlainAndTheGunPainted() {
@@ -374,6 +416,8 @@ class PackRegionsTest {
         assertEquals(rules.size(), new TreeSet<>(rules.values()).size(), rules.toString());
         // a new guess makes the regions of these guns again, the whole gun's too: its cartridges go by the same words
         rules.forEach((of, r) -> assertTrue(r.contains("guess " + ShellGuess.VERSION), of));
+        // so do other limits: past them a far model costs only itself, and the region is kept all the same
+        rules.forEach((of, r) -> RegionLimits.refusals().forEach(l -> assertTrue(r.contains(l), of + " " + l)));
         // no default gun's rules are written so: theirs are an entry of guns.json
         GunSpec shipped = GunSpec.shipped();
         for (String gun : shipped.guns()) {

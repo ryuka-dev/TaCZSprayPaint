@@ -1,11 +1,14 @@
 package io.github.ryukadev.taczspray.client;
 
 import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
+import io.github.ryukadev.taczspray.region.FaceReach;
 import io.github.ryukadev.taczspray.region.RegionLimits;
+import io.github.ryukadev.taczspray.region.TexelsWriter;
 import io.github.ryukadev.taczspray.region.TextureAlpha;
 
 /**
@@ -46,7 +49,7 @@ public final class SkinTexels {
     /** How many of the faces, the first ones, came with the standing texels: the joined ones' are counted from there. */
     private final int standingFaces;
 
-    private static final int FACE = 13;
+    private static final int FACE = FaceReach.FACE;
     /** The owner of a texel without one, in the file as here. */
     private static final char NONE = 65535;
 
@@ -146,16 +149,55 @@ public final class SkinTexels {
     public static final int FACE_BYTES = FACE * 4 + 1;
     /** A texel's bytes. */
     public static final int TEXEL_BYTES = 10;
+
     /**
-     * The most samples a file's texels come to drawn up ({@code count * scale * scale}), each of which costs a
-     * composition about 130 bytes: as many as a file holds texels ({@link RegionLimits#TEXELS}, 2^21). The generator
-     * never draws a texture up past 1024 a side, so a file it writes with {@code scale} above 1 comes to 2^20 at most;
-     * the default gun packs' largest comes to 133,224 (hm50b's far model), about a sixteenth of this. A file from
-     * elsewhere (the region cache on disk) that says more is refused before anything is made: 4096 a side drawn up 8
-     * times would be 2^27 samples, gigabytes. A gun's texels joined with its longer magazines' come to twice this at
-     * most.
+     * What a texel file says of itself before its faces and texels, held to what a file has: nothing is made of it yet.
+     *
+     * @param faces how many it has
+     * @param count how many texels
      */
-    public static final int MAX_SAMPLES = RegionLimits.TEXELS;
+    public record Head(int width, int height, int scale, double texelSize, int faces, int count) {
+        /** The bytes of a file with this head: no more and no fewer. */
+        public long bytes() {
+            return HEAD + (long) faces * FACE_BYTES + (long) count * TEXEL_BYTES;
+        }
+    }
+
+    /**
+     * The head of a file that is all there, or of its first {@link #HEAD} bytes.
+     *
+     * @throws IOException for anything that is not one
+     */
+    public static Head head(byte[] file) throws IOException {
+        if (file.length < HEAD) {
+            throw new IOException("a texel file cut short");
+        }
+        return head(opened(new ByteArrayInputStream(file, 0, Math.min(file.length, HEAD))));
+    }
+
+    /** The head after the magic and the version: sizes no gun's texture and no region has are not believed. */
+    private static Head head(DataInputStream data) throws IOException {
+        int width = data.readUnsignedShort();
+        int height = data.readUnsignedShort();
+        int scale = data.readUnsignedByte();
+        data.readUnsignedByte();
+        double texelSize = data.readFloat();
+        int faceCount = data.readUnsignedShort();
+        int count = data.readInt();
+        if (width < 1 || height < 1 || width > TextureAlpha.MAX_SIDE || height > TextureAlpha.MAX_SIDE
+                || scale < 1 || scale > 8 || count < 0 || count > RegionLimits.TEXELS
+                || (long) count > (long) width * height || !FaceReach.fits(texelSize)) {
+            throw new IOException("bad texel file header");
+        }
+        // composing makes the whole texture drawn up, however few the texels: 4096 a side drawn up 8 times would be
+        // gigabytes. The generator draws none up past this, so a file that says so is none of its. The texels
+        // themselves then come to 2^20 samples drawn up, and to as many as a file holds otherwise
+        if (scale > 1 && Math.max(width, height) * scale > TexelsWriter.MAX_SIZE) {
+            throw new IOException("a " + width + "x" + height + " texture drawn up " + scale + " times is past "
+                    + TexelsWriter.MAX_SIZE + " a side");
+        }
+        return new Head(width, height, scale, texelSize, faceCount, count);
+    }
 
     /** A texel file from anywhere (a resource pack, the region cache): every number in it is checked before use. */
     public static SkinTexels read(InputStream in) throws IOException {
@@ -167,25 +209,16 @@ public final class SkinTexels {
      */
     public static SkinTexels read(InputStream in, long available) throws IOException {
         DataInputStream data = opened(in);
-        int width = data.readUnsignedShort();
-        int height = data.readUnsignedShort();
-        int scale = data.readUnsignedByte();
-        data.readUnsignedByte();
-        double texelSize = data.readFloat();
-        int faceCount = data.readUnsignedShort();
-        int count = data.readInt();
-        // sizes no gun's texture and no region has: a file that says so is not believed, before anything is made
-        if (width < 1 || height < 1 || width > TextureAlpha.MAX_SIDE || height > TextureAlpha.MAX_SIDE
-                || scale < 1 || scale > 8 || count < 0 || count > RegionLimits.TEXELS
-                || (long) count > (long) width * height || !Double.isFinite(texelSize) || !(texelSize > 0)
-                || HEAD + (long) faceCount * FACE_BYTES + (long) count * TEXEL_BYTES > available) {
+        Head head = head(data);
+        if (head.bytes() > available) {
             throw new IOException("bad texel file header");
         }
-        if ((long) count * scale * scale > MAX_SAMPLES) {
-            throw new IOException("the texels drawn up " + scale + " times come to " + (long) count * scale * scale
-                    + " samples, more than " + MAX_SAMPLES);
-        }
-        SkinTexels t = new SkinTexels(width, height, scale, texelSize, faceCount, faceCount, count, count);
+        int width = head.width();
+        int height = head.height();
+        int faceCount = head.faces();
+        int count = head.count();
+        SkinTexels t = new SkinTexels(width, height, head.scale(), head.texelSize(), faceCount, faceCount, count,
+                count);
         for (int f = 0; f < faceCount; f++) {
             for (int k = 0; k < FACE; k++) {
                 float v = data.readFloat();
@@ -211,6 +244,7 @@ public final class SkinTexels {
             int c = (a + 2) % 3;
             t.faceTurned[f] = t.f(f, 3 + b) * t.f(f, 6 + c) - t.f(f, 3 + c) * t.f(f, 6 + b) > 0;
         }
+        FaceReach reach = new FaceReach(t.faces);
         for (int k = 0; k < count; k++) {
             t.x[k] = data.readChar();
             t.y[k] = data.readChar();
@@ -222,6 +256,16 @@ public final class SkinTexels {
             t.exposure[k] = data.readByte();
             if (t.x[k] >= width || t.y[k] >= height || t.face[k] >= faceCount || t.owner(k) >= faceCount) {
                 throw new IOException("texel " + k + " is outside the texture or names no face");
+            }
+            reach.texel(t.face[k], t.x[k], t.y[k]);
+            if (t.owner[k] != NONE) {
+                reach.owner(t.owner[k]);
+            }
+        }
+        for (int f = 0; f < faceCount; f++) {
+            String wrong = reach.wrong(f);
+            if (wrong != null) {
+                throw new IOException("face " + f + " has " + wrong);
             }
         }
         return t;

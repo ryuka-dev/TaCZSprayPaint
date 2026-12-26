@@ -26,8 +26,8 @@ public final class TexelsWriter {
     public static final int FORMAT = 3;
     /** The target size of one sample on the model: the texture is magnified until a sample is no larger. */
     static final double SAMPLE_SIZE = 0.25;
-    /** No magnified texture past this on a side. */
-    static final int MAX_SIZE = 1024;
+    /** No magnified texture past this on a side; one larger is not magnified. The client takes no other. */
+    public static final int MAX_SIZE = 1024;
     /**
      * The most the client takes ({@code SkinTexels.read}). The generator knew no such bound: a texture under 128 on a
      * side could be magnified 16 times or more, into a file no client reads. No default gun pack's region comes near
@@ -100,6 +100,9 @@ public final class TexelsWriter {
             throw new BadModelException("a " + width + " by " + height + " texture at " + n
                     + " times does not fit the format");
         }
+        if (!FaceReach.fits(texelSize)) {
+            throw new BadModelException("a texel of it is " + texelSize + " on the model");
+        }
         // big-endian, as DataOutputStream writes; written in place, so the file is in memory once
         ByteBuffer out = ByteBuffer.wrap(new byte[Math.addExact(22 + faces.size() * 53,
                 Math.multiplyExact(sorted.size(), 10))]);
@@ -113,19 +116,24 @@ public final class TexelsWriter {
         out.putShort((short) faces.size());
         out.putInt(sorted.size());
         work.add(RegionWork.Kind.PASS, faces.size());
+        float[] written = new float[faces.size() * FaceReach.FACE];
+        int at = 0;
         for (Face f : faces) {
             checkRect(f, scale, width, height);
             for (double[] vec : new double[][]{f.v()[1], f.ea(), f.eb()}) {
                 for (double c : vec) {
-                    out.putFloat(f32(c));
+                    written[at++] = f32(c);
                 }
             }
-            out.putFloat(f32(f.u1() * scale));
-            out.putFloat(f32(f.v1() * scale));
-            out.putFloat(f32(f.u2() * scale));
-            out.putFloat(f32(f.v2() * scale));
+            for (double c : new double[]{f.u1() * scale, f.v1() * scale, f.u2() * scale, f.v2() * scale}) {
+                written[at++] = f32(c);
+            }
+            for (int k = at - FaceReach.FACE; k < at; k++) {
+                out.putFloat(written[k]);
+            }
             out.put((byte) axis(f.n()));
         }
+        FaceReach reach = new FaceReach(written);
         for (int i = 0; i < sorted.size(); i++) {
             work.add(RegionWork.Kind.PASS, 1);
             PaintRegion.Texel t = sorted.get(i);
@@ -138,6 +146,16 @@ public final class TexelsWriter {
             out.putShort((short) (rows[2 * i + 1] < 0 ? NONE : rows[2 * i + 1]));
             out.put((byte) ((t.shared() ? 1 : 0) | (t.hidden() ? 2 : 0)));
             out.put((byte) exposure(t.exposure()));
+            reach.texel(rows[2 * i], t.x(), t.y());
+            if (rows[2 * i + 1] >= 0) {
+                reach.owner(rows[2 * i + 1]);
+            }
+        }
+        for (int i = 0; i < faces.size(); i++) {
+            String wrong = reach.wrong(i);
+            if (wrong != null) {
+                throw new BadModelException(faces.get(i).bone() + " has a face with " + wrong);
+            }
         }
         return out.array();
     }

@@ -24,6 +24,14 @@ sealed interface RegionFiles {
     RegionService.Textures textures();
 
     /**
+     * A refusal's reason as this player is told it: it is kept without the names of what is only on their machine, as it
+     * is for every gun of these files and rules.
+     */
+    default String told(String why) {
+        return why;
+    }
+
+    /**
      * The layout keys alone, for a region kept with those of another version.
      *
      * @param far whether the region has the far model's texels
@@ -33,6 +41,12 @@ sealed interface RegionFiles {
     /** The region. {@code said} takes what the player's log should have of it besides a refusal. */
     RegionGenerator.Bins generate(RegionWork work, Consumer<String> said);
 
+    /** The same files, for another of the gun's regions. */
+    RegionFiles as(GunSpec.Cover cover);
+
+    /** The bytes of the model files, the far model's with them: how long the gun's regions take goes with it. */
+    long modelBytes();
+
     /** The files of a region's gun, read now. */
     static RegionFiles read(RegionNames.Target target, RegionService.Settings s) {
         if (target.display() == null) {
@@ -40,6 +54,10 @@ sealed interface RegionFiles {
         }
         PackGun gun = PackGun.read(target.gun(), target.display(), s.files());
         return new Other(gun, s.overrides().of(target.gun()), target.cover(), s.release());
+    }
+
+    private static long modelBytes(GunInputs in) {
+        return in.model().length + (in.farModel() == null ? 0L : in.farModel().length);
     }
 
     /** A gun the mod has rules for. */
@@ -51,12 +69,22 @@ sealed interface RegionFiles {
 
         @Override
         public RegionService.Textures textures() {
-            return new RegionService.Textures(in.textureName(), in.farTextureName());
+            return RegionService.Textures.of(in.textureName(), in.texture(), in.farTextureName(), in.farTexture());
         }
 
         @Override
         public LayoutKey.Keys layout(boolean far) {
             return LayoutKey.of(in);
+        }
+
+        @Override
+        public RegionFiles as(GunSpec.Cover other) {
+            return new Known(in, other, s);
+        }
+
+        @Override
+        public long modelBytes() {
+            return RegionFiles.modelBytes(in);
         }
 
         @Override
@@ -75,12 +103,28 @@ sealed interface RegionFiles {
 
         @Override
         public RegionService.Textures textures() {
-            return new RegionService.Textures(gun.texture(), gun.farTexture());
+            return RegionService.Textures.of(gun.texture(), gun.files().texture(), gun.farTexture(),
+                    gun.files().farTexture());
+        }
+
+        @Override
+        public String told(String why) {
+            return override == null ? why : why + " (what is said of it is in " + override.file() + ")";
         }
 
         @Override
         public LayoutKey.Keys layout(boolean far) {
             return PackRegions.layout(gun, far);
+        }
+
+        @Override
+        public RegionFiles as(GunSpec.Cover other) {
+            return new Other(gun, override, other, release);
+        }
+
+        @Override
+        public long modelBytes() {
+            return RegionFiles.modelBytes(gun.files());
         }
 
         @Override

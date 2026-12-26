@@ -336,6 +336,18 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
      * them by.
      */
     public String key() {
+        return digest(gun);
+    }
+
+    /**
+     * {@link #key} of the files alone, whichever gun they are read for: the same for two guns drawn from the same
+     * files, and never a {@link #key}.
+     */
+    String filesKey() {
+        return digest(null);
+    }
+
+    private String digest(@Nullable String of) {
         MessageDigest d;
         try {
             d = MessageDigest.getInstance("SHA-256");
@@ -343,7 +355,7 @@ public record GunInputs(String gun, byte[] display, byte[] model, byte[] texture
             throw new IllegalStateException(e);
         }
         d.update(ByteBuffer.allocate(4).putInt(KEY_VERSION).array());
-        field(d, gun.getBytes(StandardCharsets.UTF_8));
+        field(d, of == null ? null : of.getBytes(StandardCharsets.UTF_8));
         for (byte[] b : new byte[][]{display, model, texture, farModel, farTexture}) {
             field(d, b);
         }

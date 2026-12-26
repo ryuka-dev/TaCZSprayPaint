@@ -91,6 +91,9 @@ public final class TaczSpray {
         if (io.github.ryukadev.taczspray.dev.MultiplayerUnlockCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.MultiplayerUnlockCheck.start();
         }
+        if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.TitleCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.TitleCheck.start();
+        }
         if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.EpochCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.EpochCheck.start();
         }
@@ -99,6 +102,9 @@ public final class TaczSpray {
         }
         if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.CloseCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.CloseCheck.start();
+        }
+        if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.BakeCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.BakeCheck.start();
         }
         if (CrashCheck.run() > 0) {
             CrashCheck.start();

@@ -1,9 +1,13 @@
 package io.github.ryukadev.taczspray.client.region;
 
+import io.github.ryukadev.taczspray.client.SkinTexels;
 import io.github.ryukadev.taczspray.region.GunInputs;
 import io.github.ryukadev.taczspray.region.GunSpec;
 import io.github.ryukadev.taczspray.region.LayoutKey;
+import io.github.ryukadev.taczspray.region.RegionCheckpoint;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
+import io.github.ryukadev.taczspray.region.RegionLimits;
+import io.github.ryukadev.taczspray.region.SmallRegions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -14,8 +18,10 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -83,6 +89,44 @@ class RegionCacheTest {
     }
 
     /** A region without a far model is kept without a far key. */
+    /** Packing one stops between two pieces of 64 KB when it is told to, and then leaves nothing behind. */
+    @Test
+    void oneGivenUpAsItIsPackedIsNotKept() throws IOException {
+        RegionCache cache = new RegionCache(dir, 1 << 20);
+        String key = "9".repeat(64);
+        RegionGenerator.Bins bins = new RegionGenerator.Bins(SmallRegions.noise((128 << 10) + 10),
+                SmallRegions.noise(64 << 10), null, LAYOUT);
+        int[] pieces = {0};
+        assertThrows(RegionCheckpoint.Stopped.class, () -> cache.put(key, bins, () -> {
+            if (++pieces[0] == 3) {
+                throw new RegionCheckpoint.Stopped();
+            }
+        }));
+        try (Stream<Path> files = Files.list(dir)) {
+            assertEquals(List.of(), files.toList());
+        }
+        assertEquals(0, cache.size());
+        pieces[0] = 10;
+        assertTrue(cache.put(key, bins, () -> pieces[0]++));
+        assertEquals(14, pieces[0]);
+        assertArrayEquals(bins.main(), cache.get(key).main());
+    }
+
+    @Test
+    void anEmptiedOneKeepsNothingOfBefore() throws IOException {
+        String region = "1".repeat(64);
+        String refused = "2".repeat(64);
+        RegionCache cache = RegionCache.emptied(dir.resolve("loop"), 1 << 20);
+        assertTrue(cache.usable());
+        assertTrue(cache.put(region, new RegionGenerator.Bins(new byte[]{1}, null, null, LAYOUT)));
+        assertTrue(cache.fail(refused, "no faces"));
+        Files.write(dir.resolve("loop").resolve("mine.txt"), new byte[]{1});
+        RegionCache after = RegionCache.emptied(dir.resolve("loop"), 1 << 20);
+        assertEquals(-1, after.kept(region));
+        assertEquals(-1, after.kept(refused));
+        assertTrue(Files.exists(dir.resolve("loop").resolve("mine.txt")), "only what a cache keeps is deleted");
+    }
+
     @Test
     void noFarKeyIsKeptAsNone() throws IOException {
         RegionCache cache = new RegionCache(dir, 1 << 20);
@@ -126,12 +170,13 @@ class RegionCacheTest {
     void whatDoesNotReadIsNotUsedAndGoes() throws IOException {
         RegionCache cache = new RegionCache(dir, 1 << 20);
         String key = "b".repeat(64);
-        byte[] good = RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null, LAYOUT));
+        byte[] good = RegionCache.encode(key,
+                new RegionGenerator.Bins(SmallRegions.noise(100), new byte[5], null, LAYOUT));
         byte[][] bad = {Arrays.copyOf(good, good.length - 3), Arrays.copyOf(good, 10), new byte[0],
                 RegionCache.encode("c".repeat(64), new RegionGenerator.Bins(new byte[1], null, null, LAYOUT)),
-                RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null,
+                RegionCache.encode(key, new RegionGenerator.Bins(SmallRegions.noise(100), new byte[5], null,
                         new LayoutKey.Keys("not a layout", null))),
-                RegionCache.encode(key, new RegionGenerator.Bins(new byte[100], new byte[5], null,
+                RegionCache.encode(key, new RegionGenerator.Bins(SmallRegions.noise(100), new byte[5], null,
                         new LayoutKey.Keys("d".repeat(64), "not a layout"))),
                 withByte(good, 4, (byte) 9)};
         for (byte[] b : bad) {
@@ -140,6 +185,103 @@ class RegionCacheTest {
             assertFalse(Files.exists(dir.resolve(key + ".region")), "deleted");
         }
         assertThrows(IllegalArgumentException.class, () -> cache.get("../x"));
+    }
+
+    /**
+     * One bit wrong anywhere in what is kept is found out, by the checksum its stream ends with if by nothing else: in a
+     * region kept with this version's layout keys and in one with another's, whose keys are not looked at.
+     */
+    @Test
+    void aBitWrongAnywhereIsFoundOut() {
+        String key = "a".repeat(64);
+        byte[] main = SmallRegions.noise(3000);   // kept nearly as it is, so that most bits are the region's own
+        RegionGenerator.Bins bins = new RegionGenerator.Bins(main, null, null, LAYOUT);
+        for (int version : new int[]{LayoutKey.VERSION, LayoutKey.VERSION - 1}) {
+            byte[] good = RegionCache.encode(key, bins, version);
+            assertArrayEquals(main, RegionCache.decode(good, key).main());
+            int taken = 0;
+            for (int at = 0; at < good.length; at += 7) {
+                RegionGenerator.Bins back = RegionCache.decode(withByte(good, at, (byte) (good[at] ^ 1 << at % 8)), key);
+                // zlib's own head has bits that say nothing of what is in it
+                if (back != null) {
+                    assertArrayEquals(main, back.main(), "byte " + at + ", keys of version " + version);
+                    taken++;
+                }
+            }
+            assertTrue(taken <= 1, taken + " of them taken");
+        }
+    }
+
+    /** A texel file that says that many texels and has as many bytes, all of them zero. */
+    private static byte[] says(int texels) {
+        byte[] b = new byte[SkinTexels.HEAD + texels * SkinTexels.TEXEL_BYTES];
+        System.arraycopy(SmallRegions.noise(0), 0, b, 0, SkinTexels.HEAD);
+        java.nio.ByteBuffer.wrap(b).putInt(18, texels);
+        return b;
+    }
+
+    /**
+     * What is packed small may be large: three files, each within what one may have, come to twice a region. Their heads
+     * are looked at first, and nothing is unpacked past one region.
+     */
+    @Test
+    void moreThanOneRegionIsNotUnpacked() {
+        String key = "a".repeat(64);
+        int half = RegionLimits.REGION_PIXELS / 2;
+        byte[] whole = RegionCache.encode(key, new RegionGenerator.Bins(says(half), says(half), null, LAYOUT));
+        assertEquals(says(half).length, RegionCache.decode(whole, key).lod().length, "as large as one may be");
+        assertNull(RegionCache.decode(RegionCache.encode(key, new RegionGenerator.Bins(says(half), says(half), says(1),
+                LAYOUT)), key));
+        // a file longer or shorter than its head says, or of no size a texture has
+        for (int texels : new int[]{0, 2, -1, Integer.MAX_VALUE}) {
+            byte[] lie = says(1);
+            java.nio.ByteBuffer.wrap(lie).putInt(18, texels);
+            assertNull(RegionCache.decode(RegionCache.encode(key, new RegionGenerator.Bins(lie, null, null, LAYOUT)),
+                    key), texels + " said");
+        }
+    }
+
+    /**
+     * What memory ran out over is not read again in this game, and not deleted: it may well be a region. Worked out
+     * anew it is read as any.
+     */
+    @Test
+    void whatIsSkippedIsNotReadInThisGame() throws IOException {
+        RegionCache cache = new RegionCache(dir, 1 << 20);
+        String key = "a".repeat(64);
+        RegionGenerator.Bins bins = new RegionGenerator.Bins(SmallRegions.noise(100), null, null, LAYOUT);
+        cache.put(key, bins);
+        cache.skip(key);
+        assertNull(cache.get(key));
+        assertEquals(-1, cache.kept(key), "to be worked out as if there were none");
+        assertArrayEquals(bins.main(), new RegionCache(dir, 1 << 20).get(key).main(), "the next game's");
+        cache.put(key, bins);
+        assertArrayEquals(bins.main(), cache.get(key).main());
+        assertTrue(cache.kept(key) > 0);
+    }
+
+    /** Keys of another version may be laid out otherwise, but not take any amount of room. */
+    @Test
+    void whatFollowsARegionWithKeysOfAnotherVersionIsBounded() throws IOException {
+        String key = "a".repeat(64);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        for (int more : new int[]{100, 1 << 26}) {
+            out.reset();
+            out.write(RegionCache.encode(key, new RegionGenerator.Bins(new byte[1], null, null, LAYOUT)), 0, 72);
+            try (java.io.DataOutputStream body = new java.io.DataOutputStream(
+                    new java.util.zip.DeflaterOutputStream(out))) {
+                body.writeInt(1);
+                body.writeByte(5);
+                body.writeInt(-1);
+                body.writeInt(-1);
+                body.writeInt(LayoutKey.VERSION + 1);
+                byte[] zeros = new byte[1 << 16];
+                for (int left = more; left > 0; left -= zeros.length) {
+                    body.write(zeros, 0, Math.min(left, zeros.length));
+                }
+            }
+            assertEquals(more == 100, RegionCache.decode(out.toByteArray(), key) != null, more + " bytes");
+        }
     }
 
     private static byte[] withByte(byte[] b, int at, byte v) {
@@ -158,7 +300,7 @@ class RegionCacheTest {
         assertTrue(why.startsWith("no faces to paint"));
         assertEquals(RegionCache.MAX_REASON, why.length());
         // made under other limits: not taken for a refusal under these
-        Files.writeString(dir.resolve(key + ".failed"), "taczspray region refused 1\nother limits\nno faces");
+        Files.writeString(dir.resolve(key + ".failed"), underOtherLimits("no faces"));
         assertNull(cache.failed(key));
     }
 
@@ -168,9 +310,8 @@ class RegionCacheTest {
         String[] keys = {"1".repeat(64), "2".repeat(64), "3".repeat(64)};
         long t = System.currentTimeMillis() - 100_000;
         for (String k : keys) {
-            byte[] noise = new byte[1200];
-            new java.util.Random(k.hashCode()).nextBytes(noise);   // deflates to about itself
-            cache.put(k, new RegionGenerator.Bins(noise, null, null, LAYOUT));
+            // deflates to about itself
+            cache.put(k, new RegionGenerator.Bins(SmallRegions.noise(1200), null, null, LAYOUT));
             Files.setLastModifiedTime(dir.resolve(k + ".region"), FileTime.fromMillis(t += 1000));
         }
         assertNull(cache.get(keys[0]), "the oldest went");
@@ -179,15 +320,39 @@ class RegionCacheTest {
     }
 
     @Test
+    void whatIsKeptIsKnownWithoutReadingItAndCountsAsUsed() throws IOException {
+        RegionCache cache = new RegionCache(dir, 1 << 20);
+        String region = "7".repeat(64);
+        String refused = "8".repeat(64);
+        assertEquals(-1, cache.kept(region));
+        assertTrue(cache.put(region, new RegionGenerator.Bins(new byte[]{1, 2}, null, null, LAYOUT)));
+        assertTrue(cache.fail(refused, "no faces"));
+        Path f = dir.resolve(region + ".region");
+        assertEquals(Files.size(f), cache.kept(region));
+        assertEquals(Files.size(dir.resolve(refused + ".failed")), cache.kept(refused));
+        // marked as used again only once in a while, so that asking after every gun at each start writes nothing
+        FileTime anHourAgo = FileTime.fromMillis(System.currentTimeMillis() / 1000 * 1000 - 3_600_000L);
+        Files.setLastModifiedTime(f, anHourAgo);
+        cache.kept(region);
+        assertEquals(anHourAgo, Files.getLastModifiedTime(f));
+        Files.setLastModifiedTime(f, FileTime.fromMillis(System.currentTimeMillis() - 200_000_000L));
+        cache.kept(region);
+        assertTrue(Files.getLastModifiedTime(f).toMillis() > System.currentTimeMillis() - 60_000);
+        Files.writeString(dir.resolve(refused + ".failed"), underOtherLimits("no faces"));
+        assertEquals(-1, cache.kept(refused), "a refusal under other limits is none");
+    }
+
+    @Test
     void aDirectoryThatCannotBeMadeKeepsNothing() throws IOException {
         Path file = dir.resolve("taken");
         Files.write(file, new byte[1]);
         RegionCache cache = new RegionCache(file.resolve("regions"), 1 << 20);
         String key = "e".repeat(64);
-        cache.put(key, new RegionGenerator.Bins(new byte[]{1}, null, null, LAYOUT));
+        assertFalse(cache.put(key, new RegionGenerator.Bins(new byte[]{1}, null, null, LAYOUT)));
         assertNull(cache.get(key));
-        cache.fail(key, "no");
+        assertFalse(cache.fail(key, "no"));
         assertNull(cache.failed(key));
+        assertEquals(-1, cache.kept(key));
         assertFalse(cache.usable());
     }
 
@@ -195,9 +360,22 @@ class RegionCacheTest {
     void aRefusalUnderOtherLimitsGoes() throws IOException {
         RegionCache cache = new RegionCache(dir, 1 << 20);
         String key = "f".repeat(64);
-        Files.writeString(dir.resolve(key + ".failed"), "taczspray region refused 1\nother limits\nno faces");
-        assertNull(cache.failed(key));
-        assertFalse(Files.exists(dir.resolve(key + ".failed")));
+        String good = new String(RegionCache.refused("no faces"), StandardCharsets.UTF_8);
+        Files.writeString(dir.resolve(key + ".failed"), good);
+        assertEquals("no faces", cache.failed(key), "what the ones below are changes of");
+        for (String other : List.of(underOtherLimits("no faces"), good.replaceFirst("[0-9]+", "0"),
+                good.replaceFirst("layout [0-9]+", "layout 0"))) {
+            assertNotEquals(good, other);
+            Files.writeString(dir.resolve(key + ".failed"), other);
+            assertNull(cache.failed(key), other);
+            assertFalse(Files.exists(dir.resolve(key + ".failed")), other);
+        }
+    }
+
+    /** A refusal as this version writes it, but for its second line, what the generator would take. */
+    static String underOtherLimits(String why) {
+        String[] lines = new String(RegionCache.refused(why), StandardCharsets.UTF_8).split("\n", 3);
+        return lines[0] + "\n" + lines[1].replaceFirst("[0-9]+", "1") + "\n" + lines[2];
     }
 
     @Test

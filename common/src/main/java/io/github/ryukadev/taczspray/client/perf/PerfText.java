@@ -1,5 +1,7 @@
 package io.github.ryukadev.taczspray.client.perf;
 
+import io.github.ryukadev.taczspray.client.region.BakedRegions;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -104,8 +106,36 @@ public final class PerfText {
         }
         return "regions: " + s.known() + " asked for, " + s.waiting() + " waiting; read " + s.reads() + " ("
                 + s.readsAgain() + " again after a reload, " + s.unread() + " not given by the resources), "
-                + s.cached() + " from the cache, " + s.generated() + " worked out, " + s.refused() + " refused, "
-                + s.givenUp() + " given way";
+                + s.shipped() + " from " + BakedRegions.NAME + ", " + s.cached() + " from this computer's cache, "
+                + s.generated() + " worked out, " + s.refused() + " refused, " + s.givenUp() + " given way";
+    }
+
+    /** The line of the regions a pack ships with: what the file is, or why it is not used. */
+    public static String baked(@javax.annotation.Nullable BakedRegions.State s) {
+        if (s == null || s.about() == null && s.unused() == null) {
+            return BakedRegions.NAME + ": none";
+        }
+        if (s.unused() != null) {
+            return BakedRegions.NAME + ": not used: " + s.unused();
+        }
+        return BakedRegions.NAME + ": " + s.entries() + " entries, " + (s.bytes() + (1 << 19) >> 20) + " MB, "
+                + s.about() + "; " + s.bad() + " do not read, " + s.refused() + " refusals used";
+    }
+
+    /** The line of what the region service did before anything asked for it, and how quickly it stood still. */
+    public static String ahead(
+            @javax.annotation.Nullable io.github.ryukadev.taczspray.client.region.RegionService.AheadStats s) {
+        if (s == null) {
+            return "worked out ahead: nothing";
+        }
+        String now = s.working() ? "working" : s.threads() > 0 ? "standing still" : "idle";
+        return "worked out ahead: " + now + " (gate " + s.gate().name().toLowerCase(Locale.ROOT) + "), " + s.guns()
+                + " guns, " + s.toLook() + " to look at, " + s.toMake() + " regions to work out; " + s.kept()
+                + " found on disk, " + s.made() + " worked out, " + s.refused() + " refused, " + s.dropped()
+                + " given up (" + s.skipped() + " for good)" + (s.full() ? ", disk share used up" : "") + "; stopped "
+                + s.stops() + " times, median " + f1(s.stopMid() / 1e6) + " ms, longest " + f1(s.stopMost() / 1e6)
+                + " ms; work " + s.work() + (s.rounds() == 0 ? "" : "; " + s.rounds() + " rounds")
+                + (s.halted() == null ? "" : "; no more in this game: " + s.halted());
     }
 
     public static List<String> lines(Meter m, SwapLog swaps, SwapLog others, String header, String machine,

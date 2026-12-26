@@ -4,6 +4,7 @@ import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.ShippedPaintings;
 import io.github.ryukadev.taczspray.UnlockPool;
 import io.github.ryukadev.taczspray.Wallet;
+import io.github.ryukadev.taczspray.client.DrawsGuns;
 import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.FinishesScreen;
 import io.github.ryukadev.taczspray.client.GunTextures;
@@ -317,7 +318,7 @@ public final class FramesCheck extends ScreenScript {
     }
 
     /** Nothing but the gun the screen shows, as the screen draws it. */
-    private static final class Bare extends Screen {
+    private static final class Bare extends Screen implements DrawsGuns {
         private final FinishesScreen of;
         private final Op.Gun gun;
 
