@@ -58,6 +58,29 @@ class FramesTest {
         assertFalse(s.within(50, 2));
     }
 
+    /** A slow frame is told apart from one the collector made slow; it is too long all the same. */
+    @Test
+    void whatTheCollectorTookInTheLongestFrameIsTold() {
+        long[] taken = {1000};
+        Frames frames = new Frames(10, () -> taken[0]);
+        frames.begin(0);
+        taken[0] += 7;
+        frames.frame(10 * MS);
+        taken[0] += 38;
+        frames.frame(70 * MS);
+        frames.frame(75 * MS);
+        taken[0] += 5;
+        frames.frame(85 * MS);
+        Frames.Stretch s = frames.end();
+        assertEquals(50, s.collected());
+        assertEquals(38, s.inLongest());
+        assertFalse(s.within(50, 4));
+        // of the next stretch, none
+        frames.begin(100 * MS);
+        frames.frame(103 * MS);
+        assertEquals(0, frames.end().inLongest());
+    }
+
     @Test
     void against() {
         List<Frames.Stretch> without = List.of(stretch(10, 10, 10), stretch(10.4, 10.4, 10.4), stretch(9.6, 9.6, 9.6));
