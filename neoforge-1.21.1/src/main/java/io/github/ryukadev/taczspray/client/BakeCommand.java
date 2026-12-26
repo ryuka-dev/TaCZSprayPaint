@@ -5,7 +5,6 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.tacz.guns.api.TimelessAPI;
 import io.github.ryukadev.taczspray.TaczSpray;
-import io.github.ryukadev.taczspray.UnlockFacts;
 import io.github.ryukadev.taczspray.client.region.RegionBake;
 import io.github.ryukadev.taczspray.client.region.ResourceUnavailable;
 import net.minecraft.client.Minecraft;
@@ -88,14 +87,13 @@ public final class BakeCommand {
         return 0;
     }
 
-    /** The world's guns the mod has no rules for, each with the display file it is drawn from. */
+    /** The world's guns, each with the display file it is drawn from. */
     private static Map<String, String> guns() {
         Map<String, String> out = new TreeMap<>();
         TimelessAPI.getAllCommonGunIndex().forEach(e -> {
             ResourceLocation display = e.getValue().getPojo().getDisplay();
-            String gun = e.getKey().toString();
-            if (display != null && !UnlockFacts.known(gun)) {
-                out.put(gun, display.toString());
+            if (display != null) {
+                out.put(e.getKey().toString(), display.toString());
             }
         });
         return out;

@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -52,7 +53,7 @@ class RegionBakeTest {
     private final ResourceEpoch epoch = new ResourceEpoch();
     private final AtomicLong index = new AtomicLong();
     private final PackGuns.Pack pack = new PackGuns.Pack();
-    /** The guns of other packs, each with its display file. */
+    /** The guns there are, each with its display file. */
     private final Map<String, String> guns = new TreeMap<>();
     private final List<String> said = Collections.synchronizedList(new ArrayList<>());
     private final List<RegionService> services = new ArrayList<>();
@@ -61,6 +62,7 @@ class RegionBakeTest {
     private HeapWatch heap = new HeapWatch();
     private java.util.function.Consumer<Thread> starts = Thread::start;
     private String release = "1.2.0";
+    private RegionNames names = NAMES;
     /** Whether the game works regions out as they are asked for. */
     private volatile boolean generates = true;
 
@@ -73,6 +75,7 @@ class RegionBakeTest {
             pack.put("tacz:geo_models/gun/" + gun + "_geo.json", PackGuns.model("body - 20"));
             pack.put("tacz:textures/gun/uv/" + gun + ".png", png(16, 8));
             pack.put("tacz:textures/gun/uv/" + gun + "_lod.png", png(8, 4));
+            guns.put("tacz:" + gun, "tacz:" + gun + "_display");
         }
         other("m4", 12);
         other("m5", 14);
@@ -126,11 +129,11 @@ class RegionBakeTest {
     }
 
     private static boolean known(String gun) {
-        return gun.equals("tacz:ak47") || gun.equals("tacz:m4a1");
+        return Set.of("tacz:ak47", "tacz:m4a1", "tacz:later", "tacz:named", "tacz:drawn", "tacz:broken").contains(gun);
     }
 
     private RegionService.Settings regions(RegionStore cache, OverrideFiles overrides) {
-        return new RegionService.Settings(pack, epoch, cache, GunSpec.shipped(), release, NAMES, (in, cover, work) -> {
+        return new RegionService.Settings(pack, epoch, cache, GunSpec.shipped(), release, names, (in, cover, work) -> {
             made.incrementAndGet();
             return generator.generate(in, cover, work);
         }, overrides::of, Long.MAX_VALUE / 2, heap, Runnable::run, new RegionService.Events() {
@@ -748,6 +751,40 @@ class RegionBakeTest {
         report = Files.readString(report());
         assertTrue(report.contains("This game has no guns of other gun packs."), report);
         assertFalse(report.contains("includes the guns"), report);
+    }
+
+    /**
+     * A gun this version of TaCZ does not have yet is no gun that cannot be painted: only counted in the report, and not
+     * by the check. One it has whose files do not read is told of as before.
+     */
+    @Test
+    void gunsThisVersionHasNotAreNotThoseThatCannotBePainted() throws IOException {
+        names = RegionNames.read(JsonParser.parseString("{\"ak47\":{\"full\":\"ak47_full\"},\"m4a1\":{\"full\":"
+                + "\"m4a1_full\"},\"later\":{\"shell\":\"later_shell\",\"full\":\"later_full\"},\"named\":{\"full\":"
+                + "\"named_full\"},\"drawn\":{\"full\":\"drawn_full\"},\"broken\":{\"full\":\"broken_full\"}}")
+                .getAsJsonObject(), f -> null);
+        // one is nowhere, one has no display, and of one there is but the display, which no gun has
+        guns.put("tacz:named", "tacz:named_display");
+        guns.put("tacz:broken", "tacz:broken_display");
+        for (String gun : List.of("drawn", "broken")) {
+            pack.put("tacz:display/guns/" + gun + "_display.json", "{\"model\":\"tacz:gun/" + gun
+                    + "_geo\",\"texture\":\"tacz:gun/uv/" + gun + "\"}");
+        }
+        RegionBake.Outcome o = bake(2);
+        assertNull(o.stopped(), said.toString());
+        assertEquals(8, o.regions());
+        String report = Files.readString(report()).replace("\r\n", "\n");
+        assertTrue(report.startsWith("COMPLETE"), report);
+        assertTrue(report.contains("5 guns can be painted, 3 cannot:\n"), report);
+        assertTrue(report.contains("  geo_models/gun/broken_geo.json is not in the gun pack: tacz:broken\n"), report);
+        assertTrue(report.contains("\nnot in this TaCZ version: 3 guns\n"), report);
+        for (String gun : List.of("later", "named", "drawn")) {
+            assertFalse(report.contains(gun), gun + "\n" + report);
+        }
+        said.clear();
+        baker().checkNow(all(1));
+        assertTrue(told("10 regions are up to date, 0 are out of date, 0 are not in it, 3 have files that do not read."),
+                said.toString());
     }
 
     /** One entry for each display file: whichever guns are drawn from it, and those a gun may hold instead of its own. */

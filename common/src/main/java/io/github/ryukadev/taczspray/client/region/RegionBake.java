@@ -107,7 +107,7 @@ public final class RegionBake {
     /**
      * What a bake or check is of.
      *
-     * @param guns     the guns the mod has no rules for, each with its display file, as the world has them now
+     * @param guns     every gun there is, each with its display file, as the world has them now
      * @param defaults only the guns the mod has rules for
      * @param threads  how many regions to work out at once; 0 for as many as fit this machine
      */
@@ -128,6 +128,8 @@ public final class RegionBake {
         /** Its files do not read: no region, and nothing kept of it, as its files have no key. */
         @Nullable
         volatile String unread;
+        /** One the mod has rules for that does not read because it is not there: older versions of TaCZ have fewer. */
+        volatile boolean absent;
         /** Not in the file for want of memory, or for a fault that is not the gun's. */
         @Nullable
         volatile String leftOut;
@@ -309,6 +311,8 @@ public final class RegionBake {
         private final Map<String, Piece> pieces = new ConcurrentHashMap<>();
         /** The files read of the resources, by {@code <namespace>:<path>}. */
         private final Set<String> read = ConcurrentHashMap.newKeySet();
+        /** Those asked for that are in no pack. */
+        private final Set<String> missing = ConcurrentHashMap.newKeySet();
         /** The regions being worked out, the one begun first first. Guarded by {@link #lock}. */
         private final TreeMap<Integer, Work> alive = new TreeMap<>();
         private int begun;
@@ -403,7 +407,7 @@ public final class RegionBake {
                         break;
                     }
                     if (in == null) {
-                        unread++;
+                        unread += item.absent ? 0 : 1;
                         continue;
                     }
                     switch (state(file, slots.get(in.key()), in, item)) {
@@ -594,6 +598,8 @@ public final class RegionBake {
                 } catch (BadModelException e) {
                     if (sound()) {
                         item.unread = e.getMessage();
+                        item.absent = item.target.display() == null && (!request.guns().containsKey(item.gun)
+                                || missing.contains(GunInputs.NAMESPACE + ":" + GunInputs.displayPath(item.target.gun())));
                     }
                     return null;
                 } catch (ResourceUnavailable e) {
@@ -888,6 +894,9 @@ public final class RegionBake {
                     ? "This game has no guns of other gun packs." : "It includes the guns of other gun packs.");
 
             Map<String, List<Item>> guns = guns(items);
+            int absent = guns.size();
+            guns.values().removeIf(of -> of.stream().allMatch(i -> i.absent));
+            absent -= guns.size();
             Map<String, Set<String>> not = new TreeMap<>();
             guns.forEach((gun, of) -> {
                 if (of.stream().allMatch(i -> why(i) != null)) {
@@ -900,6 +909,9 @@ public final class RegionBake {
                     && i.piece.refusal == null)).count() + " guns can be painted, " + unsupported + " cannot"
                     + (unsupported == 0 ? "" : ":"));
             not.forEach((why, of) -> out.add("  " + why + ": " + String.join(", ", of)));
+            if (absent > 0) {
+                out.add("not in this TaCZ version: " + absent + (absent == 1 ? " gun" : " guns"));
+            }
 
             out.add("");
             out.add("To ship together:");
@@ -982,7 +994,7 @@ public final class RegionBake {
             return out;
         }
 
-        /** The files as they are, noting which there are. */
+        /** The files as they are, noting which there are and which are not. */
         private GunInputs.Files recorded(GunInputs.Files files) {
             return new GunInputs.Files() {
                 @Override
@@ -1001,9 +1013,7 @@ public final class RegionBake {
                 }
 
                 private byte[] note(String namespace, String path, @Nullable byte[] bytes) {
-                    if (bytes != null) {
-                        read.add(namespace + ":" + path);
-                    }
+                    (bytes != null ? read : missing).add(namespace + ":" + path);
                     return bytes;
                 }
             };
