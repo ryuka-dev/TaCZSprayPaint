@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.client;
 
+import io.github.ryukadev.taczspray.region.FaceReach;
 import io.github.ryukadev.taczspray.region.RegionLimits;
 import org.junit.jupiter.api.Test;
 
@@ -128,35 +129,86 @@ class SkinTexelsUntrustedTest {
         assertThrows(IOException.class, () -> read(file(16, 16, 2, 0.25f, 1, 1, nan, texel)));
     }
 
+    /** A face at that corner, with those edges, over that much of the texture. */
+    private static float[] at(float x, float ea, float eb, float u2, float v2) {
+        return new float[]{x, 0, 0, ea, 0, 0, 0, eb, 0, 0, 0, u2, v2};
+    }
+
+    /**
+     * A gun reaches some tens of units; what composes goes through the space between its samples, cell by cell. Neither
+     * a corner nor an edge need be large for a sample to lie far off: a rectangle narrower than the texel on it puts it
+     * there.
+     */
     @Test
-    void aSampleBorrowedFromAFaceOfNoWidthStaysOnTheTexture() throws IOException {
-        // the texel's own face, and an owner of no width on the texture's edge
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        DataOutputStream out = new DataOutputStream(bytes);
-        out.writeBytes("DSK1");
-        out.writeShort(3);
-        out.writeShort(16);
-        out.writeShort(16);
-        out.writeByte(2);
-        out.writeByte(0);
-        out.writeFloat(0.25f);
-        out.writeShort(2);
-        out.writeInt(1);
-        for (float[] f : new float[][]{face(0, 0, 16, 16), face(0, 0, 0, 0)}) {
-            for (float v : f) {
-                out.writeFloat(v);
-            }
-            out.writeByte(0);
+    void aFaceThatReachesFurtherThanAnyGunIsRefused() throws IOException {
+        int[] texel = {1, 1, 0, 65535};
+        int limit = FaceReach.LIMIT;
+        for (float[] bad : new float[][]{at(1 << 30, 1, 1, 16, 16), at(-limit - 1, 1, 1, 16, 16),
+                at(0, 4e6f, 1, 16, 16), at(0, 1, -4e6f, 16, 16), at(limit - 1, 100, 1, 4, 16),
+                at(0, 1, 1, 1e-6f, 16), at(0, 1, 1, 16, 1e-6f), at(0, 1, 1, Float.MIN_VALUE, 16)}) {
+            IOException e = assertThrows(IOException.class, () -> read(file(16, 16, 1, 0.25f, 1, 1, bad, texel)),
+                    java.util.Arrays.toString(bad));
+            assertTrue(e.getMessage().contains("past " + limit), e.getMessage());
         }
-        out.writeShort(3);
-        out.writeShort(3);
-        out.writeShort(0);
-        out.writeShort(1);
-        out.writeByte(2);
-        out.writeByte(255);
-        SkinTexels.Samples s = read(bytes.toByteArray()).expand();
-        for (int k = 0; k < s.count; k++) {
-            assertTrue(s.from[k] >= 0 && s.from[k] < 32 * 32, "sample " + k + " from " + s.from[k]);
+        for (float[] good : new float[][]{at(limit - 1, 1, 1, 16, 16), at(-limit, limit, 1, 16, 16),
+                at(0, 1, 1, 1e-3f, 16)}) {
+            assertEquals(1, read(file(16, 16, 1, 0.25f, 1, 1, good, texel)).count, java.util.Arrays.toString(good));
+        }
+        // as a whole, whatever part of it is painted: this one ends in the middle of the gun, where its texel is
+        assertThrows(IOException.class, () -> read(file(16, 16, 1, 0.25f, 1, 1, at(limit * 2, -limit * 2, 1, 16, 16),
+                new int[]{15, 1, 0, 65535})));
+        // nor is a texel larger than that
+        assertThrows(IOException.class, () -> read(file(16, 16, 1, 1e9f, 1, 1, face(0, 0, 16, 16), texel)));
+    }
+
+    /** A face of no width on the texture has no place for a sample: neither its own nor one borrowed from it. */
+    @Test
+    void aFaceOfNoWidthOrHeightIsRefused() {
+        int[] texel = {3, 3, 0, 65535};
+        for (float[] flat : new float[][]{face(0, 0, 0, 16), face(0, 5, 16, 5), face(16, 0, 16, 16), face(0, 0, 0, 0)}) {
+            IOException e = assertThrows(IOException.class, () -> read(file(16, 16, 2, 0.25f, 1, 1, flat, texel)));
+            assertTrue(e.getMessage().contains("no width or no height"), e.getMessage());
+        }
+    }
+
+    /** What a sample borrowed from a face takes: the whole of the owner's rectangle is held to the bound too. */
+    @Test
+    void aSampleBorrowedFromAFaceLiesWithinReachAndOnTheTexture() throws IOException {
+        // an owner a hundredth of a pixel wide: a sample snapped to it lies up to a hundred of its lengths off
+        for (float length : new float[]{100, 1000}) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bytes);
+            out.writeBytes("DSK1");
+            out.writeShort(3);
+            out.writeShort(16);
+            out.writeShort(16);
+            out.writeByte(2);
+            out.writeByte(0);
+            out.writeFloat(0.25f);
+            out.writeShort(2);
+            out.writeInt(1);
+            for (float[] f : new float[][]{face(0, 0, 16, 16), at(0, length, 1, 0.01f, 16)}) {
+                for (float v : f) {
+                    out.writeFloat(v);
+                }
+                out.writeByte(0);
+            }
+            out.writeShort(3);
+            out.writeShort(3);
+            out.writeShort(0);
+            out.writeShort(1);
+            out.writeByte(2);
+            out.writeByte(255);
+            if (length > 500) {
+                IOException e = assertThrows(IOException.class, () -> read(bytes.toByteArray()));
+                assertTrue(e.getMessage().contains("face 1"), e.getMessage());
+                continue;
+            }
+            SkinTexels.Samples s = read(bytes.toByteArray()).expand();
+            for (int k = 0; k < s.count; k++) {
+                assertTrue(s.from[k] >= 0 && s.from[k] < 32 * 32, "sample " + k + " from " + s.from[k]);
+                assertTrue(Math.abs(s.pos(k, 0)) <= FaceReach.LIMIT, "at " + s.pos(k, 0));
+            }
         }
     }
 

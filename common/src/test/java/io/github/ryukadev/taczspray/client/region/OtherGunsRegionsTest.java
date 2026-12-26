@@ -209,6 +209,22 @@ class OtherGunsRegionsTest {
         await(c, FULL, RegionSource.Ready.class);
     }
 
+    /** One that no reader would take is refused once and for all, not worked out in every game to be thrown away. */
+    @Test
+    void aGunFurtherOutThanARegionReachesIsRefusedOnce() throws IOException {
+        pack.put("pack:geo_models/gun/m4_geo.json", MODEL.replace("\"origin\": [0, 6, 0]", "\"origin\": [99999, 6, 0]"));
+        RegionService a = service();
+        RegionSource.Failed failed = await(a, FULL, RegionSource.Failed.class);
+        assertTrue(failed.refused() && failed.cause().getMessage().contains("past"), failed.cause().getMessage());
+        assertEquals(1, a.stats().refused());
+        a.stop();
+        assertEquals(1, kept(".failed"));
+        assertEquals(0, kept(".region"));
+        RegionService b = service();
+        assertTrue(await(b, FULL, RegionSource.Failed.class).refused());
+        assertEquals(0, b.stats().refused() + b.stats().generated(), "taken from the cache");
+    }
+
     /**
      * With a file that came with the pack: its region is used and counted apart; a refusal in it hides no region this
      * machine worked out; and a region in it that is of another texture is passed over for one worked out here.

@@ -46,8 +46,10 @@ import java.util.function.Consumer;
  * the entries' bytes one after another, each as {@link RegionCache} keeps a file of its own
  * </pre>
  * The keys rise strictly, and what the entries have comes to the file's end exactly: so there are no two of a key, and
- * no place for an entry to point to. The sum tells a file cut short or damaged; it does not tell one made up, which can
- * at worst have a gun painted wrongly (the texels are held to the same bounds as any, {@link RegionService#models}).
+ * no place for an entry to point to. The sum tells a file cut short or damaged; it does not tell one made up. That one
+ * can have a gun painted wrongly, or not at all. Its texels are held to the bounds of any that were kept ({@link
+ * RegionService#models}, {@link io.github.ryukadev.taczspray.client.SkinTexels#read}), within which they may still lie
+ * thicker than a gun's do: composing counts what it takes, and gives such a gun up.
  *
  * <p>Opened on first use and read an entry at a time, closed each time: never mapped, which would keep the file from
  * being replaced. Asked on the region threads; {@link #state} on any.
