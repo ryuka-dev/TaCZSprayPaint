@@ -158,8 +158,8 @@ public final class ClientAhead {
         Minecraft mc = Minecraft.getInstance();
         GATE.tick(() -> facts(mc.screen));
         look(mc);
-        if (GATE.open() && ticks % EVERY == 0) {
-            ClientRegions.ahead(wishes(mc));
+        if (ticks % EVERY == 0) {
+            GATE.ifOpen(state -> ClientRegions.ahead(wishes(mc, state)));
         }
     }
 
@@ -184,8 +184,9 @@ public final class ClientAhead {
         }
     }
 
-    private static Wishes wishes(Minecraft mc) {
-        if (GATE.state() == AheadGate.State.TITLE) {
+    /** @param state what the gate is open in: in any but the title screen's there is a player */
+    private static Wishes wishes(Minecraft mc, AheadGate.State state) {
+        if (state == AheadGate.State.TITLE) {
             return new Wishes(List.of(), List.of(), own(), prewarm() == Prewarm.ALL_GUNS);
         }
         Set<Gun> carried = new LinkedHashSet<>();

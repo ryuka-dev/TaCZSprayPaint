@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.client.region;
 
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -114,6 +115,14 @@ public final class AheadGate {
 
     public boolean open() {
         return state() != State.SHUT;
+    }
+
+    /** Does that with the state it is open in, looked at once: it may shut of itself between two looks. */
+    public void ifOpen(Consumer<State> then) {
+        State now = state();
+        if (now != State.SHUT) {
+            then.accept(now);
+        }
     }
 
     /**

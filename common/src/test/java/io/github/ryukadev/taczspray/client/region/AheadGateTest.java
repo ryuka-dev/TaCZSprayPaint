@@ -6,6 +6,7 @@ import io.github.ryukadev.taczspray.client.region.AheadGate.Screen;
 import io.github.ryukadev.taczspray.client.region.AheadGate.State;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -85,6 +86,27 @@ class AheadGateTest {
         assertFalse(gate.open());
         tick(AT_TITLE, 1);
         assertEquals(State.TITLE, gate.state());
+    }
+
+    /** It may shut of itself between two looks: what is done while it is open goes by the one that found it so. */
+    @Test
+    void whatIsDoneWhileItIsOpenIsToldWhatItIsOpenIn() {
+        AtomicLong each = new AtomicLong();
+        AheadGate gate = new AheadGate(() -> nanos.addAndGet(each.get()));
+        List<State> told = new ArrayList<>();
+        gate.ifOpen(told::add);
+        assertEquals(List.of(), told, "shut");
+        gate.tick(() -> AT_TITLE);
+        for (int i = 0; i < 20; i++) {
+            nanos.addAndGet(50_000_000);
+            gate.tick(() -> AT_TITLE);
+        }
+        // from here each look comes 0.3 seconds after the one before
+        each.set(300_000_000);
+        gate.ifOpen(told::add);
+        assertEquals(List.of(State.TITLE), told);
+        gate.ifOpen(told::add);
+        assertEquals(List.of(State.TITLE), told, "shut of itself since");
     }
 
     @Test
