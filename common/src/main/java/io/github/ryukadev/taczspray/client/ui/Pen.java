@@ -61,6 +61,26 @@ final class Pen {
         to = under;
     }
 
+    /** What a page beside the gun is drawn as. */
+    record Part(List<Op> under, List<Op> moving, List<Node> nodes, @Nullable Scene.Scroll scroll) {
+    }
+
+    /** What the drawing adds, for {@link #put} to add to another pen of the same window. */
+    Part part(Runnable drawing) {
+        int ops = under.size();
+        int before = nodes.size();
+        drawing.run();
+        return new Part(List.copyOf(under.subList(ops, under.size())), List.copyOf(moving),
+                List.copyOf(nodes.subList(before, nodes.size())), scroll);
+    }
+
+    void put(Part part) {
+        under.addAll(part.under);
+        moving.addAll(part.moving);
+        nodes.addAll(part.nodes);
+        scroll = part.scroll;
+    }
+
     /** What is drawn from here on is a box over the page: what is under it can be neither pointed at nor focused. */
     void beginBox() {
         to = over;

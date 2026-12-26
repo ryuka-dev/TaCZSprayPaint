@@ -39,16 +39,7 @@ public record Rules(UnlockRules rules, UnlockPools pools) {
         if (price(look) > 0) {
             return Way.PIGMENT;
         }
-        Way way = Way.NONE;
-        for (UnlockPools.Entry e : pools.all().values()) {
-            if (e.pool().gradeOf(look) > 0) {
-                if (e.prices() != null) {
-                    return Way.DRAW;
-                }
-                way = Way.CAN;
-            }
-        }
-        return way;
+        return pools.creditsGive(look) ? Way.DRAW : pools.gives(look) ? Way.CAN : Way.NONE;
     }
 
     /** The pools credits draw from, the plain one first. */

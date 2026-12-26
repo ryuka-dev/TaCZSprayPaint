@@ -42,6 +42,7 @@ public final class ScreenState {
     @Nullable
     private GunIndex index;
     private Ui ui;
+    private final Pages.Beside beside = new Pages.Beside();
     private final Cursor cursor;
     private final Map<Tab, Integer> scrolls = new EnumMap<>(Tab.class);
     /** The price in the open box: it closes when that is no longer the price. */
@@ -549,7 +550,7 @@ public final class ScreenState {
         if (ui.tab() == Tab.GUNS) {
             index = GunIndex.of(index, facts);
         }
-        return Pages.scene(facts, wrap, explained, index, ui);
+        return Pages.scene(facts, wrap, explained, index, ui, beside);
     }
 
     private static boolean becameClear(Scene before, Scene now) {
