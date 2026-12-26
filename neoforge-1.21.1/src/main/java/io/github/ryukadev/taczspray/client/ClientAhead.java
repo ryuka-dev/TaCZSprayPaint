@@ -10,6 +10,7 @@ import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.PlayerSettings;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.UnlockFacts;
+import io.github.ryukadev.taczspray.client.perf.PerfText;
 import io.github.ryukadev.taczspray.client.region.AheadGate;
 import io.github.ryukadev.taczspray.client.region.AheadGate.Prewarm;
 import io.github.ryukadev.taczspray.client.region.AheadQueue.Gun;
@@ -34,9 +35,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.event.GameShuttingDownEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 
 import javax.annotation.Nullable;
@@ -61,6 +64,13 @@ public final class ClientAhead {
      * screens, each time as if none were kept and into a folder of its own: to measure what that costs the game.
      */
     static final String LOOP = "taczspray.dev.aheadLoop";
+    /**
+     * Development: {@code true} begins one region as {@link #LOOP} does and leaves it half way for as long as the game
+     * runs: to measure what one that stands still costs.
+     */
+    static final String PARK = "taczspray.dev.aheadPark";
+    /** What is done of a region by then: a good part of a gun of the default packs, and not yet all. */
+    private static final long PARK_WORK = 50_000_000;
     static final AheadGate GATE = new AheadGate(System::nanoTime);
     /** Under the game's directory, beside the regions. */
     private static final String LAST_GUNS = "taczspray-cache/last-guns.txt";
@@ -68,7 +78,8 @@ public final class ClientAhead {
     /** The share of what may be kept on disk that the guns of the list may take: they never drive out one another. */
     private static final int ON_DISK_PERCENT = 95;
     private static final boolean OFF = "off".equals(System.getProperty(PREWARM));
-    private static final boolean LOOPING = Boolean.getBoolean(LOOP);
+    private static final boolean PARKING = Boolean.getBoolean(PARK);
+    private static final boolean LOOPING = Boolean.getBoolean(LOOP) || PARKING;
     /** Ticks between two looks at what is carried, while the gate is open. */
     private static final int EVERY = 10;
     /** Ticks between two looks at what others carry, in a world. */
@@ -83,6 +94,7 @@ public final class ClientAhead {
     @Nullable
     private static Paintable paintable;
     private static int ticks;
+    private static boolean parked;
 
     /** Every gun a finish goes on here, and what that was found from. */
     private record Paintable(long index, LookTable table, boolean unlock, List<Gun> guns) {
@@ -112,7 +124,7 @@ public final class ClientAhead {
         Minecraft mc = Minecraft.getInstance();
         return new AheadGate.Facts(prewarm(), ClientRegions.baking() ? AheadGate.Screen.BUSY : kind(screen),
                 mc.level != null, mc.player != null, mc.getSingleplayerServer() != null, mc.getConnection() != null,
-                mc.getOverlay() != null, ClientCatalog.known(), LOOPING);
+                mc.getOverlay() != null, ClientCatalog.known(), LOOPING && !parked);
     }
 
     private static AheadGate.Screen kind(@Nullable Screen screen) {
@@ -155,10 +167,30 @@ public final class ClientAhead {
     public static void tick(ClientTickEvent.Post event) {
         ticks++;
         Minecraft mc = Minecraft.getInstance();
+        if (PARKING && !parked) {
+            park();
+        }
         GATE.tick(() -> facts(mc.screen));
         look(mc);
         if (ticks % EVERY == 0) {
             GATE.ifOpen(state -> ClientRegions.ahead(wishes(mc, state)));
+        }
+    }
+
+    /** What was measured beside is as it was meant to be: one still half way, or rounds up to the end. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void shuttingDown(GameShuttingDownEvent event) {
+        RegionService.AheadStats s = LOOPING ? ClientRegions.aheadStats() : null;
+        if (s != null) {
+            TaczSpray.LOG.info("Region: ahead: as the game closes, {} rounds: {}", s.rounds(), PerfText.ahead(s));
+        }
+    }
+
+    private static void park() {
+        RegionService.AheadStats s = ClientRegions.aheadStats();
+        if (s != null && s.working() && s.work() >= PARK_WORK) {
+            parked = true;
+            TaczSpray.LOG.info("Region: ahead: one is left half way: {}", PerfText.ahead(s));
         }
     }
 
