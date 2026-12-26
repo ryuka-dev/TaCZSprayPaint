@@ -142,7 +142,7 @@
   "taczspray.unlock.unavailable": "Les déblocages de %s ne peuvent pas être modifiés (raison dans le journal du serveur)",
   "taczspray.unlock.short": "Solde de %s insuffisant : %s %s. Rien n'a été retiré à aucun joueur",
   "taczspray.unlock.balance": "Solde de %s : %s %s",
-  "taczspray.unlock.balances_changed": "Solde modifié pour %s joueurs (%s)",
+  "taczspray.unlock.balances_changed": "Solde modifié : %2$s (joueurs : %1$s)",
   "taczspray.unlock.bad_rate": "« %1$s » n'est pas un taux valide. Format attendu : points:%2$s, par exemple 1:1 ou 50:1",
   "taczspray.unlock.deposit.no_objective": "Aucun objectif nommé %s",
   "taczspray.unlock.deposit.read_only": "%s est géré par le jeu (niveau, santé, statistiques, etc.). Aucun point ne peut en être retiré",
