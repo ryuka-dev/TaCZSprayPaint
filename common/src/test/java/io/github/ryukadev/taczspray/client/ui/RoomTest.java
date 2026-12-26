@@ -8,6 +8,8 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.function.BinaryOperator;
 import java.util.stream.IntStream;
@@ -366,6 +368,43 @@ class RoomTest {
             }
         }
         assertTrue(seen > 0);
+    }
+
+    /**
+     * Nor anything else that is written, wherever the focus is: the plate of the look in use, on the gun as it is too, the
+     * star, a gun's second line are drawn once more over the line.
+     */
+    @Test
+    void theFocusCutsNothingWritten() {
+        Set<String> kept = new TreeSet<>();
+        for (Fixture f : Fixture.everywhere()) {
+            Scene s = f.scene();
+            for (Node n : s.nodes()) {
+                List<Op> ring = s.ring(n, 0);
+                List<Op> over = ring.stream().filter(o -> !(o instanceof Op.Frame)).toList();
+                assertTrue(ring.size() > over.size());
+                for (Op o : f.json.has("box") ? s.over() : n.moving() ? s.moving() : s.under()) {
+                    boolean written = o instanceof Op.Text || o instanceof Op.Icon;
+                    if (!written || ring.stream().noneMatch(r -> r instanceof Op.Frame line && crosses(line, o))) {
+                        continue;
+                    }
+                    assertTrue(over.contains(o), f + " " + n.key() + " " + o);
+                    kept.add(n.role() == Node.Role.STAR ? "star alone" : o instanceof Op.Icon ? "star"
+                            : n.key().equals(LooksPage.CELL + LooksPage.PLAIN) ? "plain" : n.key().split(":")[0]);
+                }
+            }
+        }
+        assertEquals(Set.of("look", "plain", "star", "star alone", "gun", "carried", "pull"), kept);
+    }
+
+    /** Whether a frame's line, which is one wide, goes through where something is written. */
+    private static boolean crosses(Op.Frame f, Op o) {
+        float x0 = o instanceof Op.Icon i ? i.x() : ((Op.Text) o).x();
+        float x1 = o instanceof Op.Icon ? x0 + 7 : x0 + Widths.FONT.width(((Op.Text) o).text()) - 1;
+        float y0 = o instanceof Op.Icon i ? i.y() : ((Op.Text) o).y();
+        float y1 = y0 + 8;
+        boolean within = x0 >= f.x0() + 1 && x1 <= f.x1() - 1 && y0 >= f.y0() + 1 && y1 <= f.y1() - 1;
+        return !within && x0 < f.x1() && x1 > f.x0() && y0 < f.y1() && y1 > f.y0();
     }
 
     /** What is left out of a page is told: how many looks have no cell. */

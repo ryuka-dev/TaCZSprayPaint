@@ -146,11 +146,12 @@ final class GunsPage {
         List<Op.Run> why = idle == null ? List.of() : List.of(Pen.run(" · ", Tone.HINT),
                 Pen.run(pen.say(Texts.skipShort(idle.skipped()), pen.look(idle.choice().look())), Tone.WARN));
         List<Op.Run> line = line(room, what, who, why);
-        pen.text(line, from, y + 12);
+        List<Op> below = List.of(new Op.Text(line, from, y + 12, 1, true));
+        pen.add(below);
 
         String key = (carried ? CARRIED : GUN) + gun;
         Pen.Making node = pen.node(key, Node.Group.RIGHT, Node.Role.CELL, x, y, right - x, ROW)
-                .says(name, what.text(), follow, String.join(" ", reasons));
+                .says(name, what.text(), follow, String.join(" ", reasons)).over(below);
         // only where the row does not say it all: it would lie on the next one
         if (!cut.equals(name) || !reasons.isEmpty() || !line.contains(what) || !line.containsAll(who)) {
             node.tip(name, Tone.WHITE).tip(List.of(what));

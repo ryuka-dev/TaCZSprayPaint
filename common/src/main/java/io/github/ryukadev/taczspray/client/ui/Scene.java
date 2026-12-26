@@ -157,13 +157,14 @@ public record Scene(int width, int height, List<Op> under, @Nullable Scroll scro
     }
 
     /**
-     * What shows that a node has the focus: a line around a button; in anything else one a pixel in, since a cell being
-     * previewed has a border of its own around it. Drawn when the last input was a key, and in a box always.
+     * What shows that a node has the focus: a line around a button and around what is only read, whose text may begin at
+     * its very edge; in anything else one a pixel in, since a cell being previewed has a border of its own around it.
+     * Drawn when the last input was a key, and in a box always.
      */
     public List<Op> ring(Node n, int at) {
         float y = n.moving() ? n.y() - at : n.y();
         int white = Tone.solid(Tone.WHITE);
-        if (n.role() == Node.Role.BUTTON) {
+        if (n.role() == Node.Role.BUTTON || n.role() == Node.Role.LINE) {
             return List.of(new Op.Frame(n.x() - 1, y - 1, n.x() + n.w() + 1, y + n.h() + 1, white));
         }
         List<Op> ring = new ArrayList<>(List.of(

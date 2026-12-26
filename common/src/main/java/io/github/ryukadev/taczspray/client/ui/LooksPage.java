@@ -315,13 +315,12 @@ final class LooksPage {
         boolean used = !pen.facts.painted().containsKey(gun)
                 && Chosen.PLAIN.equals(explained.choice(LookPick.Layer.GUN, gun))
                 && now.look() == null;
-        if (used) {
-            pen.plate(pen.say(Texts.IN_USE), at, y, Tone.PLAIN_PLATE);
-        }
+        List<Op> plate = used ? pen.plated(pen.say(Texts.IN_USE), at, y, Tone.PLAIN_PLATE) : List.of();
+        pen.add(plate);
         names(name, at, y + high + 2, wide, Tone.WHITE);
         pen.node(CELL + PLAIN, Node.Group.RIGHT, Node.Role.CELL, at, y, wide, high)
                 .says(pen.say(Texts.PLAIN), used ? pen.say(Texts.IN_USE) : "", picked ? pen.say(Texts.PREVIEW) : "")
-                .tip(pen.say(Texts.PLAIN), Tone.WHITE).picked(picked)
+                .tip(pen.say(Texts.PLAIN), Tone.WHITE).picked(picked).over(plate)
                 .add(Act.of(Act.Kind.PREVIEW, PLAIN));
     }
 
@@ -349,14 +348,18 @@ final class LooksPage {
             pen.centred(pen.wrap.fit(pen.say(Texts.NOT_HERE), wide - 4), at + wide / 2f, y + 15, Tone.SUB);
         }
         boolean favorite = favorites.contains(look);
+        // what the line around a cell with the focus would cut
+        List<Op> corners = new ArrayList<>();
+        Op.Icon star = new Op.Icon(favorite ? Op.Mark.STAR : Op.Mark.STAR_EMPTY, at + wide - 11, y + 1,
+                favorite ? Tone.GOLD : Tone.STAR_OFF, false);
         if (!locked) {
-            pen.fill(at + wide - 13, y, at + wide, y + 12, 0xA8000000);
-            pen.icon(favorite ? Op.Mark.STAR : Op.Mark.STAR_EMPTY, at + wide - 11, y + 1,
-                    favorite ? Tone.GOLD : Tone.STAR_OFF, false);
+            corners.add(new Op.Fill(at + wide - 13, y, at + wide, y + 12, 0xA8000000));
+            corners.add(star);
         }
         if (used) {
-            pen.plate(pen.say(Texts.IN_USE), at, y, Tone.gradeText(grade));
+            corners.addAll(pen.plated(pen.say(Texts.IN_USE), at, y, Tone.gradeText(grade)));
         }
+        pen.add(corners);
         float below = names(name, at, y + high + 2, wide, !locked && fits ? Tone.WHITE : Tone.SUB);
         String bound = pen.facts.boundTo(look);
         String only = bound == null ? "" : pen.say(Texts.BOUND, pen.words.gun(bound));
@@ -372,12 +375,12 @@ final class LooksPage {
         if (!price.isEmpty()) {
             node.tip(price, Tone.SUB);
         }
-        node.picked(picked).add(Act.of(Act.Kind.PREVIEW, look));
+        node.picked(picked).over(corners).add(Act.of(Act.Kind.PREVIEW, look));
         if (!locked) {
             boolean full = !favorite && pen.facts.config().favorites().size() >= UnlockRecord.MAX_FAVORITES;
             String does = pen.say(favorite ? Texts.UNSTAR : Texts.STAR);
             pen.node(STAR + look, Node.Group.RIGHT, Node.Role.STAR, at + wide - 13, y, 13, 12)
-                    .says(does, pen.look(look)).tip(does, Tone.WHITE)
+                    .says(does, pen.look(look)).tip(does, Tone.WHITE).over(List.of(star))
                     .off(full ? pen.say(Texts.NOTE_FAVORITES_FULL, UnlockRecord.MAX_FAVORITES) : null)
                     .add(Act.of(Act.Kind.STAR, look));
         }
