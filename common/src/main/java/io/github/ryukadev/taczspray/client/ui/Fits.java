@@ -8,12 +8,20 @@ import java.util.List;
 
 /**
  * Whether a scene can be read as it is laid out, for tests and for the development check in the game: nothing lies
- * outside the window, no text on another, only names are cut, the gun is large enough to be seen, and whatever can be
- * pressed can be pointed at.
+ * outside the window, no text on another or so near that both read as one, only names are cut, the gun is large enough
+ * to be seen, and whatever can be pressed can be pointed at.
  */
 final class Fits {
     /** How high the gun is drawn at the least. */
     private static final int LEAST_GUN = 23;
+    /** What is empty between two things beside each other at the least: a space of the game's font. */
+    private static final int LEAST_GAP = 4;
+    /** Two things are beside each other when they have so much of their height in common: half a line. */
+    private static final int BESIDE = 4;
+    /** How high a plate is, and where the text on it begins. */
+    private static final int PLATE = 11;
+    private static final int PLATE_LEFT = 3;
+    private static final int PLATE_TOP = 2;
 
     private final Scene scene;
     private final Facts facts;
@@ -59,6 +67,43 @@ final class Fits {
                 }
             }
         }
+        gaps(part);
+    }
+
+    /**
+     * Texts, buttons and plates beside each other are a space apart. What is a picture is not looked at, as those are put
+     * close on purpose: a mark by its own text, the star on a cell beside the plate there, a gun or a pattern by its
+     * name. Nor is a text and what it stands on: the label of a button, a cell, a row.
+     */
+    private void gaps(List<Op> part) {
+        List<Op> of = new ArrayList<>();
+        List<float[]> at = new ArrayList<>();
+        for (int i = 0; i < part.size(); i++) {
+            Op op = part.get(i);
+            if (op instanceof Op.Text || op instanceof Op.Button) {
+                float[] plate = op instanceof Op.Text t && i > 0 ? plate(part.get(i - 1), t) : null;
+                of.add(op);
+                at.add(plate == null ? box(op) : plate);
+            }
+        }
+        for (int i = 0; i < of.size(); i++) {
+            for (int j = i + 1; j < of.size(); j++) {
+                float[] a = at.get(i);
+                float[] b = at.get(j);
+                float gap = Math.max(a[0], b[0]) - Math.min(a[2], b[2]);
+                if (Math.min(a[3], b[3]) - Math.max(a[1], b[1]) >= BESIDE && gap < LEAST_GAP
+                        && !on(box(of.get(i)), box(of.get(j)))) {
+                    problems.add("only " + gap + " apart: " + name(of.get(i)) + " / " + name(of.get(j)));
+                }
+            }
+        }
+    }
+
+    /** The ground of a text that has one of its own ({@link Pen#plate}). */
+    @Nullable
+    private float[] plate(Op under, Op.Text t) {
+        return under instanceof Op.Fill f && f.y1() - f.y0() == PLATE && t.x() - f.x0() == PLATE_LEFT
+                && t.y() - f.y0() == PLATE_TOP ? box(f) : null;
     }
 
     /** A result's gun is on a stage of its own, not in the scene. */

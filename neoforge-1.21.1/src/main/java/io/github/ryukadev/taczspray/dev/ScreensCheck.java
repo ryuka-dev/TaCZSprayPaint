@@ -54,7 +54,8 @@ import org.lwjgl.glfw.GLFW;
  * <p>Which: numbers of pictures, by commas, each as it was approved; with {@code @<window>}, {@code @<language>} or
  * {@code @unicode} after it in another window (480, 427 or 320 wide), language or font, where there is no picture to
  * hold it to but the picture's state laid out so, and what goes for all: nothing outside the window, nothing on
- * anything else. {@code all} and {@code batch} are several ({@link #several}). Not part of the mod's behaviour.
+ * anything else or so near it that both read as one. {@code all} and {@code batch} are several ({@link #several}).
+ * Not part of the mod's behaviour.
  */
 public final class ScreensCheck extends ScreenScript {
     public static final String PROPERTY = "taczspray.dev.screens";
@@ -312,7 +313,7 @@ public final class ScreensCheck extends ScreenScript {
         if (s.asApproved()) {
             report(title + ": as approved, in the game's font", on(() -> s.of().asDrawn(mc.font::width)));
         }
-        report(title + ": nothing outside, nothing on anything else",
+        report(title + ": nothing outside, nothing on or too near anything else",
                 on(() -> Approved.problems(shown().state(), mc.font::width)));
         checks.check(title + ": its pictures are there", there, there ? "" : "still waited for");
         ticks(2);
@@ -404,7 +405,7 @@ public final class ScreensCheck extends ScreenScript {
         if (s.asApproved()) {
             report(title + ": as approved, in the game's font", on(() -> of.asDrawn(mc.font::width)));
         }
-        report(title + ": nothing outside, nothing on anything else", on(() -> Approved.problems(
+        report(title + ": nothing outside, nothing on or too near anything else", on(() -> Approved.problems(
                 ((UnlockResultScreen) mc.screen).state(), mc.font::width)));
         checks.check(title + ": its pictures are there", there, there ? "" : "still waited for");
         photograph(out.resolve(s.name() + ".png"));
