@@ -4,10 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * A region's painted texels in the form the client reads ({@code SkinTexels}), byte for byte as the generator wrote
@@ -19,7 +16,8 @@ import java.util.Map;
  * per texel 10 bytes: u16 x, u16 y, u16 face, u16 owner (65535 for none), u8 flags (1 shared, 2 hidden), u8 exposure.
  * </pre>
  * Only the faces the texels use are listed, in the order the texels (by row, then column) first name them, each texel
- * its face before its owner; faces are told apart by identity, as the generator's {@code id()} did.
+ * its face before its owner; faces are told apart by their numbers ({@link Texels#faces}), each number a face of its own,
+ * as the generator told them apart by {@code id()}.
  */
 public final class TexelsWriter {
     public static final byte[] MAGIC = "DSK1".getBytes(StandardCharsets.US_ASCII);
@@ -54,44 +52,53 @@ public final class TexelsWriter {
     }
 
     /**
-     * A region's texels, the magnification taken from its texel size.
+     * A few texels given one by one, the magnification taken from their texel size: for tests and made-up regions.
      *
      * @param scale the texture's pixels per model texture unit
      * @throws BadModelException for what the format cannot hold
      */
     public static byte[] write(List<PaintRegion.Texel> texels, int width, int height, double texelSize, double scale) {
-        return write(texels, width, height, texelSize, scale, RegionWork.unpaused());
+        return write(Texels.of(texels, width, height), width, height, texelSize, scale, RegionWork.unpaused());
     }
 
-    /** {@link #write(List, int, int, double, double)}, counted as work. */
-    public static byte[] write(List<PaintRegion.Texel> texels, int width, int height, double texelSize, double scale,
-                               RegionWork work) {
+    /**
+     * A region's texels, the magnification taken from its texel size.
+     *
+     * @param scale the texture's pixels per model texture unit
+     * @throws BadModelException for what the format cannot hold
+     */
+    public static byte[] write(Texels texels, int width, int height, double texelSize, double scale, RegionWork work) {
         return write(texels, width, height, f32(texelSize), magnification(texelSize, width, height), scale, work);
+    }
+
+    /** A few texels given one by one, with the header of another region: for tests and made-up regions. */
+    public static byte[] write(List<PaintRegion.Texel> texels, int width, int height, float texelSize, int n,
+                               double scale) {
+        return write(Texels.of(texels, width, height), width, height, texelSize, n, scale, RegionWork.unpaused());
     }
 
     /**
      * Texels with the header of another region (the longer magazines', which the client joins to the whole gun's and so
      * must be as fine): its magnification and its texel size as written.
      */
-    public static byte[] write(List<PaintRegion.Texel> texels, int width, int height, float texelSize, int n,
-                               double scale) {
-        return write(texels, width, height, texelSize, n, scale, RegionWork.unpaused());
-    }
-
-    /** {@link #write(List, int, int, float, int, double)}, counted as work. */
-    public static byte[] write(List<PaintRegion.Texel> texels, int width, int height, float texelSize, int n,
-                               double scale, RegionWork work) {
-        work.expect(RegionWork.Kind.TEXEL, texels.size());
-        List<PaintRegion.Texel> sorted = byRow(texels, height, work);
-        Map<Face, Integer> index = new IdentityHashMap<>();
+    public static byte[] write(Texels texels, int width, int height, float texelSize, int n, double scale,
+                               RegionWork work) {
+        if (texels.width() != width) {
+            throw new IllegalArgumentException("texels of a texture " + texels.width() + " wide, not " + width);
+        }
+        int count = texels.size();
+        work.expect(RegionWork.Kind.TEXEL, count);
+        int[] sorted = byRow(texels, height, work);
+        // the faces written, and which of them each of the texels' faces is (-1 while none names it)
         List<Face> faces = new ArrayList<>();
-        // each texel's face and owner (-1 for none), two to a texel
-        int[] rows = new int[2 * sorted.size()];
-        for (int i = 0; i < sorted.size(); i++) {
+        int[] index = new int[texels.faces().size()];
+        Arrays.fill(index, -1);
+        for (int t : sorted) {
             work.add(RegionWork.Kind.PASS, 1);
-            PaintRegion.Texel t = sorted.get(i);
-            rows[2 * i] = id(t.face(), index, faces);
-            rows[2 * i + 1] = t.owner() != null ? id(t.owner(), index, faces) : -1;
+            name(texels.face(t), index, texels, faces);
+            if (texels.owner(t) >= 0) {
+                name(texels.owner(t), index, texels, faces);
+            }
         }
         if (faces.size() > 65535) {
             throw new BadModelException(faces.size() + " faces: the format holds 65535");
@@ -105,7 +112,7 @@ public final class TexelsWriter {
         }
         // big-endian, as DataOutputStream writes; written in place, so the file is in memory once
         ByteBuffer out = ByteBuffer.wrap(new byte[Math.addExact(22 + faces.size() * 53,
-                Math.multiplyExact(sorted.size(), 10))]);
+                Math.multiplyExact(count, 10))]);
         out.put(MAGIC);
         out.putShort((short) FORMAT);
         out.putShort((short) width);
@@ -114,7 +121,7 @@ public final class TexelsWriter {
         out.put((byte) 0);
         out.putFloat(texelSize);
         out.putShort((short) faces.size());
-        out.putInt(sorted.size());
+        out.putInt(count);
         work.add(RegionWork.Kind.PASS, faces.size());
         float[] written = new float[faces.size() * FaceReach.FACE];
         int at = 0;
@@ -134,21 +141,22 @@ public final class TexelsWriter {
             out.put((byte) axis(f.n()));
         }
         FaceReach reach = new FaceReach(written);
-        for (int i = 0; i < sorted.size(); i++) {
+        for (int t : sorted) {
             work.add(RegionWork.Kind.PASS, 1);
-            PaintRegion.Texel t = sorted.get(i);
-            if (t.x() < 0 || t.x() > 65535 || t.y() < 0 || t.y() > 65535) {
-                throw new BadModelException("a texel at " + t.x() + ", " + t.y() + " does not fit the format");
-            }
-            out.putShort((short) t.x());
-            out.putShort((short) t.y());
-            out.putShort((short) rows[2 * i]);
-            out.putShort((short) (rows[2 * i + 1] < 0 ? NONE : rows[2 * i + 1]));
-            out.put((byte) ((t.shared() ? 1 : 0) | (t.hidden() ? 2 : 0)));
-            out.put((byte) exposure(t.exposure()));
-            reach.texel(rows[2 * i], t.x(), t.y());
-            if (rows[2 * i + 1] >= 0) {
-                reach.owner(rows[2 * i + 1]);
+            // on the texture (Texels), whose sides fit the format
+            int x = texels.place(t) % width;
+            int y = texels.place(t) / width;
+            int face = index[texels.face(t)];
+            int owner = texels.owner(t) < 0 ? -1 : index[texels.owner(t)];
+            out.putShort((short) x);
+            out.putShort((short) y);
+            out.putShort((short) face);
+            out.putShort((short) (owner < 0 ? NONE : owner));
+            out.put((byte) ((texels.shared(t) ? 1 : 0) | (texels.hidden(t) ? 2 : 0)));
+            out.put((byte) exposure(texels.exposure(t)));
+            reach.texel(face, x, y);
+            if (owner >= 0) {
+                reach.owner(owner);
             }
         }
         for (int i = 0; i < faces.size(); i++) {
@@ -160,14 +168,12 @@ public final class TexelsWriter {
         return out.array();
     }
 
-    private static int id(Face f, Map<Face, Integer> index, List<Face> faces) {
-        Integer i = index.get(f);
-        if (i == null) {
-            i = faces.size();
-            index.put(f, i);
-            faces.add(f);
+    /** A face a texel names is written, in the order they are first named. */
+    private static void name(int face, int[] index, Texels texels, List<Face> faces) {
+        if (index[face] < 0) {
+            index[face] = faces.size();
+            faces.add(texels.faces().get(face));
         }
-        return i;
     }
 
     /**
@@ -222,37 +228,51 @@ public final class TexelsWriter {
         }
         return best;
     }
+
     /**
-     * The texels by row, then by column. No two are at one place (a region marks each texel once), so this is the
-     * order any sort by row and column gives: grouped into rows first, each row sorted on its own, a row's worth of
+     * The texels' numbers by row, then by column. No two are at one place (a region marks each texel once), so this is
+     * the order any sort by row and column gives: grouped into rows first, each row sorted on its own, a row's worth of
      * work counted at a time.
      */
-    private static List<PaintRegion.Texel> byRow(List<PaintRegion.Texel> texels, int height, RegionWork work) {
+    private static int[] byRow(Texels texels, int height, RegionWork work) {
+        int count = texels.size();
+        int width = texels.width();
         int[] start = new int[height + 1];
-        for (PaintRegion.Texel t : texels) {
+        for (int t = 0; t < count; t++) {
             work.add(RegionWork.Kind.PASS, 1);
-            if (t.y() < 0 || t.y() >= height) {
-                throw new IllegalArgumentException("a texel at row " + t.y() + " of a texture " + height + " high");
+            int y = texels.place(t) / width;
+            if (y >= height) {
+                throw new IllegalArgumentException("a texel at row " + y + " of a texture " + height + " high");
             }
-            start[t.y() + 1]++;
+            start[y + 1]++;
         }
         for (int y = 0; y < height; y++) {
             start[y + 1] += start[y];
         }
-        PaintRegion.Texel[] out = new PaintRegion.Texel[texels.size()];
+        int[] out = new int[count];
         int[] next = Arrays.copyOf(start, height);
-        for (PaintRegion.Texel t : texels) {
+        for (int t = 0; t < count; t++) {
             work.add(RegionWork.Kind.PASS, 1);
-            out[next[t.y()]++] = t;
+            out[next[texels.place(t) / width]++] = t;
         }
-        Comparator<PaintRegion.Texel> byColumn = Comparator.comparingInt(PaintRegion.Texel::x);
+        long[] row = new long[0];
         for (int y = 0; y < height; y++) {
-            int n = start[y + 1] - start[y];
+            int from = start[y];
+            int n = start[y + 1] - from;
             if (n > 1) {
-                Arrays.sort(out, start[y], start[y + 1], byColumn);
+                if (row.length < n) {
+                    row = new long[Math.max(n, Math.min(width, 2 * n))];
+                }
+                for (int i = 0; i < n; i++) {
+                    row[i] = (long) texels.place(out[from + i]) << 32 | out[from + i];
+                }
+                Arrays.sort(row, 0, n);
+                for (int i = 0; i < n; i++) {
+                    out[from + i] = (int) row[i];
+                }
             }
             work.add(RegionWork.Kind.TEXEL, n);
         }
-        return Arrays.asList(out);
+        return out;
     }
 }

@@ -37,28 +37,47 @@ public final class Exposure {
         double[] out = new double[points.length];
         boolean single = points.length == 1;
         for (int i = 0; i < points.length; i++) {
-            double[] p = points[i];
-            // the largest and the second largest signed distance (numpy sorts the row and takes the last two)
-            double first = Double.NEGATIVE_INFINITY;
-            double second = Double.NEGATIVE_INFINITY;
-            for (double[] q : planes) {
-                double v = (0.0 + (single ? Fma.fma(p[2], q[2], Fma.fma(p[0], q[0], p[1] * q[1]))
-                        : Fma.fma(p[2], q[2], Fma.fma(p[1], q[1], p[0] * q[0])))) + q[3];
-                if (v > first) {
-                    second = first;
-                    first = v;
-                } else if (v > second) {
-                    second = v;
-                }
-            }
-            double d1 = -first;
-            double d2 = -second;
-            double inner = clip(1 - d1 / DEPTH);
-            double corner = clip(1 - d2 / CORNER);
-            out[i] = inner * (0.35 + 0.65 * corner);
+            out[i] = of(points[i], planes, single);
             work.add(RegionWork.Kind.EXPOSURE, planes.length);
         }
         return out;
+    }
+
+    /** The same for the centre of each texel, kept with it. */
+    static void of(Texels texels, double[][] planes, RegionWork work) {
+        if (planes.length < 2) {
+            throw new IllegalArgumentException("a hull has four planes at least, not " + planes.length);
+        }
+        int n = texels.size();
+        work.expect(RegionWork.Kind.EXPOSURE, (long) n * planes.length);
+        double[] p = new double[3];
+        for (int i = 0; i < n; i++) {
+            texels.centre(i, p);
+            texels.exposure(i, of(p, planes, n == 1));
+            work.add(RegionWork.Kind.EXPOSURE, planes.length);
+        }
+    }
+
+    /** @param single whether it is the only place asked for */
+    private static double of(double[] p, double[][] planes, boolean single) {
+        // the largest and the second largest signed distance (numpy sorts the row and takes the last two)
+        double first = Double.NEGATIVE_INFINITY;
+        double second = Double.NEGATIVE_INFINITY;
+        for (double[] q : planes) {
+            double v = (0.0 + (single ? Fma.fma(p[2], q[2], Fma.fma(p[0], q[0], p[1] * q[1]))
+                    : Fma.fma(p[2], q[2], Fma.fma(p[1], q[1], p[0] * q[0])))) + q[3];
+            if (v > first) {
+                second = first;
+                first = v;
+            } else if (v > second) {
+                second = v;
+            }
+        }
+        double d1 = -first;
+        double d2 = -second;
+        double inner = clip(1 - d1 / DEPTH);
+        double corner = clip(1 - d2 / CORNER);
+        return inner * (0.35 + 0.65 * corner);
     }
 
     /** {@code np.clip(x, 0, 1)}: {@code minimum(maximum(x, 0), 1)}. */
