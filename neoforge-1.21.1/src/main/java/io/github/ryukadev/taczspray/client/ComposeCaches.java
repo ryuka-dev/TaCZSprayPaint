@@ -163,7 +163,10 @@ final class ComposeCaches {
         /** The near picture carried to the low-detail model's texture; null until first needed. */
         @Nullable
         private SkinAlgo.Carried far;
-        /** What {@link #far} was carried between, for which finish read, how finely. */
+        /** It cannot be, for the gun's texels: said each time without looking again. */
+        @Nullable
+        private SkinAlgo.TooThick tooThick;
+        /** What {@link #far} was carried between, for which finish read, how finely; or was not. */
         @Nullable
         private SkinTexels carriedFrom;
         @Nullable
@@ -189,15 +192,25 @@ final class ComposeCaches {
         /**
          * The near picture carried from {@code from} to {@code to} drawn up {@code times} times for that finish read,
          * as it was worked out last; null when it was not.
+         *
+         * @throws SkinAlgo.TooThick when it was found then that it cannot be
          */
         @Nullable
         SkinAlgo.Carried carried(@Nullable SkinTexels from, SkinTexels to, Composer.Description d, int times) {
-            return far != null && carriedFrom == from && carriedTo == to && carriedFor == d && carriedTimes == times
-                    ? far : null;
+            if (carriedFrom != from || carriedTo != to || carriedFor != d || carriedTimes != times) {
+                return null;
+            }
+            if (tooThick != null) {
+                throw tooThick;
+            }
+            return far;
         }
 
-        void carry(SkinTexels from, SkinTexels to, Composer.Description d, int times, SkinAlgo.Carried far) {
+        /** Keeps what came of carrying it: the picture carried, or that it cannot be. */
+        void carry(SkinTexels from, SkinTexels to, Composer.Description d, int times, @Nullable SkinAlgo.Carried far,
+                   @Nullable SkinAlgo.TooThick tooThick) {
             this.far = far;
+            this.tooThick = tooThick;
             this.carriedFrom = from;
             this.carriedTo = to;
             this.carriedFor = d;

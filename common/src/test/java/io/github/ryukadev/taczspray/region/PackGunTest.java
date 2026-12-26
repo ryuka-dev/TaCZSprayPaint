@@ -124,7 +124,19 @@ class PackGunTest {
         String key = g.key();
         p.put("pack:display/guns/other.json", p.files.get("pack:display/guns/m4_display.json"));
         assertNotEquals(key, PackGun.read("pack:m4", "pack:other", p).key(), "another display, though its file is the same");
-        assertNotEquals(key, PackGun.read("pack:m5", "pack:m4_display", p).key(), "another gun");
+        // an animation it names that is not there: the same files are read, and more may move
+        p.put("pack:display/guns/m4_display.json", "{\"model\": \"pack:gun/m4_geo\", \"texture\": \"pack:gun/uv/m4\", "
+                + "\"animation\": \"pack:m4\"}");
+        PackGun without = PackGuns.read(p, "m4");
+        p.put("pack:animations/m4.animation.json", "{\"animations\": {}}");
+        PackGun with = PackGuns.read(p, "m4");
+        assertNotEquals(without.key(), with.key());
+        assertNotEquals(new PackGun(with.files(), with.display(), with.texture(), with.farTexture(), true).key(),
+                with.key(), "read or not");
+        p.put("pack:display/guns/m4_display.json", p.files.get("pack:display/guns/other.json"));
+        assertEquals(key, PackGuns.read(p, "m4").key());
+        // its regions are of the display, whichever gun it is drawn for: worked out once for all of them
+        assertEquals(key, PackGun.read("pack:m5", "pack:m4_display", p).key(), "another gun of the same display");
         p.put("pack:textures/gun/uv/m4.png", PackGuns.png(64, 0xff808081));
         assertNotEquals(key, PackGuns.read(p, "m4").key());
     }

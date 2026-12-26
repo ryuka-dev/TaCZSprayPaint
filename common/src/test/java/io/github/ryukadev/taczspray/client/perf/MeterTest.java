@@ -1,5 +1,7 @@
 package io.github.ryukadev.taczspray.client.perf;
 
+import io.github.ryukadev.taczspray.client.region.AheadGate;
+import io.github.ryukadev.taczspray.client.region.RegionService.AheadStats;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -138,5 +140,20 @@ class MeterTest {
                 + "shown: 1, 0 composed before, 1 could be painted at once, of those 1 were not; 1 made to wait, "
                 + "0 never painted, 0 put off for memory or a file",
                 PerfText.underWay(new PerfText.Queue(1, 2, 3, 4, 5L << 20), c.log));
+    }
+
+    @Test
+    void whatWasWorkedOutAheadIsToldApart() {
+        assertEquals("worked out ahead: nothing", PerfText.ahead(null));
+        AheadStats s = new AheadStats(AheadGate.State.TITLE, 70, 0, 12, 40, 18, 1, 2, 1, false, 1, true, 5, 1_500_000,
+                12_000_000, 34_567, 0, null);
+        assertEquals("worked out ahead: working (gate title), 70 guns, 0 to look at, 12 regions to work out; 40 found on "
+                + "disk, 18 worked out, 1 refused, 2 given up (1 for good); stopped 5 times, median 1.5 ms, longest "
+                + "12.0 ms; work 34567", PerfText.ahead(s));
+        AheadStats over = new AheadStats(AheadGate.State.SHUT, 70, 0, 12, 40, 18, 1, 2, 1, true, 0, false, 0, 0, 0, 1, 3,
+                "nothing can be kept on disk");
+        String line = PerfText.ahead(over);
+        assertTrue(line.contains("idle (gate shut)") && line.contains(", disk share used up;")
+                && line.endsWith("; work 1; 3 rounds; no more in this game: nothing can be kept on disk"), line);
     }
 }

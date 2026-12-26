@@ -103,7 +103,8 @@ public final class PackGuns {
         return PackGun.read("pack:" + name, "pack:" + name + "_display", pack);
     }
 
-    static byte[] png(int side, int argb) {
+    /** A square texture, all of that colour. */
+    public static byte[] png(int side, int argb) {
         return png(side, 0, side, argb);
     }
 

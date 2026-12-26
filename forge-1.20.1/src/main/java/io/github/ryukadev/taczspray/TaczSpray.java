@@ -15,10 +15,12 @@ import io.github.ryukadev.taczspray.item.ModItems;
 import io.github.ryukadev.taczspray.net.Network;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -47,6 +49,8 @@ public final class TaczSpray {
             io.github.ryukadev.taczspray.client.SettingsScreen.register();
         }
         ModItems.register(modBus);
+        modBus.addListener((ModConfigEvent.Loading event) -> keep(event.getConfig()));
+        modBus.addListener((ModConfigEvent.Reloading event) -> keep(event.getConfig()));
         UnlockStore.listen(UnlockSync::changed);
         modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(Network::register));
         if (DevKit.enabled()) {
@@ -82,14 +86,21 @@ public final class TaczSpray {
             io.github.ryukadev.taczspray.dev.ScreensCheck.begin();
         } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.KeysCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.KeysCheck.begin();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.ChatCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.ChatCheck.begin();
         } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.FramesCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.FramesCheck.begin();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.AheadCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.AheadCheck.begin();
         }
         if (MultiplayerCheck.enabled()) {
             MultiplayerCheck.start();
         }
         if (io.github.ryukadev.taczspray.dev.MultiplayerUnlockCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.MultiplayerUnlockCheck.start();
+        }
+        if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.TitleCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.TitleCheck.start();
         }
         if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.EpochCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.EpochCheck.start();
@@ -99,6 +110,9 @@ public final class TaczSpray {
         }
         if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.CloseCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.CloseCheck.start();
+        }
+        if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.BakeCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.BakeCheck.start();
         }
         if (CrashCheck.run() > 0) {
             CrashCheck.start();
@@ -111,6 +125,12 @@ public final class TaczSpray {
         }
         if (io.github.ryukadev.taczspray.dev.SyncCheck.secondRun()) {
             io.github.ryukadev.taczspray.dev.SyncCheck.startSecond();
+        }
+    }
+
+    private static void keep(ModConfig config) {
+        if (config.getSpec() instanceof ForgeConfigSpec spec) {
+            SettingsFile.keep(spec);
         }
     }
 }

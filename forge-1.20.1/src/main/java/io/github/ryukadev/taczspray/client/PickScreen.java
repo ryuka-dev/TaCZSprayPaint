@@ -40,7 +40,7 @@ import java.util.List;
  * the server's owner lets the gun stay as it is, which is asked twice: Esc or taking damage closes the screen but
  * leaves the ten on the gun, with a chat link to come back ({@code /taczspray choose}).
  */
-public final class PickScreen extends Screen {
+public final class PickScreen extends Screen implements DrawsGuns {
     private static final long DIM_MS = 300;
     private static final long FLIP_MS = 180;
     private static final long GRACE_MS = 300;

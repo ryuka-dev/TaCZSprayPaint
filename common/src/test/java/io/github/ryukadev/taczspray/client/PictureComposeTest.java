@@ -13,7 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -478,13 +480,13 @@ class PictureComposeTest {
         for (int i = 0; i < picture.length; i++) {
             readiness[i] = (byte) (picture[i] >>> 24 == 0 ? 0 : 1 + (picture[i] & 0x7F));
         }
-        SkinAlgo.Carried carried = SkinAlgo.farPicture(samples, picture, width * n, readiness, samples,
+        SkinAlgo.Carried carried = farPicture(samples, picture, width * n, readiness, samples,
                 texels.height * n, texels.texelSize / n);
         int[] far = carried.argb();
         for (int at = 0; at < far.length; at++) {
             assertEquals(far[at] >>> 24 == 0 ? 0 : 1 + (far[at] & 0x7F), carried.readiness()[at] & 0xFF, "at " + at);
         }
-        assertNull(SkinAlgo.farPicture(samples, picture, width * n, null, samples, texels.height * n,
+        assertNull(farPicture(samples, picture, width * n, null, samples, texels.height * n,
                 texels.texelSize / n).readiness());
         java.util.Map<String, java.util.Set<Integer>> there = coloursByPlace(samples, picture, width * n, true);
         for (int k = 0; k < samples.count; k++) {
@@ -504,7 +506,7 @@ class PictureComposeTest {
         for (int i = 0; i < picture.length; i += 2) {
             picture[i] = 0;
         }
-        int[] far = SkinAlgo.farPicture(samples, picture, width * n, null, samples, texels.height * n,
+        int[] far = farPicture(samples, picture, width * n, null, samples, texels.height * n,
                 texels.texelSize / n).argb();
         java.util.Map<String, java.util.Set<Integer>> paintedThere = coloursByPlace(samples, picture, width * n, false);
         int mixed = 0;
@@ -530,7 +532,7 @@ class PictureComposeTest {
         for (int i = 0; i < picture.length; i += 5) {
             picture[i] = red;
         }
-        int[] far = SkinAlgo.farPicture(samples, picture, width * n, null, samples, texels.height * n,
+        int[] far = farPicture(samples, picture, width * n, null, samples, texels.height * n,
                 texels.texelSize / n).argb();
         int painted = 0;
         int carried = 0;
@@ -550,8 +552,194 @@ class PictureComposeTest {
         SkinTexels.Samples samples = texels.expand(texels.scale);
         int[] picture = new int[(samples.width - 1) * 4];
         assertThrows(IllegalArgumentException.class,
-                () -> SkinAlgo.farPicture(samples, picture, samples.width - 1, null, samples, 4, 0.25));
+                () -> farPicture(samples, picture, samples.width - 1, null, samples, 4, 0.25));
         assertThrows(IllegalArgumentException.class,
                 () -> SkinAlgo.loosePaint(base, samples, picture, samples.width - 1));
+    }
+
+    private static SkinAlgo.Carried farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth,
+                                               byte[] readiness, SkinTexels.Samples far, int farHeight, double size) {
+        return SkinAlgo.farPicture(near, picture, pictureWidth, readiness, far, farHeight, size, () -> { });
+    }
+
+    private static SkinAlgo.Carried farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth,
+                                               byte[] readiness, SkinTexels.Samples far, int farHeight, double size,
+                                               long most) {
+        return SkinAlgo.farPicture(near, picture, pictureWidth, readiness, far, farHeight, size, () -> { }, most);
+    }
+
+    /** That many samples along x from there, all of one paint's pixel: as the two models' samples are laid out. */
+    private static SkinTexels.Samples row(int count, double from, double step) {
+        SkinTexels.Samples s = new SkinTexels.Samples(count, count, 1, count);
+        for (int k = 0; k < count; k++) {
+            s.at[k] = k;
+            s.from[k] = k;
+            s.pos[k * 3] = from + k * step;
+        }
+        return s;
+    }
+
+    private static int[] red(int count) {
+        int[] picture = new int[count];
+        java.util.Arrays.fill(picture, 0xFFE01010);
+        return picture;
+    }
+
+    /**
+     * Samples in a small space on a grid, so that many lie as close to a place as others, or in one place.
+     *
+     * @param hidden how many of eight are
+     */
+    private static SkinTexels.Samples crowd(int count, int hidden, java.util.Random random, double... offset) {
+        SkinTexels.Samples s = new SkinTexels.Samples(count, count, 1, count);
+        for (int k = 0; k < count; k++) {
+            s.at[k] = k;
+            s.from[k] = random.nextInt(count);
+            // runs of them side by side, as the rows of a texture are, on parts turned every way
+            boolean on = k % 97 != 0 && k > 0;
+            s.axis[k] = on ? s.axis[k - 1] : random.nextInt(3);
+            s.turned[k] = on ? s.turned[k - 1] : random.nextBoolean();
+            s.hidden[k] = random.nextInt(8) < hidden;
+            for (int axis = 0; axis < 3; axis++) {
+                s.pos[k * 3 + axis] = on && random.nextInt(9) > 0 ? s.pos[k * 3 - 3 + axis] + (axis == 0 ? 0.0625 : 0)
+                        : random.nextInt(33) / 16.0 - 1 + (offset.length == 0 ? 0 : offset[axis]);
+            }
+        }
+        return s;
+    }
+
+    /**
+     * What is left out of the search changes nothing: the picture is what looking at every sample of the cells around
+     * gives, and holding every painted one close enough against every other, of two as good the first come to.
+     */
+    @Test
+    void aPictureCarriedIsWhatHoldingEachSampleAgainstTheOthersGives() {
+        java.util.Random random = new java.util.Random(11);
+        int painted = 0;
+        for (int round = 0; round < 40; round++) {
+            SkinTexels.Samples near = crowd(round % 4 == 0 ? 60 : 2500, round % 4 == 1 ? 8 : 1, random);
+            SkinTexels.Samples far = round % 5 == 1 ? crowd(200, 1, random, 2.25, 0.4, 0) : crowd(200, 1, random);
+            int[] picture = new int[near.count];
+            for (int i = 0; i < picture.length; i++) {
+                int of = round % 3 == 0 ? random.nextInt(1 << 24)
+                        : new int[]{0x6A2FA0, 0x4A3F80, 0x2B2B33}[random.nextInt(3)] + 0x010101 * random.nextInt(30);
+                picture[i] = random.nextInt(5) == 0 ? 0 : 0xFF000000 | of;
+            }
+            byte[] wear = new byte[near.count];
+            random.nextBytes(wear);
+            double size = round % 2 == 0 ? 0.0625 : 0.3;
+            SkinAlgo.Carried carried = farPicture(near, picture, near.count, wear, far, 1, size);
+            int[] from = FarByEveryPair.samples(near, picture, far, size);
+            for (int k = 0; k < far.count; k++) {
+                assertEquals(from[k] < 0 ? 0 : FarByEveryPair.colour(near, picture, from[k]), carried.argb()[k],
+                        "round " + round + ", sample " + k);
+                painted += carried.argb()[k] != 0 ? 1 : 0;
+                if (carried.argb()[k] != 0) {
+                    assertEquals(wear[FarByEveryPair.place(near, picture, from[k])], carried.readiness()[k],
+                            "round " + round + ", sample " + k);
+                }
+            }
+        }
+        assertTrue(painted > 4000, painted + " painted");
+    }
+
+    /** The cells round a place at the end of what a whole number counts to are counted from the place, not to an end. */
+    @Test
+    void aSampleAtTheEndOfTheNumbersIsLookedForAndNoLonger() {
+        // the last cell round the first of these is the last a whole number counts
+        for (double at : new double[]{(1 << 30) - 1, 1 << 30, -(double) (1 << 30), 1e300}) {
+            int[] far = assertTimeoutPreemptively(java.time.Duration.ofSeconds(20), () -> farPicture(
+                    row(4, 0, 0.25), red(4), 4, null, row(1, at, 0), 1, 0.25)).argb();
+            assertArrayEquals(new int[1], far, "nothing near it");
+        }
+    }
+
+    /**
+     * Samples lying on one another are all looked at for every far one, and weighed by their colours: past what any gun
+     * takes it is given up, instead of keeping the thread that composes.
+     */
+    @Test
+    void aGunWhoseSamplesLieTooThickIsGivenUp() {
+        int n = 3000;
+        SkinTexels.Samples near = row(n, 0, 0);
+        SkinTexels.Samples far = row(4, 0, 0);
+        // each far one looks at each of them twice
+        long takes = 4L * 2 * n * 4;
+        assertEquals(0xFFE01010, farPicture(near, red(n), n, null, far, 1, 0.25, takes * 2).argb()[3]);
+        assertThrows(SkinAlgo.TooThick.class, () -> farPicture(near, red(n), n, null, far, 1, 0.25, takes));
+        // each of another colour: weighing them counts too, and by their number, not by its square
+        int[] many = new int[n];
+        for (int i = 0; i < n; i++) {
+            many[i] = 0xFF000000 | i * 5003;
+        }
+        assertThrows(SkinAlgo.TooThick.class, () -> farPicture(near, many, n, null, far, 1, 0.25, takes * 2));
+        farPicture(near, many, n, null, far, 1, 0.25, takes * 2 + 4L * n * AlikeColours.FEW);
+        // nothing painted of it: only the looking counts, and it counts too
+        assertThrows(SkinAlgo.TooThick.class, () -> farPicture(near, new int[n], n, null, far, 1, 0.25, 4L * n));
+        // a far sample of a size no gun has goes through as many cells as it reaches over
+        assertThrows(SkinAlgo.TooThick.class, () -> farPicture(near, red(n), n, null, far, 1, 1e4, takes * 2));
+        // what the made-up gun takes is far from it
+        int k = texels.scale;
+        SkinTexels.Samples samples = texels.expand(k);
+        assertArrayEquals(farPicture(samples, red(width * k * texels.height * k), width * k, null, samples,
+                        texels.height * k, texels.texelSize / k).argb(),
+                farPicture(samples, red(width * k * texels.height * k), width * k, null, samples,
+                        texels.height * k, texels.texelSize / k, SkinAlgo.FAR_MOST / 100).argb());
+    }
+
+    /**
+     * Whether the picture is wanted still is asked for each far sample, and within one that takes long: what is thrown
+     * then comes out as it is, and it is not said to lie too thick.
+     */
+    @Test
+    void aPictureNoLongerWantedIsGivenUpHalfWay() {
+        RuntimeException stop = new IllegalStateException("not wanted");
+        int[] asked = new int[1];
+        int n = 50;
+        SkinAlgo.farPicture(row(4, 0, 0.25), red(4), 4, null, row(n, 0, 0.01), 1, 0.25, () -> asked[0]++);
+        assertEquals(n, asked[0], "for each of them, which take next to nothing");
+        asked[0] = 0;
+        assertSame(stop, assertThrows(IllegalStateException.class, () -> SkinAlgo.farPicture(row(4, 0, 0.25), red(4), 4,
+                null, row(n, 0, 0.01), 1, 0.25, () -> {
+                    if (++asked[0] == 7) {
+                        throw stop;
+                    }
+                })));
+        assertEquals(7, asked[0]);
+        // one far sample that goes through cells without end: asked as often as it has taken so much more
+        int parts = 16;
+        long most = (long) parts * SkinAlgo.FAR_ASKED;
+        asked[0] = 0;
+        assertThrows(SkinAlgo.TooThick.class, () -> SkinAlgo.farPicture(row(4, 0, 0.25), red(4), 4, null, row(1, 0, 0),
+                1, 1e4, () -> asked[0]++, most));
+        assertTrue(asked[0] >= parts - 1 && asked[0] <= parts + 1, asked[0] + " times");
+        asked[0] = 0;
+        assertSame(stop, assertThrows(IllegalStateException.class, () -> SkinAlgo.farPicture(row(4, 0, 0.25), red(4), 4,
+                null, row(1, 0, 0), 1, 1e4, () -> {
+                    if (++asked[0] == 3) {
+                        throw stop;
+                    }
+                }, most)));
+    }
+
+    /** Scratches are kept for as many cells as a gun may lie in, and the cells past it have none. */
+    @Test
+    void theScratchesOfAGunSpreadOutAreBounded() {
+        SkinAlgo.Scratches s = new SkinAlgo.Scratches(3, 5, 0.25);
+        SkinAlgo.Scratches again = new SkinAlgo.Scratches(3, 5, 0.25);
+        int cells = SkinAlgo.Scratches.MOST / 9 + 1;
+        int on = 0;
+        for (int k = 0; k < cells * 2; k++) {
+            // each the middle of nine cells of its own
+            double order = s.order(k * 3 + 0.4, 0.4, 0.4, 2);
+            if (k < 1000) {
+                assertEquals(again.order(k * 3 + 0.4, 0.4, 0.4, 2), order);
+                on += order >= 0 ? 1 : 0;
+            } else if (k > cells) {
+                assertEquals(-1, order, "none past it");
+            }
+        }
+        assertTrue(on > 10, on + " on a scratch");
+        assertEquals(SkinAlgo.Scratches.MOST, s.kept());
     }
 }

@@ -261,6 +261,12 @@ public final class SkinAlgo {
         private long[] keys = new long[1 << 10];
         private double[][][] lines = new double[1 << 10][][];
         private int kept;
+        /**
+         * The cells whose scratches are kept at most; past it the rest of the gun has none. The most a gun measured
+         * takes is about 5000.
+         */
+        static final int MOST = 1 << 17;
+        private static final double[][] NONE = {};
         /** How much farther than half its width a scratch is still looked at: far more than rounding is ever off by. */
         private static final double MARGIN = 1e-6;
         /** What {@link #near} holds of a scratch: its line, its order, then the box nothing outside of lies on it. */
@@ -283,6 +289,10 @@ public final class SkinAlgo {
             }
         }
 
+        int kept() {
+            return kept;
+        }
+
         /** @param along the way the scratches mostly run in this plane, or NaN where they run every way */
         private double[][] cell(int axis, int i, int j, double along) {
             // mixed (a one-to-one map, so no two cells share a key), and the slot taken from the high bits
@@ -294,6 +304,9 @@ public final class SkinAlgo {
                 if (keys[slot] == key) {
                     return l;
                 }
+            }
+            if (kept >= MOST) {
+                return NONE;
             }
             int base = h32(skin, TAG_CELL, wearNo, axis, i, j);
             int count = SCRATCHES[base & 3];
@@ -987,10 +1000,30 @@ public final class SkinAlgo {
     /** How many far samples around the closest near one the paint most of them have is looked for in. */
     private static final double FAR_AROUND = 1.5;
     /**
+     * How much carrying one picture may take: what {@link Ring#take} counts, some nanoseconds each. A painter's picture
+     * takes at most 7e9 on any gun measured, and one whose every pixel is of another colour 6e10, both on guns whose
+     * texels are a hundred times smaller than others'. What takes more would keep the one thread that composes from
+     * every other gun.
+     */
+    static final long FAR_MOST = 1L << 37;
+    /** What a cell looked in, a run of samples passed over and one weighed take, next to a pair of colours compared. */
+    private static final int FAR_CELL_TAKES = 16;
+    private static final int FAR_RUN_TAKES = 4;
+    private static final int FAR_WEIGHED_TAKES = 4 * Cell.RUN;
+    /** How much is taken, at most, between two times it is asked whether the picture is wanted still: milliseconds. */
+    static final int FAR_ASKED = 1 << 20;
+    /**
      * How far apart, in any one of red, green and blue, two colours may be and still count as the same paint: the
      * shading and grain a painter puts within one paint stay below it, two paints side by side do not.
      */
     private static final int FAR_ALIKE = 40;
+
+    /** A picture is not carried to the low-detail model: the gun's samples lie too thick there ({@link #FAR_MOST}). */
+    public static final class TooThick extends RuntimeException {
+        TooThick() {
+            super("the gun's painted pixels lie too thick on one another to carry the picture to its low-detail model");
+        }
+    }
 
     /**
      * A picture carried to the low-detail model.
@@ -1013,11 +1046,21 @@ public final class SkinAlgo {
      * @param readiness     how readily the paint comes off, a byte for each of the picture's pixels; or null
      * @param far           the low-detail model's samples
      * @param farSampleSize a far sample's side on the model
+     * @param wanted        run again and again as it goes, some milliseconds apart at most: throws to have it given up,
+     *                      and what it throws comes out of this
      * @return the picture for the far texture drawn up {@code far.scale} times, {@code far.width} wide and
      *         {@code farHeight} high
+     * @throws TooThick when it takes more than {@link #FAR_MOST}
      */
     public static Carried farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth, byte[] readiness,
-                                     SkinTexels.Samples far, int farHeight, double farSampleSize) {
+                                     SkinTexels.Samples far, int farHeight, double farSampleSize,
+                                     Runnable wanted) {
+        return farPicture(near, picture, pictureWidth, readiness, far, farHeight, farSampleSize, wanted, FAR_MOST);
+    }
+
+    static Carried farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth, byte[] readiness,
+                              SkinTexels.Samples far, int farHeight, double farSampleSize, Runnable wanted,
+                              long most) {
         fits(near, picture, pictureWidth);
         if (readiness != null && readiness.length != picture.length) {
             throw new IllegalArgumentException("the picture's wear is not the picture's size");
@@ -1029,21 +1072,20 @@ public final class SkinAlgo {
         }
         int[] colours = pictureColours(near, picture, pictureWidth, new Work());
         // the near samples by the cell they lie in
-        Map<Long, int[]> cells = new HashMap<>();
+        Map<Long, Cell> cells = new HashMap<>();
         long[] keys = new long[near.count];
         for (int k = 0; k < near.count; k++) {
             keys[k] = cell(near.pos(k, 0), near.pos(k, 1), near.pos(k, 2));
-            cells.computeIfAbsent(keys[k], key -> new int[1])[0]++;
+            cells.computeIfAbsent(keys[k], key -> new Cell()).count++;
         }
-        cells.replaceAll((key, count) -> new int[count[0] + 1]);
         for (int k = 0; k < near.count; k++) {
-            int[] list = cells.get(keys[k]);
-            list[++list[0]] = k;
+            cells.get(keys[k]).add(k, near);
         }
         int reach = (int) Math.ceil(FAR_REACH / FAR_CELL);
         double around = FAR_AROUND * farSampleSize;
-        Ring ring = new Ring();
+        Ring ring = new Ring(most, wanted);
         for (int k = 0; k < far.count; k++) {
+            wanted.run();
             double x = far.pos(k, 0);
             double y = far.pos(k, 1);
             double z = far.pos(k, 2);
@@ -1052,27 +1094,55 @@ public final class SkinAlgo {
             int cz = (int) Math.floor(z / FAR_CELL);
             int best = -1;
             double bestD = FAR_REACH * FAR_REACH;
+            // the closest in its own cell: which of the others there is no need to weigh goes by it
+            Cell its = cells.get(cellKey(cx, cy, cz));
+            ring.looked(its);
+            int own = -1;
+            double ownD = bestD;
+            for (int run = 0; its != null && run < its.runs(); run++) {
+                if (its.apart(run, x, y, z) > ownD) {
+                    continue;
+                }
+                ring.weighed();
+                for (int e = its.start(run); e < its.start(run + 1); e++) {
+                    double d = farDistance(near, colours, its.at[e], far, k, x, y, z);
+                    if (d < ownD) {
+                        ownD = d;
+                        own = its.at[e];
+                    }
+                }
+            }
             // the cells next to it first; further ones only when nothing that close was found (whatever lies outside
             // r cells is more than r cells away)
             for (int r = 1; r <= reach && (best < 0
                     || bestD > (r - 1) * FAR_CELL * (r - 1) * FAR_CELL); r++) {
-                for (int i = cx - r; i <= cx + r; i++) {
-                    for (int j = cy - r; j <= cy + r; j++) {
-                        for (int l = cz - r; l <= cz + r; l++) {
-                            if (r > 1 && Math.abs(i - cx) < r && Math.abs(j - cy) < r && Math.abs(l - cz) < r) {
+                for (int i = -r; i <= r; i++) {
+                    for (int j = -r; j <= r; j++) {
+                        for (int l = -r; l <= r; l++) {
+                            if (r > 1 && Math.abs(i) < r && Math.abs(j) < r && Math.abs(l) < r) {
                                 continue;   // looked at already
                             }
-                            int[] list = cells.get(cellKey(i, j, l));
-                            if (list == null) {
+                            if (i == 0 && j == 0 && l == 0) {
+                                // only now: of two as close, the first come to is taken
+                                if (ownD < bestD) {
+                                    bestD = ownD;
+                                    best = own;
+                                }
                                 continue;
                             }
-                            for (int e = 1; e <= list[0]; e++) {
-                                int m = list[e];
-                                double d = farDistance(near, m, far, k, x, y, z)
-                                        + (colours[m] >>> 24 == 0 ? FAR_BARE : 0);
-                                if (d < bestD) {
-                                    bestD = d;
-                                    best = m;
+                            Cell cell = cells.get(cellKey(cx + i, cy + j, cz + l));
+                            ring.looked(cell);
+                            for (int run = 0; cell != null && run < cell.runs(); run++) {
+                                if (cell.apart(run, x, y, z) > Math.min(bestD, ownD)) {
+                                    continue;
+                                }
+                                ring.weighed();
+                                for (int e = cell.start(run); e < cell.start(run + 1); e++) {
+                                    double d = farDistance(near, colours, cell.at[e], far, k, x, y, z);
+                                    if (d < bestD) {
+                                        bestD = d;
+                                        best = cell.at[e];
+                                    }
                                 }
                             }
                         }
@@ -1121,14 +1191,69 @@ public final class SkinAlgo {
         return out;
     }
 
-    /** How far, squared, a near sample counts as being from a far one: further when its face is turned another way. */
-    private static double farDistance(SkinTexels.Samples near, int m, SkinTexels.Samples far, int k, double x, double y,
-                                      double z) {
+    /**
+     * How far, squared, a near sample counts as being from a far one: further when its face is turned another way, and
+     * when nothing is painted there.
+     */
+    private static double farDistance(SkinTexels.Samples near, int[] colours, int m, SkinTexels.Samples far, int k,
+                                      double x, double y, double z) {
         double dx = near.pos(m, 0) - x;
         double dy = near.pos(m, 1) - y;
         double dz = near.pos(m, 2) - z;
         boolean alike = near.axis[m] == far.axis[k] && near.turned[m] == far.turned[k];
-        return dx * dx + dy * dy + dz * dz + (alike ? 0 : FAR_TURNED);
+        return dx * dx + dy * dy + dz * dz + (alike ? 0 : FAR_TURNED) + (colours[m] >>> 24 == 0 ? FAR_BARE : 0);
+    }
+
+    /**
+     * The near samples of one cell in the order they come in, which is by row of the texture: so a run of them one
+     * after another lies close together, and one box about it tells whether there is any need to weigh them.
+     */
+    private static final class Cell {
+        static final int RUN = 64;
+        int count;
+        int[] at;
+        /** Of each run: the least x, y and z, then the most. */
+        private double[] boxes;
+        private int added;
+
+        /** Called {@link #count} times, which is final by then. */
+        void add(int sample, SkinTexels.Samples near) {
+            if (at == null) {
+                at = new int[count];
+                boxes = new double[runs() * 6];
+            }
+            int box = added / RUN * 6;
+            for (int axis = 0; axis < 3; axis++) {
+                double p = near.pos(sample, axis);
+                boolean first = added % RUN == 0;
+                boxes[box + axis] = first ? p : Math.min(boxes[box + axis], p);
+                boxes[box + 3 + axis] = first ? p : Math.max(boxes[box + 3 + axis], p);
+            }
+            at[added++] = sample;
+        }
+
+        int runs() {
+            return (count + RUN - 1) / RUN;
+        }
+
+        int start(int run) {
+            return Math.min(run * RUN, count);
+        }
+
+        /**
+         * How far, squared, the box about that run is from a place: worked out as the distance to a sample is, step by
+         * step from numbers no larger, so that rounding never makes it more than that of any in the run.
+         */
+        double apart(int run, double x, double y, double z) {
+            double dx = out(run * 6, x);
+            double dy = out(run * 6 + 1, y);
+            double dz = out(run * 6 + 2, z);
+            return dx * dx + dy * dy + dz * dz;
+        }
+
+        private double out(int box, double at) {
+            return Math.max(0, Math.max(boxes[box] - at, at - boxes[box + 3]));
+        }
     }
 
     /**
@@ -1137,7 +1262,7 @@ public final class SkinAlgo {
      * {@link #FAR_ALIKE} of one another count as one paint, so a paint that is shaded is not outvoted, shade by shade,
      * by a flat one that covers less.
      */
-    private static int commonest(SkinTexels.Samples near, int[] colours, Map<Long, int[]> cells,
+    private static int commonest(SkinTexels.Samples near, int[] colours, Map<Long, Cell> cells,
                                  SkinTexels.Samples far, int k, int best, double around, Ring ring) {
         double x = far.pos(k, 0);
         double y = far.pos(k, 1);
@@ -1153,40 +1278,46 @@ public final class SkinAlgo {
         int cy = (int) Math.floor(y / FAR_CELL);
         int cz = (int) Math.floor(z / FAR_CELL);
         ring.count = 0;
-        for (int i = cx - r; i <= cx + r; i++) {
-            for (int j = cy - r; j <= cy + r; j++) {
-                for (int l = cz - r; l <= cz + r; l++) {
-                    int[] list = cells.get(cellKey(i, j, l));
-                    if (list == null) {
-                        continue;
-                    }
-                    for (int e = 1; e <= list[0]; e++) {
-                        int m = list[e];
-                        if (colours[m] >>> 24 == 0 || near.hidden[m]
-                                || (near.axis[m] == far.axis[k] && near.turned[m] == far.turned[k]) != bestAlike) {
+        for (int i = -r; i <= r; i++) {
+            for (int j = -r; j <= r; j++) {
+                for (int l = -r; l <= r; l++) {
+                    Cell cell = cells.get(cellKey(cx + i, cy + j, cz + l));
+                    ring.looked(cell);
+                    for (int run = 0; cell != null && run < cell.runs(); run++) {
+                        if (cell.apart(run, x, y, z) > limit2) {
                             continue;
                         }
-                        double ex = near.pos(m, 0) - x;
-                        double ey = near.pos(m, 1) - y;
-                        double ez = near.pos(m, 2) - z;
-                        double d = ex * ex + ey * ey + ez * ez;
-                        if (d <= limit2) {
-                            ring.add(m, d);
+                        ring.weighed();
+                        for (int e = cell.start(run); e < cell.start(run + 1); e++) {
+                            int m = cell.at[e];
+                            if (colours[m] >>> 24 == 0 || near.hidden[m]
+                                    || (near.axis[m] == far.axis[k] && near.turned[m] == far.turned[k]) != bestAlike) {
+                                continue;
+                            }
+                            double ex = near.pos(m, 0) - x;
+                            double ey = near.pos(m, 1) - y;
+                            double ez = near.pos(m, 2) - z;
+                            double d = ex * ex + ey * ey + ez * ez;
+                            if (d <= limit2) {
+                                ring.add(m, d);
+                            }
                         }
                     }
                 }
             }
         }
+        AlikeColours paints = ring.paints;
+        paints.clear();
+        for (int a = 0; a < ring.count; a++) {
+            ring.paint[a] = paints.add(colours[ring.at[a]]);
+        }
+        ring.take(paints.takes());
+        paints.weigh();
         // the sample with the most others in its paint stands for that paint; of two with as many, the closer
         int centre = -1;
         int most = 0;
         for (int a = 0; a < ring.count; a++) {
-            int with = 0;
-            for (int b = 0; b < ring.count; b++) {
-                if (alike(colours[ring.at[a]], colours[ring.at[b]])) {
-                    with++;
-                }
-            }
+            int with = paints.alike(ring.paint[a]);
             if (with > most || (with == most && ring.far[a] < ring.far[centre])) {
                 most = with;
                 centre = a;
@@ -1210,16 +1341,55 @@ public final class SkinAlgo {
                 && Math.abs((a & 0xFF) - (b & 0xFF)) <= FAR_ALIKE;
     }
 
-    /** The near samples weighed for one far sample, and how far, squared, each is from it. */
+    /**
+     * The near samples weighed for one far sample, and how far, squared, each is from it; and what carrying the whole
+     * picture may take still.
+     */
     private static final class Ring {
         int[] at = new int[64];
         double[] far = new double[64];
+        /** The number of each one's colour among the different ones ({@link #paints}). */
+        int[] paint = new int[64];
+        final AlikeColours paints = new AlikeColours(FAR_ALIKE);
         int count;
+        private long left;
+        private final Runnable wanted;
+        /** What may be taken before it is asked again. */
+        private long unasked = FAR_ASKED;
+
+        Ring(long most, Runnable wanted) {
+            left = most;
+            this.wanted = wanted;
+        }
+
+        /** A cell was looked for, and its runs of samples, when it has any, are gone through. */
+        void looked(@Nullable Cell cell) {
+            take(FAR_CELL_TAKES + (cell == null ? 0 : (long) cell.runs() * FAR_RUN_TAKES));
+        }
+
+        /** The samples of a run are each held against the far one. */
+        void weighed() {
+            take(FAR_WEIGHED_TAKES);
+        }
+
+        void take(long more) {
+            unasked -= more;
+            if (unasked < 0) {
+                // one far sample alone may take minutes
+                unasked = FAR_ASKED;
+                wanted.run();
+            }
+            left -= more;
+            if (left < 0) {
+                throw new TooThick();
+            }
+        }
 
         void add(int sample, double distance) {
             if (count == at.length) {
                 at = Arrays.copyOf(at, count * 2);
                 far = Arrays.copyOf(far, count * 2);
+                paint = new int[count * 2];
             }
             at[count] = sample;
             far[count++] = distance;

@@ -30,7 +30,7 @@ import java.util.List;
  * damage closes it. Either way, if the finish was not shown yet it is put in the chat. Once shown, any key or click
  * closes it. The reel is the server's; this only plays it.
  */
-public final class RevealScreen extends Screen {
+public final class RevealScreen extends Screen implements DrawsGuns {
     /** Input in the first moments is the spray's own, not a skip. */
     private static final long GRACE_MS = 300;
 

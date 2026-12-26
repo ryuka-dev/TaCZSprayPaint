@@ -9,6 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 
 import java.io.InputStream;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -17,6 +18,9 @@ import java.util.Optional;
  * no type of its goes further; a file that is too long is the gun's ({@link BadModelException}).
  */
 final class GunFilesReader implements GunInputs.Files {
+    private static final String DISPLAYS = "display/guns";
+    private static final String JSON = ".json";
+
     private final ResourceEpoch epoch;
 
     GunFilesReader(ResourceEpoch epoch) {
@@ -36,6 +40,21 @@ final class GunFilesReader implements GunInputs.Files {
     @Override
     public byte[] internalAnimation(String name, int maxBytes) {
         return read(GunInputs.NAMESPACE, "animations/" + name, maxBytes);
+    }
+
+    /**
+     * The id of every gun's display file in the game's resources, as TaCZ gives them: every pack's, where there is no
+     * world to have an index of guns. Takes a few hundred milliseconds with many of them: never the render thread's.
+     */
+    static List<String> displays() {
+        Thread.interrupted();   // as in read
+        try {
+            return Minecraft.getInstance().getResourceManager().listResources(DISPLAYS, at -> at.getPath()
+                    .endsWith(JSON)).keySet().stream().map(at -> at.getNamespace() + ":" + at.getPath()
+                    .substring(DISPLAYS.length() + 1, at.getPath().length() - JSON.length())).toList();
+        } catch (Exception e) {
+            throw new ResourceUnavailable(DISPLAYS, e);
+        }
     }
 
     private byte[] read(String namespace, String path, int maxBytes) {

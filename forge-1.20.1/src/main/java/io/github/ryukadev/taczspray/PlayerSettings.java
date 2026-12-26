@@ -1,6 +1,11 @@
 package io.github.ryukadev.taczspray;
 
+import io.github.ryukadev.taczspray.client.region.AheadGate.Prewarm;
 import net.minecraftforge.common.ForgeConfigSpec;
+
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * The player's own switches, {@code config/taczspray/client.toml}: only a game with a screen has the file (Forge
@@ -13,6 +18,9 @@ public final class PlayerSettings {
     private static final ForgeConfigSpec.BooleanValue SEE_THROUGH_GLASS;
     private static final ForgeConfigSpec.IntValue PAINTED_DISPLAY_GUNS;
     private static final ForgeConfigSpec.IntValue PAINTED_HELD_GUNS;
+    private static final ForgeConfigSpec.ConfigValue<String> PREWARM;
+    private static final ForgeConfigSpec.IntValue TITLE_THREADS;
+    private static final ForgeConfigSpec.BooleanValue GENERATE_REGIONS;
     /** How many painted guns on display blocks are drawn with their paint, until the file has been read. */
     public static final int PAINTED_DISPLAY_GUNS_DEFAULT = 32;
     /**
@@ -50,6 +58,27 @@ public final class PlayerSettings {
                 "Guns on the ground, in item frames and on display blocks are not counted.")
                 .defineInRange("painted_held_guns", PAINTED_HELD_GUNS_DEFAULT, 0, SettingsForm.MOST_GUNS);
         b.pop();
+        b.push("regions");
+        PREWARM = b.comment("Which part of a gun a finish covers is worked out from the gun pack's files, once for each",
+                "gun: a fraction of a second to some seconds on one processor core, then kept on disk. Until then",
+                "the gun shows without its finish. This setting is when it is worked out before a gun is seen:",
+                "default_guns: on the title screen for TaCZ's own guns, and in a world, while a screen such as the",
+                "inventory or the pause menu is open, for the guns that can have a finish there.",
+                "all_guns: as default_guns, and on the title screen for the guns of every installed gun pack.",
+                "in_game: in a world only, while a screen is open.",
+                "off: not before a gun is seen with a finish.",
+                "It stops at once when the screen is closed or a world is opened.")
+                .defineInList("prewarm", Prewarm.DEFAULT_GUNS.key(), Arrays.stream(Prewarm.values()).map(Prewarm::key)
+                        .toList());
+        TITLE_THREADS = b.comment("How many guns are worked out at once on the title screen with prewarm = \"all_guns\": more",
+                "take less time and use more of the processor and of the memory; with little memory left there are",
+                "fewer. With the other values, and in a world, it is one.")
+                .defineInRange("title_threads", 1, 1, 4);
+        GENERATE_REGIONS = b.comment("Whether guns are worked out on this computer at all. false: only what is on disk already,",
+                "or came with a modpack, is used, and other guns show without their finishes. A gun already found to",
+                "have none is looked for again once the game is restarted or its resources are reloaded.")
+                .define("generate_regions", true);
+        b.pop();
         SPEC = b.build();
     }
 
@@ -75,19 +104,16 @@ public final class PlayerSettings {
      * @return false when it could not be written (logged)
      */
     public static boolean write(SettingsForm form) {
-        try {
-            form.glass().toWrite().ifPresent(SEE_THROUGH_GLASS::set);
-            form.displayGuns().toWrite().ifPresent(PAINTED_DISPLAY_GUNS::set);
-            form.heldGuns().toWrite().ifPresent(PAINTED_HELD_GUNS::set);
-            if (form.glass().toWrite().isPresent() || form.displayGuns().toWrite().isPresent()
-                    || form.heldGuns().toWrite().isPresent()) {
-                SPEC.save();
-            }
-            return true;
-        } catch (RuntimeException e) {
-            TaczSpray.LOG.error("Could not write {}", FILE, e);
-            return false;
-        }
+        Map<ForgeConfigSpec.ConfigValue<?>, Object> out = new LinkedHashMap<>();
+        form.glass().toWrite().ifPresent(on -> out.put(SEE_THROUGH_GLASS, on));
+        form.displayGuns().toWrite().ifPresent(n -> out.put(PAINTED_DISPLAY_GUNS, n));
+        form.heldGuns().toWrite().ifPresent(n -> out.put(PAINTED_HELD_GUNS, n));
+        return SettingsFile.write(FILE, SPEC, out);
+    }
+
+    /** Takes up what the file says now, before the settings page shows it. */
+    public static void readAgain() {
+        SettingsFile.readAgain(FILE, SPEC);
     }
 
     /**
@@ -115,12 +141,42 @@ public final class PlayerSettings {
     }
 
     /**
+     * When regions are worked out before a gun is seen: not until the file has been read, so that a player who turned
+     * it off never has any.
+     */
+    public static Prewarm prewarm() {
+        try {
+            return SPEC.isLoaded() ? Prewarm.of(PREWARM.get(), Prewarm.DEFAULT_GUNS) : Prewarm.OFF;
+        } catch (RuntimeException e) {
+            return Prewarm.OFF;
+        }
+    }
+
+    /** How many regions are worked out at once on the title screen, where every pack's are. */
+    public static int titleThreads() {
+        try {
+            return SPEC.isLoaded() ? TITLE_THREADS.get() : 1;
+        } catch (RuntimeException e) {
+            return 1;
+        }
+    }
+
+    /** Whether regions are worked out on this computer; until the file has been read, they are. Asked on any thread. */
+    public static boolean generateRegions() {
+        try {
+            return !SPEC.isLoaded() || Settings.on(GENERATE_REGIONS);
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
+    /**
      * Whether glass is drawn see-through under a shader pack; the default until the file has been read, and while it is
      * being read again (asked for each gun drawn, this is never to throw into the game's drawing).
      */
     public static boolean seeThroughGlass() {
         try {
-            return !SPEC.isLoaded() || SEE_THROUGH_GLASS.get();
+            return !SPEC.isLoaded() || Settings.on(SEE_THROUGH_GLASS);
         } catch (RuntimeException e) {
             return true;
         }

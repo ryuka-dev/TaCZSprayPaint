@@ -81,7 +81,7 @@ public final class RegionGenerator {
 
         byte[] mags = null;
         if (cover == GunSpec.Cover.FULL) {
-            List<PaintRegion.Texel> texels = MagRegion.mark(alpha, geometry, GunSpec.roots(geometry), moving, work);
+            Texels texels = MagRegion.mark(alpha, geometry, GunSpec.roots(geometry), moving, work);
             if (!texels.isEmpty()) {
                 mags = TexelsWriter.write(texels, alpha.width(), alpha.height(), TexelsWriter.f32(nearTexelSize),
                         TexelsWriter.magnification(nearTexelSize, alpha.width(), alpha.height()), scale, work);

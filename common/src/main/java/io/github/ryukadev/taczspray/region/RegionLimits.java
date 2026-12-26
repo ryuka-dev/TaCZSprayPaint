@@ -13,8 +13,8 @@ public final class RegionLimits {
      */
     public static final long WORK = 100_000_000_000L;
     /**
-     * The texels one marking may paint: memory, some hundreds of bytes each while it lasts. The most measured is about
-     * 1.1 million.
+     * The texels one marking may paint: memory, about 50 bytes each while it lasts ({@link Texels}), some 15 more while
+     * they are written. The most measured is about 1.1 million.
      */
     public static final int TEXELS = 1 << 21;
     /**
@@ -39,7 +39,8 @@ public final class RegionLimits {
     /**
      * Every limit a gun's files can be refused by, and what the work counted against {@link #WORK} weighs: a refusal
      * kept on disk is kept under these, so that one made under other limits is not taken for one under these (they may
-     * be widened without the generator's version being raised). The version test fingerprints the same lines.
+     * be widened without the generator's version being raised). The regions of guns the mod has no rules for are kept
+     * under them too ({@link PackRegions#rules}). The version test fingerprints the same lines.
      */
     public static java.util.List<String> refusals() {
         java.util.List<String> parts = new java.util.ArrayList<>();
@@ -49,8 +50,8 @@ public final class RegionLimits {
                 + GunInputs.MAX_ANIMATION_BYTES + " " + GunInputs.MAX_JSON_DEPTH + " texture " + TextureAlpha.MAX_SIDE
                 + " " + TextureAlpha.MAX_BYTES + " model " + ModelFaces.MAX_BONES + " " + ModelFaces.DEEPEST + " "
                 + ModelFaces.MAX_CUBES + " " + ModelFaces.MAX_FACES + " " + ModelFaces.MAX_NAME + " written "
-                + TexelsWriter.MAX_N + " " + TexelsWriter.MAX_SIZE + " step "
-                + RegionWork.STEP + " chunk " + RegionWork.Kind.CHUNK);
+                + TexelsWriter.MAX_N + " " + TexelsWriter.MAX_SIZE + " reach " + FaceReach.LIMIT
+                + " step " + RegionWork.STEP + " chunk " + RegionWork.Kind.CHUNK);
         for (RegionWork.Kind k : RegionWork.Kind.values()) {
             parts.add(k.name() + " " + k.weight);
         }

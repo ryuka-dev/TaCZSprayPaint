@@ -76,6 +76,8 @@ public final class SettingsScreen extends Screen {
     public SettingsScreen(@Nullable Screen parent) {
         super(Component.translatable("taczspray.settings.title"));
         this.parent = parent;
+        Settings.readAgain();
+        PlayerSettings.readAgain();
         form = new SettingsForm(Settings.pageDefaultMode(), Settings.pageCraftCans(), Settings.pageWear(),
                 PlayerSettings.pageGlass(), PlayerSettings.pageDisplayGuns(), PlayerSettings.pageHeldGuns());
     }

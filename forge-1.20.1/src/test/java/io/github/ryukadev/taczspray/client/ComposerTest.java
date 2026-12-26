@@ -4,6 +4,7 @@ import io.github.ryukadev.taczspray.CustomFinish;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Picture;
 import io.github.ryukadev.taczspray.Reactions;
+import io.github.ryukadev.taczspray.client.perf.Meter;
 import io.github.ryukadev.taczspray.region.LayoutKey;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Composing from a job alone, and what composing keeps being kept under all it depends on. */
@@ -238,12 +240,62 @@ class ComposerTest {
         Composer.Description d = pattern(source(0));
         SkinAlgo.Carried carried = new SkinAlgo.Carried(new int[0], new byte[0]);
         assertNull(unpacked.carried(near, far, d, 2));
-        unpacked.carry(near, far, d, 2, carried);
+        unpacked.carry(near, far, d, 2, carried, null);
         assertSame(carried, unpacked.carried(near, far, d, 2));
         assertNull(unpacked.carried(gunTexels(), far, d, 2), "the region's near texels changed");
         assertNull(unpacked.carried(near, flat(16, 8, 0, 0, 200), d, 2), "its far texels changed");
         assertNull(unpacked.carried(near, far, pattern(source(0)), 2), "the finish was read again");
         assertNull(unpacked.carried(near, far, d, 1), "drawn up another number of times");
+    }
+
+    /** That a picture cannot be carried takes long to find out: once for its texels, not for each wear of the finish. */
+    @Test
+    void aPictureTooThickToCarryIsNotTriedAgainForTheSameTexels() throws IOException {
+        ComposeCaches.Unpacked unpacked = new ComposeCaches().unpacked("g_glass", painting());
+        SkinTexels near = gunTexels();
+        SkinTexels far = flat(16, 8, 0, 0, 200);
+        Composer.Description d = pattern(source(0));
+        SkinAlgo.TooThick no = new SkinAlgo.TooThick();
+        unpacked.carry(near, far, d, 1, null, no);
+        assertSame(no, assertThrows(SkinAlgo.TooThick.class, () -> unpacked.carried(near, far, d, 1)));
+        SkinTexels others = gunTexels();
+        assertNull(unpacked.carried(others, far, d, 1), "other texels: tried");
+        SkinAlgo.Carried carried = new SkinAlgo.Carried(new int[0], null);
+        unpacked.carry(others, far, d, 1, carried, null);
+        assertSame(carried, unpacked.carried(others, far, d, 1));
+    }
+
+    /** Carrying a picture is left off half way once it is not wanted, and nothing is taken from that. */
+    @Test
+    void aPictureNoLongerWantedIsCarriedAnotherTime() throws IOException {
+        ComposeCaches caches = seeded();
+        int[] argb = new int[32 * 16];
+        java.util.Arrays.fill(argb, 0xFF804020);
+        Picture picture = Picture.of("g", 32, 16, argb);
+        ComposeCaches.Unpacked unpacked = caches.unpacked("g_glass", picture);
+        SkinTexels near = gunTexels();
+        SkinTexels far = flat(16, 8, 0, 0, 200, 1, 0, 200, 2, 0, 200);
+        Composer.Job job = job(pattern(source(1)), models(near, far), 0, true);
+        int[] asked = new int[1];
+        Composer.Laps stops = new Composer.Laps() {
+            @Override
+            public void lap(Meter.Seg seg) {
+            }
+
+            @Override
+            public void wanted() {
+                if (++asked[0] == 2) {
+                    throw Composer.Stop.NOW;
+                }
+            }
+        };
+        assertSame(Composer.Stop.NOW, assertThrows(Composer.Stop.class, () -> Composer.carried(caches, unpacked, job,
+                stops, picture, far.expand(1), 1, 8, far)));
+        assertNull(unpacked.carried(near, far, job.description(), 1), "neither carried nor found too thick");
+        SkinAlgo.Carried carried = Composer.carried(caches, unpacked, job, seg -> {
+        }, picture, far.expand(1), 1, 8, far);
+        assertEquals(0xFF804020, carried.argb()[0]);
+        assertSame(carried, unpacked.carried(near, far, job.description(), 1));
     }
 
     @Test

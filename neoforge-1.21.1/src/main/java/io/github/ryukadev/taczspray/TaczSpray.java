@@ -78,8 +78,12 @@ public final class TaczSpray {
             io.github.ryukadev.taczspray.dev.ScreensCheck.begin();
         } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.KeysCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.KeysCheck.begin();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.ChatCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.ChatCheck.begin();
         } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.FramesCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.FramesCheck.begin();
+        } else if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.AheadCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.AheadCheck.begin();
         }
         if (MultiplayerCheck.enabled()) {
             MultiplayerCheck.start();
@@ -87,11 +91,17 @@ public final class TaczSpray {
         if (io.github.ryukadev.taczspray.dev.MultiplayerUnlockCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.MultiplayerUnlockCheck.start();
         }
+        if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.TitleCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.TitleCheck.start();
+        }
         if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.EpochCheck.enabled()) {
             io.github.ryukadev.taczspray.dev.EpochCheck.start();
         }
         if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.ComposeLife.enabled()) {
             io.github.ryukadev.taczspray.dev.ComposeLife.start();
+        }
+        if (FMLEnvironment.dist == Dist.CLIENT && io.github.ryukadev.taczspray.dev.BakeCheck.enabled()) {
+            io.github.ryukadev.taczspray.dev.BakeCheck.start();
         }
         if (CrashCheck.run() > 0) {
             CrashCheck.start();

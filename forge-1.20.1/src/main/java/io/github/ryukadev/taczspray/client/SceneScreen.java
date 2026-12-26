@@ -42,7 +42,7 @@ import java.util.Set;
  * <p>Taking damage closes it, and so does death; the world never pauses behind it, or a server in the same game would
  * answer nothing.
  */
-public abstract class SceneScreen extends Screen implements ScenePainter.Parts {
+public abstract class SceneScreen extends Screen implements ScenePainter.Parts, DrawsGuns {
     /** Who plays a scene. Times are {@link Util#getMillis}. */
     interface Play {
         Scene scene();

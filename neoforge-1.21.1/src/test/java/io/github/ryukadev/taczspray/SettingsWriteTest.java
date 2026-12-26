@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** What the settings page writes, through the loader's own config on real files, opened as the loader opens them. */
@@ -90,12 +91,14 @@ class SettingsWriteTest {
         // an owner's edits, two of them wrong: the page may not put either right
         List<String> edited = Files.readAllLines(settings).stream()
                 .map(l -> l.strip().startsWith("default_mode =") ? "\tdefault_mode = \"sprays\""
-                        : l.strip().startsWith("price =") ? "\tprice = \"many\"" : l).toList();
+                        : l.strip().startsWith("price =") ? "\tprice = \"many\""
+                        : l.strip().startsWith("spray_can =") ? "\tspray_can = \"false\"" : l).toList();
         letGo();
         Files.write(settings, edited);
         open();
         List<String> before = Files.readAllLines(settings);
         assertEquals(edited, before, "a wrong value is not put right by the loader");
+        assertFalse(Settings.craftable("spray_can", Mode.SPRAY), "a no in quotes, which the loader has nothing against");
         List<String> clientBefore = Files.readAllLines(client);
 
         SettingsForm form = form();

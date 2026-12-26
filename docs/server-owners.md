@@ -292,17 +292,22 @@ Each player has a `config/taczspray/client.toml` of their own, in their game fol
 |---|---|---|
 | `[shaders] see_through_glass` | `true` | Glass on painted guns while a shader pack is on. `true` draws it see-through, as without a shader pack. `false` draws it as solid paint. Without a shader pack it does nothing. |
 | `[displays] painted_display_guns` | `32` | How many painted guns on TaCZ's gun pegboards and in its display cases (TaCZ 1.2.0) are drawn with their finishes: the nearest ones. The rest are shown unpainted. `0` shows them all unpainted. |
-| `[others] painted_held_guns` | `38` | How many guns with a finish on other players, mobs and armor stands (in either hand, or on the back) are drawn with their finishes: the nearest ones, counted gun by gun. The rest are shown unpainted. The player's own guns are not counted and always show their finishes. Applies in spray mode and in unlock mode alike. `0` shows them all plain. |
+| `[others] painted_held_guns` | `38` | How many guns with a finish on other players, mobs and armor stands (in either hand, or on the back) are drawn with their finishes: the nearest ones, counted gun by gun. The rest are shown unpainted. The player's own guns are not counted and always show their finishes. Applies in spray mode and in unlock mode alike. `0` shows them all unpainted. |
+| `[regions] prewarm` | `default_guns` | When the game works out which parts of a gun a finish covers, before the gun is seen (below). `default_guns`: on the title screen for TaCZ's own guns, and in a world, while a screen such as the inventory or the pause menu is open, for the guns that can have a finish there. `all_guns`: the same, and on the title screen for the guns of every installed gun pack. `in_game`: only in a world, while a screen is open. `off`: not before a gun is seen with a finish. |
+| `[regions] title_threads` | `1` | With `prewarm = "all_guns"`, how many guns are worked out at once on the title screen, from 1 to 4. More take less time and use more of the processor and the memory. With the other values, and in a world, it is always one. |
+| `[regions] generate_regions` | `true` | Whether guns are worked out on this computer at all. `false`: only what is on disk already, or came with a modpack, is used, and other guns show without their finishes. |
 
 In testing, Complementary Reimagined, BSL and MakeUp draw the glass correctly, and Photon 1.4 draws it opaque, which looks much like `false`. Other packs have not been tried. If the glass on a gun shows as a hole, comes out black, or flickers with a player's shader pack, that player sets `see_through_glass = false`. The game reads the file again when it changes; if the guns do not change, restart the game.
 
 TaCZ draws unpainted guns on pegboards and in display cases in a way that costs very little, and a gun with a finish cannot be drawn that way, so each painted gun costs more. In testing, 32 painted guns took about 2.5 ms more per frame with TaCZ's default settings. With TaCZ's `GunLodRenderDistance` raised, guns near the player are drawn with the full model, and each one costs about 0.6 ms. On a server with a shop wall of many painted guns, a player whose game stutters in front of it lowers `painted_display_guns`; a player with a fast computer can raise it. When a wall first comes into view, the finishes come on one gun at a time over a few seconds, and the game may stutter briefly while they do.
 
-`painted_held_guns` does the same for guns on others. A player whose game stutters in a crowd of players with painted guns lowers it. With TaCZ 1.2.0, a painted gun on someone, on the ground or in an item frame is shown unpainted until its finish is ready, and the first time TaCZ draws a gun of that kind this way it may be missing for a few frames, as TaCZ's own plain guns are.
+`painted_held_guns` does the same for guns on others. A player whose game stutters in a crowd of players with painted guns lowers it. With TaCZ 1.2.0, a painted gun on someone, on the ground or in an item frame is shown unpainted until its finish is ready, and the first time TaCZ draws a gun of that kind this way it may be missing for a few frames, as TaCZ's own unpainted guns are.
+
+Which parts of a gun a finish covers is worked out from the gun pack's files, once for each gun. It takes from a fraction of a second to some seconds of one processor core, away from the part of the game that draws, and the result is kept in `taczspray-cache` in the game folder. A gun that has not been worked out shows without its finish until it is. With `prewarm`, most guns are ready before they are seen. It runs at low priority, on one thread unless `title_threads` says otherwise, and stops when the screen is closed or a world is opened. A player whose computer should do no such work on the title screen sets `in_game` or `off`. The folder can be deleted at any time; the guns are then worked out again.
 
 ## Guns of other gun packs (experimental)
 
-In unlock mode, guns the mod has no finishes of its own for show finishes too: the guns of other gun packs, and guns that a later version of TaCZ adds. Only patterns go on them: the built-in patterns, and a server's custom finishes made of a pattern, when the finish does not list its `guns`. A finish painted by hand is made for one gun and never shows on another. The finish goes with the player who holds the gun and is not written on it: in an item frame, on a pegboard, in a display case or on the ground these guns show plain. In spray mode nothing changes, and a spray can does not work on these guns.
+In unlock mode, guns the mod has no finishes of its own for show finishes too: the guns of other gun packs, and guns that a later version of TaCZ adds. Only patterns go on them: the built-in patterns, and a server's custom finishes made of a pattern, when the finish does not list its `guns`. A finish painted by hand is made for one gun and never shows on another. The finish goes with the player who holds the gun and is not written on it: in an item frame, on a pegboard, in a display case or on the ground these guns are shown unpainted. In spray mode nothing changes, and a spray can does not work on these guns.
 
 There is nothing to set up. The first time a gun is needed, each player's own game works out from the gun pack's files which parts to paint, and keeps the result. Until it is done, which can take a few seconds, the gun is shown unpainted. For each gun it uses the first of these that it can:
 
@@ -310,7 +315,7 @@ There is nothing to set up. The first time a gun is needed, each player's own ga
 2. **The names of the model's parts.** Some patterns paint only the shell: the body of the gun with its stock and grip. The game leaves out the parts named as a barrel, a magazine, a sight, a rail, a bolt, a trigger and so on, and takes the rest as the shell.
 3. **The whole gun**, when the names tell nothing.
 
-Some guns cannot be painted, and are shown unpainted with every finish: those with a model in a format other than Bedrock's 1.12 geometry or later, those that take all their colours from a few pixels of their texture (unless a file has an entry for the gun), those whose texture is not of the proportions the model file gives, and pairs held one in each hand whose whole model hangs from the hands. The player's log says which gun it is and why, once. If only the far model cannot be painted, the gun shows its finish up close and is plain at a distance, and the log says so as well.
+Some guns cannot be painted, and are shown unpainted with every finish: those with a model in a format other than Bedrock's 1.12 geometry or later, those that take all their colours from a few pixels of their texture (unless a file has an entry for the gun), those whose texture is not of the proportions the model file gives, and pairs held one in each hand whose whole model hangs from the hands. The player's log says which gun it is and why, once. If only the far model cannot be painted, the gun shows its finish up close and is unpainted at a distance, and the log says so as well.
 
 ### Choosing the painted parts (`guns/*.json`)
 
@@ -343,6 +348,27 @@ Ammunition is known by the bone's name: one that starts with `bullet`, `shell` o
 Press F3+T after a change, or restart the game. The files are read when one of these guns first shows a finish, and again after each F3+T. Mistakes are in the player's log from then on, with the file, the gun and the reason, and only the gun they are about loses its entry. If a part is not in the model, that field is skipped and the next step above is used. The log says this once, when the painted parts are worked out: the result is kept, and is not worked out again until the entry or the gun's files change. The guns the mod has finishes for cannot be changed this way.
 
 The game reads up to 64 files of up to 256 KiB, with 4096 guns in all and 512 parts in one list.
+
+### Including worked-out guns in a modpack
+
+The author of a modpack can work out all of its guns once and include the result, so that the finishes are ready on every player's computer from the start. Without it nothing is missing: each player's game then works the guns out itself.
+
+1. Start the game as players will have it: the same gun packs, versions of TaCZ and this mod, resource packs, and files in `config/taczspray/guns/`. Enter any world; its mode does not matter.
+2. Run `/taczspray regions bake`. It works in the background and says in the chat how far it is. With many gun packs it takes some minutes. `/taczspray regions stop` ends it, and the same command later goes on from there.
+3. Include `config/taczspray/baked-regions.bin` with the client, together with `config/taczspray/guns/` if there is one. The game reads the file when it starts.
+4. Read `taczspray-cache/baked-regions.txt` in the game folder. It lists the guns that are left out or cannot be painted, with the reasons, and what to include. The `taczspray-cache` folder itself does not belong in the modpack, and can be deleted afterwards.
+
+The command's messages and the report are in English only. These forms of the command exist:
+
+| Command | Description |
+|---|---|
+| `/taczspray regions bake [threads] [default_guns]` | Works out the guns and writes the file. `threads`, from 1 to 8, is how many at once; the default is up to 4, depending on the processor. More take more memory; a game given less than 4 GB always works out one at a time, whatever number is given. `default_guns` leaves out the guns of other gun packs. |
+| `/taczspray regions check` | Tells what in the file is out of date or damaged, and what is not in it. A gun has up to two entries, `shell` for the patterns that paint its shell and `full` for those that paint all of it. It writes nothing. |
+| `/taczspray regions stop` | Ends the bake or check that is running. |
+
+After an update of TaCZ, of a gun pack or of this mod, `check` tells whether to bake again. A gun whose files have changed is worked out on the player's computer, so a file that is out of date never puts a finish in the wrong place. A file that is cut short, or was made by a version of this mod that works guns out differently, is not used at all; when a single entry is damaged, only that entry is left out. The player's log says so in both cases, and the player's computer works out what is missing. `/taczspray perf` shows how many entries came from the file.
+
+The file holds data worked out from the models and textures of the gun packs. To share it, the licence of each of those packs, or its author, has to allow that. The same goes for a resource pack that replaces files of the guns; the report lists these. `default_guns` leaves out every pack but TaCZ's own.
 
 ## Commands
 

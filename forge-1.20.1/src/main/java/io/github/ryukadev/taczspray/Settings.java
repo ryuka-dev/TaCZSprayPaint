@@ -6,6 +6,7 @@ import javax.annotation.Nullable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * The server owner's switches, {@code config/taczspray/settings.toml} (Forge writes it, with these comments, on the
@@ -203,15 +204,21 @@ public final class Settings {
             return !loaded() || unlockCraftCans();
         }
         return switch (item) {
-            case "spray_can" -> loaded() ? CRAFT_SPRAY_CAN.get() : true;
-            case "spray_case" -> loaded() ? CRAFT_SPRAY_CASE.get() : true;
-            case "paint_remover" -> loaded() ? CRAFT_PAINT_REMOVER.get() : true;
+            case "spray_can" -> loaded() ? on(CRAFT_SPRAY_CAN) : true;
+            case "spray_case" -> loaded() ? on(CRAFT_SPRAY_CASE) : true;
+            case "paint_remover" -> loaded() ? on(CRAFT_PAINT_REMOVER) : true;
             default -> {
                 TaczSpray.LOG.warn("A recipe asks whether \"{}\" may be crafted; only spray_can, spray_case and "
                         + "paint_remover have a switch", item);
                 yield true;
             }
         };
+    }
+
+    /** The loader takes {@code "true"} in quotes for a yes too, and gives it back as the text it is. */
+    static boolean on(ForgeConfigSpec.BooleanValue setting) {
+        Object value = ((Supplier<?>) setting).get();
+        return value instanceof Boolean yes ? yes : Boolean.parseBoolean(String.valueOf(value));
     }
 
     private static boolean unlockCraftCans() {
@@ -306,23 +313,16 @@ public final class Settings {
      * @return false when it could not be written (logged)
      */
     public static boolean write(SettingsForm form) {
-        try {
-            boolean changed = put(DEFAULT_MODE, form.defaultMode().toWrite().map(Mode::key))
-                    | put(CRAFT_CANS, form.craftCans().toWrite())
-                    | put(WEAR_SHOW, form.wear().toWrite());
-            if (changed) {
-                SPEC.save();
-            }
-            return true;
-        } catch (RuntimeException e) {
-            TaczSpray.LOG.error("Could not write {}", FILE, e);
-            return false;
-        }
+        Map<ForgeConfigSpec.ConfigValue<?>, Object> out = new LinkedHashMap<>();
+        form.defaultMode().toWrite().ifPresent(m -> out.put(DEFAULT_MODE, m.key()));
+        form.craftCans().toWrite().ifPresent(on -> out.put(CRAFT_CANS, on));
+        form.wear().toWrite().ifPresent(on -> out.put(WEAR_SHOW, on));
+        return SettingsFile.write(FILE, SPEC, out);
     }
 
-    private static boolean put(ForgeConfigSpec.ConfigValue<Object> setting, java.util.Optional<?> value) {
-        value.ifPresent(setting::set);
-        return value.isPresent();
+    /** Takes up what the file says now, before the settings page shows it. */
+    public static void readAgain() {
+        SettingsFile.readAgain(FILE, SPEC);
     }
 
     /** The draw log's wrong values already logged (asked for at every command tree and completion: once is enough). */

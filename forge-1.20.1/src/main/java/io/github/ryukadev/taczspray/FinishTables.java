@@ -143,6 +143,8 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
 
     @SubscribeEvent
     public static void register(AddReloadListenerEvent event) {
+        // before anything of the data packs is read: recipes ask it too
+        SettingsFile.readAgain(Settings.FILE, Settings.SPEC);
         event.addListener(new FinishTables());
     }
 

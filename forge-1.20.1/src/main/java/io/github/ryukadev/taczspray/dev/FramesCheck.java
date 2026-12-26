@@ -3,7 +3,9 @@ package io.github.ryukadev.taczspray.dev;
 import io.github.ryukadev.taczspray.Paintings;
 import io.github.ryukadev.taczspray.ShippedPaintings;
 import io.github.ryukadev.taczspray.UnlockPool;
+import io.github.ryukadev.taczspray.UnlockRecord;
 import io.github.ryukadev.taczspray.Wallet;
+import io.github.ryukadev.taczspray.client.DrawsGuns;
 import io.github.ryukadev.taczspray.client.FinishTextures;
 import io.github.ryukadev.taczspray.client.FinishesScreen;
 import io.github.ryukadev.taczspray.client.GunTextures;
@@ -23,6 +25,7 @@ import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
 import org.lwjgl.glfw.GLFW;
 
+import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -42,9 +45,14 @@ import java.util.Set;
  * those are apart among themselves, or than a tenth of theirs ({@link Frames#against}).
  * </ul>
  * With no limit on the frames a second, or what a frame costs would be hidden. Not part of the mod's behaviour.
+ *
+ * <p>TaCZ builds a gun's models the first time it is carried or drawn, on a thread of its own. To tell its share from
+ * the screens', {@code <name>} {@code alone} does only this: the guns of the hand-painted finishes carried for the first
+ * time, with no screen open and nothing painted; then the ten draws that show those guns, their models built by then.
  */
 public final class FramesCheck extends ScreenScript {
     public static final String PROPERTY = "taczspray.dev.screenFrames";
+    private static final String ALONE = "alone";
     private static final double MOST_MS = 50;
     /** Frames after something was opened, turned or closed. */
     private static final int FIRST = 60;
@@ -128,6 +136,10 @@ public final class FramesCheck extends ScreenScript {
                 mc.options.framerateLimit().set(260);
                 mc.options.enableVsync().set(false);
             });
+            if (System.getProperty(PROPERTY).equals(ALONE)) {
+                alone();
+                return;
+            }
             Approved.Server pictures = approved();
             Approved first = pictures.picture("01");
             var uuid = on(() -> mc.player.getUUID());
@@ -176,6 +188,21 @@ public final class FramesCheck extends ScreenScript {
                 mc.options.enableVsync().set(vsync);
             });
         }
+    }
+
+    private void alone() throws Exception {
+        List<String> guns = Paintings.shipped().entries().stream().map(ShippedPaintings.Entry::gun).distinct().toList();
+        var uuid = on(() -> mc.player.getUUID());
+        UnlockRecord none = UnlockRecord.empty(uuid).withBalance(Wallet.CREDITS, 9000);
+        player(r -> none, List.of(), Map.of());
+        ticks(100);
+        stretch("nothing carried", FIRST, () -> ticks(60));
+        stretch(guns.size() + " guns carried for the first time, no screen, no paint", FIRST, () -> {
+            player(r -> none, guns, Map.of());
+            ticks(100);
+        });
+        ticks(60);
+        paintedTen();
     }
 
     private interface Doing {
@@ -281,15 +308,42 @@ public final class FramesCheck extends ScreenScript {
 
     /** What draws give: one by its reel; ten turned over one after another, and each of them looked at. */
     private void results() throws Exception {
-        List<String> painted = Paintings.shipped().entries().stream().map(ShippedPaintings.Entry::look).toList();
         result("one", UnlockPool.PLAIN, false);
         result("ten", UnlockPool.PLAIN, true);
+        paintedTen();
+    }
+
+    private void paintedTen() throws Exception {
+        List<String> painted = Paintings.shipped().entries().stream().map(ShippedPaintings.Entry::look).toList();
         if (painted.isEmpty()) {
             log("this TaCZ has none of the mod's own painted finishes");
             return;
         }
         // each made for a gun of its own, which was not on a screen before: the most there is to load for ten
-        result("ten painted by hand", series("painted", painted, 0, 0, 0, 0, 1), true);
+        String pool = series("painted", painted, 0, 0, 0, 0, 1);
+        reloaded();
+        result("ten painted by hand", pool, true);
+    }
+
+    /**
+     * The server's reload, which only this check needs, has TaCZ make the models other mods may take of its own packs'
+     * guns, and those of the guns carried, anew: some gigabytes in a few seconds. Waits a time well past that, then until
+     * the collector has been over what it left twice, or the stretch that comes next would be charged with the copying.
+     * The guns drawn in it that are not carried have the models TaCZ draws them by still to be built.
+     */
+    private void reloaded() throws Exception {
+        ticks(100);
+        long before = collections();
+        if (!until(() -> collections() >= before + 2, 1200)) {
+            throw new IllegalStateException("the collector has not run twice in a minute");
+        }
+    }
+
+    /** Of the young generation, where a collector tells them apart: those copy what is new, a mark's pauses do not. */
+    private static long collections() {
+        var all = ManagementFactory.getGarbageCollectorMXBeans();
+        var young = all.stream().filter(g -> g.getName().contains("Young")).toList();
+        return (young.isEmpty() ? all : young).stream().mapToLong(g -> g.getCollectionCount()).sum();
     }
 
     private void result(String what, String pool, boolean ten) throws Exception {
@@ -317,7 +371,7 @@ public final class FramesCheck extends ScreenScript {
     }
 
     /** Nothing but the gun the screen shows, as the screen draws it. */
-    private static final class Bare extends Screen {
+    private static final class Bare extends Screen implements DrawsGuns {
         private final FinishesScreen of;
         private final Op.Gun gun;
 
