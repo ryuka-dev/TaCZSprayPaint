@@ -28,6 +28,11 @@ final class DrawPage {
     private static final int TILE = 26;
     private static final int TILE_GAP = 3;
     private static final int TIGHTEST = 3;
+    /** At least so much between two columns of the table of odds. */
+    private static final int APART = 5;
+    /** From the table's edge to the grades' names; the least of it leaves a gap to the coloured bar. */
+    private static final int INDENT = 9;
+    private static final int LEAST_INDENT = 6;
     /** Looks named beside the pointer take lines this wide, and so many in all: more would not fit the window. */
     private static final int NAMES_WIDE = 280;
     private static final int NAMES_HIGH = 20;
@@ -436,10 +441,12 @@ final class DrawPage {
      * @param heads their headings, each in one line or two; none when they are above the table instead
      * @param above the headings in the order of the columns, where there is no room over these
      * @param cells by grade, commonest first
-     * @param first how wide the grades' names are
+     * @param names of the grades, cut where they would run into the first column
+     * @param indent where they begin
+     * @param first how wide they are with that and what is after them
      */
     private record Chances(List<Column> all, List<Column> use, Map<Column, List<String>> heads, List<String> above,
-                           List<Map<Column, String>> cells, int first) {
+                           List<Map<Column, String>> cells, List<String> names, int indent, int first) {
         /** How many lines the headings take. */
         int deep() {
             return above.size() + use.stream().mapToInt(c -> heads.get(c).size()).max().orElse(0);
@@ -473,7 +480,8 @@ final class DrawPage {
             cells.add(c);
             first = Math.max(first, pen.width(pen.gradeName(g)));
         }
-        first += 12;
+        int names = first;
+        first += INDENT + 3;
         Map<Column, List<String>> heads = new EnumMap<>(Column.class);
         for (Column c : use) {
             heads.put(c, List.of(pen.say(c.text, pen.facts.pigmentName())));
@@ -494,7 +502,14 @@ final class DrawPage {
                 above = pen.wrap.wrap(all, width);
             }
         }
-        return new Chances(every, use, heads, above, cells, first);
+        // what the columns leave beside them, four after the names and three at the right edge
+        int room = width - use.stream().mapToInt(c -> need(c, heads, cells)).sum() - APART * (use.size() - 1) - 7;
+        int indent = Math.max(LEAST_INDENT, Math.min(INDENT, room - names));
+        List<String> grades = new ArrayList<>();
+        for (int g = 1; g <= Finish.GRADES; g++) {
+            grades.add(pen.wrap.fit(pen.gradeName(g), room - indent));
+        }
+        return new Chances(every, use, heads, above, cells, grades, indent, indent + Math.min(names, room - indent) + 3);
     }
 
     /** A heading as two lines, broken between words where that makes it narrowest; one that is a single word as it is. */
@@ -528,8 +543,11 @@ final class DrawPage {
             at += spare / use.size() + need(c, heads, t.cells());
             ends.put(c, (float) Math.rint(at));
         }
-        Column last = use.get(use.size() - 1);
-        ends.put(last, right - 3);
+        ends.put(use.get(use.size() - 1), right - 3);
+        for (int i = use.size() - 2; i >= 0; i--) {
+            Column next = use.get(i + 1);
+            ends.merge(use.get(i), ends.get(next) - need(next, heads, t.cells()) - APART, Math::min);
+        }
         for (Column c : use) {
             List<String> head = heads.get(c);
             for (int i = 0; i < head.size(); i++) {
@@ -547,9 +565,12 @@ final class DrawPage {
             }
             pen.fill(x, y, x + 4, y + high, Tone.solid(Tone.grade(g)));
             float text = y + (high - 8) / 2;
-            pen.text(pen.gradeName(g), x + 9, text, Tone.gradeText(g));
-            Pen.Making node = pen.node("odds:" + g, Node.Group.RIGHT, Node.Role.LINE, x, y, width, high)
-                    .says(pen.gradeName(g));
+            String name = pen.gradeName(g);
+            pen.text(t.names().get(g - 1), x + t.indent(), text, Tone.gradeText(g));
+            Pen.Making node = pen.node("odds:" + g, Node.Group.RIGHT, Node.Role.LINE, x, y, width, high).says(name);
+            if (!t.names().get(g - 1).equals(name)) {
+                node.tip(name, Tone.gradeText(g));
+            }
             for (Column c : t.all()) {
                 String cell = t.cells().get(g - 1).get(c);
                 if (use.contains(c)) {

@@ -1,8 +1,11 @@
 package io.github.ryukadev.taczspray.client.ui;
 
+import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.UnlockOutcome;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -18,6 +21,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** What gives way where a page has little room. */
 class RoomTest {
     private static final int[][] SIZES = {{320, 240}, {427, 240}, {480, 270}};
+    /** The pictures with the rows of the settings under a gun. */
+    private static final List<String> ROWS = List.of("01", "02", "03", "04", "05", "06", "12", "13", "15", "16", "17", "18",
+            "19", "20", "21", "23", "24", "25", "26", "27", "28", "30", "31", "32", "33", "36", "37", "38");
 
     private static long rows(Scene s) {
         return s.nodes().stream().filter(n -> n.key().startsWith("odds:look:") || n.key().equals("odds:more"))
@@ -67,6 +73,99 @@ class RoomTest {
                 }
             }
         });
+    }
+
+    /**
+     * In the table of chances nothing runs into what is beside it: not two numbers, two headings, nor a grade's name. Not
+     * where it scrolls either, which leaves it less room: with a note over it.
+     */
+    @Test
+    void theColumnsOfChancesStandApart() {
+        List<String> close = new ArrayList<>();
+        int[] scrolled = {0};
+        everywhere("22", (f, where) -> {
+            for (Ui ui : List.of(f.ui(), f.ui().note(new Ui.Note.Told("The server did not answer. Whether anything was "
+                    + "drawn is not known; what was is in the list of unlocked finishes.", List.of())))) {
+                Scene s = Pages.scene(f.facts, f.wrap, new Explained(f.facts), GunIndex.of(null, f.facts), ui);
+                scrolled[0] += s.scroll() == null ? 0 : 1;
+                float from = s.node("odds:more").bottom();
+                float to = s.node("odds:1").bottom();
+                List<Beside> table = Stream.concat(texts(s.under()).stream(), texts(s.moving()).stream())
+                        .filter(t -> t.y() > from && t.y() < to && t.x() >= s.node("odds:1").x()).map(Beside::of).toList();
+                assertTrue(table.size() >= 3 * Finish.GRADES + 1, where + " " + table);
+                close.addAll(close(where + (ui.note() == null ? "" : " with a note"), table));
+            }
+        });
+        assertEquals(List.of(), close);
+        assertTrue(scrolled[0] > 0);
+    }
+
+    /** A grade called something longer than there is room for is cut, not its chances, and is told in full by the mouse. */
+    @Test
+    void aLongGradeGivesWayToItsChances() {
+        String name = "Extraordinarily modified";
+        everywhere("22", (named, where) -> {
+            Words of = named.facts.words();
+            Fixture f = named.as((Words) Proxy.newProxyInstance(Words.class.getClassLoader(), new Class<?>[]{Words.class},
+                    (self, method, args) -> args[0].equals(Texts.grade(3)) ? name : method.invoke(of, args)),
+                    named.facts.width(), named.facts.height());
+            Scene s = f.scene();
+            Node grade = s.node("odds:3");
+            List<Beside> row = texts(s.under()).stream().filter(t -> t.y() >= grade.y() && t.y() < grade.bottom()
+                    && t.x() >= grade.x()).map(Beside::of).toList();
+            assertEquals(List.of(), close(where, row));
+            assertEquals(2, row.stream().filter(b -> b.says.endsWith("%")).count(), where + " " + row);
+            assertTrue(row.stream().allMatch(b -> b.x0 > grade.x() + 4), where + " " + row);
+            boolean whole = row.stream().anyMatch(b -> b.says.equals(name));
+            assertEquals(!whole, grade.tip().get(0).get(0).text().equals(name), where + " " + row);
+        });
+    }
+
+    /** Nor does anything in the rows of the settings: what is set, the plate of the one in use, and the button. */
+    @Test
+    void whatIsInARowStandsApart() {
+        List<String> close = new ArrayList<>();
+        for (String number : ROWS) {
+            everywhere(number, (f, where) -> {
+                Scene s = f.scene();
+                List<Beside> column = new ArrayList<>();
+                int right = Pen.EDGE + LeftColumn.width(f.facts.width());
+                for (Op o : s.under()) {
+                    if (o instanceof Op.Button b && b.x() + b.w() <= right) {
+                        column.add(new Beside(b.label(), b.x(), b.y(), b.x() + b.w(), b.y() + b.h()));
+                    } else if (o instanceof Op.Text t && t.x() < right && t.y() < f.facts.height() - 12) {
+                        // the letters of a plate are the only dark ones
+                        column.add(t.runs().get(0).colour() == Tone.INK
+                                ? new Beside(t.text(), t.x() - 3, t.y(), t.x() + Widths.FONT.width(t.text()) + 2, t.y() + 8)
+                                : Beside.of(t));
+                    }
+                }
+                assertTrue(column.size() > 6, where + " " + column);
+                close.addAll(close(number + " " + where, column));
+            });
+        }
+        assertEquals(List.of(), close);
+    }
+
+    /** Something on a line, and where it is. */
+    private record Beside(String says, float x0, float y0, float x1, float y1) {
+        static Beside of(Op.Text t) {
+            return new Beside(t.text(), t.x(), t.y(), t.x() + Widths.FONT.width(t.text()), t.y() + 8);
+        }
+    }
+
+    /** What of these is on one line with less than four between. */
+    private static List<String> close(String where, List<Beside> all) {
+        List<String> out = new ArrayList<>();
+        for (Beside a : all) {
+            for (Beside b : all) {
+                boolean line = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1;
+                if (a != b && line && (a.x0 < b.x0 || a.x0 == b.x0 && a.y0 < b.y0) && b.x0 - a.x1 < 4) {
+                    out.add(where + ": " + a.says + "|" + b.says + " " + (b.x0 - a.x1));
+                }
+            }
+        }
+        return out;
     }
 
     /** What a draw costs says of what: in the row of the pool, since the buttons have no room for it in most. */

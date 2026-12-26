@@ -13,7 +13,10 @@ import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** In every language and window: nothing lies outside, no text on another, only names are cut, the gun can be seen. */
+/**
+ * In every language and window: nothing lies outside, no text on another or less than a space from it, only names are
+ * cut, the gun can be seen.
+ */
 class SceneWidthTest {
     private static final int[][] SIZES = {{320, 240}, {427, 240}, {480, 270}};
     private static final int LEAST_GUN = 23;
@@ -102,6 +105,7 @@ class SceneWidthTest {
 
     private void check(Fixture f, String where) {
         Scene s = f.scene();
+        Fits.problems(s, f.facts, f.wrap).forEach(p -> problems.add(where + ": " + p));
         List<List<Op>> parts = List.of(s.under(), s.moving(), s.over());
         for (List<Op> part : parts) {
             boolean moving = part == s.moving();

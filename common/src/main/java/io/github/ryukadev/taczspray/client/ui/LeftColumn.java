@@ -479,8 +479,11 @@ final class LeftColumn {
             boolean beside = button != null && !first && values.size() == 1
                     && pen.width(value.text()) + 5 + buttonWide + (tagWide > 0 ? tagWide + 5 : 0) <= inner;
             boolean own = button != null && !first && !beside;
+            // where the plate and the button would touch on a line of their own, the plate goes to the value, else to
+            // the heading, else on another line
+            boolean apart = own && tag != null && tagWide + 5 + buttonWide > inner;
             int taken = beside ? buttonWide + 5 : 0;
-            boolean tagBeside = tag != null && !own
+            boolean tagBeside = tag != null && (!own || apart)
                     && pen.width(values.get(values.size() - 1)) + 5 + taken + tagWide <= inner;
             for (int i = 0; i < values.size(); i++) {
                 String l = values.get(i);
@@ -499,9 +502,14 @@ final class LeftColumn {
                 }
                 y += last && beside ? 13 : 10;
             }
+            boolean tagAbove = apart && !tagBeside && names.size() == 1 && pen.width(heading) + 5 + tagWide <= inner;
+            if (tagAbove) {
+                out.add(new Tag(0, 2, 0));
+            }
             if (own || tag != null && !tagBeside) {
-                if (tag != null && !tagBeside) {
+                if (tag != null && !tagBeside && !tagAbove) {
                     out.add(new Tag(0, y, -1));
+                    y += apart ? 13 : 0;
                 }
                 if (own) {
                     out.add(new Press(button, y, on));
