@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.LongSupplier;
 import java.util.function.ToDoubleFunction;
 
 /**
@@ -14,16 +15,28 @@ import java.util.function.ToDoubleFunction;
  * between frames counts too, and the first of a stretch is what was left of the frame it began in. One thread's.
  */
 public final class Frames {
+    private static final List<GarbageCollectorMXBean> COLLECTORS = ManagementFactory.getGarbageCollectorMXBeans();
+    private final LongSupplier collector;
     private final long[] took;
     private int taken;
     private int lost;
     private long last;
     private long collected;
+    /** What the collector had taken by the last frame's start, and what it took in the longest so far. */
+    private long before;
+    private long longest;
+    private long inLongest;
     private boolean taking;
 
     /** @param most how many are kept of one stretch: one with more of them is not judged ({@link Stretch#lost}) */
     public Frames(int most) {
+        this(most, Frames::collected);
+    }
+
+    /** @param collector what the garbage collector has taken in all, in milliseconds */
+    Frames(int most, LongSupplier collector) {
         took = new long[most];
+        this.collector = collector;
     }
 
     /** A stretch begins: called before what is looked at is done, so that doing it is in the first frame. */
@@ -31,7 +44,10 @@ public final class Frames {
         taken = 0;
         lost = 0;
         last = now;
-        collected = collected();
+        collected = collector.getAsLong();
+        before = collected;
+        longest = 0;
+        inLongest = 0;
         taking = true;
     }
 
@@ -40,11 +56,17 @@ public final class Frames {
         if (!taking) {
             return;
         }
+        long c = collector.getAsLong();
         if (taken < took.length) {
             took[taken++] = now - last;
+            if (now - last > longest) {
+                longest = now - last;
+                inLongest = c - before;
+            }
         } else {
             lost++;
         }
+        before = c;
         last = now;
     }
 
@@ -55,13 +77,17 @@ public final class Frames {
 
     public Stretch end() {
         taking = false;
-        return new Stretch(Arrays.copyOf(took, taken), lost, collected() - collected);
+        return new Stretch(Arrays.copyOf(took, taken), lost, collector.getAsLong() - collected, inLongest);
     }
 
     /** What the garbage collector has taken since the game started, in milliseconds. */
     private static long collected() {
-        return ManagementFactory.getGarbageCollectorMXBeans().stream()
-                .mapToLong(GarbageCollectorMXBean::getCollectionTime).filter(t -> t > 0).sum();
+        long sum = 0;
+        // every frame: nothing is to be allocated here
+        for (int k = 0; k < COLLECTORS.size(); k++) {
+            sum += Math.max(0, COLLECTORS.get(k).getCollectionTime());
+        }
+        return sum;
     }
 
     /**
@@ -70,8 +96,9 @@ public final class Frames {
      * @param lost      how many there were past what was kept
      * @param collected milliseconds the garbage collector took meanwhile: told with the rest, since a slow frame may be
      *                  its doing, and taken off nothing
+     * @param inLongest how much of that was in the longest frame
      */
-    public record Stretch(long[] frames, int lost, long collected) {
+    public record Stretch(long[] frames, int lost, long collected, long inLongest) {
         public int count() {
             return frames.length;
         }
@@ -106,8 +133,8 @@ public final class Frames {
                 at = frames[k] > frames[at] ? k : at;
             }
             return frames.length == 0 ? "no frames" : String.format(Locale.ROOT,
-                    "%d frames, mean %.2f p50 %.2f p99 %.2f max %.2f ms (frame %d), collector %d ms%s",
-                    frames.length, mean(), percentile(0.5), percentile(0.99), max(), at + 1, collected,
+                    "%d frames, mean %.2f p50 %.2f p99 %.2f max %.2f ms (frame %d), collector %d ms, in that frame %d%s",
+                    frames.length, mean(), percentile(0.5), percentile(0.99), max(), at + 1, collected, inLongest,
                     lost == 0 ? "" : ", " + lost + " more not kept");
         }
     }
