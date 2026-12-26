@@ -3,14 +3,14 @@ package io.github.ryukadev.taczspray.client.region;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.locks.LockSupport;
 
 /**
  * Which of the mod's own guns a game asked for, kept in a small file for the next one to work out first
@@ -22,9 +22,13 @@ import java.util.Set;
 public final class LastGuns {
     static final int MOST = 32;
     static final int MAX_BYTES = 4096;
+    /** How many times it is tried to put the new file in the old one's place, and how long is waited between. */
+    private static final int MOVES = 4;
+    private static final long MOVE_AGAIN_NANOS = 20_000_000L;
 
     private final Path file;
     private final Set<String> own;
+    private final Runnable rest;
     private final Set<String> asked = new LinkedHashSet<>();
     private List<String> before;
     /** Some were asked for since the file was written. */
@@ -32,8 +36,14 @@ public final class LastGuns {
 
     /** @param own the mod's own guns, by their short names */
     public LastGuns(Path file, Set<String> own) {
+        this(file, own, () -> LockSupport.parkNanos(MOVE_AGAIN_NANOS));
+    }
+
+    /** @param rest waits a moment for whatever has the file open */
+    LastGuns(Path file, Set<String> own, Runnable rest) {
         this.file = file;
         this.own = Set.copyOf(own);
+        this.rest = rest;
     }
 
     /** The guns the game before this one asked for. */
@@ -67,10 +77,17 @@ public final class LastGuns {
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(temp, String.join("\n", asked) + "\n", StandardCharsets.UTF_8);
-            try {
-                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+            for (int turn = 1; ; turn++) {
+                try {
+                    RegionCache.move(temp, file);
+                    return;
+                } catch (FileSystemException e) {
+                    // another program holds the old one open for a moment (a virus scanner, the indexer)
+                    if (turn == MOVES) {
+                        return;
+                    }
+                    rest.run();
+                }
             }
         } catch (IOException | RuntimeException e) {
             // the next game starts with another gun

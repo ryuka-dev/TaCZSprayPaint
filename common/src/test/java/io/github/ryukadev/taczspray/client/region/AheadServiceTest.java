@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -1075,7 +1076,7 @@ class AheadServiceTest {
         RegionService a = service();
         ready(a, region("ai_awp"));
         ready(a, region("m16a1"));
-        await("they are written down", () -> lastGuns().equals(List.of("ai_awp", "m16a1")));
+        assertEquals(List.of("ai_awp", "m16a1"), writtenDown("ai_awp", "m16a1"));
         a.stop();
         assertTrue(a.awaitStopped(10_000));
         gen.done.clear();
@@ -1097,7 +1098,7 @@ class AheadServiceTest {
         };
         RegionService s = service();
         ready(s, region("ak47"));
-        await("it is written down", () -> lastGuns().equals(List.of("ak47")));
+        writtenDown("ak47");
         s.stop();
         assertTrue(s.awaitStopped(10_000));
         assertEquals(0, before.get(), "while its files were looked at");
@@ -1109,11 +1110,20 @@ class AheadServiceTest {
         assertEquals(List.of(), warnings);
     }
 
-    private List<String> lastGuns() {
+    /**
+     * Waits until these guns, and no others, are written down.
+     *
+     * @return them, as they are in the file: it is opened only now, as on Windows nothing takes an open file's place
+     */
+    private List<String> writtenDown(String... guns) {
+        long size = Stream.of(guns).mapToInt(g -> g.length() + 1).sum();
+        await(List.of(guns) + " are written down", () -> last.toFile().length() == size);
         try {
-            return Files.exists(last) ? Files.readAllLines(last) : List.of();
+            List<String> lines = Files.readAllLines(last);
+            assertEquals(Set.of(guns), Set.copyOf(lines));
+            return lines;
         } catch (IOException e) {
-            return List.of();   // it is taking the other's place just now
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -1144,8 +1154,7 @@ class AheadServiceTest {
             s.want(region(gun), RegionService.Priority.DRAWN);
         }
         go.countDown();
-        await("they are written down", () -> lastGuns().size() == 4);
-        assertEquals(Set.of("ak47", "m4a1", "m16a1", "ai_awp"), Set.copyOf(lastGuns()));
+        writtenDown("ak47", "m4a1", "m16a1", "ai_awp");
         assertTrue(written.size() >= 4, written.toString());
         assertFalse(written.containsValue(true), "not while any waits: " + written);
     }
@@ -1158,7 +1167,7 @@ class AheadServiceTest {
         s.want(region("m4a1"), RegionService.Priority.DRAWN);
         await("it is tried", () -> s.stats().unread() > 0);
         s.want(region("ak47"), RegionService.Priority.DRAWN);
-        await("the other is written down", () -> lastGuns().contains("ak47"));
+        writtenDown("m4a1", "ak47");
         assertInstanceOf(RegionSource.Pending.class, s.get(region("m4a1")), "it waits still");
     }
 

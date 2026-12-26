@@ -4,10 +4,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -85,6 +88,35 @@ class LastGunsTest {
         try (var files = Files.list(file().getParent())) {
             assertEquals(List.of("last-guns.txt"), files.map(f -> f.getFileName().toString()).toList());
         }
+    }
+
+    /** On Windows nothing takes the place of a file another program has open: it is tried again, and not for ever. */
+    @Test
+    void aFileOpenElsewhereForAMomentIsStillReplaced() throws IOException {
+        write("awp\n");
+        AtomicInteger rests = new AtomicInteger();
+        InputStream elsewhere = Files.newInputStream(file());
+        LastGuns a = new LastGuns(file(), OWN, () -> {
+            if (rests.incrementAndGet() == 2) {
+                try {
+                    elsewhere.close();
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+        });
+        a.asked("m4a1");
+        a.write();
+        elsewhere.close();
+        assertEquals(List.of("m4a1"), new LastGuns(file(), OWN).before());
+
+        rests.set(2);
+        try (InputStream ever = Files.newInputStream(file())) {
+            a.asked("ak47");
+            a.write();
+        }
+        assertTrue(rests.get() < 10, "given up");
+        assertFalse(a.unwritten());
     }
 
     @Test
