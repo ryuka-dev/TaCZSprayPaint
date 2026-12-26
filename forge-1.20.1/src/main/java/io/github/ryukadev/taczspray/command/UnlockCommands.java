@@ -596,10 +596,22 @@ final class UnlockCommands {
         Component which = unlockedByGrade(r, s);
         s.sendSuccess(() -> r.unlocked().isEmpty() ? unlocked : unlocked.copy().withStyle(st -> st.withHoverEvent(
                 new HoverEvent(HoverEvent.Action.SHOW_TEXT, which))), false);
-        s.sendSuccess(() -> Component.translatable("taczspray.unlock.show.pity", String.valueOf(r.pity())), false);
-        s.sendSuccess(() -> Component.translatable("taczspray.unlock.show.batches", String.valueOf(r.batches())),
-                false);
+        String language = s.getEntity() instanceof ServerPlayer p ? p.getLanguage() : "en_us";
+        if (!r.pity().isEmpty()) {
+            Component pity = listed(r.pity().entrySet().stream()
+                    .map(e -> counted(poolTitle(e.getKey(), language), e.getValue())).toList());
+            s.sendSuccess(() -> Component.translatable("taczspray.unlock.show.pity", pity), false);
+        }
+        if (!r.batches().isEmpty()) {
+            Component batches = listed(r.batches().entrySet().stream()
+                    .map(e -> counted(Component.literal(e.getKey()), e.getValue())).toList());
+            s.sendSuccess(() -> Component.translatable("taczspray.unlock.show.batches", batches), false);
+        }
         return r.unlocked().size();
+    }
+
+    private static Component counted(Component what, long count) {
+        return Component.empty().append(what).append(" " + count);
     }
 
     /** What a player has unlocked, a line for each grade, rarest first; last how many are not on this server now. */
@@ -742,7 +754,7 @@ final class UnlockCommands {
         OddsView v = OddsView.of(entry.pool(), rules, prices.price(), prices.tenPrice(), entry.refunds(), mine, admin);
         CommandSourceStack s = c.getSource();
         String language = s.getEntity() instanceof ServerPlayer p ? p.getLanguage() : "en_us";
-        Component title = poolTitle(entry, language);
+        Component title = poolTitle(entry.pool().key(), language);
         s.sendSuccess(() -> Component.translatable("taczspray.unlock.odds.head", title, v.size()), false);
         for (int g = 5; g >= 1; g--) {
             int grade = g;
@@ -797,8 +809,7 @@ final class UnlockCommands {
     }
 
     /** A pool as players know it: a series' own name, or "plain cans". */
-    private static Component poolTitle(UnlockPools.Entry entry, String language) {
-        String key = entry.pool().key();
+    private static Component poolTitle(String key, String language) {
         if (key.startsWith("series.")) {
             Series series = FinishTables.series().get(key.substring(7));
             return Component.literal(series == null ? key.substring(7) : series.name(language));

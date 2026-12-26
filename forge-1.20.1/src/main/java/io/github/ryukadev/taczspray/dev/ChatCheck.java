@@ -1,5 +1,7 @@
 package io.github.ryukadev.taczspray.dev;
 
+import com.electronwill.nightconfig.core.file.FileWatcher;
+import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.client.ClientUnlocks;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.ChatScreen;
@@ -34,7 +36,7 @@ public final class ChatCheck extends Script {
     private static final String PIGMENT = "Quux";
     private static final List<String> LANGUAGES = List.of("zh_cn", "en_us", "de_de", "ru_ru", "pl_pl", "fr_fr",
             "pt_br", "ja_jp");
-    private static final Pattern RAW = Pattern.compile("taczspray\\.[a-z]|%(\\d+\\$)?s");
+    private static final Pattern RAW = Pattern.compile("taczspray\\.[a-z]|%(\\d+\\$)?s|\\{.*\\}");
     private static final List<String> OVER_HOTBAR = List.of("taczspray.message.gun_in_off_hand",
             "taczspray.message.bad_can", "taczspray.message.records_unavailable", "taczspray.message.removed");
     /** The draw log is read on another thread, and written there before. */
@@ -77,20 +79,24 @@ public final class ChatCheck extends Script {
         }
     }
 
+    /**
+     * Changed several times at once, as an editor may save, then a single {@code /reload}: what the file says last is
+     * what is in effect. The game's own watcher, which may or may not see such a change, is told to leave the file alone.
+     */
     private void rename() throws Exception {
-        SettingsEdit.set("unlock.names", "credits", "[\"*=" + CREDITS + "\"]");
-        SettingsEdit.set("unlock.names", "pigment", "[\"*=" + PIGMENT + "\"]");
-        boolean known = false;
-        for (int k = 0; k < 10 && !known; k++) {
-            ticks(40);
-            server(p -> {
-                p.server.getCommands().performPrefixedCommand(p.server.createCommandSourceStack(), "reload");
-                return null;
-            });
-            known = until(() -> ClientUnlocks.rules() != null
-                    && ClientUnlocks.rules().rules().creditsNames().containsValue(CREDITS)
-                    && ClientUnlocks.rules().rules().pigmentNames().containsValue(PIGMENT), 200);
+        FileWatcher.defaultInstance().removeWatch(FinishTables.folder().resolve("settings.toml"));
+        for (String name : List.of("Coins", "Tokens", CREDITS)) {
+            SettingsEdit.set("unlock.names", "credits", "[\"*=" + name + "\"]");
+            SettingsEdit.set("unlock.names", "pigment", "[\"*=" + (name.equals(CREDITS) ? PIGMENT : name) + "\"]");
         }
+        ticks(40);
+        server(p -> {
+            p.server.getCommands().performPrefixedCommand(p.server.createCommandSourceStack(), "reload");
+            return null;
+        });
+        boolean known = until(() -> ClientUnlocks.rules() != null
+                && ClientUnlocks.rules().rules().creditsNames().containsValue(CREDITS)
+                && ClientUnlocks.rules().rules().pigmentNames().containsValue(PIGMENT), 600);
         checks.check("the names given are taken up by /reload", known, known);
     }
 

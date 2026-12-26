@@ -306,23 +306,16 @@ public final class Settings {
      * @return false when it could not be written (logged)
      */
     public static boolean write(SettingsForm form) {
-        try {
-            boolean changed = put(DEFAULT_MODE, form.defaultMode().toWrite().map(Mode::key))
-                    | put(CRAFT_CANS, form.craftCans().toWrite())
-                    | put(WEAR_SHOW, form.wear().toWrite());
-            if (changed) {
-                SPEC.save();
-            }
-            return true;
-        } catch (RuntimeException e) {
-            TaczSpray.LOG.error("Could not write {}", FILE, e);
-            return false;
-        }
+        Map<ForgeConfigSpec.ConfigValue<?>, Object> out = new LinkedHashMap<>();
+        form.defaultMode().toWrite().ifPresent(m -> out.put(DEFAULT_MODE, m.key()));
+        form.craftCans().toWrite().ifPresent(on -> out.put(CRAFT_CANS, on));
+        form.wear().toWrite().ifPresent(on -> out.put(WEAR_SHOW, on));
+        return SettingsFile.write(FILE, SPEC, out);
     }
 
-    private static boolean put(ForgeConfigSpec.ConfigValue<Object> setting, java.util.Optional<?> value) {
-        value.ifPresent(setting::set);
-        return value.isPresent();
+    /** Takes up what the file says now, before the settings page shows it. */
+    public static void readAgain() {
+        SettingsFile.readAgain(FILE, SPEC);
     }
 
     /** The draw log's wrong values already logged (asked for at every command tree and completion: once is enough). */

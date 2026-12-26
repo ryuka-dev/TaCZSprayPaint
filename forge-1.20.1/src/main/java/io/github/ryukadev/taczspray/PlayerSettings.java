@@ -4,6 +4,8 @@ import io.github.ryukadev.taczspray.client.region.AheadGate.Prewarm;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * The player's own switches, {@code config/taczspray/client.toml}: only a game with a screen has the file (Forge
@@ -102,19 +104,16 @@ public final class PlayerSettings {
      * @return false when it could not be written (logged)
      */
     public static boolean write(SettingsForm form) {
-        try {
-            form.glass().toWrite().ifPresent(SEE_THROUGH_GLASS::set);
-            form.displayGuns().toWrite().ifPresent(PAINTED_DISPLAY_GUNS::set);
-            form.heldGuns().toWrite().ifPresent(PAINTED_HELD_GUNS::set);
-            if (form.glass().toWrite().isPresent() || form.displayGuns().toWrite().isPresent()
-                    || form.heldGuns().toWrite().isPresent()) {
-                SPEC.save();
-            }
-            return true;
-        } catch (RuntimeException e) {
-            TaczSpray.LOG.error("Could not write {}", FILE, e);
-            return false;
-        }
+        Map<ForgeConfigSpec.ConfigValue<?>, Object> out = new LinkedHashMap<>();
+        form.glass().toWrite().ifPresent(on -> out.put(SEE_THROUGH_GLASS, on));
+        form.displayGuns().toWrite().ifPresent(n -> out.put(PAINTED_DISPLAY_GUNS, n));
+        form.heldGuns().toWrite().ifPresent(n -> out.put(PAINTED_HELD_GUNS, n));
+        return SettingsFile.write(FILE, SPEC, out);
+    }
+
+    /** Takes up what the file says now, before the settings page shows it. */
+    public static void readAgain() {
+        SettingsFile.readAgain(FILE, SPEC);
     }
 
     /**

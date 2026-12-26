@@ -4,6 +4,7 @@ import com.electronwill.nightconfig.core.file.CommentedFileConfig;
 import com.electronwill.nightconfig.core.io.WritingMode;
 import net.minecraftforge.common.ForgeConfigSpec;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -11,9 +12,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** What the settings page writes, through the loader's own config on real files, opened as the loader opens them. */
@@ -27,11 +33,22 @@ class SettingsWriteTest {
                 .writingMode(WritingMode.REPLACE).build();
         config.load();
         spec.setConfig(config);
+        SettingsFile.keep(spec);
+        files.put(spec == Settings.SPEC ? Settings.FILE : PlayerSettings.FILE, config);
         return file;
+    }
+
+    private final Map<String, CommentedFileConfig> files = new HashMap<>();
+    private final Function<String, CommentedFileConfig> games = SettingsFile.loaded;
+
+    @BeforeEach
+    void ownFiles() {
+        SettingsFile.loaded = files::get;
     }
 
     @AfterEach
     void letGo() {
+        SettingsFile.loaded = games;
         Settings.SPEC.setConfig(null);
         PlayerSettings.SPEC.setConfig(null);
     }
@@ -86,5 +103,70 @@ class SettingsWriteTest {
         assertEquals(List.of("show = false", "default_mode = \"unlock\"", "craft_cans = true"),
                 changed(before, Files.readAllLines(settings)));
         assertEquals(Mode.UNLOCK, Settings.defaultMode());
+    }
+
+    private static void edit(Path file, String key, String value) throws IOException {
+        List<String> lines = Files.readAllLines(file);
+        assertEquals(1, lines.stream().filter(l -> l.strip().startsWith(key + " =")).count(), key);
+        Files.write(file, lines.stream().map(l -> l.strip().startsWith(key + " =")
+                ? l.substring(0, l.indexOf('=')) + "= " + value : l).toList());
+    }
+
+    /** Nothing tells the game of the edit here, as when its watcher passes over one. */
+    @Test
+    void anEditByHandIsTakenUpAndNotWrittenOver() throws IOException {
+        Path settings = open(Settings.SPEC, "settings.toml");
+        edit(settings, "price", "7");
+        assertEquals(100, Settings.unlockRules().price());
+        assertTrue(SettingsFile.readAgain(Settings.FILE, Settings.SPEC));
+        assertEquals(7, Settings.unlockRules().price());
+
+        SettingsForm form = form();
+        edit(settings, "price", "8");
+        form.wear().set(false);
+        form.craftCans().set(true);
+        List<String> before = Files.readAllLines(settings);
+        assertTrue(Settings.write(form));
+        assertEquals(List.of("show = false", "craft_cans = true"), changed(before, Files.readAllLines(settings)));
+        assertEquals(8, Settings.unlockRules().price());
+        assertFalse(Settings.wearShown());
+    }
+
+    /** ... and what was not asked for before stays too: old draw logs are cleaned up by it a day later. */
+    @Test
+    void aFileWithAMistakeChangesNothingAndIsLeftAlone() throws IOException {
+        Path settings = open(Settings.SPEC, "settings.toml");
+        edit(settings, "keep_days", "0");
+        edit(settings, "price", "7");
+        assertTrue(SettingsFile.readAgain(Settings.FILE, Settings.SPEC));
+
+        for (String text : List.of("[crafting]\nspray_can = false\n[odds\n", "")) {
+            Files.writeString(settings, text);
+            // the game's watcher reads it first, over what is loaded
+            if (text.isEmpty()) {
+                files.get(Settings.FILE).load();
+            } else {
+                assertThrows(RuntimeException.class, () -> files.get(Settings.FILE).load());
+            }
+            assertFalse(SettingsFile.readAgain(Settings.FILE, Settings.SPEC));
+            assertEquals(0, Settings.drawLogLimits().keepDays());
+            assertEquals(7, Settings.unlockRules().price());
+            SettingsForm form = form();
+            form.wear().set(false);
+            assertFalse(Settings.write(form));
+            assertEquals(text, Files.readString(settings));
+        }
+    }
+
+    @Test
+    void aFileThatIsGoneIsWrittenWhole() throws IOException {
+        Path settings = open(Settings.SPEC, "settings.toml");
+        List<String> before = Files.readAllLines(settings);
+        Files.delete(settings);
+        assertTrue(SettingsFile.readAgain(Settings.FILE, Settings.SPEC));
+        SettingsForm form = form();
+        form.craftCans().set(true);
+        assertTrue(Settings.write(form));
+        assertEquals(List.of("craft_cans = true"), changed(before, Files.readAllLines(settings)));
     }
 }
