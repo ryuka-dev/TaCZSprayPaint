@@ -378,6 +378,81 @@ class ScreenStateTest {
         assertEquals(List.of("draw plain 1 100"), server.asked);
     }
 
+    /** Enter pressed twice to leave the results of a draw: the second is this screen's, its focus still on the draw. */
+    @Test
+    void leavingTheResultsDoesNotDrawAgain() {
+        PlayServer server = PlayServer.rich(Fixture.read("07"));
+        ScreenState s = open(server);
+        click(s, "tab:draw");
+        s.cursor().focus(s.scene().node(DrawPage.ONE));
+        assertTrue(s.press(true, now));
+        s.ended(server.answer(), now);
+        s.returned(now += 4000);
+        assertFalse(s.press(true, now += 150));
+        assertFalse(click(s, DrawPage.TEN));
+        assertEquals(List.of("draw plain 1 100"), server.asked);
+        // the rest of the screen does not wait, and neither does it for long
+        assertTrue(click(s, "pool:series.metal"));
+        now += LATER;
+        assertTrue(click(s, DrawPage.ONE));
+        assertEquals(2, server.asked.size());
+    }
+
+    /** In a small window "use on" lies partly over the draw: the second click of a double one is this screen's. */
+    @Test
+    void puttingALookOnWithADoubleClickDoesNotDraw() {
+        Fixture f = Fixture.read("07");
+        PlayServer server = PlayServer.rich(f.as(f.facts.words(), 320, 240));
+        ScreenState s = open(server);
+        click(s, "tab:draw");
+        Node draw = s.scene().node(DrawPage.ONE);
+        ResultState result = ResultState.reveal(server, Widths.FONT, new Got("waves", 3, true, false, Got.Placed.NONE,
+                0, false), null, now);
+        Node put = result.scene().node(ResultScenes.PUT_ON);
+        float x = (Math.max(draw.x(), put.x()) + Math.min(draw.right(), put.right())) / 2;
+        float y = (Math.max(draw.y(), put.y()) + Math.min(draw.bottom(), put.bottom())) / 2;
+        assertTrue(draw.x() < x && x < draw.right() && put.x() < x && x < put.right(), "no longer one over the other");
+        assertTrue(draw.y() < y && y < draw.bottom() && put.y() < y && y < put.bottom(), "no longer one over the other");
+        now += LATER;
+        assertTrue(result.click(x, y, now));
+        assertTrue(result.closed());
+        s.returned(now);
+        List<String> asked = List.copyOf(server.asked);
+        assertFalse(s.click(x, y, now += 120));
+        assertEquals(asked, server.asked);
+        assertTrue(s.click(x, y, now += LATER));
+        assertEquals("draw plain 1 100", server.asked.get(server.asked.size() - 1));
+    }
+
+    /** The server's rules can come to nothing while it has yet to answer: the box has nothing to say, the answer does. */
+    @Test
+    void aBoxClosesWithoutRules() {
+        for (String box : List.of("trade", "unlock")) {
+            PlayServer server = PlayServer.rich(Fixture.read("01"));
+            Rules rules = server.rules;
+            ScreenState s = open(server);
+            if (box.equals("trade")) {
+                click(s, "tab:draw");
+                click(s, DrawPage.TRADE);
+            } else {
+                click(s, "look:" + lacked(server, 1));
+                click(s, "stage:unlock");
+            }
+            assertNotNull(s.ui().box(), box);
+            assertTrue(click(s, Dialogs.YES));
+            assertNotNull(s.ui().box(), box);
+            server.rules = null;
+            s.update(now);
+            assertNull(s.ui().box());
+            assertTrue(s.ui().asking());
+            server.rules = rules;
+            Asking.Result r = server.reply(UnlockWire.Status.LIMITED, "");
+            s.ended(r, now);
+            assertEquals(new Ui.Note.Told(Texts.NOTE_LIMITED, List.of()), s.ui().note());
+            assertNotNull(s.scene().node(Notes.NOTE));
+        }
+    }
+
     @Test
     void nothingIsAskedTwiceWhileTheFirstIsUnderWay() {
         PlayServer server = PlayServer.rich(Fixture.read("07"));
@@ -628,7 +703,7 @@ class ScreenStateTest {
                 for (int i = 0; i < 600; i++) {
                     s.update(now += 16);
                     s.point(300, 200, now);
-                    s.draw(op -> { });
+                    s.drawn();
                 }
                 assertEquals(laid, s.laidOut());
                 assertEquals(asked, s.explained());
@@ -653,6 +728,7 @@ class ScreenStateTest {
                 server.rules = Fixture.rules(UnlockRules.DEFAULT, List.of(new Series("one", Map.of("*", "One"),
                         Set.of("waves"), null, new Series.Prices(1, 2))));
             }
+            Rules rules = server.rules;
             ScreenState s = open(server);
             for (int i = 0; i < 4000; i++) {
                 now += r.nextInt(300);
@@ -682,10 +758,15 @@ class ScreenStateTest {
                         if (r.nextInt(20) == 0) {
                             server.record = server.record.withBalance(Wallet.CREDITS, 5000);
                         }
+                        if (r.nextInt(server.rules == null ? 2 : 10) == 0) {
+                            server.rules = server.rules == null ? rules : null;
+                            s.update(now);
+                        }
                     }
                     default -> {
                         if (server.asking()) {
-                            s.ended(r.nextInt(5) == 0 ? server.lose() : r.nextInt(5) == 0
+                            s.ended(server.rules == null ? server.reply(UnlockWire.Status.LIMITED, "")
+                                    : r.nextInt(5) == 0 ? server.lose() : r.nextInt(5) == 0
                                     ? server.reply(UnlockWire.Status.LIMITED, "") : server.answer(), now);
                         }
                         s.update(now);

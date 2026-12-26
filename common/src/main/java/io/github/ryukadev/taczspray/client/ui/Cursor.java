@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
 /**
  * Where a player is on a scene: how far it is scrolled, what has the focus and what the mouse is on, kept while the
@@ -26,6 +25,13 @@ final class Cursor {
     private boolean mouse;
     private double mouseX = Double.NaN;
     private double mouseY = Double.NaN;
+    /** What is drawn, and of what: most frames draw what the one before did. */
+    private List<Op> drawn = List.of();
+    @Nullable
+    private Scene drawnOf;
+    private int drawnAt;
+    @Nullable
+    private Node ringed;
 
     Cursor(Scene scene) {
         this.scene = scene;
@@ -180,17 +186,23 @@ final class Cursor {
 
     // --- drawing
 
-    void draw(Consumer<Op> out) {
-        scene.draw(scroll, out);
-        Node n = focused();
-        if (n != null && (keys || scene.focus() != null) && scene.seen(n, scroll)) {
-            scene.ring(n, scroll).forEach(out);
-        }
-    }
-
+    /** The operations in order, the line around what has the focus last; the same list while they are the same. */
     List<Op> drawn() {
-        List<Op> out = new ArrayList<>();
-        draw(out::add);
-        return out;
+        Node on = focused();
+        if (on != null && (!keys && scene.focus() == null || !scene.seen(on, scroll))) {
+            on = null;
+        }
+        if (scene != drawnOf || scroll != drawnAt || on != ringed) {
+            List<Op> out = new ArrayList<>();
+            scene.draw(scroll, out::add);
+            if (on != null) {
+                out.addAll(scene.ring(on, scroll));
+            }
+            drawn = List.copyOf(out);
+            drawnOf = scene;
+            drawnAt = scroll;
+            ringed = on;
+        }
+        return drawn;
     }
 }

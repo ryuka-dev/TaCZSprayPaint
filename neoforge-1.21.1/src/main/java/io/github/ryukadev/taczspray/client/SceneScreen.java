@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.client;
 
+import io.github.ryukadev.taczspray.client.ui.Layers;
 import io.github.ryukadev.taczspray.client.ui.Node;
 import io.github.ryukadev.taczspray.client.ui.Op;
 import io.github.ryukadev.taczspray.client.ui.Scene;
@@ -27,7 +28,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
 /**
  * A screen worked out as a {@link Scene}: draws it, and tells whoever plays it what the player does. What has the focus
@@ -42,8 +42,8 @@ public abstract class SceneScreen extends Screen implements ScenePainter.Parts {
     interface Play {
         Scene scene();
 
-        /** What is drawn now ({@link Scene#draw}, with the line around what has the focus). */
-        void draw(Consumer<Op> out);
+        /** What is drawn now, in order; the same list while that is the same. */
+        List<Op> drawn();
 
         @Nullable
         Node focused();
@@ -88,6 +88,7 @@ public abstract class SceneScreen extends Screen implements ScenePainter.Parts {
     private Map<String, AbstractWidget> widgets = Map.of();
     @Nullable
     private Scene shown;
+    private final Layers layers = new Layers(Minecraft.getInstance().font::width);
     private boolean following;
     /** Something was read out that the focus is not to talk over, until the player does something. */
     private boolean spoke;
@@ -205,7 +206,7 @@ public abstract class SceneScreen extends Screen implements ScenePainter.Parts {
         double y = mc.mouseHandler.ypos() * mc.getWindow().getGuiScaledHeight() / mc.getWindow().getScreenHeight();
         p.point(x, y, now());
         settle();
-        ScenePainter.paint(g, font, this, p::draw);
+        ScenePainter.paint(g, font, this, layers.of(p.drawn()));
         tip(g, p, x, y);
     }
 

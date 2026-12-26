@@ -419,7 +419,7 @@
   "taczspray.screen.ten.duplicate_nothing": "Duplicato",
   "taczspray.screen.ten.at": "%1$s di %2$s",
   "taczspray.screen.keep": "Mantieni la finitura attuale",
-  "taczspray.screen.keep.sure": "Ripremi per confermare",
+  "taczspray.screen.keep.sure": "Conferma: premere di nuovo",
   "taczspray.screen.keep.none": "Tutte e dieci le finiture verranno scartate",
   "taczspray.screen.tip.painted": "Verniciata. Le impostazioni avranno effetto una volta rimossa la vernice con lo sverniciatore",
   "taczspray.screen.tip.wait": "Caricamento",

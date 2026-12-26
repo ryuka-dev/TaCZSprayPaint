@@ -99,6 +99,11 @@ public final class PreviewedGun {
         return finish.isEmpty() || FinishTextures.instance().aheadOnStage(finish.get());
     }
 
+    /** Whether {@link #draw} need not measure it first. */
+    boolean measured() {
+        return GunModel.measured(mounted);
+    }
+
     /** Measures it ahead of drawing it, once for its kind and what is mounted on it: that takes as long as drawing it. */
     void prepare() {
         LookResolver.shownAs(gun, finish, () -> {
