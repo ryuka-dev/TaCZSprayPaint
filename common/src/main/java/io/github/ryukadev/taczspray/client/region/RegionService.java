@@ -781,24 +781,11 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                 return;
             }
         }
-        RegionGenerator.Bins bins = rekeyed(s.cache().get(key), key, in);
         // where TaCZ binds the textures: a function of the display, which the key covers, so the same for every region
         // of these files
         Textures textures = in.textures();
-        if (bins != null) {
-            try {
-                Models models = models(bins, en.target.cover(), textures);
-                countKept(key);
-                if (publish(en, e, key, models, null)) {
-                    s.events().found(en.region, key, bins, true);
-                }
-                return;
-            } catch (IOException | RuntimeException bad) {
-                // not what it says it is: dropped, and generated again
-                s.cache().drop(key);
-                s.events().warn("region " + en.region + ": the cached one does not read (" + bad.getMessage()
-                        + "); generating it again");
-            }
+        if (useKept(en, e, key, in, textures)) {
+            return;
         }
         // a region is asked for first: wherever one is kept, a refusal kept elsewhere does not hide it
         String refusal = s.cache().failed(key);
@@ -808,6 +795,42 @@ public final class RegionService implements RegionSource, RegionBake.Room {
         }
         in = null;   // the bytes are not kept while the region waits its turn: they are read again to generate it
         generateFor(en, key, e, textures);
+    }
+
+    /**
+     * Uses the region kept under that key; false when there is none, or none that is one. It may be kept in two places,
+     * and what one has wrong the other may have right: after one found wrong is dropped it is asked for once more.
+     */
+    private boolean useKept(Entry en, long e, String key, RegionFiles in, Textures textures) {
+        for (int turn = 0; turn < 2; turn++) {
+            try {
+                RegionGenerator.Bins bins = s.cache().get(key);
+                if (bins == null) {
+                    return false;
+                }
+                bins = rekeyed(bins, key, in);
+                if (bins == null) {
+                    continue;
+                }
+                Models models = models(bins, en.target.cover(), textures);
+                countKept(key);
+                if (publish(en, e, key, models, null)) {
+                    s.events().found(en.region, key, bins, true);
+                }
+                return true;
+            } catch (IOException | RuntimeException bad) {
+                // not what it says it is
+                s.cache().drop(key);
+                s.events().warn("region " + en.region + ": the cached one does not read (" + bad.getMessage()
+                        + "), and is not used");
+            } catch (OutOfMemoryError oom) {
+                // read again each time it is asked for, it would run out each time
+                s.cache().skip(key);
+                s.events().warn("region " + en.region + ": not enough memory to read the cached one; it is not read"
+                        + " again in this game");
+            }
+        }
+        return false;
     }
 
     /** A region kept under that key is used: counted by where it was kept. */
@@ -1464,7 +1487,8 @@ public final class RegionService implements RegionSource, RegionBake.Room {
     /**
      * A region read from the cache, with its layout keys worked out again from the files it was made from when it was
      * kept with keys of another version, and kept again so; null when there is none, or its keys cannot be worked out
-     * (it is dropped, and the region generated again, which says why).
+     * (it is dropped, and the region generated again, which says why). One that came with the pack is not kept: what
+     * it has wrong would pass for this machine's own work, and a file baked here would have it from there.
      */
     @Nullable
     private RegionGenerator.Bins rekeyed(@Nullable RegionGenerator.Bins bins, String key, RegionFiles in) {
@@ -1478,7 +1502,9 @@ public final class RegionService implements RegionSource, RegionBake.Room {
             s.cache().drop(key);
             return null;
         }
-        s.cache().put(key, keyed);
+        if (!s.cache().shipped(key)) {
+            s.cache().put(key, keyed);
+        }
         rekeyed.incrementAndGet();
         return keyed;
     }
@@ -1926,8 +1952,8 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                 }
             }
 
-            private boolean fits(SkinTexels t) {
-                return t.width == width && t.height == height;
+            private boolean fits(SkinTexels.Head t) {
+                return t.width() == width && t.height() == height;
             }
         }
 
@@ -1943,19 +1969,23 @@ public final class RegionService implements RegionSource, RegionBake.Room {
      * @throws IOException for texels that do not read, more of them than any region has, or ones of other textures
      */
     static Models models(RegionGenerator.Bins bins, GunSpec.Cover cover, Textures textures) throws IOException {
-        SkinTexels main = read(bins.main());
-        SkinTexels lod = bins.lod() == null ? null : read(bins.lod());
-        SkinTexels mags = bins.mags() == null ? null : read(bins.mags());
-        long texels = (long) main.count + (lod == null ? 0 : lod.count) + (mags == null ? 0 : mags.count);
+        // what each says of itself, before anything is made of any
+        SkinTexels.Head near = SkinTexels.head(bins.main());
+        SkinTexels.Head far = bins.lod() == null ? null : SkinTexels.head(bins.lod());
+        long texels = (long) near.count() + (far == null ? 0 : far.count())
+                + (bins.mags() == null ? 0 : SkinTexels.head(bins.mags()).count());
         if (texels > RegionLimits.REGION_PIXELS) {
             throw new IOException(texels + " texels, more than a region has");
         }
-        if (textures.nearSize() != null && !(textures.nearSize().fits(main)
-                && (lod == null || textures.farSize() != null && textures.farSize().fits(lod)))) {
-            throw new IOException("texels of a " + main.width + "x" + main.height + " texture"
-                    + (lod == null ? "" : " and a " + lod.width + "x" + lod.height + " far one") + ", for "
+        if (textures.nearSize() != null && !(textures.nearSize().fits(near)
+                && (far == null || textures.farSize() != null && textures.farSize().fits(far)))) {
+            throw new IOException("texels of a " + near.width() + "x" + near.height() + " texture"
+                    + (far == null ? "" : " and a " + far.width() + "x" + far.height() + " far one") + ", for "
                     + textures.nearSize() + " and " + textures.farSize());
         }
+        SkinTexels main = read(bins.main());
+        SkinTexels lod = bins.lod() == null ? null : read(bins.lod());
+        SkinTexels mags = bins.mags() == null ? null : read(bins.mags());
         SkinTexels painted = main;
         if (mags != null) {
             try {

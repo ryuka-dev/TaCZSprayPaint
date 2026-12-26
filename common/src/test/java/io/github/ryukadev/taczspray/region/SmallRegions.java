@@ -14,6 +14,19 @@ public final class SmallRegions {
     }
 
     /**
+     * A texel file as long as its head says, about that many bytes, whose texels are noise: kept as any, and no region
+     * once it is used.
+     */
+    public static byte[] noise(int bytes) {
+        int count = Math.max(0, bytes - 22) / 10;
+        byte[] b = new byte[22 + count * 10];
+        new java.util.Random(bytes).nextBytes(b);
+        java.nio.ByteBuffer.wrap(b).put(TexelsWriter.MAGIC).putShort((short) TexelsWriter.FORMAT).putShort((short) 4096)
+                .putShort((short) 4096).putShort((short) (1 << 8)).putFloat(1f).putShort((short) 0).putInt(count);
+        return b;
+    }
+
+    /**
      * A region of a few texels on a 16x8 texture (and 8x4 far texture), different for each name.
      *
      * @param mags with longer magazines' texels, which the client joins on

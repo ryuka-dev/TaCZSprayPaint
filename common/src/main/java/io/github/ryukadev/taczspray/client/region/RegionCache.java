@@ -27,12 +27,14 @@ import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
 import java.util.regex.Pattern;
@@ -63,6 +65,12 @@ public final class RegionCache implements RegionStore {
     /** As large a texel file as the generator can write: the most faces a file holds and {@link RegionLimits#TEXELS}. */
     static final int MAX_PART = SkinTexels.HEAD + 65535 * SkinTexels.FACE_BYTES
             + RegionLimits.TEXELS * SkinTexels.TEXEL_BYTES;
+    /**
+     * As long as a kept region may be: the most faces in each of its three files, the texels of all three together, and
+     * what packing them adds where nothing gets smaller.
+     */
+    static final int MAX_KEPT = 3 * (SkinTexels.HEAD + 65535 * SkinTexels.FACE_BYTES)
+            + RegionLimits.REGION_PIXELS * SkinTexels.TEXEL_BYTES + (64 << 10);
     /** How much of a region is packed at a time: about a millisecond's worth (1.6 MB takes some 28 ms). */
     private static final int PIECE = 64 << 10;
     /** The layout keys, of whatever version, at the end of a region: this version's take about 140 bytes. */
@@ -90,6 +98,8 @@ public final class RegionCache implements RegionStore {
     private final AtomicLong size = new AtomicLong();
     /** Opened (the directory made and looked through) on first use, on the thread that uses it. */
     private boolean opened;
+    /** What memory ran out over as it was read ({@link #skip}). */
+    private final Set<String> skipped = ConcurrentHashMap.newKeySet();
     /** The directory cannot be used: nothing is kept, everything is worked out again. */
     private volatile boolean unusable;
 
@@ -176,12 +186,12 @@ public final class RegionCache implements RegionStore {
     @Nullable
     public RegionGenerator.Bins get(String key) {
         Path f = file(key, REGION);
-        if (!usable()) {
+        if (!usable() || skipped.contains(key)) {
             return null;
         }
         byte[] raw;
         try {
-            if (!Files.isRegularFile(f) || Files.size(f) > 3L * MAX_PART) {
+            if (!Files.isRegularFile(f) || Files.size(f) > MAX_KEPT) {
                 return null;
             }
             raw = Files.readAllBytes(f);
@@ -223,7 +233,7 @@ public final class RegionCache implements RegionStore {
             return -1;
         }
         try {
-            if (Files.isRegularFile(f)) {
+            if (Files.isRegularFile(f) && !skipped.contains(key)) {
                 long now = System.currentTimeMillis();
                 if (now - modified(f) > USED_AGAIN_MS) {
                     Files.setLastModifiedTime(f, FileTime.fromMillis(now));
@@ -247,6 +257,7 @@ public final class RegionCache implements RegionStore {
         if (!write(f, data)) {
             return false;
         }
+        skipped.remove(key);
         size.addAndGet(data.length - before);
         trim();
         return true;
@@ -318,6 +329,11 @@ public final class RegionCache implements RegionStore {
                 size.addAndGet(-before);
             }
         }
+    }
+
+    @Override
+    public void skip(String key) {
+        skipped.add(key);
     }
 
     /**
@@ -502,17 +518,28 @@ public final class RegionCache implements RegionStore {
         try (DataInputStream body = new DataInputStream(new InflaterInputStream(
                 new java.io.ByteArrayInputStream(raw, headLength, raw.length - headLength)))) {
             byte[][] parts = new byte[3][];
+            long texels = 0;
             for (int i = 0; i < 3; i++) {
                 int n = body.readInt();
                 if (n < -1 || n > MAX_PART || (n == -1 && i == 0)) {
                     return null;
                 }
-                if (n >= 0) {
-                    parts[i] = body.readNBytes(n);
-                    if (parts[i].length != n) {
+                if (n < 0) {
+                    continue;
+                }
+                // what it says it has, before there is room made for it: as long as that says, and all three together
+                // no more than one region. One shorter than a head is none, and whoever uses it is told so
+                byte[] head = new byte[Math.min(n, SkinTexels.HEAD)];
+                body.readFully(head);
+                if (n >= SkinTexels.HEAD) {
+                    SkinTexels.Head says = SkinTexels.head(head);
+                    texels += says.count();
+                    if (says.bytes() != n || texels > RegionLimits.REGION_PIXELS) {
                         return null;
                     }
                 }
+                parts[i] = Arrays.copyOf(head, n);
+                body.readFully(parts[i], head.length, n - head.length);
             }
             if (body.readInt() != LayoutKey.VERSION) {
                 // keys of another version: the region stands, its keys are worked out again before it is used. Read to

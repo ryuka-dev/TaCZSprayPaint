@@ -63,8 +63,6 @@ public final class BakedRegions {
     static final int REFUSAL = 2;
     static final int MAX_ENTRIES = 16384;
     static final long MAX_BYTES = 1L << 30;
-    /** As long as a kept region's three files of texels may be before they are deflated. */
-    static final int MAX_REGION = 3 * RegionCache.MAX_PART;
     static final int MAX_TEXT = 256;
     /** A name's length is one byte: a display's id takes up to 193 and what is painted of it six more. */
     static final int MAX_NAME = 255;
@@ -78,9 +76,11 @@ public final class BakedRegions {
      * @param entries how many regions and refusals it has
      * @param bytes   its length
      * @param bad     how many of them did not read, and are not used
+     * @param refused how many of its refusals were taken for an answer: guns the player sees no finish on for its sake
      * @param unused  why the file is not used; null when it is, or when there is none
      */
-    public record State(@Nullable String about, int entries, long bytes, int bad, @Nullable String unused) {
+    public record State(@Nullable String about, int entries, long bytes, int bad, int refused,
+                        @Nullable String unused) {
     }
 
     /** One entry's place. */
@@ -108,6 +108,8 @@ public final class BakedRegions {
     private volatile String unused;
     /** The entries found not to be what they say, by key: not used again while the game runs. */
     private final Set<String> bad = ConcurrentHashMap.newKeySet();
+    /** The refusals given ({@link #failed}), by key. */
+    private final Set<String> refused = ConcurrentHashMap.newKeySet();
 
     /**
      * Reads nothing yet.
@@ -155,6 +157,20 @@ public final class BakedRegions {
     /** The refusal the file has under {@code key}, made under these limits; null for none. */
     @Nullable
     public String failed(String key) {
+        String why = refusal(key);
+        if (why != null) {
+            refused.add(key);
+        }
+        return why;
+    }
+
+    /** Whether {@link #failed} has one to give. */
+    boolean refuses(String key) {
+        return refusal(key) != null;
+    }
+
+    @Nullable
+    private String refusal(String key) {
         Index ix = opened();
         Slot slot = slot(ix, key);
         if (slot == null || !slot.refusal()) {
@@ -172,10 +188,19 @@ public final class BakedRegions {
 
     /** The entry under {@code key} is not what it says: it is not used again while the game runs. */
     void ignore(String key) {
+        ignore(key, "does not read");
+    }
+
+    /** Memory ran out over the entry under {@code key}: it is not used again while the game runs either. */
+    void skip(String key) {
+        ignore(key, "takes more memory than there is to read it");
+    }
+
+    private void ignore(String key, String why) {
         Index ix = opened();
         Slot slot = ix == null ? null : ix.slots().get(key);
         if (slot != null && bad.add(key) && bad.size() <= TOLD) {
-            said.accept(file.getFileName() + ": " + slot.name() + " does not read, and is not used"
+            said.accept(file.getFileName() + ": " + slot.name() + " " + why + ", and is not used"
                     + (bad.size() == TOLD ? "; others that do not are not told of" : ""));
         }
     }
@@ -183,8 +208,8 @@ public final class BakedRegions {
     /** What the file is, as far as it was looked at: reads nothing. */
     public State state() {
         Index ix = index;
-        return ix == null ? new State(null, 0, 0, 0, unused)
-                : new State(ix.about(), ix.slots().size(), ix.size(), bad.size(), null);
+        return ix == null ? new State(null, 0, 0, 0, 0, unused)
+                : new State(ix.about(), ix.slots().size(), ix.size(), bad.size(), refused.size(), null);
     }
 
     /** What the file's entries are of, by their keys; none when it is not used. */
@@ -302,7 +327,7 @@ public final class BakedRegions {
                     throw new IOException("an entry is of kind " + kind);
                 }
                 int length = in.readInt();
-                if (length < 1 || length > (kind == REGION ? MAX_REGION : RegionCache.MAX_REFUSAL)) {
+                if (length < 1 || length > (kind == REGION ? RegionCache.MAX_KEPT : RegionCache.MAX_REFUSAL)) {
                     throw new IOException("an entry says it has " + length + " bytes");
                 }
                 String name = text(in, in.readUnsignedByte(), MAX_NAME);

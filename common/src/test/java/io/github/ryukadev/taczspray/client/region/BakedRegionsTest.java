@@ -5,6 +5,7 @@ import io.github.ryukadev.taczspray.region.LayoutKey;
 import io.github.ryukadev.taczspray.region.PackGun;
 import io.github.ryukadev.taczspray.region.RegionGenerator;
 import io.github.ryukadev.taczspray.region.ShellGuess;
+import io.github.ryukadev.taczspray.region.SmallRegions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -83,7 +84,7 @@ class BakedRegionsTest {
         assertNull(baked.failed(LAST), "made under other limits: asked again, and nothing wrong with the file");
         assertNull(baked.get("a".repeat(64)));
         assertEquals("pack:m4_display shell", baked.slots().get(LAST).name());
-        assertEquals(new BakedRegions.State(ABOUT, 2, SAMPLE.length, 0, null), baked.state());
+        assertEquals(new BakedRegions.State(ABOUT, 2, SAMPLE.length, 0, 0, null), baked.state());
         assertEquals(List.of(), said);
     }
 
@@ -109,7 +110,7 @@ class BakedRegionsTest {
     /** As the mod writes and reads them: regions and refusals of its own. */
     @Test
     void whatIsWrittenIsReadBack() throws IOException {
-        RegionGenerator.Bins bins = new RegionGenerator.Bins(new byte[5000], new byte[]{7}, null,
+        RegionGenerator.Bins bins = new RegionGenerator.Bins(SmallRegions.noise(5000), new byte[]{7}, null,
                 new LayoutKey.Keys("d".repeat(64), "9".repeat(64)));
         Map<String, byte[]> bodies = new TreeMap<>(Map.of(KEY, RegionCache.encode(KEY, bins),
                 LAST, RegionCache.refused("no model\nat all")));
@@ -140,7 +141,7 @@ class BakedRegionsTest {
         BakedRegions baked = new BakedRegions(file(), VERSIONS, said::add);
         assertNull(baked.get(KEY));
         assertNull(baked.failed(KEY));
-        assertEquals(new BakedRegions.State(null, 0, 0, 0, null), baked.state());
+        assertEquals(new BakedRegions.State(null, 0, 0, 0, 0, null), baked.state());
         assertEquals(List.of(), said);
     }
 
@@ -219,7 +220,7 @@ class BakedRegionsTest {
         assertUnused(signed(1, VERSIONS, ABOUT, 2, List.of(one, two), 14), "come to");
         assertUnused(signed(1, VERSIONS, ABOUT, 2, List.of(one, two), 16), "come to");
         // with as many bytes after the head as it says where there can be, so that they come to the file's end
-        for (int length : new int[]{0, -1, Integer.MIN_VALUE, BakedRegions.MAX_REGION + 1, Integer.MAX_VALUE}) {
+        for (int length : new int[]{0, -1, Integer.MIN_VALUE, RegionCache.MAX_KEPT + 1, Integer.MAX_VALUE}) {
             assertUnused(signed(1, VERSIONS, ABOUT, 1, List.of(new Head(key(1), 1, length, "")), 0),
                     "an entry says it has " + length + " bytes");
         }
@@ -227,7 +228,7 @@ class BakedRegionsTest {
         // lengths each within its bound that come to 2^32 more than there is: right to an int, which holds none of that
         List<Head> many = new ArrayList<>();
         for (long left = (1L << 32) + 10; left > 0; left -= many.get(many.size() - 1).length()) {
-            many.add(new Head(key(many.size() + 1), 1, (int) Math.min(left, BakedRegions.MAX_REGION), ""));
+            many.add(new Head(key(many.size() + 1), 1, (int) Math.min(left, RegionCache.MAX_KEPT), ""));
         }
         assertTrue(many.size() < 128, "its keys rise");
         assertUnused(signed(1, VERSIONS, ABOUT, many.size(), many, 10), "come to");
