@@ -21,41 +21,17 @@ import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Future;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 
 /**
  * A gun drawn in a screen as an item frame shows it: the 3D model, with its finish (the finish is on the stack's tag,
  * and the gun's texture is swapped wherever TaCZ draws it), fitted to a box and turning a little. TaCZ's item frame
  * pose keeps each gun's real size and does not centre it, so each gun's model is measured once and then scaled and
  * centred to fit. The corners it draws are caught where it is drawn, on the render thread; what they come to is worked
- * out on a thread of its own ({@link #WORK}), and the gun is not drawn before that is known: a few frames.
+ * out on a thread of its own ({@link GunExtents}), and the gun is not drawn before that is known: a few frames.
  */
 final class GunModel {
     /** By the gun's id; on a stage by {@link #mounted}, which is always longer. */
-    private static final Map<String, Measured> MEASURED = new HashMap<>();
-    private static final int MOST_MEASURED = 512;
-    /** A model that drew nothing may only not have been loaded yet: it is measured again after this. */
-    private static final long AGAIN_MS = 1000;
-    /** Works out how large the guns are, one after the other; its thread ends when there was nothing to do for a while. */
-    private static final ThreadPoolExecutor WORK = new ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS,
-            new LinkedBlockingQueue<>(), work -> {
-        Thread t = new Thread(work, "taczspray-extents");
-        t.setDaemon(true);
-        return t;
-    });
-
-    static {
-        WORK.allowCoreThreadTimeOut(true);
-    }
-
+    private static final GunExtents EXTENTS = new GunExtents();
     /** How far a gun is tipped towards the player, in degrees: a little of its top is seen. */
     private static final float TIP = 12;
     /** How a gun on a stage is turned through its swing: as far as it goes to either side, and between. */
@@ -76,17 +52,9 @@ final class GunModel {
     private GunModel() {
     }
 
-    /**
-     * A gun measured, or being measured.
-     *
-     * @param extent empty for a gun of no size
-     */
-    private record Measured(Future<Optional<GunExtent>> extent, long since) {
-    }
-
     /** Forgets the measured guns, and what is still being worked out (a resource reload may change the models). */
     static void forget() {
-        MEASURED.clear();
+        EXTENTS.forget();
     }
 
     /**
@@ -133,7 +101,7 @@ final class GunModel {
         if (!measured(key)) {
             return true;
         }
-        GunExtent b = extent(key);
+        GunExtent b = EXTENTS.of(key);
         if (b == null) {
             return false;
         }
@@ -220,25 +188,7 @@ final class GunModel {
      * @param key the gun's id, or for {@link #drawNear} its {@link #mounted}; null for a gun that is none of TaCZ's
      */
     static boolean measured(@Nullable String key) {
-        if (key == null) {
-            return true;
-        }
-        Measured m = MEASURED.get(key);
-        return m != null && m.extent().isDone();
-    }
-
-    /** What {@link #measured} says is known. */
-    @Nullable
-    private static GunExtent extent(String key) {
-        try {
-            return MEASURED.get(key).extent().get().orElse(null);
-        } catch (ExecutionException e) {
-            TaczSpray.LOG.warn("Could not tell how large the gun {} is", key, e);
-            MEASURED.put(key, new Measured(CompletableFuture.completedFuture(Optional.empty()), Util.getMillis()));
-            return null;
-        } catch (InterruptedException e) {
-            throw new AssertionError("it is done", e);
-        }
+        return key == null || EXTENTS.known(key);
     }
 
     /** Measures something made up, so that measuring the first gun has no classes to load. On any thread. */
@@ -291,9 +241,7 @@ final class GunModel {
      * @return whether that was done now
      */
     private static boolean measure(ItemStack gun, String key) {
-        Measured known = MEASURED.get(key);
-        if (known != null && (!known.extent().isDone() || extent(key) != null
-                || Util.getMillis() - known.since() < AGAIN_MS)) {
+        if (!EXTENTS.due(key, Util.getMillis())) {
             return false;
         }
         Caught caught = new Caught();
@@ -313,13 +261,9 @@ final class GunModel {
             RenderSystem.restoreProjectionMatrix();
         }
         TaczSpray.LOG.debug("Gun model {} measured for screens: {} vertices", key, caught.corners.count());
-        if (MEASURED.size() >= MOST_MEASURED) {
-            MEASURED.clear();
-        }
         GunExtent.Corners corners = caught.corners;
         boolean stage = near;
-        MEASURED.put(key, new Measured(WORK.submit(() -> Optional.ofNullable(stage ? corners.extent(TIP, SWING)
-                : corners.extent())), Util.getMillis()));
+        EXTENTS.measure(key, () -> stage ? corners.extent(TIP, SWING) : corners.extent(), Util.getMillis());
         return true;
     }
 
