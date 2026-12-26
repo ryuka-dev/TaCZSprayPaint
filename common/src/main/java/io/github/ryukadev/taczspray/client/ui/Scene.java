@@ -166,7 +166,10 @@ public record Scene(int width, int height, List<Op> under, @Nullable Scroll scro
         if (n.role() == Node.Role.BUTTON) {
             return List.of(new Op.Frame(n.x() - 1, y - 1, n.x() + n.w() + 1, y + n.h() + 1, white));
         }
-        return List.of(new Op.Frame(n.x() + 1, y + 1, n.x() + n.w() - 1, y + n.h() - 1, white),
-                new Op.Frame(n.x() + 2, y + 2, n.x() + n.w() - 2, y + n.h() - 2, Tone.BLACK));
+        List<Op> ring = new ArrayList<>(List.of(
+                new Op.Frame(n.x() + 1, y + 1, n.x() + n.w() - 1, y + n.h() - 1, white),
+                new Op.Frame(n.x() + 2, y + 2, n.x() + n.w() - 2, y + n.h() - 2, Tone.BLACK)));
+        n.over().forEach(op -> ring.add(n.moving() && at != 0 ? op.down(-at) : op));
+        return ring;
     }
 }

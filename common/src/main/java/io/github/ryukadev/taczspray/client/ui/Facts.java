@@ -7,9 +7,11 @@ import io.github.ryukadev.taczspray.UnlockWire;
 import io.github.ryukadev.taczspray.Wallet;
 
 import javax.annotation.Nullable;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -86,6 +88,11 @@ public record Facts(String language, int reloads, int width, int height, UUID pl
 
     boolean has(String look) {
         return mine != null && mine.unlocked().contains(look);
+    }
+
+    /** The looks the player has, for a page that asks of hundreds: {@link #has} goes through all of them each time. */
+    Set<String> unlocked() {
+        return mine == null ? Set.of() : new HashSet<>(mine.unlocked());
     }
 
     long credits() {

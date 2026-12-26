@@ -145,16 +145,20 @@ final class GunsPage {
         List<Op.Run> who = follow.isEmpty() ? List.of() : List.of(Pen.run(" · " + follow, Tone.HINT));
         List<Op.Run> why = idle == null ? List.of() : List.of(Pen.run(" · ", Tone.HINT),
                 Pen.run(pen.say(Texts.skipShort(idle.skipped()), pen.look(idle.choice().look())), Tone.WARN));
-        pen.text(line(room, what, who, why), from, y + 12);
+        List<Op.Run> line = line(room, what, who, why);
+        pen.text(line, from, y + 12);
 
         String key = (carried ? CARRIED : GUN) + gun;
         Pen.Making node = pen.node(key, Node.Group.RIGHT, Node.Role.CELL, x, y, right - x, ROW)
-                .says(name, what.text(), follow, String.join(" ", reasons))
-                .tip(name, Tone.WHITE).tip(List.of(what));
-        if (!follow.isEmpty()) {
-            node.tip(follow, Tone.HINT);
+                .says(name, what.text(), follow, String.join(" ", reasons));
+        // only where the row does not say it all: it would lie on the next one
+        if (!cut.equals(name) || !reasons.isEmpty() || !line.contains(what) || !line.containsAll(who)) {
+            node.tip(name, Tone.WHITE).tip(List.of(what));
+            if (!follow.isEmpty()) {
+                node.tip(follow, Tone.HINT);
+            }
+            reasons.forEach(r -> node.tip(r, Tone.WARN));
         }
-        reasons.forEach(r -> node.tip(r, Tone.WARN));
         node.picked(gun.equals(ui.gun())).add(Act.of(Act.Kind.GUN, gun));
     }
 

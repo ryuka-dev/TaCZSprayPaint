@@ -103,8 +103,8 @@ final class Dialogs {
                 pen.say(Texts.BUY_FINAL));
         String why = ui.asking() ? pen.say(Texts.WAITING) : price > pigment
                 ? pen.say(Texts.SHORT_PIGMENT, pen.amount(price - pigment), name) : null;
-        yes = Amounts.first(pen, (beside ? Math.floorDiv(inner - 6, 2) : inner) - 8, yes,
-                pen.say(Texts.PRICE_SHORT, pen.amount(price), name), pen.amount(price));
+        yes = Amounts.button(pen, beside ? Math.floorDiv(inner - 6, 2) : inner, (n, of) -> pen.say(Texts.PRICE, n, of),
+                price, name);
         if (beside) {
             int half = Math.floorDiv(inner - 6, 2);
             button(YES, yes, bx + 10, y, half, why, Act.of(Act.Kind.YES));

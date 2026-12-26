@@ -90,6 +90,22 @@ class WrapTest {
         assertEquals(List.of("« Vagues »", "est"), wrap.wrap("« Vagues » est", Widths.FONT.width("« Vagues » e")));
     }
 
+    /** No line begins with a middle dot, and a count is not taken apart; a slash between names is between words. */
+    @Test
+    void aDotStaysWithWhatItFollowsAndACountIsWhole() {
+        String s = "Unlocked \u00B7 1000 Paint \u00B7 12 / 403 fit this gun";
+        int widest = Widths.FONT.width("Unlocked \u00B7");
+        for (int w = widest; w < 300; w++) {
+            List<String> lines = wrap.wrap(s, w);
+            assertEquals(s, String.join(" ", lines), "at " + w);
+            for (String l : lines) {
+                assertFalse(l.startsWith("\u00B7") || l.startsWith("/") || l.endsWith("/"), l + " at " + w);
+                assertTrue(Widths.FONT.width(l) <= w, l + " at " + w);
+            }
+        }
+        assertEquals(List.of("12 /", "Waves"), wrap.wrap("12 / Waves", Widths.FONT.width("12 / W")));
+    }
+
     @Test
     void aLongLatinWordIsHyphenated() {
         List<String> lines = wrap.wrap("Golddurchzogener Marmor", 74);

@@ -347,9 +347,8 @@ final class LeftColumn {
                 } else if (ui.asking()) {
                     why = pen.say(Texts.WAITING);
                 }
-                out.add(new Wide(Amounts.first(pen, room - 8, pen.say(Texts.PRICE, pen.amount(price), name),
-                        pen.say(Texts.PRICE_SHORT, pen.amount(price), name), pen.amount(price)), "stage:unlock",
-                        why.isEmpty(), why, Act.of(Act.Kind.ASK_LOOK, wanted)));
+                out.add(new Wide(Amounts.button(pen, room, (n, of) -> pen.say(Texts.PRICE, n, of), price, name),
+                        "stage:unlock", why.isEmpty(), why, Act.of(Act.Kind.ASK_LOOK, wanted)));
             }
             case DRAW -> {
                 out.add(new Sentence(pen.wrap.wrap(pen.say(Texts.DRAW_ONLY), room), Tone.SUB));

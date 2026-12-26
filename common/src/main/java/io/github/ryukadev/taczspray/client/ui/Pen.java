@@ -121,6 +121,7 @@ final class Pen {
         private final boolean moving;
         private final List<List<Op.Run>> tip = new ArrayList<>();
         private final List<String> speech = new ArrayList<>();
+        private List<Op> over = List.of();
         private String why = "";
         private boolean enabled = true;
         private boolean spends;
@@ -177,14 +178,23 @@ final class Pen {
             return this;
         }
 
+        Making over(List<Op> drawn) {
+            over = drawn;
+            return this;
+        }
+
         void add(Act act) {
             pen.nodes.add(new Node(key, group, role, x, y, w, h, moving, enabled && act != Act.READ, spends, picked,
-                    String.join(pen.words.say(Texts.AND), speech), why, tip, act));
+                    String.join(pen.words.say(Texts.AND), speech), why, tip, act, over));
         }
     }
 
     /** How wide the lines beside the mouse are at most. */
     static final int TIP = 220;
+
+    void add(List<Op> drawn) {
+        to.addAll(drawn);
+    }
 
     // --- texts
 
@@ -299,10 +309,13 @@ final class Pen {
 
     /** Dark letters on a coloured ground. @return where it ends */
     float plate(String s, float x, float y, int rgb) {
-        int w = plate(s);
-        fill(x, y, x + w, y + 11, Tone.solid(rgb));
-        text(List.of(run(s, Tone.INK)), x + 3, y + 2, 1, false);
-        return x + w;
+        add(plated(s, x, y, rgb));
+        return x + plate(s);
+    }
+
+    List<Op> plated(String s, float x, float y, int rgb) {
+        return List.of(new Op.Fill(x, y, x + plate(s), y + 11, Tone.solid(rgb)),
+                new Op.Text(List.of(run(s, Tone.INK)), x + 3, y + 2, 1, false));
     }
 
     /** A look's cell: its pattern, its grade's colour along the bottom, a thick white border when picked. */
