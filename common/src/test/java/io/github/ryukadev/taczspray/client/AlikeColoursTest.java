@@ -57,6 +57,24 @@ class AlikeColoursTest {
         assertTrue(swept > 5, "both ways were taken");
     }
 
+    /** Colours that differ in one channel alone, or in all alike, do not all come to the same few slots. */
+    @Test
+    void shadesOfOnePaintAreSpreadOverTheSlots() {
+        for (int step : new int[]{0x010000, 0x000100, 0x000001, 0x010101, 0x010100, 0x000101}) {
+            for (int slots = 128; slots <= 1 << 14; slots *= 2) {
+                int colours = Math.min(256, slots / 2);   // as full as the table gets
+                java.util.Set<Integer> first = new java.util.HashSet<>();
+                for (int i = 0; i < colours; i++) {
+                    int at = AlikeColours.first(i * step, slots);
+                    assertTrue(at >= 0 && at < slots, at + " of " + slots);
+                    first.add(at);
+                }
+                assertTrue(first.size() * 2 > colours, first.size() + " slots of " + slots + " for " + colours
+                        + " colours " + Integer.toHexString(step) + " apart");
+            }
+        }
+    }
+
     /** What it says it takes is by the colours there are and not by their square, and by the different ones alone. */
     @Test
     void whatItTakesGrowsWithTheDifferentColours() {

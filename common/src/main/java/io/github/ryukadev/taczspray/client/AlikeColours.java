@@ -146,8 +146,16 @@ final class AlikeColours {
         return sum;
     }
 
+    /**
+     * Where a colour is looked for first among so many slots, a power of two: by the high bits of the product, which
+     * all of the colour's go into. Its red is in none of the low sixteen.
+     */
+    static int first(int c, int slots) {
+        return c * 0x9E3779B1 >>> Integer.numberOfLeadingZeros(slots) + 1;
+    }
+
     private int slot(int c) {
-        int at = (c * 0x9E3779B1) >>> 7 & slots.length - 1;
+        int at = first(c, slots.length);
         while (slots[at] != 0 && rgb[slots[at] - 1] != c) {
             at = at + 1 & slots.length - 1;
         }
