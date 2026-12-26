@@ -46,10 +46,9 @@ import java.util.Set;
  * </ul>
  * With no limit on the frames a second, or what a frame costs would be hidden. Not part of the mod's behaviour.
  *
- * <p>TaCZ builds a gun's model the first time it is carried or drawn, on a thread of its own, which for ten at once takes
- * gigabytes and has the collector stop the game. To tell its share from the screens', {@code <name>} {@code
- * alone} does only this: the guns of the hand-painted finishes carried for the first time, with no screen open and
- * nothing painted; then the ten draws that show those guns, their models built by then.
+ * <p>TaCZ builds a gun's models the first time it is carried or drawn, on a thread of its own. To tell its share from
+ * the screens', {@code <name>} {@code alone} does only this: the guns of the hand-painted finishes carried for the first
+ * time, with no screen open and nothing painted; then the ten draws that show those guns, their models built by then.
  */
 public final class FramesCheck extends ScreenScript {
     public static final String PROPERTY = "taczspray.dev.screenFrames";
@@ -137,6 +136,10 @@ public final class FramesCheck extends ScreenScript {
                 mc.options.framerateLimit().set(260);
                 mc.options.enableVsync().set(false);
             });
+            if (System.getProperty(PROPERTY).equals(ALONE)) {
+                alone();
+                return;
+            }
             Approved.Server pictures = approved();
             Approved first = pictures.picture("01");
             var uuid = on(() -> mc.player.getUUID());
@@ -151,10 +154,6 @@ public final class FramesCheck extends ScreenScript {
             });
             long inLine = on(() -> Meter.RENDER.count(Meter.Seg.READ_IN_LINE));
 
-            if (System.getProperty(PROPERTY).equals(ALONE)) {
-                alone();
-                return;
-            }
             stretch("the screen opened for the first time", FIRST, () -> act(() -> keys.press(GLFW.GLFW_KEY_U)));
             act(this::shown);
             stretch("the guns for the first time", FIRST, this::turn);
@@ -327,9 +326,10 @@ public final class FramesCheck extends ScreenScript {
     }
 
     /**
-     * The server's reload, which only this check needs, has TaCZ build the models of every gun carried anew: some
-     * gigabytes in a few seconds. Waits until that is done and the collector has been over what it left twice, or the
-     * stretch that comes next would be charged with the copying.
+     * The server's reload, which only this check needs, has TaCZ make the models other mods may take of its own packs'
+     * guns, and those of the guns carried, anew: some gigabytes in a few seconds. Waits a time well past that, then until
+     * the collector has been over what it left twice, or the stretch that comes next would be charged with the copying.
+     * The guns drawn in it that are not carried have the models TaCZ draws them by still to be built.
      */
     private void reloaded() throws Exception {
         ticks(100);
@@ -339,8 +339,11 @@ public final class FramesCheck extends ScreenScript {
         }
     }
 
+    /** Of the young generation, where a collector tells them apart: those copy what is new, a mark's pauses do not. */
     private static long collections() {
-        return ManagementFactory.getGarbageCollectorMXBeans().stream().mapToLong(g -> g.getCollectionCount()).sum();
+        var all = ManagementFactory.getGarbageCollectorMXBeans();
+        var young = all.stream().filter(g -> g.getName().contains("Young")).toList();
+        return (young.isEmpty() ? all : young).stream().mapToLong(g -> g.getCollectionCount()).sum();
     }
 
     private void result(String what, String pool, boolean ten) throws Exception {

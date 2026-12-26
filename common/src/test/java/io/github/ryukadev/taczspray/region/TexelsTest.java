@@ -108,7 +108,7 @@ class TexelsTest {
                     int place = r.nextInt(w * h);
                     if (one.find(place) < 0) {
                         int at = one.add(place);
-                        one.set(at, r.nextInt(5), r.nextInt(-1, 5), r.nextBoolean(), r.nextBoolean(),
+                        one.set(at, r.nextInt(3), r.nextInt(-1, 3), r.nextBoolean(), r.nextBoolean(),
                                 new double[]{r.nextDouble(), 0, 1});
                         one.exposure(at, r.nextDouble());
                     }
@@ -119,7 +119,7 @@ class TexelsTest {
                 all.join(one, RegionWork.unpaused());
             }
             same(map, all);
-            // the faces named, each once, and no other
+            // the faces named (never the last two of a level), each once, and no other
             Set<Face> named = Collections.newSetFromMap(new IdentityHashMap<>());
             for (PaintRegion.Texel t : map.values()) {
                 named.add(t.face());
