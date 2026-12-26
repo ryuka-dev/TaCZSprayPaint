@@ -3,16 +3,19 @@ package io.github.ryukadev.taczspray.region;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.SplittableRandom;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link Texels} against the map of texels in the order first marked that it stands for. */
 class TexelsTest {
@@ -115,9 +118,44 @@ class TexelsTest {
                 }
                 all.join(one, RegionWork.unpaused());
             }
-            assertEquals(15, all.faces().size());
-            assertNotSame(all.faces().get(0), all.faces().get(5));
             same(map, all);
+            // the faces named, each once, and no other
+            Set<Face> named = Collections.newSetFromMap(new IdentityHashMap<>());
+            for (PaintRegion.Texel t : map.values()) {
+                named.add(t.face());
+                if (t.owner() != null) {
+                    named.add(t.owner());
+                }
+            }
+            assertEquals(named.size(), all.faces().size());
+            assertTrue(named.containsAll(all.faces()));
+        }
+    }
+
+    /** At the ends of its pieces, and of the list of them (4 to begin with), all are as they were given. */
+    @Test
+    void anyNumberOfThem() {
+        List<Face> faces = faces(3);
+        for (int n : new int[]{0, 1, 4095, 4096, 4097, 16_384, 16_385, 32_769, 70_000}) {
+            Texels texels = new Texels(300, 300, faces, RegionWork.unpaused());
+            for (int i = 0; i < n; i++) {
+                int at = texels.add(89_999 - i);
+                assertEquals(i, at);
+                texels.set(at, i % 3, i % 4 - 1, i % 2 == 0, i % 5 == 0, new double[]{i, -i, 0.5 * i});
+                texels.exposure(at, i / 70_000.0);
+            }
+            texels.marked();
+            assertEquals(n, texels.size());
+            for (int i = 0; i < n; i++) {
+                PaintRegion.Texel t = texels.get(i);
+                assertEquals(89_999 - i, t.y() * 300 + t.x());
+                assertSame(faces.get(i % 3), t.face());
+                assertSame(i % 4 == 0 ? null : faces.get(i % 4 - 1), t.owner());
+                assertEquals(i % 2 == 0, t.shared());
+                assertEquals(i % 5 == 0, t.hidden());
+                assertArrayEquals(new double[]{i, -i, 0.5 * i}, t.p());
+                assertEquals(i / 70_000.0, t.exposure());
+            }
         }
     }
 

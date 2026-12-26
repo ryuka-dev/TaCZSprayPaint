@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.region;
 
+import javax.annotation.Nullable;
 import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,7 +35,9 @@ public final class Texels extends AbstractList<PaintRegion.Texel> implements Ran
 
     private final int width;
     private final List<Face> faces;
-    private final TexelGrid grid;
+    /** Which texel is where; let go once all are marked ({@link #marked}). */
+    @Nullable
+    private TexelGrid grid;
     private Chunk[] chunks = new Chunk[4];
     private int size;
 
@@ -119,11 +122,11 @@ public final class Texels extends AbstractList<PaintRegion.Texel> implements Ran
 
     /**
      * The texels of {@code from} at places not marked here yet, after these; its faces are other faces than these, even
-     * where they are equal.
+     * where they are equal. Only the faces its texels name are kept.
      */
     void join(Texels from, RegionWork work) {
-        int before = faces.size();
-        faces.addAll(from.faces);
+        int[] numbers = new int[from.faces.size()];
+        Arrays.fill(numbers, -1);
         double[] p = new double[3];
         for (int i = 0; i < from.size; i++) {
             work.add(RegionWork.Kind.PASS, 1);
@@ -132,10 +135,25 @@ public final class Texels extends AbstractList<PaintRegion.Texel> implements Ran
                 int at = add(place);
                 from.centre(i, p);
                 int owner = from.owner(i);
-                set(at, before + from.face(i), owner < 0 ? -1 : before + owner, from.shared(i), from.hidden(i), p);
+                set(at, taken(from, from.face(i), numbers), owner < 0 ? -1 : taken(from, owner, numbers),
+                        from.shared(i), from.hidden(i), p);
                 exposure(at, from.exposure(i));
             }
         }
+    }
+
+    /** The number here of a face of {@code from}'s, added when it has none yet. */
+    private int taken(Texels from, int face, int[] numbers) {
+        if (numbers[face] < 0) {
+            numbers[face] = faces.size();
+            faces.add(from.faces.get(face));
+        }
+        return numbers[face];
+    }
+
+    /** No more will be marked: what finds them by place, up to four bytes for each of the texture's texels, goes. */
+    void marked() {
+        grid = null;
     }
 
     /** {@code y * width + x}. */

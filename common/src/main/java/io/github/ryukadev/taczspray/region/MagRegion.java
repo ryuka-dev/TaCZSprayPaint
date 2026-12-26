@@ -53,6 +53,7 @@ public final class MagRegion {
                 throw new RegionWork.TooMuch("more than " + RegionLimits.TEXELS + " texels on the longer magazines");
             }
         }
+        texels.marked();
         return texels;
     }
 }

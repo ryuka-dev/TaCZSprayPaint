@@ -4,8 +4,10 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -203,6 +205,80 @@ class PaintRegionTest {
         // in the order the first cube marked them
         assertEquals(0, r.texels().get(0).x());
         assertEquals(0, r.texels().get(0).y());
+    }
+
+    /**
+     * A texel left transparent under its owner shows once another face turns out to use it, though it keeps its place:
+     * such a face starts left of the texture, where the count of who uses a texel (as the generator's slices had it)
+     * passes over it.
+     */
+    @Test
+    void aTransparentTexelAnotherFaceUses() {
+        String[] twins = {cube(xyz(0, 0, 0), xyz(2, 3, 4), 0, 0), cube(xyz(0, 0, 0), xyz(2, 3, 4), 0, 10)};
+        String left = "{\"origin\": [30, 0, 0], \"size\": [4, 2, 1], \"uv\": {\"north\": {\"uv\": [-2, 10],"
+                + " \"uv_size\": [4, 2]}}}";
+        PaintRegion.Result before = mark(geo(bone("body", null, twins)), opaque(), List.of("body"), List.of(),
+                Set.of());
+        PaintRegion.Result r = mark(geo(bone("body", null, twins[0], twins[1], left)), opaque(), List.of("body"),
+                List.of(), Set.of());
+        assertEquals(before.texels().size(), r.texels().size());
+        assertEquals(52, before.report().hidden());
+        assertEquals(48, r.report().hidden());
+        Map<Long, PaintRegion.Texel> was = byTexel(before);
+        int shown = 0;
+        for (PaintRegion.Texel t : r.texels()) {
+            PaintRegion.Texel old = was.get(((long) t.y() << 32) | t.x());
+            boolean used = t.x() < 2 && (t.y() == 10 || t.y() == 11);
+            assertEquals(old.face().index(), t.face().index(), "the one lying on another keeps it");
+            assertEquals(old.owner().index(), t.owner().index());
+            assertTrue(t.shared());
+            assertEquals(old.hidden() && !used, t.hidden());
+            assertArrayEquals(old.p(), t.p(), 0.0);
+            shown += used ? 1 : 0;
+        }
+        assertEquals(4, shown);
+    }
+
+    /** A single texel's exposure is taken in the other order the library multiplies one place in. */
+    @Test
+    void oneTexel() {
+        boolean[] mask = new boolean[SIDE * SIDE];
+        mask[0] = true;
+        String cube = "{\"origin\": [0.3, 0.7, 0.1], \"size\": [1.7, 3.1, 0.9], \"uv\": {\"north\": {\"uv\": [0, 0],"
+                + " \"uv_size\": [1, 1]}, \"south\": {\"uv\": [9, 9], \"uv_size\": [1, 1]}}}";
+        PaintRegion.Result r = mark(geo(bone("body", null, cube)), new TextureAlpha(SIDE, SIDE, mask), List.of("body"),
+                List.of(), Set.of());
+        assertEquals(1, r.texels().size());
+        PaintRegion.Texel t = r.texels().get(0);
+        assertEquals(Exposure.of(new double[][]{t.p()}, r.hull().planes())[0], t.exposure(), 0.0);
+    }
+
+    /** The longer magazines together: a texel two levels use is the lower level's, the rest of the higher's follow. */
+    @Test
+    void longerMagazinesTogether() {
+        JsonObject g = geo(bone("root", null),
+                bone("body", "root", cube(xyz(0, 0, 0), xyz(8, 4, 4), 0, 0)),
+                bone("mag_standard", "root", cube(xyz(2, -4, 1), xyz(2, 4, 2), 0, 20)),
+                bone("mag_extended_1", "root", cube(xyz(2, -6, 1), xyz(2, 6, 2), 0, 30)),
+                bone("mag_extended_2", "root", cube(xyz(2, -8, 1), xyz(2, 8, 2), 0, 30)));
+        List<PaintRegion.Texel> one = PaintRegion.mark(opaque(), g,
+                PaintRegion.Selection.magazine(List.of("root"), "mag_extended_1", Set.of())).texels();
+        List<PaintRegion.Texel> two = PaintRegion.mark(opaque(), g,
+                PaintRegion.Selection.magazine(List.of("root"), "mag_extended_2", Set.of())).texels();
+        Set<Integer> first = new HashSet<>();
+        one.forEach(t -> first.add(t.y() * SIDE + t.x()));
+        List<PaintRegion.Texel> want = new ArrayList<>(one);
+        two.stream().filter(t -> !first.contains(t.y() * SIDE + t.x())).forEach(want::add);
+        assertTrue(want.size() > one.size() && want.size() < one.size() + two.size(), "some shared, some not");
+        List<PaintRegion.Texel> got = MagRegion.mark(opaque(), g, List.of("root"), Set.of());
+        assertEquals(want.size(), got.size());
+        for (int i = 0; i < want.size(); i++) {
+            assertEquals(want.get(i).x(), got.get(i).x());
+            assertEquals(want.get(i).y(), got.get(i).y());
+            assertEquals(want.get(i).face().bone(), got.get(i).face().bone());
+            assertEquals(want.get(i).face().index(), got.get(i).face().index());
+            assertEquals(want.get(i).exposure(), got.get(i).exposure(), 0.0);
+        }
     }
 
     /**

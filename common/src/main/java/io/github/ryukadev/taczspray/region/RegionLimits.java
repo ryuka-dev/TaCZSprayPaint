@@ -13,8 +13,8 @@ public final class RegionLimits {
      */
     public static final long WORK = 100_000_000_000L;
     /**
-     * The texels one marking may paint: memory, some hundreds of bytes each while it lasts. The most measured is about
-     * 1.1 million.
+     * The texels one marking may paint: memory, about 50 bytes each while it lasts ({@link Texels}), some 15 more while
+     * they are written. The most measured is about 1.1 million.
      */
     public static final int TEXELS = 1 << 21;
     /**

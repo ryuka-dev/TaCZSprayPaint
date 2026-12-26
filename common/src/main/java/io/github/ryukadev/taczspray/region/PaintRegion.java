@@ -441,6 +441,7 @@ public final class PaintRegion {
                 }
             }
         }
+        texels.marked();
         double texelSize = NO_TEXEL_SIZE;
         if (sizeCount > 0) {
             work.add(RegionWork.Kind.PASS, m);
