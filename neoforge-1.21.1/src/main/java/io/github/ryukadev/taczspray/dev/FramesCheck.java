@@ -350,7 +350,10 @@ public final class FramesCheck extends ScreenScript {
     }
 
     private void against() throws Exception {
-        act(() -> keys.press(GLFW.GLFW_KEY_U));
+        // back from what was drawn the screen is open, which the key would close, and at the draws
+        act(() -> mc.setScreen(null));
+        open();
+        click("tab:looks");
         ticks(10);
         FinishesScreen screen = on(this::shown);
         checks.check("before it is compared every picture is there", pictures(), "still waited for");
