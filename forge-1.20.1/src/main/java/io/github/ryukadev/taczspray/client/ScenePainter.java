@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.client;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import io.github.ryukadev.taczspray.client.ui.Layers;
 import io.github.ryukadev.taczspray.client.ui.Op;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -17,16 +18,14 @@ import org.lwjgl.opengl.GL11;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Draws what a scene is made of ({@link Op}), one after another, each over those before it. The game draws a screen's
- * things into depth as well as colour, letters a little nearer than what is under them, so what is to cover letters is
- * moved nearer each time.
+ * Draws what a scene is made of ({@link Op}), layer by layer ({@link Layers}), each over those before it. The game draws
+ * a screen's things into depth as well as colour, letters a little nearer than what is under them, so what comes after
+ * letters is moved nearer.
  *
- * <p>Fills and letters are handed to the game's buffers and go out together where they can; pictures are drawn at once,
- * after what waits.
+ * <p>The fills of a layer go out together, and so do its letters; pictures are drawn at once, after what waits.
  */
 final class ScenePainter {
     /** What the operations leave to the screen they are drawn for. */
@@ -93,16 +92,14 @@ final class ScenePainter {
         this.parts = parts;
     }
 
-    /**
-     * Draws a scene. What the screen draws afterwards covers it, whatever its depth.
-     *
-     * @param scene hands its operations to what it is given
-     */
-    static void paint(GuiGraphics g, Font font, Parts parts, Consumer<Consumer<Op>> scene) {
+    /** Draws a scene. What the screen draws afterwards covers it, whatever its depth. */
+    static void paint(GuiGraphics g, Font font, Parts parts, List<Layers.Layer> scene) {
         ScenePainter p = new ScenePainter(g, font, parts);
         g.pose().pushPose();
         try {
-            scene.accept(p::draw);
+            for (Layers.Layer layer : scene) {
+                p.draw(layer);
+            }
         } finally {
             g.flush();
             if (p.clipped) {
@@ -113,6 +110,19 @@ final class ScenePainter {
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
     }
 
+    private void draw(Layers.Layer layer) {
+        if (letters) {
+            g.pose().translate(0, 0, NEARER);
+            letters = false;
+        }
+        if (layer.kind() == Layers.Kind.PICTURE || layer.kind() == Layers.Kind.BUTTON) {
+            g.flush();
+        }
+        for (Op op : layer.ops()) {
+            draw(op);
+        }
+    }
+
     private void draw(Op op) {
         if (op instanceof Op.Text t) {
             text(t);
@@ -121,8 +131,7 @@ final class ScenePainter {
         } else if (op instanceof Op.Frame f) {
             frame(f.x0(), f.y0(), f.x1(), f.y1(), f.argb());
         } else if (op instanceof Op.Swatch s) {
-            lift();
-            swatch(g, s.look(), s.x(), s.y(), s.w(), s.h(), s.tint());
+            picture(g, s.look(), s.x(), s.y(), s.w(), s.h(), s.tint());
         } else if (op instanceof Op.Icon i) {
             mark(i);
         } else if (op instanceof Op.Button b) {
@@ -141,7 +150,6 @@ final class ScenePainter {
             }
             letters = true;
         } else if (op instanceof Op.Gun gun) {
-            lift();
             String under = inside(g, gun, () -> parts.gun(g, gun));
             if (under != null) {
                 line(under, (float) Math.rint((gun.x0() + gun.x1() - font.width(under)) / 2), gun.y1() - 8, 0xB4B4B4,
@@ -161,15 +169,7 @@ final class ScenePainter {
 
     // --- fills and letters
 
-    private void lift() {
-        if (letters) {
-            g.pose().translate(0, 0, NEARER);
-            letters = false;
-        }
-    }
-
     private void fill(float x0, float y0, float x1, float y1, int argb) {
-        lift();
         Matrix4f m = g.pose().last().pose();
         VertexConsumer to = g.bufferSource().getBuffer(RenderType.gui());
         int a = argb >>> 24;
@@ -218,15 +218,13 @@ final class ScenePainter {
                 Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
     }
 
+    /** Its face: what is written on it is a text by itself. */
     private void button(Op.Button b) {
-        lift();
-        g.flush();
         int state = b.face() == Op.Face.OFF ? 0 : b.face() == Op.Face.HOVER || parts.lit(b.node()) ? 2 : 1;
+        // drawing what waited turned it off
         RenderSystem.enableBlend();
         g.blitNineSliced(AbstractWidget.WIDGETS_LOCATION, (int) Math.rint(b.x()), (int) Math.rint(b.y()),
                 (int) Math.rint(b.w()), (int) Math.rint(b.h()), 20, 4, 200, 20, 0, 46 + 20 * state);
-        line(b.label(), (float) Math.rint(b.x() + b.w() / 2 - font.width(b.label()) / 2f),
-                b.y() + (float) Math.floor((b.h() - 8) / 2), state == 0 ? 0xA0A0A0 : 0xFFFFFF, true);
     }
 
     // --- pictures
@@ -236,8 +234,12 @@ final class ScenePainter {
      * once, over what waits. For screens that draw one by themselves too.
      */
     static void swatch(GuiGraphics g, String look, float x, float y, float w, float h, float tint) {
-        Swatches.Picture p = Swatches.of(look);
         g.flush();
+        picture(g, look, x, y, w, h, tint);
+    }
+
+    private static void picture(GuiGraphics g, String look, float x, float y, float w, float h, float tint) {
+        Swatches.Picture p = Swatches.of(look);
         if (p == null || p.icon()) {
             ground(g, x, y, w, h, tint == 1 ? 0xFF1B1B1F : 0xFF101012);
         }
@@ -287,8 +289,6 @@ final class ScenePainter {
         if (shape == null) {
             return;
         }
-        lift();
-        g.flush();
         RenderSystem.enableBlend();
         float k = Math.min(s.w() / shape.width(), s.h() / shape.height());
         float w = shape.width() * k;

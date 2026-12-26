@@ -8,6 +8,7 @@ import io.github.ryukadev.taczspray.client.ui.Asking;
 import io.github.ryukadev.taczspray.client.ui.Endings;
 import io.github.ryukadev.taczspray.client.ui.Facts;
 import io.github.ryukadev.taczspray.client.ui.Got;
+import io.github.ryukadev.taczspray.client.ui.Layers;
 import io.github.ryukadev.taczspray.client.ui.Node;
 import io.github.ryukadev.taczspray.client.ui.Op;
 import io.github.ryukadev.taczspray.client.ui.ResultScenes;
@@ -32,7 +33,6 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Consumer;
 
 /**
  * What a can, a case or a draw gave in unlock mode: one look by a reel that stops on it, ten by turning over one after
@@ -77,6 +77,7 @@ public final class UnlockResultScreen extends SceneScreen implements Endings.Scr
     private int turned;
     @Nullable
     private Scene turning;
+    private List<Layers.Layer> turningOver = List.of();
     /** Null until it tells what it was. */
     @Nullable
     private ResultState state;
@@ -279,10 +280,10 @@ public final class UnlockResultScreen extends SceneScreen implements Endings.Scr
         }
         if (turning == null || seen != turned || turning.width() != width || turning.height() != height) {
             turning = ResultScenes.turning(ScreenFacts.host().facts(), wrap, got, seen);
+            turningOver = new Layers(font::width).of(turning.drawn(0));
         }
         turned = seen;
-        Scene scene = turning;
-        ScenePainter.paint(g, font, this, out -> scene.draw(0, out));
+        ScenePainter.paint(g, font, this, turningOver);
         // the pictures of those not turned over yet, so that each is there as it turns
         got.forEach(each -> Swatches.of(each.look()));
     }
@@ -350,8 +351,8 @@ public final class UnlockResultScreen extends SceneScreen implements Endings.Scr
         }
 
         @Override
-        public void draw(Consumer<Op> out) {
-            state.draw(out);
+        public List<Op> drawn() {
+            return state.drawn();
         }
 
         @Override

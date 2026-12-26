@@ -32,8 +32,7 @@ class ScreenCountsTest {
         for (int i = 1; i <= 200; i++) {
             s.update(i * 50L);
             s.point(201, 120, i * 50L);
-            s.draw(op -> {
-            });
+            s.drawn();
         }
         assertEquals(explained, ScreenCounts.explained());
         assertEquals(laid, ScreenCounts.laidOut());

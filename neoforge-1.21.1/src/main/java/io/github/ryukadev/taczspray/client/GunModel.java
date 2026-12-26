@@ -39,6 +39,12 @@ final class GunModel {
     private static final int MOST_BOUNDS = 512;
     /** How far a gun is tipped towards the player, in degrees: a little of its top is seen. */
     private static final float TIP = 12;
+    /**
+     * Where the light comes from: x to the right, y down, z to the viewer. The game's own for items in a screen are for
+     * models turned to show their top, and leave the side of a gun that is seen in the dark.
+     */
+    private static final Vector3f LIGHT_LEFT = new Vector3f(-0.70f, 0.47f, 0.54f).normalize();
+    private static final Vector3f LIGHT_RIGHT = new Vector3f(0.70f, 0.47f, 0.54f).normalize();
     private static boolean measuring;
     /** How deep in drawing a gun for a screen ({@link #draw}): such a gun is never left to TaCZ's cached meshes. */
     private static int drawing;
@@ -140,7 +146,7 @@ final class GunModel {
             pose.mulPose(Axis.XP.rotationDegrees(TIP));
             pose.mulPose(Axis.YP.rotationDegrees(yaw));
             pose.translate(-(b.minX() + b.maxX()) / 2, -(b.minY() + b.maxY()) / 2, -(b.minZ() + b.maxZ()) / 2);
-            Lighting.setupFor3DItems();
+            RenderSystem.setShaderLights(LIGHT_RIGHT, LIGHT_LEFT);
             drawing++;
             try {
                 mc.getItemRenderer().renderStatic(gun, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT,
@@ -155,6 +161,8 @@ final class GunModel {
             view.popMatrix();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.restoreProjectionMatrix();
+            // what the rest of a screen is drawn with
+            Lighting.setupFor3DItems();
         }
         return true;
     }
@@ -178,6 +186,20 @@ final class GunModel {
         } finally {
             near = false;
         }
+    }
+
+    /** Whether {@link #drawNear} knows how large it is, or it is a gun that has no size. */
+    static boolean measured(@Nullable String mounted) {
+        return mounted == null || BOUNDS.containsKey(mounted);
+    }
+
+    /** Measures something made up, so that measuring the first gun has no classes to load. On any thread. */
+    static void rehearse() {
+        Corners corners = new Corners(true);
+        for (int i = 0; i < 4096; i++) {
+            corners.at(i % 64, i % 7, i % 5);
+        }
+        corners.bounds();
     }
 
     /** Whether a gun is being drawn only to be measured: nothing of it is to reach the screen. */
@@ -227,7 +249,7 @@ final class GunModel {
         if (known != null) {
             return known;
         }
-        Corners corners = new Corners();
+        Corners corners = new Corners(near);
         Minecraft mc = Minecraft.getInstance();
         measuring = true;
         // TaCZ (1.2, the only one on NeoForge) draws a gun into the buffers it is handed
@@ -244,7 +266,7 @@ final class GunModel {
             RenderSystem.restoreProjectionMatrix();
         }
         Bounds b = corners.bounds();
-        TaczSpray.LOG.debug("Gun model {} measured for screens: {} ({} vertices)", key, b, corners.count);
+        TaczSpray.LOG.debug("Gun model {} measured for screens: {} vertices", key, corners.count);
         if (b != null) {
             if (BOUNDS.size() >= MOST_BOUNDS) {
                 BOUNDS.clear();
@@ -267,6 +289,12 @@ final class GunModel {
         private float[] face;
         private int corners;
         private int count;
+        private final boolean stage;
+
+        /** @param stage whether it is for {@link #drawNear} */
+        Corners(boolean stage) {
+            this.stage = stage;
+        }
 
         Bounds bounds() {
             if (faces.isEmpty()) {
@@ -276,7 +304,7 @@ final class GunModel {
             float[] y = run(1);
             float[] z = run(2);
             return x[1] > x[0] && y[1] > y[0] ? new Bounds(x[0], x[1], y[0], y[1], z[0], z[1],
-                    near ? seen(x, y, z) : null) : null;
+                    stage ? seen(x, y, z) : null) : null;
         }
 
         /** Of the corners within these spans, turned about their middle as {@link #draw} turns a gun on a stage. */
@@ -309,26 +337,31 @@ final class GunModel {
 
         /** On one axis: the joined spans with the most faces. */
         private float[] run(int axis) {
-            List<float[]> spans = new ArrayList<>();
+            // of each where it begins, as a whole number that sorts as the fraction does, and which face it is: a gun
+            // has thousands
+            long[] spans = new long[faces.size()];
             float lo = Float.MAX_VALUE;
             float hi = -Float.MAX_VALUE;
-            for (float[] f : faces) {
-                spans.add(new float[]{f[axis * 2], f[axis * 2 + 1]});
+            for (int i = 0; i < spans.length; i++) {
+                float[] f = faces.get(i);
+                int bits = Float.floatToIntBits(f[axis * 2]);
+                spans[i] = (long) (bits ^ bits >> 31 & Integer.MAX_VALUE) << 32 | i;
                 lo = Math.min(lo, f[axis * 2]);
                 hi = Math.max(hi, f[axis * 2 + 1]);
             }
-            spans.sort((a, b) -> Float.compare(a[0], b[0]));
+            Arrays.sort(spans);
             float touch = Math.max(1e-4f, (hi - lo) * TOUCH);
             float[] best = null;
             int bestCount = 0;
             float[] now = null;
             int nowCount = 0;
-            for (float[] span : spans) {
-                if (now != null && span[0] <= now[1] + touch) {
-                    now[1] = Math.max(now[1], span[1]);
+            for (long span : spans) {
+                float[] f = faces.get((int) span);
+                if (now != null && f[axis * 2] <= now[1] + touch) {
+                    now[1] = Math.max(now[1], f[axis * 2 + 1]);
                     nowCount++;
                 } else {
-                    now = span.clone();
+                    now = new float[]{f[axis * 2], f[axis * 2 + 1]};
                     nowCount = 1;
                 }
                 if (nowCount > bestCount) {
@@ -339,8 +372,7 @@ final class GunModel {
             return best;
         }
 
-        @Override
-        public VertexConsumer addVertex(float x, float y, float z) {
+        void at(float x, float y, float z) {
             count++;
             if (face == null) {
                 face = Arrays.copyOf(new float[]{Float.MAX_VALUE, -Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE,
@@ -358,6 +390,11 @@ final class GunModel {
                 face = null;
                 corners = 0;
             }
+        }
+
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            at(x, y, z);
             return this;
         }
 

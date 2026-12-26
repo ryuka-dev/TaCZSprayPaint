@@ -18,7 +18,7 @@ import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
-import java.util.function.Consumer;
+import java.util.List;
 
 /**
  * The player's finishes in unlock mode: what is shown on which gun, the guns, the draws. What it shows and does is
@@ -34,6 +34,8 @@ public final class FinishesScreen extends SceneScreen implements Endings.Screen 
     private final StageGun stage = new StageGun();
     @Nullable
     private EditBox search;
+    /** Another screen was over it. */
+    private boolean away;
 
     private FinishesScreen() {
         super(Component.translatable(Texts.TAB_LOOKS));
@@ -78,7 +80,16 @@ public final class FinishesScreen extends SceneScreen implements Endings.Screen 
     }
 
     @Override
+    public void added() {
+        super.added();
+        if (away) {
+            state.returned(now());
+        }
+    }
+
+    @Override
     public void removed() {
+        away = true;
         last = state.last();
         ClientUnlocks.endings().closed(this);
     }
@@ -247,8 +258,8 @@ public final class FinishesScreen extends SceneScreen implements Endings.Screen 
         }
 
         @Override
-        public void draw(Consumer<Op> out) {
-            state.draw(out);
+        public List<Op> drawn() {
+            return state.drawn();
         }
 
         @Override

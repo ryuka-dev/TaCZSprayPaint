@@ -35,6 +35,11 @@ final class StageGun {
     /** What was last ready, of the same gun. */
     @Nullable
     private PreviewedGun shown;
+    /** What was last measured here. */
+    @Nullable
+    private PreviewedGun measured;
+    /** A frame of the screen was drawn. */
+    private boolean begun;
     private long since;
 
     /** What it is to show. To be called before drawing; the same again costs nothing. */
@@ -85,6 +90,8 @@ final class StageGun {
         if (next == null) {
             return Component.translatable(Texts.TIP_NONE).getString();
         }
+        boolean opening = !begun;
+        begun = true;
         LookState state = next.finish() == null ? LookState.NONE : next.state();
         boolean there = state == LookState.NONE || state == LookState.READY || state == LookState.UNSUPPORTED;
         if (there) {
@@ -92,6 +99,9 @@ final class StageGun {
         }
         // drawing it asks for what it is drawn with; so where the last look is shown meanwhile, that is done here
         PreviewedGun drawn = shown == null || !there && !next.ask() ? next : shown;
+        if (drawn != measured && !drawn.measured()) {
+            return measure(drawn, there, opening);
+        }
         ScreenCounts.gun();
         boolean seen = drawn.draw(g, (at.x0() + at.x1()) / 2, (at.y0() + at.y1()) / 2, at.x1() - at.x0(),
                 at.y1() - at.y0(), yaw);
@@ -102,6 +112,23 @@ final class StageGun {
             return Util.getMillis() - since < PATIENCE_MS ? null : Component.translatable(Texts.TIP_WAIT).getString();
         }
         return next.named() && state != LookState.UNSUPPORTED ? null : refused(next.finish());
+    }
+
+    /**
+     * A gun never shown before is measured first, which takes as long as drawing it: that has a frame of its own, and
+     * not the one a screen opens in, which has the whole page to make. What it is drawn with is asked for at once.
+     */
+    @Nullable
+    private String measure(PreviewedGun gun, boolean there, boolean opening) {
+        if (!there) {
+            next.ask();
+        }
+        if (!opening) {
+            ScreenCounts.gun();
+            gun.prepare();
+            measured = gun;
+        }
+        return null;
     }
 
     /** Why the look is not to be seen on it. */
