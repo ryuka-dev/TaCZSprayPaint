@@ -135,6 +135,14 @@ class RoomTest {
                         for (String of : names) {
                             assertTrue(s.node("balances").speech().contains(of), at);
                         }
+                        List<String> cut = balances(s);
+                        if (names.contains("Ink")) {
+                            assertTrue(cut.contains("Ink"), at + " " + cut);
+                        } else {
+                            // two as long as each other are cut to about the same
+                            assertTrue(Math.abs(Widths.FONT.width(cut.get(0)) - Widths.FONT.width(cut.get(1))) <= 12,
+                                    at + " " + cut);
+                        }
                         String tip = tip(s.node("balances"));
                         assertTrue(tip.contains(names.get(0).replace(" ", "")) && tip.contains(names.get(1).replace(" ", "")),
                                 at + " " + tip);
@@ -143,6 +151,14 @@ class RoomTest {
             }
         }
         assertEquals(List.of(), wrong.stream().map(w -> w.length() > 220 ? w.substring(0, 220) : w).limit(40).toList());
+    }
+
+    /** What the currencies are called beside the amounts. */
+    private static List<String> balances(Scene s) {
+        Node n = s.node("balances");
+        List<Op.Run> runs = texts(s.under()).stream().filter(t -> t.x() == n.x() && t.y() == n.y() + 2).findFirst()
+                .orElseThrow().runs();
+        return List.of(runs.get(0).text().strip(), runs.get(2).text().strip());
     }
 
     /** Whether that is a grade's name cut in the table of chances: where a page scrolls, one may have to give way. */
