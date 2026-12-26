@@ -35,9 +35,6 @@ final class StageGun {
     /** What was last ready, of the same gun. */
     @Nullable
     private PreviewedGun shown;
-    /** What was last measured here. */
-    @Nullable
-    private PreviewedGun measured;
     /** A frame of the screen was drawn. */
     private boolean begun;
     private long since;
@@ -99,7 +96,7 @@ final class StageGun {
         }
         // drawing it asks for what it is drawn with; so where the last look is shown meanwhile, that is done here
         PreviewedGun drawn = shown == null || !there && !next.ask() ? next : shown;
-        if (drawn != measured && !drawn.measured()) {
+        if (!drawn.measured()) {
             return measure(drawn, there, opening);
         }
         ScreenCounts.gun();
@@ -116,17 +113,16 @@ final class StageGun {
 
     /**
      * A gun never shown before is measured first, which takes as long as drawing it: that has a frame of its own, and
-     * not the one a screen opens in, which has the whole page to make. What it is drawn with is asked for at once.
+     * not the one a screen opens in, which has the whole page to make; until it is told how large it is nothing of it is
+     * drawn. What it is drawn with is asked for at once.
      */
     @Nullable
     private String measure(PreviewedGun gun, boolean there, boolean opening) {
         if (!there) {
             next.ask();
         }
-        if (!opening) {
+        if (!opening && gun.prepare()) {
             ScreenCounts.gun();
-            gun.prepare();
-            measured = gun;
         }
         return null;
     }

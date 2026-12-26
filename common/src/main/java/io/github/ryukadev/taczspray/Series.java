@@ -57,9 +57,33 @@ public record Series(String id, Map<String, String> names, Set<String> looks, @N
         return new FinishTable.Pool(looks, grades);
     }
 
+    /** A name on one line, without formatting codes and marks that turn the direction of what follows. */
+    public static String plain(String name) {
+        StringBuilder out = null;
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            boolean turns = c == '\u061C' || c == '\u200E' || c == '\u200F' || c >= '\u202A' && c <= '\u202E'
+                    || c >= '\u2066' && c <= '\u2069';
+            if (c == '\u00A7' || turns || Character.isISOControl(c)) {
+                if (out == null) {
+                    out = new StringBuilder(name.substring(0, i));
+                }
+                if (c == '\n' || c == '\t') {
+                    out.append(' ');
+                } else if (c == '\u00A7') {
+                    i++;
+                }
+            } else if (out != null) {
+                out.append(c);
+            }
+        }
+        return out == null ? name : out.toString();
+    }
+
     /**
      * The name for a language: that language's, else another variety of the same language's ({@code zh_tw} for
-     * {@code zh_cn}), else English, else the one for any language, else any, else the id.
+     * {@code zh_cn}), else English, else the one for any language, else any, else the id. {@link #plain Plain}, as
+     * everything of an owner's is shown: a name lies among words of this mod's.
      */
     public String name(String language) {
         return name(names, language, id);
@@ -79,7 +103,8 @@ public record Series(String id, Map<String, String> names, Set<String> looks, @N
         if (n == null && !names.isEmpty()) {
             n = names.values().iterator().next();
         }
-        return n == null ? fallback : n;
+        String plain = n == null ? "" : plain(n);
+        return plain.isBlank() ? fallback : plain;
     }
 
     /** The first name whose language code starts the same as this one's, up to the underscore. */

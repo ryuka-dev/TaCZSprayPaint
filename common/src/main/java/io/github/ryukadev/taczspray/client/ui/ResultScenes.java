@@ -19,6 +19,9 @@ public final class ResultScenes {
     public static final int REEL = 72;
     private static final int BASE = 340;
     private static final int BUTTON = 148;
+    /** How wide the place of the gun under ten pulls is, and how narrow a long name may make it. */
+    private static final int GUN = 180;
+    private static final int LEAST_GUN = 110;
 
     private ResultScenes() {
     }
@@ -139,13 +142,18 @@ public final class ResultScenes {
         Got on = got.get(picked);
         pen.fill(middle - half - 2, y - 2, middle + half + 2, y + 66, Tone.solid(Tone.grade(on.grade())));
         pen.fill(middle - half, y, middle + half, y + 64, Tone.STAGE);
+        int inside = 2 * half - 12;
+        float from = middle - half + 6;
+        String name = pen.wrap.fit(pen.look(on.look()), gun == null ? inside : inside - LEAST_GUN);
+        String grade = pen.gradeName(on.grade());
         if (gun != null) {
-            pen.gun(middle - 90, y + 6, middle + 90, y + 58);
+            // in the middle, or beside what is written when that is long
+            float x = Math.max(middle - GUN / 2f, from + Math.max(pen.width(name), pen.width(grade)) + 6);
+            pen.gun(x, y + 6, Math.min(x + GUN, middle + half - 6), y + 58);
             pen.stage(stage(facts, on, gun));
         }
-        int inside = 2 * half - 12;
-        pen.text(pen.wrap.fit(pen.look(on.look()), inside), middle - half + 6, y + 6, Tone.WHITE);
-        pen.text(pen.gradeName(on.grade()), middle - half + 6, y + 16, Tone.gradeText(on.grade()));
+        pen.text(name, from, y + 6, Tone.WHITE);
+        pen.text(grade, from, y + 16, Tone.gradeText(on.grade()));
         if (gun != null) {
             pen.right(pen.wrap.fit(pen.words.gun(gun), inside), middle + half - 5, y + 53, Tone.HINT);
         }
@@ -161,9 +169,8 @@ public final class ResultScenes {
 
     private static void pull(Pen pen, Got got, int i, int of, boolean picked, float x, float y, int wide, int high) {
         pen.tile(got.look(), got.grade(), x, y, wide, high, got.fresh() ? 1 : 0.5f, picked, 4);
-        if (got.fresh()) {
-            pen.plate(pen.say(Texts.NEW), x, y, Tone.GOLD);
-        }
+        List<Op> plate = got.fresh() ? pen.plated(pen.say(Texts.NEW), x, y, Tone.GOLD) : List.of();
+        pen.add(plate);
         String name = pen.look(got.look());
         pen.text(pen.wrap.fit(name, wide), x, y + high + 3, got.fresh() ? Tone.WHITE : Tone.SUB);
         List<Op.Run> again = got.fresh() ? List.of() : again(pen, got);
@@ -184,7 +191,7 @@ public final class ResultScenes {
         if (placed != null) {
             node.tip(placed, Tone.SUB);
         }
-        node.picked(picked).add(new Act(Act.Kind.PULL, "", i));
+        node.picked(picked).over(plate).add(new Act(Act.Kind.PULL, "", i));
     }
 
     /** What a look the player had gave, or why it gave nothing. */

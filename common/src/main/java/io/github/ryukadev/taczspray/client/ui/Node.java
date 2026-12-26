@@ -14,9 +14,11 @@ import java.util.List;
  * @param speech what a narrator reads: what it is and how it stands
  * @param why    why it cannot be pressed; empty when it can, or when there is nothing to press
  * @param tip    the lines shown beside the mouse; empty for none
+ * @param over   what of it stays over the line that shows the focus, drawn already
  */
 public record Node(String key, Group group, Role role, float x, float y, float w, float h, boolean moving,
-                   boolean enabled, boolean spends, boolean picked, String speech, String why, List<List<Op.Run>> tip, Act act) {
+                   boolean enabled, boolean spends, boolean picked, String speech, String why, List<List<Op.Run>> tip, Act act,
+                   List<Op> over) {
     /** What Tab goes between; arrows go around in one. */
     public enum Group { TABS, LEFT, RIGHT, BOX }
 
@@ -36,6 +38,7 @@ public record Node(String key, Group group, Role role, float x, float y, float w
 
     public Node {
         tip = tip.stream().map(List::copyOf).toList();
+        over = List.copyOf(over);
         if (enabled && !why.isEmpty()) {
             throw new IllegalArgumentException(key + ": a reason not to press what can be pressed");
         }

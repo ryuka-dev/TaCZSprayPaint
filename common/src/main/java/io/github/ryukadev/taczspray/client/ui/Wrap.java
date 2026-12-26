@@ -10,9 +10,9 @@ import java.util.Map;
  * and leaves half a line empty, and lets a line begin with a comma; here Chinese and Japanese break between any two
  * characters, everything else (Korean too) between words, a closing mark stays with what it closes, and a name in
  * corner brackets is kept whole while it takes no more than half a line. The space French puts inside its quotes and
- * before a colon is no place to break at. A word longer than a line is broken, with a hyphen where the script uses one.
- * Thai has no spaces, so a sentence of it is such a word: it is broken between syllables' letters, never inside one,
- * and gets no hyphen.
+ * before a colon is no place to break at, nor are those of "3 / 4" and the one before a middle dot. A word longer than
+ * a line is broken, with a hyphen where the script uses one. Thai has no spaces, so a sentence of it is such a word: it
+ * is broken between syllables' letters, never inside one, and gets no hyphen.
  *
  * <p>Answers are kept (the last {@value #KEPT}); {@link #forget} when the language or the font changes.
  */
@@ -176,10 +176,23 @@ public final class Wrap {
         return names(out, width);
     }
 
-    /** Whether the space there belongs to a mark: French has one inside its quotes and before {@code : ; ! ?}. */
+    /**
+     * Whether the space there belongs to a mark: French has one inside its quotes and before {@code : ; ! ?}, a middle
+     * dot does not begin a line, and "3 / 4" is one number.
+     */
     private static boolean held(String text, int space) {
-        return space > 0 && (text.charAt(space - 1) == '\u00AB'
-                || space + 1 < text.length() && ":;!?\u00BB".indexOf(text.charAt(space + 1)) >= 0);
+        if (space == 0 || space + 1 == text.length()) {
+            return false;
+        }
+        char before = text.charAt(space - 1);
+        char after = text.charAt(space + 1);
+        return before == '\u00AB' || ":;!?\u00BB\u00B7".indexOf(after) >= 0
+                || after == '/' && Character.isDigit(before) && digit(text, space + 3)
+                || before == '/' && Character.isDigit(after) && digit(text, space - 3);
+    }
+
+    private static boolean digit(String text, int at) {
+        return at >= 0 && at < text.length() && Character.isDigit(text.charAt(at));
     }
 
     private static boolean mark(int c) {

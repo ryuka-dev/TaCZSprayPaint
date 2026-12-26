@@ -38,7 +38,7 @@
   ["button","Pigment in Lackmarken",8,170,164,16,"ON"],
   ["fill",176,25,427,240,"8C08080A"],
   ["text",180,30,1,true,[["Standardpool","FFFFFF"]]],
-  ["text",325,30,1,true,[["Vorhanden ","9A9A9A"],["12 / 38","D0D0D0"]]],
+  ["text",306,30,1,true,[["Freigeschaltet ","9A9A9A"],["12 / 38","D0D0D0"]]],
   ["fill",185,42,213,70,"FF000000"],
   ["swatch","amethyst",186,43,26,26,1],
   ["fill",186,66,212,69,"FFEB4B4B"],

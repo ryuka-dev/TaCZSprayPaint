@@ -71,10 +71,7 @@ public final class FinishesKey {
     }
 
     private static void sprayMode(Minecraft mc) {
-        Component why = Component.translatable(Texts.SPRAY_WORLD);
-        // over the hotbar a text is one line, and cut where the window ends
-        boolean fits = mc.font.width(why) <= mc.getWindow().getGuiScaledWidth();
-        mc.player.displayClientMessage(why, fits);
+        mc.player.displayClientMessage(Component.translatable(Texts.SPRAY_WORLD), true);
         if (mc.player.hasPermissions(MAY_CHANGE)) {
             String folder = mc.hasSingleplayerServer()
                     ? mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).normalize().toString() : "<world>";

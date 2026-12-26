@@ -12,7 +12,9 @@ import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.gui.navigation.ScreenDirection;
 import net.minecraft.client.gui.screens.Screen;
@@ -25,9 +27,12 @@ import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * A screen worked out as a {@link Scene}: draws it, and tells whoever plays it what the player does. What has the focus
@@ -307,11 +312,33 @@ public abstract class SceneScreen extends Screen implements ScenePainter.Parts {
         widgets = now;
         // most changes leave what is there and its order as it was
         if (order.size() != old.size() || !inOrder(order)) {
-            old.forEach(this::removeWidget);
-            order.forEach(w -> {
-                removeWidget(w);
-                addWidget(w);
-            });
+            replace(old, order);
+        }
+    }
+
+    /**
+     * Puts these in the place of those, after whatever other mods added. All at once: taking them out one by one looks
+     * through all the others each time, and a page may have a thousand.
+     */
+    private void replace(List<AbstractWidget> old, List<AbstractWidget> order) {
+        Set<GuiEventListener> ours = Collections.newSetFromMap(new IdentityHashMap<>());
+        ours.addAll(old);
+        ours.addAll(order);
+        List<GuiEventListener> others = new ArrayList<>(children());
+        others.removeIf(ours::contains);
+        List<Renderable> drawn = List.copyOf(renderables);
+        clearWidgets();
+        renderables.addAll(drawn);
+        others.forEach(this::again);
+        order.forEach(this::addWidget);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T extends GuiEventListener & NarratableEntry> void again(GuiEventListener other) {
+        if (other instanceof NarratableEntry) {
+            addWidget((T) other);
+        } else {
+            ((List<GuiEventListener>) children()).add(other);
         }
     }
 

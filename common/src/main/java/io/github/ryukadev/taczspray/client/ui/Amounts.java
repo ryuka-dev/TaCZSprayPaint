@@ -5,9 +5,12 @@ import io.github.ryukadev.taczspray.UnlockRules;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.function.BinaryOperator;
 
 /** Numbers as the screens write them. */
 final class Amounts {
+    /** What a button's text leaves of its width, both sides together. */
+    private static final int PADDING = 6;
     private static final String[] UNITS = {"", "k", "M", "G", "T", "P"};
 
     private Amounts() {
@@ -28,8 +31,37 @@ final class Amounts {
     }
 
     /**
-     * An amount in few characters, for where the whole one does not fit and is shown beside the mouse instead. Rounded
-     * up: it is a price, or what is missing.
+     * What a button says that spends something: what it does, for how much of what. The name of what is spent goes
+     * first, since it stands beside the button as well, then the amount in full, then the amount; never what it does.
+     *
+     * @param say  the button's text of an amount and a name, whatever their order in it
+     * @param room its width
+     */
+    static String button(Pen pen, int room, BinaryOperator<String> say, long amount, String name) {
+        String full = bare(say.apply(pen.amount(amount), name));
+        String bare = bare(say.apply(pen.amount(amount), ""));
+        return first(pen, room - PADDING, full, bare, bare(say.apply(brief(amount), "")), verb(full));
+    }
+
+    /** Whether the name of what is spent fits on it too. */
+    static boolean named(Pen pen, int room, BinaryOperator<String> say, long amount, String name) {
+        return pen.width(say.apply(pen.amount(amount), name)) <= room - PADDING;
+    }
+
+    /** Without the spaces that stood around the name left out, which may have been the last word. */
+    private static String bare(String label) {
+        return label.replace("  ", " ").strip();
+    }
+
+    /** What stands before the middle dot. */
+    private static String verb(String label) {
+        int dot = label.indexOf(" \u00B7");
+        return dot > 0 ? label.substring(0, dot) : label;
+    }
+
+    /**
+     * An amount in few characters, for where the whole one does not fit and is shown beside the mouse instead; one of up
+     * to four digits as it is. Rounded up: it is a price, or what is missing.
      */
     static String brief(long n) {
         return brief(n, RoundingMode.CEILING);
@@ -41,6 +73,9 @@ final class Amounts {
     }
 
     private static String brief(long n, RoundingMode to) {
+        if (n < 10_000) {
+            return Long.toString(n);
+        }
         int unit = 0;
         long scale = 1;
         while (unit < UNITS.length - 1 && n / scale >= 1000) {

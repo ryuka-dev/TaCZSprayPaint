@@ -23,6 +23,8 @@ final class LooksPage {
     private static final String RANDOM = "random:";
     private static final int CELL_GAP = 5;
     private static final int LEAST_CELL = 72;
+    /** Looks with a cell; a server may send tens of thousands, and laying out a page of those stops the game. */
+    static final int MOST = 1000;
 
     private final Pen pen;
     private final Ui ui;
@@ -245,16 +247,26 @@ final class LooksPage {
         lack.sort(Comparator.comparing(l -> !chosen.get(l)));
         String shown = gun == null || pen.facts.painted().containsKey(gun) ? null : explained.of(gun).look();
         int all = have.size() + lack.size();
+        List<String> seen = have.subList(0, Math.min(have.size(), MOST));
+        List<String> seenLack = lack.subList(0, Math.min(lack.size(), MOST - seen.size()));
         if (!have.isEmpty()) {
             List<String> of = new ArrayList<>();
             if (gun != null && pen.facts.takes(gun)) {
                 of.add(PLAIN);
             }
-            of.addAll(have);
+            of.addAll(seen);
             y = section(y, pen.say(Texts.HAD), have.size() + " / " + all, of, false, across, wide, high, shown);
         }
         if (!lack.isEmpty()) {
-            y = section(y, pen.say(Texts.LACKED), Integer.toString(lack.size()), lack, true, across, wide, high, shown);
+            y = section(y, pen.say(Texts.LACKED), Integer.toString(lack.size()), seenLack, true, across, wide, high,
+                    shown);
+        }
+        int more = all - seen.size() - seenLack.size();
+        if (more > 0) {
+            String text = pen.say(Texts.MORE_LOOKS, more);
+            pen.text(pen.wrap.fit(text, width), x, y, Tone.HINT);
+            pen.node("looks:more", Node.Group.RIGHT, Node.Role.LINE, x, y, width, 10).says(text).add(Act.READ);
+            y += 13;
         }
         return y;
     }

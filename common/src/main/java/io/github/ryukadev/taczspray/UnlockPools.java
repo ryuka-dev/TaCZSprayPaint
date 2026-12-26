@@ -35,6 +35,8 @@ public final class UnlockPools {
     private final String missingPlainSeries;
     private final Map<String, String> bound;
     private final Map<String, Choosable> choosable;
+    /** Every look of a pool, to whether credits draw from one that has it. */
+    private final Map<String, Boolean> given;
 
     /** Where a look can be had for pigment: the pool, and the look's grade in it, which its price goes by. */
     public record Choosable(UnlockPool pool, int grade) {
@@ -54,6 +56,20 @@ public final class UnlockPools {
         }
         this.pools.values().stream().filter(e -> e.prices() != null).forEach(e -> choosable(from, e.pool()));
         this.choosable = Collections.unmodifiableMap(from);
+        Map<String, Boolean> given = new HashMap<>();
+        this.pools.values().forEach(e -> e.pool().looks().values().forEach(looks -> looks.forEach(look ->
+                given.merge(look, e.prices() != null, Boolean::logicalOr))));
+        this.given = given;
+    }
+
+    /** Whether any pool has the look: a can may give it. */
+    public boolean gives(String look) {
+        return given.containsKey(look);
+    }
+
+    /** Whether a draw paid with credits may give it. */
+    public boolean creditsGive(String look) {
+        return given.getOrDefault(look, false);
     }
 
     private static void choosable(Map<String, Choosable> from, UnlockPool pool) {
