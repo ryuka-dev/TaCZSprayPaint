@@ -39,16 +39,11 @@ class SeriesTest {
         assertEquals("nameless", parse("nameless", "{\"v\": 1, \"looks\": [\"rust\"]}").name("en_us"));
     }
 
-    /** A name is one line in the colour of what it stands in, whatever its owner wrote. */
+    /** Owners colour names with formatting codes, which the chat and items show: only the screens leave them out. */
     @Test
-    void aNameIsPlain() {
-        Series s = parse("s", """
-                {"v": 1, "name": {"en_us": "\\u00a7cRed\\nSun\\u202e", "de_de": "\\u00a7l", "fr_fr": "Fin\\u00a7"},
-                 "looks": ["gold"]}""");
-        assertEquals("Red Sun", s.name("en_us"));
-        assertEquals("s", s.name("de_de"), "nothing is left of it");
-        assertEquals("Fin", s.name("fr_fr"));
-        assertEquals("Gold 100%", Series.name(Map.of("", "Gold 100%"), "en_us", "x"));
+    void aNameIsAsItsOwnerWroteIt() {
+        assertEquals("\u00a7cRed\nSun", parse("s", """
+                {"v": 1, "name": "\\u00a7cRed\\nSun", "looks": ["gold"]}""").name("en_us"));
     }
 
     @Test
