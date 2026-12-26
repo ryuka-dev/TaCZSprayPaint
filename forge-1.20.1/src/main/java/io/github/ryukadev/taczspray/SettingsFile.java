@@ -11,7 +11,10 @@ import net.minecraftforge.fml.config.ConfigFileTypeHandler;
 import net.minecraftforge.fml.config.ConfigTracker;
 
 import javax.annotation.Nullable;
+import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -58,6 +61,9 @@ final class SettingsFile {
                 }
                 if (same(now, file)) {
                     if (!spec.isCorrect(now)) {
+                        if (!writable(name, file)) {
+                            return false;
+                        }
                         TaczSpray.LOG.warn("{} has entries that are missing or not known; it is put right, and what it "
                                 + "was is kept beside it", name);
                         ConfigFileTypeHandler.backUpConfig(file);
@@ -81,6 +87,22 @@ final class SettingsFile {
             return now.valueMap().equals(before.valueMap());
         } catch (RuntimeException e) {
             // the game is reading it at this moment
+            return false;
+        }
+    }
+
+    /**
+     * Whether it can be written now, asked before anything is changed: once a writing has failed, night-config does not
+     * read the file any more until one succeeds.
+     */
+    private static boolean writable(String name, CommentedFileConfig file) {
+        if (Files.notExists(file.getNioPath())) {
+            return true;
+        }
+        try (FileChannel open = FileChannel.open(file.getNioPath(), StandardOpenOption.WRITE)) {
+            return open.isOpen();
+        } catch (IOException e) {
+            TaczSpray.LOG.error("{} cannot be written", name, e);
             return false;
         }
     }
@@ -123,7 +145,7 @@ final class SettingsFile {
             TaczSpray.LOG.error("{} is not loaded, nothing was written", name);
             return false;
         }
-        if (!readAgain(name, spec)) {
+        if (!readAgain(name, spec) || !writable(name, file)) {
             return false;
         }
         try {

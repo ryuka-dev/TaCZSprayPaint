@@ -164,7 +164,7 @@ public final class PlayerSettings {
     /** Whether regions are worked out on this computer; until the file has been read, they are. Asked on any thread. */
     public static boolean generateRegions() {
         try {
-            return !SPEC.isLoaded() || GENERATE_REGIONS.get();
+            return !SPEC.isLoaded() || Settings.on(GENERATE_REGIONS);
         } catch (RuntimeException e) {
             return true;
         }
@@ -176,7 +176,7 @@ public final class PlayerSettings {
      */
     public static boolean seeThroughGlass() {
         try {
-            return !SPEC.isLoaded() || SEE_THROUGH_GLASS.get();
+            return !SPEC.isLoaded() || Settings.on(SEE_THROUGH_GLASS);
         } catch (RuntimeException e) {
             return true;
         }

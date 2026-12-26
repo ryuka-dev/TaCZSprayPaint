@@ -6,6 +6,7 @@ import javax.annotation.Nullable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * The server owner's switches, {@code config/taczspray/settings.toml} (Forge writes it, with these comments, on the
@@ -203,15 +204,21 @@ public final class Settings {
             return !loaded() || unlockCraftCans();
         }
         return switch (item) {
-            case "spray_can" -> loaded() ? CRAFT_SPRAY_CAN.get() : true;
-            case "spray_case" -> loaded() ? CRAFT_SPRAY_CASE.get() : true;
-            case "paint_remover" -> loaded() ? CRAFT_PAINT_REMOVER.get() : true;
+            case "spray_can" -> loaded() ? on(CRAFT_SPRAY_CAN) : true;
+            case "spray_case" -> loaded() ? on(CRAFT_SPRAY_CASE) : true;
+            case "paint_remover" -> loaded() ? on(CRAFT_PAINT_REMOVER) : true;
             default -> {
                 TaczSpray.LOG.warn("A recipe asks whether \"{}\" may be crafted; only spray_can, spray_case and "
                         + "paint_remover have a switch", item);
                 yield true;
             }
         };
+    }
+
+    /** The loader takes {@code "true"} in quotes for a yes too, and gives it back as the text it is. */
+    static boolean on(ForgeConfigSpec.BooleanValue setting) {
+        Object value = ((Supplier<?>) setting).get();
+        return value instanceof Boolean yes ? yes : Boolean.parseBoolean(String.valueOf(value));
     }
 
     private static boolean unlockCraftCans() {

@@ -169,4 +169,38 @@ class SettingsWriteTest {
         assertTrue(Settings.write(form));
         assertEquals(List.of("craft_cans = true"), changed(before, Files.readAllLines(settings)));
     }
+
+    @Test
+    void aFileThatCouldNotBeWrittenOnceIsReadAndWrittenAfterwards() throws IOException {
+        Path settings = open(Settings.SPEC, "settings.toml");
+        List<String> before = Files.readAllLines(settings);
+        SettingsForm form = form();
+        form.wear().set(false);
+        assertTrue(settings.toFile().setWritable(false));
+        assertFalse(Settings.write(form));
+        assertTrue(Settings.wearShown());
+        assertTrue(settings.toFile().setWritable(true));
+        assertEquals(before, Files.readAllLines(settings));
+
+        edit(settings, "price", "7");
+        assertTrue(SettingsFile.readAgain(Settings.FILE, Settings.SPEC));
+        assertEquals(7, Settings.unlockRules().price());
+        assertTrue(Settings.write(form));
+        assertFalse(Settings.wearShown());
+    }
+
+    /** The loader has nothing against them. */
+    @Test
+    void aYesOrNoInQuotesIsOne() throws IOException {
+        Path settings = open(Settings.SPEC, "settings.toml");
+        Path client = open(PlayerSettings.SPEC, "client.toml");
+        edit(settings, "spray_can", "\"false\"");
+        edit(settings, "paint_remover", "\"True\"");
+        edit(client, "see_through_glass", "\"false\"");
+        assertTrue(SettingsFile.readAgain(Settings.FILE, Settings.SPEC));
+        assertTrue(SettingsFile.readAgain(PlayerSettings.FILE, PlayerSettings.SPEC));
+        assertFalse(Settings.craftable("spray_can", Mode.SPRAY));
+        assertTrue(Settings.craftable("paint_remover", Mode.SPRAY));
+        assertFalse(PlayerSettings.seeThroughGlass());
+    }
 }
