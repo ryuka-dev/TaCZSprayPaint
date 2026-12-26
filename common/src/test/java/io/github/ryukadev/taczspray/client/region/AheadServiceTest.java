@@ -32,6 +32,8 @@ import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
@@ -1073,6 +1075,7 @@ class AheadServiceTest {
         RegionService a = service();
         ready(a, region("ai_awp"));
         ready(a, region("m16a1"));
+        await("they are written down", () -> lastGuns().equals(List.of("ai_awp", "m16a1")));
         a.stop();
         assertTrue(a.awaitStopped(10_000));
         gen.done.clear();
@@ -1094,9 +1097,9 @@ class AheadServiceTest {
         };
         RegionService s = service();
         ready(s, region("ak47"));
+        await("it is written down", () -> lastGuns().equals(List.of("ak47")));
         s.stop();
         assertTrue(s.awaitStopped(10_000));
-        assertTrue(Files.exists(last));
         assertEquals(0, before.get(), "while its files were looked at");
 
         // a file in no folder has the writing fail as it never should
@@ -1104,6 +1107,72 @@ class AheadServiceTest {
         RegionService next = service(dir.resolve("another"));
         ready(next, region("m4a1"));
         assertEquals(List.of(), warnings);
+    }
+
+    private List<String> lastGuns() {
+        try {
+            return Files.exists(last) ? Files.readAllLines(last) : List.of();
+        } catch (IOException e) {
+            return List.of();   // it is taking the other's place just now
+        }
+    }
+
+    /** Holds the thread that looks regions up at the first file it reads until it is let go. */
+    private CountDownLatch holdTheFirst(Map<String, Boolean> written) {
+        CountDownLatch go = new CountDownLatch(1);
+        pack.fault = path -> {
+            if (Thread.currentThread().getName().equals("taczspray-region-io")) {
+                try {
+                    assertTrue(go.await(10, TimeUnit.SECONDS));
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+                written.put(path, Files.exists(last));
+            }
+            return null;
+        };
+        return go;
+    }
+
+    /** All asked for are written down together, once none waits to be looked for. */
+    @Test
+    void whatIsAskedForTogetherIsWrittenDownTogether() {
+        Map<String, Boolean> written = new ConcurrentHashMap<>();
+        CountDownLatch go = holdTheFirst(written);
+        RegionService s = service();
+        for (String gun : List.of("ak47", "m4a1", "m16a1", "ai_awp")) {
+            s.want(region(gun), RegionService.Priority.DRAWN);
+        }
+        go.countDown();
+        await("they are written down", () -> lastGuns().size() == 4);
+        assertEquals(Set.of("ak47", "m4a1", "m16a1", "ai_awp"), Set.copyOf(lastGuns()));
+        assertTrue(written.size() >= 4, written.toString());
+        assertFalse(written.containsValue(true), "not while any waits: " + written);
+    }
+
+    /** One whose files the game would not give waits to be tried again: the others are written down meanwhile. */
+    @Test
+    void oneToBeTriedAgainKeepsNoneFromBeingWrittenDown() {
+        pack.fault = path -> path.contains("m4a1") ? new ResourceUnavailable("a test", null) : null;
+        RegionService s = service();
+        s.want(region("m4a1"), RegionService.Priority.DRAWN);
+        await("it is tried", () -> s.stats().unread() > 0);
+        s.want(region("ak47"), RegionService.Priority.DRAWN);
+        await("the other is written down", () -> lastGuns().contains("ak47"));
+        assertInstanceOf(RegionSource.Pending.class, s.get(region("m4a1")), "it waits still");
+    }
+
+    /** What is not written when the game ends is not, and nothing waits for it. */
+    @Test
+    void whatIsNotWrittenAsTheGameEndsIsNot() throws InterruptedException {
+        CountDownLatch go = holdTheFirst(new ConcurrentHashMap<>());
+        RegionService s = service();
+        s.want(region("ak47"), RegionService.Priority.DRAWN);
+        await("it is being looked for", () -> s.stats().reads() > 0);
+        s.stop();
+        go.countDown();
+        assertTrue(s.awaitStopped(10_000));
+        assertFalse(Files.exists(last));
     }
 
     /** Development: the list is gone through again and again, each time with nothing kept. */

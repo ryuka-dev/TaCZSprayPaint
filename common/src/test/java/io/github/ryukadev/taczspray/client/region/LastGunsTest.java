@@ -34,12 +34,19 @@ class LastGunsTest {
     void theNextGameHasThemInTheOrderAskedFor() {
         LastGuns a = new LastGuns(file(), OWN);
         assertEquals(List.of(), a.before());
+        assertFalse(a.unwritten());
         a.asked("m4a1");
         a.asked("awp");
+        assertTrue(a.unwritten());
+        assertFalse(Files.exists(file()), "not before it is to be written");
+        a.write();
+        assertFalse(a.unwritten());
         a.asked("m4a1");
+        assertFalse(a.unwritten(), "it is in there");
         assertEquals(List.of(), a.before(), "what this game asks for is for the next");
         LastGuns b = new LastGuns(file(), OWN);
         b.asked("ak47");
+        b.write();
         assertEquals(List.of("m4a1", "awp"), b.before(), "asked for before this game's took their place");
         assertEquals(List.of("ak47"), new LastGuns(file(), OWN).before());
     }
@@ -51,6 +58,7 @@ class LastGunsTest {
         LastGuns a = new LastGuns(file(), OWN);
         a.asked("../m4a1");
         a.asked("pack:m4");
+        a.write();
         assertEquals(List.of("ak47", "awp"), new LastGuns(file(), OWN).before(), "nor written");
     }
 
@@ -68,6 +76,9 @@ class LastGunsTest {
         List<String> many = IntStream.range(0, 40).mapToObj(i -> "gun" + i).toList();
         LastGuns a = new LastGuns(file(), Set.copyOf(many));
         many.forEach(a::asked);
+        a.write();
+        many.forEach(a::asked);
+        assertFalse(a.unwritten(), "the others are not in it, and not waited for");
         assertEquals(many.subList(0, LastGuns.MOST), new LastGuns(file(), Set.copyOf(many)).before());
         write(many.stream().collect(Collectors.joining("\n")));
         assertEquals(LastGuns.MOST, new LastGuns(file(), Set.copyOf(many)).before().size());
@@ -81,6 +92,8 @@ class LastGunsTest {
         Files.writeString(dir.resolve("kept"), "a file where the folder would be");
         LastGuns a = new LastGuns(file(), OWN);
         a.asked("ak47");
+        a.write();
+        assertFalse(a.unwritten(), "not tried again until another is asked for");
         assertEquals(List.of(), a.before());
         assertFalse(Files.exists(file()));
         assertTrue(Files.isRegularFile(dir.resolve("kept")));

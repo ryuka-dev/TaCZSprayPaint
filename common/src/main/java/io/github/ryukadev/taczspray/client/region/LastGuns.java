@@ -15,8 +15,9 @@ import java.util.Set;
 /**
  * Which of the mod's own guns a game asked for, kept in a small file for the next one to work out first
  * ({@link AheadQueue}): one name a line, the first asked for first. Only the names of guns there are rules for are
- * taken from it, so that nothing in it leads anywhere else. Read and written on the region service's threads; a file
- * that does not read or cannot be written only costs the order.
+ * taken from it, so that nothing in it leads anywhere else. Read and written on the region service's threads, written
+ * for all that were asked for since the last time together ({@link #write}); a file that does not read or cannot be
+ * written only costs the order.
  */
 public final class LastGuns {
     static final int MOST = 32;
@@ -26,6 +27,8 @@ public final class LastGuns {
     private final Set<String> own;
     private final Set<String> asked = new LinkedHashSet<>();
     private List<String> before;
+    /** Some were asked for since the file was written. */
+    private boolean unwritten;
 
     /** @param own the mod's own guns, by their short names */
     public LastGuns(Path file, Set<String> own) {
@@ -41,11 +44,24 @@ public final class LastGuns {
         return before;
     }
 
-    /** A gun is asked for in this game: the first time one is, the file is written afresh. */
+    /** A gun is asked for in this game: in the file once it is {@link #write written}. */
     synchronized void asked(String gun) {
-        if (asked.size() >= MOST || !own.contains(gun) || !asked.add(gun)) {
+        if (asked.size() < MOST && own.contains(gun) && asked.add(gun)) {
+            unwritten = true;
+        }
+    }
+
+    /** Whether {@link #write} has anything to write. */
+    synchronized boolean unwritten() {
+        return unwritten;
+    }
+
+    /** Writes the file afresh, when any gun was asked for that is not in it. One that cannot be written is let be. */
+    synchronized void write() {
+        if (!unwritten) {
             return;
         }
+        unwritten = false;
         before();   // this game's list takes the place of the last one's
         Path temp = file.resolveSibling(file.getFileName() + ".tmp");
         try {
@@ -56,7 +72,7 @@ public final class LastGuns {
             } catch (AtomicMoveNotSupportedException e) {
                 Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             // the next game starts with another gun
         }
     }

@@ -686,8 +686,11 @@ public final class RegionService implements RegionSource, RegionBake.Room {
     private void readLoop() {
         while (!stopped) {
             try {
-                Entry en = takeToRead();
+                Entry en = takeToRead(!unwritten());
                 if (en == null) {
+                    if (!stopped) {
+                        ahead.last().write();
+                    }
                     continue;
                 }
                 try {
@@ -697,7 +700,9 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                     bindFailure(en, s.epoch().now(), null, "could not be looked for: " + t, null);
                     s.events().warn("region " + en.region + ": " + t);
                 }
-                noteAsked(en);
+                if (ahead != null && en.target.display() == null) {
+                    ahead.last().asked(en.target.gun());
+                }
             } catch (Throwable t) {
                 // even what handles a failure may fail (short of memory): the thread is never lost
                 pause();
@@ -706,18 +711,11 @@ public final class RegionService implements RegionSource, RegionBake.Room {
     }
 
     /**
-     * Notes what is asked for, which the next game works out first: once the region was looked for, so that neither the
-     * writing nor a fault in it is in the region's way.
+     * Whether guns were asked for that are not written down for the next game. They are once there is no region to look
+     * for, all together, so that no region waits for it; what is not written when the game ends is not.
      */
-    private void noteAsked(Entry en) {
-        if (ahead == null || en.target.display() != null) {
-            return;
-        }
-        try {
-            ahead.last().asked(en.target.gun());
-        } catch (Throwable t) {
-            // the next game begins with another gun
-        }
+    private boolean unwritten() {
+        return ahead != null && ahead.last().unwritten();
     }
 
     private void pause() {
@@ -726,8 +724,14 @@ public final class RegionService implements RegionSource, RegionBake.Room {
         }
     }
 
+    /**
+     * The next region to look for.
+     *
+     * @param orWait whether to wait for one when there is none to look for now
+     * @return null when there is none and it does not wait, and once stopped
+     */
     @Nullable
-    private Entry takeToRead() {
+    private Entry takeToRead(boolean orWait) {
         synchronized (lock) {
             while (!stopped) {
                 long now = s.clock().getAsLong();
@@ -755,6 +759,9 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                     best.lookedIn = s.epoch().now();
                     best.queued.set(false);
                     return best;
+                }
+                if (!orWait) {
+                    return null;
                 }
                 waitOn(nextRetry == Long.MAX_VALUE ? POLL_MS * 50 : Math.max(1, Math.min(nextRetry - now, POLL_MS * 50)));
             }
