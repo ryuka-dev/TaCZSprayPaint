@@ -1010,6 +1010,8 @@ public final class SkinAlgo {
     private static final int FAR_CELL_TAKES = 16;
     private static final int FAR_RUN_TAKES = 4;
     private static final int FAR_WEIGHED_TAKES = 4 * Cell.RUN;
+    /** How much is taken, at most, between two times it is asked whether the picture is wanted still: milliseconds. */
+    static final int FAR_ASKED = 1 << 20;
     /**
      * How far apart, in any one of red, green and blue, two colours may be and still count as the same paint: the
      * shading and grain a painter puts within one paint stay below it, two paints side by side do not.
@@ -1044,17 +1046,21 @@ public final class SkinAlgo {
      * @param readiness     how readily the paint comes off, a byte for each of the picture's pixels; or null
      * @param far           the low-detail model's samples
      * @param farSampleSize a far sample's side on the model
+     * @param wanted        run again and again as it goes, some milliseconds apart at most: throws to have it given up,
+     *                      and what it throws comes out of this
      * @return the picture for the far texture drawn up {@code far.scale} times, {@code far.width} wide and
      *         {@code farHeight} high
      * @throws TooThick when it takes more than {@link #FAR_MOST}
      */
     public static Carried farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth, byte[] readiness,
-                                     SkinTexels.Samples far, int farHeight, double farSampleSize) {
-        return farPicture(near, picture, pictureWidth, readiness, far, farHeight, farSampleSize, FAR_MOST);
+                                     SkinTexels.Samples far, int farHeight, double farSampleSize,
+                                     Runnable wanted) {
+        return farPicture(near, picture, pictureWidth, readiness, far, farHeight, farSampleSize, wanted, FAR_MOST);
     }
 
     static Carried farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth, byte[] readiness,
-                              SkinTexels.Samples far, int farHeight, double farSampleSize, long most) {
+                              SkinTexels.Samples far, int farHeight, double farSampleSize, Runnable wanted,
+                              long most) {
         fits(near, picture, pictureWidth);
         if (readiness != null && readiness.length != picture.length) {
             throw new IllegalArgumentException("the picture's wear is not the picture's size");
@@ -1077,8 +1083,9 @@ public final class SkinAlgo {
         }
         int reach = (int) Math.ceil(FAR_REACH / FAR_CELL);
         double around = FAR_AROUND * farSampleSize;
-        Ring ring = new Ring(most);
+        Ring ring = new Ring(most, wanted);
         for (int k = 0; k < far.count; k++) {
+            wanted.run();
             double x = far.pos(k, 0);
             double y = far.pos(k, 1);
             double z = far.pos(k, 2);
@@ -1346,9 +1353,13 @@ public final class SkinAlgo {
         final AlikeColours paints = new AlikeColours(FAR_ALIKE);
         int count;
         private long left;
+        private final Runnable wanted;
+        /** What may be taken before it is asked again. */
+        private long unasked = FAR_ASKED;
 
-        Ring(long most) {
+        Ring(long most, Runnable wanted) {
             left = most;
+            this.wanted = wanted;
         }
 
         /** A cell was looked for, and its runs of samples, when it has any, are gone through. */
@@ -1362,6 +1373,12 @@ public final class SkinAlgo {
         }
 
         void take(long more) {
+            unasked -= more;
+            if (unasked < 0) {
+                // one far sample alone may take minutes
+                unasked = FAR_ASKED;
+                wanted.run();
+            }
             left -= more;
             if (left < 0) {
                 throw new TooThick();

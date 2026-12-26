@@ -192,10 +192,18 @@ final class Composer {
 
     /**
      * Where a timed piece of composing has got to ({@link Meter#part}): the caller's meter, the caller's clock. Between
-     * parts is where composing may be stopped: a lap may throw {@link Stop}, which goes through all the way out.
+     * parts is where composing may be stopped, and within a long one ({@link #wanted}): either may throw {@link Stop},
+     * which goes through all the way out.
      */
     interface Laps {
         void lap(Meter.Seg seg);
+
+        /**
+         * Within a part that may take long, again and again: throws {@link Stop#NOW} when what is composed is no longer
+         * wanted.
+         */
+        default void wanted() {
+        }
     }
 
     /** Thrown by a lap to stop composing: nothing of it is used, nor said. */
@@ -655,14 +663,14 @@ final class Composer {
             pictureWidth = farOf.width();
             readiness = farOwn.readiness();
             if (readiness == null && painted.near.readiness() != null) {
-                readiness = SkinAlgo.coarser(carried(caches, painted, job, of, samples, n, height, texels).readiness(),
-                        width * n, n / times);
+                readiness = SkinAlgo.coarser(carried(caches, painted, job, laps, of, samples, n, height, texels)
+                        .readiness(), width * n, n / times);
             }
         } else {
             n = texels.scale;
             samples = texels.expand(n);
             // carried over as the paint rests: a lamp that is on is on at a distance
-            SkinAlgo.Carried carried = carried(caches, painted, job, of, samples, n, height, texels);
+            SkinAlgo.Carried carried = carried(caches, painted, job, laps, of, samples, n, height, texels);
             picture = carried.argb();
             readiness = carried.readiness();
             pictureWidth = width * n;
@@ -746,9 +754,8 @@ final class Composer {
      * The near picture carried to the low-detail model's texture drawn up {@code n} times, worked out once for that
      * fineness, those texels and that description (the tiles' frames are the caches', and go with their generation).
      */
-    private static SkinAlgo.Carried carried(ComposeCaches caches, ComposeCaches.Unpacked painted, Job job,
-                                            Picture of, SkinTexels.Samples samples, int n, int height,
-                                            SkinTexels texels) {
+    static SkinAlgo.Carried carried(ComposeCaches caches, ComposeCaches.Unpacked painted, Job job, Laps laps,
+                                    Picture of, SkinTexels.Samples samples, int n, int height, SkinTexels texels) {
         Description d = job.description();
         SkinTexels main = job.models().main();
         SkinAlgo.Carried far = painted.carried(main, texels, d, n);
@@ -759,7 +766,7 @@ final class Composer {
             int fine = Math.max(main.scale, Picture.times(of.width(), of.height(), main.width, main.height));
             try {
                 far = SkinAlgo.farPicture(main.expand(fine), resting(caches, painted, d, of, main.width, main.height),
-                        of.width(), painted.near.readiness(), samples, height * n, texels.texelSize / n);
+                        of.width(), painted.near.readiness(), samples, height * n, texels.texelSize / n, laps::wanted);
             } catch (SkinAlgo.TooThick e) {
                 // it takes long to find out, and is so however worn: not looked for again for the finish's other wears
                 painted.carry(main, texels, d, n, null, e);

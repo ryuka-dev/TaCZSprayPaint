@@ -4,6 +4,7 @@ import io.github.ryukadev.taczspray.CustomFinish;
 import io.github.ryukadev.taczspray.CustomLook;
 import io.github.ryukadev.taczspray.Picture;
 import io.github.ryukadev.taczspray.Reactions;
+import io.github.ryukadev.taczspray.client.perf.Meter;
 import io.github.ryukadev.taczspray.region.LayoutKey;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
@@ -262,6 +263,39 @@ class ComposerTest {
         SkinAlgo.Carried carried = new SkinAlgo.Carried(new int[0], null);
         unpacked.carry(others, far, d, 1, carried, null);
         assertSame(carried, unpacked.carried(others, far, d, 1));
+    }
+
+    /** Carrying a picture is left off half way once it is not wanted, and nothing is taken from that. */
+    @Test
+    void aPictureNoLongerWantedIsCarriedAnotherTime() throws IOException {
+        ComposeCaches caches = seeded();
+        int[] argb = new int[32 * 16];
+        java.util.Arrays.fill(argb, 0xFF804020);
+        Picture picture = Picture.of("g", 32, 16, argb);
+        ComposeCaches.Unpacked unpacked = caches.unpacked("g_glass", picture);
+        SkinTexels near = gunTexels();
+        SkinTexels far = flat(16, 8, 0, 0, 200, 1, 0, 200, 2, 0, 200);
+        Composer.Job job = job(pattern(source(1)), models(near, far), 0, true);
+        int[] asked = new int[1];
+        Composer.Laps stops = new Composer.Laps() {
+            @Override
+            public void lap(Meter.Seg seg) {
+            }
+
+            @Override
+            public void wanted() {
+                if (++asked[0] == 2) {
+                    throw Composer.Stop.NOW;
+                }
+            }
+        };
+        assertSame(Composer.Stop.NOW, assertThrows(Composer.Stop.class, () -> Composer.carried(caches, unpacked, job,
+                stops, picture, far.expand(1), 1, 8, far)));
+        assertNull(unpacked.carried(near, far, job.description(), 1), "neither carried nor found too thick");
+        SkinAlgo.Carried carried = Composer.carried(caches, unpacked, job, seg -> {
+        }, picture, far.expand(1), 1, 8, far);
+        assertEquals(0xFF804020, carried.argb()[0]);
+        assertSame(carried, unpacked.carried(near, far, job.description(), 1));
     }
 
     @Test

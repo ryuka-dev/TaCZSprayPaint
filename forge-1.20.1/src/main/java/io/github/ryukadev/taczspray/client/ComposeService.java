@@ -347,8 +347,8 @@ final class ComposeService {
     }
 
     /**
-     * Times a task's parts into the task, and between parts is where it stops (cancelled, the game shutting down) and
-     * waits out a resource reload. Never touches what is being composed.
+     * Times a task's parts into the task, and between parts, and within a long one, is where it stops (cancelled, the
+     * game shutting down, a resource reload begun). Never touches what is being composed.
      */
     private final class Laps implements Composer.Laps {
         private final Task task;
@@ -387,16 +387,24 @@ final class ComposeService {
         }
 
         /**
-         * Between parts: stopped when unwanted, and when a reload began meanwhile, as what it works out would not be
-         * used after it; nothing held through the reload. Given up, once, for what is wanted more.
+         * Between parts: stopped as {@link #wanted} says, and given up, once, for what is wanted more.
          */
         private void checkpoint(boolean givesWay) {
+            wanted();
+            if (givesWay && givesWay(task)) {
+                throw Composer.Stop.GIVE_WAY;
+            }
+        }
+
+        /**
+         * Stopped when unwanted, and when a reload began meanwhile, as what it works out would not be used after it;
+         * nothing held through the reload.
+         */
+        @Override
+        public void wanted() {
             stopIfUnwanted();
             if (!INLINE && ComposeFiles.epoch().reloading()) {
                 throw Composer.Stop.NOW;
-            }
-            if (givesWay && givesWay(task)) {
-                throw Composer.Stop.GIVE_WAY;
             }
         }
 
