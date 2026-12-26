@@ -239,18 +239,46 @@ class PaintRegionTest {
         assertEquals(4, shown);
     }
 
-    /** A single texel's exposure is taken in the other order the library multiplies one place in. */
+    /**
+     * A single texel's exposure is taken in the other order the library multiplies one place in, which is another
+     * number for some places: on a small tilted cube inside a larger one that is not painted, a texel at a time.
+     */
     @Test
     void oneTexel() {
-        boolean[] mask = new boolean[SIDE * SIDE];
-        mask[0] = true;
-        String cube = "{\"origin\": [0.3, 0.7, 0.1], \"size\": [1.7, 3.1, 0.9], \"uv\": {\"north\": {\"uv\": [0, 0],"
-                + " \"uv_size\": [1, 1]}, \"south\": {\"uv\": [9, 9], \"uv_size\": [1, 1]}}}";
-        PaintRegion.Result r = mark(geo(bone("body", null, cube)), new TextureAlpha(SIDE, SIDE, mask), List.of("body"),
-                List.of(), Set.of());
-        assertEquals(1, r.texels().size());
-        PaintRegion.Texel t = r.texels().get(0);
-        assertEquals(Exposure.of(new double[][]{t.p()}, r.hull().planes())[0], t.exposure(), 0.0);
+        String small = "{\"name\": \"body\", \"parent\": \"root\", \"pivot\": [1, 1, 1], \"rotation\": [20, 33, 7],"
+                + " \"cubes\": [" + cube(xyz(0, 0, 0), xyz(4, 3, 4), 0, 0) + "]}";
+        String large = "{\"name\": \"grip\", \"parent\": \"root\", \"pivot\": [2, 1, 0], \"rotation\": [11, 5, 40],"
+                + " \"cubes\": [" + cube(xyz(-1, -1, -1), xyz(6, 5, 6), 0, 20) + "]}";
+        int differ = 0;
+        for (int at = 0; at < 16; at++) {
+            boolean[] mask = new boolean[SIDE * SIDE];
+            // up is the only face opaque enough to be painted (0..4 by 0..4), and all but one of its texels the plate's
+            for (int k = 0; k < 16; k++) {
+                mask[(k / 4) * SIDE + k % 4] = true;
+            }
+            String other = "{\"name\": \"plate\", \"parent\": \"root\", \"pivot\": [0, 0, 0], \"cubes\": ["
+                    + others(at) + "]}";
+            PaintRegion.Result r = mark(geo(bone("root", null), small, large, other), new TextureAlpha(SIDE, SIDE, mask),
+                    List.of("root"), List.of("grip", "plate"), Set.of());
+            assertEquals(1, r.texels().size());
+            PaintRegion.Texel t = r.texels().get(0);
+            double[][] planes = r.hull().planes();
+            assertEquals(Exposure.of(new double[][]{t.p()}, planes)[0], t.exposure(), 0.0);
+            differ += Exposure.of(new double[][]{t.p(), t.p()}, planes)[0] != t.exposure() ? 1 : 0;
+        }
+        assertTrue(differ > 0, "the two orders are told apart");
+    }
+
+    /** A cube beside for each texel of the 4 by 4 at the texture's corner but one, using it. */
+    private static String others(int but) {
+        List<String> out = new ArrayList<>();
+        for (int k = 0; k < 16; k++) {
+            if (k != but) {
+                out.add("{\"origin\": [" + (6 + k % 2) + ", 0, 0], \"size\": [1, 1, 1], \"uv\": {\"north\": {\"uv\": ["
+                        + k % 4 + ", " + k / 4 + "], \"uv_size\": [1, 1]}}}");
+            }
+        }
+        return String.join(",", out);
     }
 
     /** The longer magazines together: a texel two levels use is the lower level's, the rest of the higher's follow. */
