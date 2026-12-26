@@ -33,7 +33,7 @@ final class GunIndex {
         for (String gun : guns) {
             String type = table.typeOf(gun);
             byType.get(type == null ? "" : type).add(gun);
-            names.put(gun, Words.plain(facts.words().gun(gun)));
+            names.put(gun, Words.plain(facts.words().gun(gun), gun));
         }
         byType.values().forEach(of -> of.sort(Comparator.comparing((String g) -> names.get(g))
                 .thenComparing(Comparator.naturalOrder())));

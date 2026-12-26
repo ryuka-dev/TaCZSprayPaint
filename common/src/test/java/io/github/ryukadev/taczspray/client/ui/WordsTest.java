@@ -62,6 +62,20 @@ class WordsTest {
         }
     }
 
+    /** A name that is nothing but codes would leave its place empty: there its id is shown. */
+    @Test
+    void aNameOfCodesOnlyIsTheId() {
+        assertEquals("gold", Words.plain("\u00A76\u00A7l", "gold"));
+        assertEquals("gold", Words.plain(" \u202E", "gold"));
+        assertEquals("Sun", Words.plain("\u00A76Sun", "gold"));
+        Fixture f = Fixture.read("01");
+        Words clean = Words.clean(new Coloured(f.facts.words(), "\u00A76"));
+        assertEquals("gold", clean.look("gold"));
+        assertEquals("tacz:ak47", clean.gun("tacz:ak47"));
+        assertEquals("rifle", clean.type("rifle"));
+        assertEquals("series.metal", clean.series("series.metal"));
+    }
+
     private record Coloured(Words of, String name) implements Words {
         @Override
         public String say(String key, Object... args) {

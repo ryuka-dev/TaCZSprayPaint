@@ -55,24 +55,30 @@ public interface Words {
 
             @Override
             public String look(String look) {
-                return plain(from.look(look));
+                return plain(from.look(look), look);
             }
 
             @Override
             public String gun(String gun) {
-                return plain(from.gun(gun));
+                return plain(from.gun(gun), gun);
             }
 
             @Override
             public String type(String type) {
-                return plain(from.type(type));
+                return plain(from.type(type), type);
             }
 
             @Override
             public String series(String pool) {
-                return plain(from.series(pool));
+                return plain(from.series(pool), pool);
             }
         };
+    }
+
+    /** The same of what has an id to be called by, for a name that is nothing but such codes and marks. */
+    static String plain(String name, String id) {
+        String plain = plain(name);
+        return plain.isBlank() ? id : plain;
     }
 
     /** A name on one line, without formatting codes and marks that turn the direction of what follows. */

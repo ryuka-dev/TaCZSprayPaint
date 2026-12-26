@@ -289,7 +289,7 @@ final class ScreenFacts implements Host {
             if (arg instanceof UnlockOutcome.Num n) {
                 return Long.toString(n.n());
             } else if (arg instanceof UnlockOutcome.Look l) {
-                return Words.plain(look(l.look()));
+                return Words.plain(look(l.look()), l.look());
             } else if (arg instanceof UnlockOutcome.Currency c) {
                 return currency(c.key());
             }

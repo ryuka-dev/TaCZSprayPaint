@@ -124,7 +124,7 @@ public final class UnlockResultScreen extends SceneScreen implements Endings.Scr
         List<RevealShow.Cell> cells = new ArrayList<>();
         for (UnlockReel.Cell c : reel.cells()) {
             coming.add(c.look());
-            cells.add(new RevealShow.Cell(Words.plain(ClientCatalog.lookName(c.look()).getString()), c.grade(),
+            cells.add(new RevealShow.Cell(Words.plain(ClientCatalog.lookName(c.look()).getString(), c.look()), c.grade(),
                     (g, x, y, size) -> ScenePainter.swatch(g, c.look(), x, y, size, size, 1)));
         }
         return new RevealShow(cells, reel.winAt(), reel.land(), got.grade(), (float) Math.random());
@@ -152,7 +152,7 @@ public final class UnlockResultScreen extends SceneScreen implements Endings.Scr
     /** Has the gun of the reveal's stage be this one; the ten's is in their scene. */
     private void stand(@Nullable Scene.Stage on) {
         if (on == null || stage == null || !on.gun().equals(stage.gun())) {
-            called = on == null ? "" : Words.plain(ScreenFacts.host().facts().words().gun(on.gun()));
+            called = on == null ? "" : Words.plain(ScreenFacts.host().facts().words().gun(on.gun()), on.gun());
         }
         stage = on;
         gun.show(on);

@@ -130,9 +130,11 @@ final class StageGun {
 
     /** Why the look is not to be seen on it. */
     private String refused(@Nullable Finish finish) {
-        return stage.pick() == null && finish == null || next.refused()
-                ? Component.translatable(Texts.TIP_NONE).getString()
-                : Component.translatable(Texts.MISSING, Words.plain(ClientCatalog.lookName(finish != null
-                        ? finish.look() : stage.pick().look()).getString())).getString();
+        if (stage.pick() == null && finish == null || next.refused()) {
+            return Component.translatable(Texts.TIP_NONE).getString();
+        }
+        String look = finish != null ? finish.look() : stage.pick().look();
+        return Component.translatable(Texts.MISSING, Words.plain(ClientCatalog.lookName(look).getString(), look))
+                .getString();
     }
 }
