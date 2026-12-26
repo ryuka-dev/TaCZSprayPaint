@@ -61,6 +61,8 @@ public final class RegionCache implements RegionStore {
     private static final byte[] MAGIC = {'T', 'S', 'R', 'G'};
     private static final String REGION = ".region";
     private static final String FAILED = ".failed";
+    /** In the name of every file not whole yet. */
+    private static final String TEMP = ".tmp-";
     private static final Pattern KEY = Pattern.compile("[0-9a-f]{64}");
     /** As large a texel file as the generator can write: the most faces a file holds and {@link RegionLimits#TEXELS}. */
     static final int MAX_PART = SkinTexels.HEAD + 65535 * SkinTexels.FACE_BYTES
@@ -134,18 +136,33 @@ public final class RegionCache implements RegionStore {
         }
     }
 
-    private void scan() throws IOException {
+    /** A name in the directory for a file that takes another's place once it is whole: no two the same. */
+    Path temp(String name) {
+        return dir.resolve(name + TEMP + UUID.randomUUID());
+    }
+
+    /** Deletes what a game that ended while it wrote left behind; not what another running now may be writing. */
+    void sweep() {
         long now = System.currentTimeMillis();
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*" + TEMP + "*")) {
+            for (Path f : files) {
+                if (now - modified(f) > STALE_TEMP_MS) {
+                    delete(f);
+                }
+            }
+        } catch (IOException | DirectoryIteratorException e) {
+            // it stays, and only takes room
+        }
+    }
+
+    private void scan() throws IOException {
+        sweep();
         long total = 0;
         try (DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {
             for (Path f : files) {
                 String name = f.getFileName().toString();
                 try {
-                    if (name.contains(".tmp-")) {
-                        if (now - Files.getLastModifiedTime(f).toMillis() > STALE_TEMP_MS) {
-                            Files.deleteIfExists(f);
-                        }
-                    } else if (name.endsWith(REGION) || name.endsWith(FAILED)) {
+                    if (name.endsWith(REGION) || name.endsWith(FAILED)) {
                         total += Files.size(f);
                     }
                 } catch (IOException e) {
@@ -379,7 +396,7 @@ public final class RegionCache implements RegionStore {
     }
 
     private boolean write(Path f, byte[] data) {
-        Path temp = dir.resolve(f.getFileName() + ".tmp-" + UUID.randomUUID());
+        Path temp = temp(f.getFileName().toString());
         try {
             // the directory may have been deleted while the game runs
             Files.createDirectories(dir);
