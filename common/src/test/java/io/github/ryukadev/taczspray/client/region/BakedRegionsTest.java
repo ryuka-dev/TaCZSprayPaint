@@ -400,6 +400,26 @@ class BakedRegionsTest {
         assertTrue(said.get(0).contains("after a restart"), said.toString());
     }
 
+    /** What was read of the file before, and is found wrong after another took its place, is not that one's fault. */
+    @Test
+    void anEntryFoundWrongIsOfTheFileItWasReadOf() throws IOException {
+        RegionGenerator.Bins bins = new RegionGenerator.Bins(SmallRegions.noise(3000), null, null,
+                new LayoutKey.Keys("d".repeat(64), null));
+        byte[] region = RegionCache.encode(KEY, bins);
+        BakedRegions baked = new BakedRegions(file(), VERSIONS, said::add);
+        baked.replace(other(Map.of(KEY, region), "one"));
+        assertNotNull(baked.get(KEY));
+        baked.replace(other(Map.of(KEY, region), "two"));
+        baked.ignore(KEY);
+        baked.skip(KEY);
+        assertTrue(baked.holds(KEY));
+        assertEquals(0, baked.state().bad());
+        assertNotNull(baked.get(KEY));
+        baked.ignore(KEY);
+        assertFalse(baked.holds(KEY));
+        assertEquals(1, baked.state().bad());
+    }
+
     @Test
     void aFileThatCannotTakeItsPlaceChangesNothing() throws IOException {
         BakedRegions baked = open(SAMPLE);

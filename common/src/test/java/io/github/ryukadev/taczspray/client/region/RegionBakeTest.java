@@ -65,6 +65,9 @@ class RegionBakeTest {
     private RegionNames names = NAMES;
     /** Whether the game works regions out as they are asked for. */
     private volatile boolean generates = true;
+    /** Done once, as the game is asked whether it does. */
+    private final java.util.concurrent.atomic.AtomicReference<Runnable> asGenerates =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     @BeforeEach
     void pack() throws IOException {
@@ -145,7 +148,13 @@ class RegionBakeTest {
             public void warn(String message) {
                 said.add(message);
             }
-        }, System::currentTimeMillis, () -> generates);
+        }, System::currentTimeMillis, () -> {
+            Runnable first = asGenerates.getAndSet(null);
+            if (first != null) {
+                first.run();
+            }
+            return generates;
+        });
     }
 
     private RegionBake baker() {
@@ -171,7 +180,8 @@ class RegionBakeTest {
 
                     @Override
                     public List<String> packs(String file) {
-                        return file.equals("pack:textures/gun/uv/m4.png") ? List.of("guns.zip", "file/Shiny") : List.of("x");
+                        return file.equals("pack:textures/gun/uv/m4.png") ? List.of("guns.zip", "file/Shiny")
+                                : file.startsWith("moves:") ? List.of("guns.zip", "file/Livelier") : List.of("x");
                     }
                 }, index::get, RegionBakeTest::known, overrides::stale, dir.resolve("config/guns"), file, report(),
                 dir, "taczspray 1, TaCZ 2", said::add, said::add), 8, ROOMY, t -> starts.accept(t));
@@ -287,6 +297,47 @@ class RegionBakeTest {
         assertFalse(told("restart"), said.toString());
     }
 
+    /** The file is there just as a gun is found to be in none: after the asking, before that is written down. */
+    @Test
+    void aBakeThatEndsWhileAGunIsLookedForIsNotMissed() throws IOException {
+        generates = false;
+        OverrideFiles overrides = overrides();
+        BakedRegions shipped = new BakedRegions(file(), BakedRegions.versions(release), said::add);
+        RegionService s = new RegionService(regions(new LayeredCache(shipped,
+                new RegionCache(dir.resolve("player"), 1 << 30)), overrides));
+        services.add(s);
+        asGenerates.set(() -> assertNull(baker(overrides, s, shipped).bakeNow(all(1)).stopped(), said.toString()));
+        s.start();
+        await(s, "ak47_full", RegionSource.Ready.class);
+        assertEquals(1, s.stats().shipped());
+    }
+
+    /** One the file before said has none, and this one has. */
+    @Test
+    void aGunRefusedByTheFileBeforeIsLookedForAgain() throws IOException {
+        OverrideFiles overrides = overrides();
+        generator = (in, cover, work) -> {
+            throw new io.github.ryukadev.taczspray.region.BadModelException("no");
+        };
+        BakedRegions shipped = new BakedRegions(file(), BakedRegions.versions(release), said::add);
+        RegionService s = new RegionService(regions(new LayeredCache(shipped,
+                new RegionCache(dir.resolve("player"), 1 << 30)), overrides));
+        services.add(s);
+        s.start();
+        assertNull(baker(overrides, s, shipped).bakeNow(all(1)).stopped(), said.toString());
+        await(s, "ak47_full", RegionSource.Failed.class);
+        generator = (in, cover, work) -> SmallRegions.of(in.gun(), false);
+        for (String kept : List.of("cache/regions", "cache/baking")) {
+            try (var files = Files.walk(dir.resolve(kept))) {
+                for (Path f : files.filter(Files::isRegularFile).toList()) {
+                    Files.delete(f);
+                }
+            }
+        }
+        assertNull(baker(overrides, s, shipped).bakeNow(all(1)).stopped(), said.toString());
+        await(s, "ak47_full", RegionSource.Ready.class);
+    }
+
     private RegionBake.Request without(String... namespaces) {
         return new RegionBake.Request(guns, Set.of("pack:nodisplay", "third:nodisplay"), false, 2, Set.of(namespaces));
     }
@@ -350,8 +401,10 @@ class RegionBakeTest {
         assertTrue(told("10 regions are up to date, 0 are out of date, 0 are not in it, 2 have files that do not read."),
                 said.toString());
         assertFalse(told("left out here"), said.toString());
+        assertFalse(told("It was baked"), said.toString());
         said.clear();
         baker().checkNow(all(1));
+        assertTrue(told("It was baked with \"without third\", and is checked for every gun pack"), said.toString());
         assertTrue(told("0 are out of date, 6 are not in it"), said.toString());
         assertTrue(told(BakedRegions.NAME + " (taczspray 1, TaCZ 2; without third): 10 regions"), said.toString());
         bake(1);
@@ -368,6 +421,57 @@ class RegionBakeTest {
         assertTrue(report.contains("It does not include guns of other gun packs: all are left out."), report);
         assertTrue(report.contains("subject to their licenses: tacz\n"), report);
         assertFalse(report.contains("nodisplay"), report);
+    }
+
+    /**
+     * What is in the file of a namespace to be left out is told by its name too: its files may have changed since, or
+     * their pack be here no more. Guns of it that have no display file are not counted either.
+     */
+    @Test
+    void whatTheFileHasOfANamespaceIsToldWhateverBecameOfItsGuns() throws IOException {
+        for (String gun : List.of("own", "gone")) {
+            pack.files.putAll(PackGuns.gun(gun, PackGuns.model("root - 0", "body root 20", "stock root 10",
+                    "barrel root 13")).files);
+            pack.files.put("third:display/guns/" + gun + "_display.json",
+                    pack.files.remove("pack:display/guns/" + gun + "_display.json"));
+            guns.put("third:" + gun, "third:" + gun + "_display");
+        }
+        assertNull(bake(1).stopped(), said.toString());
+        pack.put("pack:textures/gun/uv/own.png", concat(png(16, 8), new byte[]{0}));
+        guns.put("third:lost", "third:lost_display");
+        for (String all : List.of("third:own and third:gone", "third:gone alone")) {
+            guns.remove("third:gone");
+            pack.files.remove("third:display/guns/gone_display.json");
+            said.clear();
+            baker().checkNow(new RegionBake.Request(guns, Set.of(), false, 1, Set.of("third")));
+            String over = said.stream().filter(l -> l.startsWith("In it, though left out here: ")).findFirst()
+                    .orElse("nothing");
+            assertTrue(over.contains("third:own") && over.contains("third:gone"), all + ": " + said);
+            assertTrue(told("10 regions are up to date, 0 are out of date, 0 are not in it"), said.toString());
+            assertFalse(told("whose display file is in no pack"), said.toString());
+            assertTrue(told("It was baked with every gun pack, and is checked with \"without third\""), said.toString());
+            // no gun of it is here at all by the second time
+            guns.keySet().removeIf(g -> g.startsWith("third:"));
+            pack.files.keySet().removeIf(f -> f.startsWith("third:"));
+        }
+    }
+
+    /**
+     * Nothing of an animation is in a region, only which parts it moves was asked: whose it is does not leave a gun out,
+     * nor count for a license; a resource pack that replaces it is listed all the same, as the guns were worked out by it.
+     */
+    @Test
+    void anAnimationIsReadOnly() throws IOException {
+        String display = "pack:display/guns/m4_display.json";
+        pack.put(display, new String(pack.files.get(display), java.nio.charset.StandardCharsets.UTF_8)
+                .replaceFirst("\\{", "{\"animation\":\"moves:m4\","));
+        pack.put("moves:animations/m4.animation.json", "{\"animations\":{}}");
+        assertNull(bake(1).stopped(), said.toString());
+        String report = reportNow();
+        assertTrue(report.contains("file/Livelier"), report);
+        assertTrue(report.contains("subject to their licenses: pack, tacz\n"), report);
+        assertNotNull(baker().bakeNow(without("moves")).stopped());
+        assertTrue(told("no gun has anything of moves"), said.toString());
     }
 
     /** One that is of no gun is a mistake in the author's typing, and the file would have what they meant to leave out. */

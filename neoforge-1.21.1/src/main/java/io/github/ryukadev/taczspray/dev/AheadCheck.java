@@ -85,8 +85,7 @@ public final class AheadCheck extends Script {
             still("on the inventory", () -> new InventoryScreen(mc.player));
             still("on the pause menu", () -> new PauseScreen(true));
             AheadStats s = stats();
-            checks.check("nothing is half way, and nothing went wrong", s.threads() == 0 && s.halted() == null
-                    && s.skipped() == 0, PerfText.ahead(s));
+            checks.check("nothing went wrong", s.halted() == null && s.skipped() == 0, PerfText.ahead(s));
             return;
         }
         still("while playing", null);

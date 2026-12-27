@@ -22,6 +22,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 
+import javax.annotation.Nullable;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -65,8 +66,8 @@ public final class BakeCommand {
     /** Of every gun, of the default guns alone, or of every gun but those of some packs. */
     private static <T extends ArgumentBuilder<CommandSourceStack, T>> T of(T at,
             BiConsumer<RegionBake, RegionBake.Request> what, ToIntFunction<CommandContext<CommandSourceStack>> threads) {
-        return at.executes(c -> run(what, false, threads.applyAsInt(c), Set.of()))
-                .then(Commands.literal(DEFAULTS).executes(c -> run(what, true, threads.applyAsInt(c), Set.of())))
+        return at.executes(c -> run(what, false, threads.applyAsInt(c), null))
+                .then(Commands.literal(DEFAULTS).executes(c -> run(what, true, threads.applyAsInt(c), null)))
                 .then(Commands.literal(WITHOUT).then(Commands.argument(NAMESPACES, StringArgumentType.greedyString())
                         .suggests((c, typed) -> namespaces(typed))
                         .executes(c -> run(what, false, threads.applyAsInt(c), new TreeSet<>(
@@ -75,12 +76,16 @@ public final class BakeCommand {
     }
 
     private static int run(BiConsumer<RegionBake, RegionBake.Request> what, boolean defaults, int threads,
-                           Set<String> without) {
+                           @Nullable Set<String> without) {
         RegionBake baker = ClientRegions.baker();
         if (baker == null) {
             return unavailable();
         }
-        String wrong = without.stream().filter(n -> !ResourceLocation.isValidNamespace(n)).findFirst().orElse(null);
+        if (without != null && without.isEmpty()) {
+            say("without: name at least one namespace, the part of a gun's id before the colon.");
+            return 0;
+        }
+        String wrong = without == null ? null : without.stream().filter(n -> !ResourceLocation.isValidNamespace(n)).findFirst().orElse(null);
         if (wrong != null) {
             say("\"" + wrong + "\" is no namespace: the part of a gun's id before the colon.");
             return 0;
@@ -88,7 +93,7 @@ public final class BakeCommand {
         Map<String, String> guns = new TreeMap<>();
         Set<String> bare = new TreeSet<>();
         guns(guns, bare);
-        what.accept(baker, new RegionBake.Request(guns, bare, defaults, threads, without));
+        what.accept(baker, new RegionBake.Request(guns, bare, defaults, threads, without == null ? Set.of() : without));
         return 1;
     }
 
@@ -96,7 +101,8 @@ public final class BakeCommand {
     private static CompletableFuture<Suggestions> namespaces(SuggestionsBuilder typed) {
         Set<String> all = new TreeSet<>();
         TimelessAPI.getAllCommonGunIndex().forEach(e -> all.add(e.getKey().getNamespace()));
-        int last = typed.getRemaining().lastIndexOf(' ') + 1;
+        String before = typed.getRemaining();
+        int last = Math.max(before.lastIndexOf(' '), before.lastIndexOf(',')) + 1;
         return SharedSuggestionProvider.suggest(all, typed.createOffset(typed.getStart() + last));
     }
 

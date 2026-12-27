@@ -11,11 +11,11 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -61,6 +61,8 @@ public final class RegionBake {
     private static final String DISPLAY = "_display";
     private static final String DISPLAYS = "display/guns/";
     private static final String ANIMATIONS = "animations/";
+    /** Before what was asked of a bake, in what the file says it is. */
+    private static final String ASKED = "; ";
     private static final String AGAIN = "What was worked out is kept: the same command goes on from there.";
 
     /** The memory regions are worked out in, shared with whoever else works some out ({@link RegionService}). */
@@ -142,7 +144,7 @@ public final class RegionBake {
         /** The display file that is in no pack, though the gun is in the game: nothing is drawn of it. */
         @Nullable
         volatile String undrawn;
-        /** Its files as last read, those of animations left out, of which nothing is in a region. */
+        /** Its files as last read. */
         volatile Set<String> read = Set.of();
         /** It is not to be in the file, for the sake of this: its own id, its display's or a file of it. */
         @Nullable
@@ -412,8 +414,9 @@ public final class RegionBake {
             List<String> old = new ArrayList<>();
             List<String> none = new ArrayList<>();
             List<String> bad = new ArrayList<>();
-            Map<String, String> unwished = new TreeMap<>();
             Set<String> wished = new HashSet<>();
+            Set<String> unwished = new HashSet<>();
+            Set<String> namesLeftOut = new HashSet<>();
             int has = 0;
             int unread = 0;
             int undrawn = 0;
@@ -421,21 +424,23 @@ public final class RegionBake {
                 Set<String> names = new HashSet<>();
                 slots.values().forEach(slot -> names.add(slot.name()));
                 List<Item> items = begin() ? items() : List.of();
-                leaveOut(items);
+                leaveOut(items, names.stream().map(RegionBake::namespaceOf).toList());
+                items.stream().filter(i -> i.without != null).forEach(i -> namesLeftOut.add(i.name));
+                kept(items).forEach(i -> namesLeftOut.remove(i.name));
                 for (Item item : items) {
                     RegionFiles in = files(item);
                     if (stopped.get() != null) {
                         break;
                     }
                     if (in == null) {
-                        undrawn += item.undrawn == null ? 0 : 1;
-                        unread += item.absent || item.undrawn != null || item.without != null ? 0 : 1;
+                        if (item.without == null) {
+                            undrawn += item.undrawn == null ? 0 : 1;
+                            unread += item.absent || item.undrawn != null ? 0 : 1;
+                        }
                         continue;
                     }
                     if (item.without != null) {
-                        if (slots.containsKey(in.key())) {
-                            unwished.put(in.key(), item.name);
-                        }
+                        unwished.add(in.key());
                         continue;
                     }
                     wished.add(in.key());
@@ -456,8 +461,15 @@ public final class RegionBake {
                 s.said().accept("Check stopped: " + stopped.get() + ".");
                 return;
             }
-            // one of the same files as a gun that is to be in it is that gun's
-            unwished.keySet().removeAll(wished);
+            // by their names too: what is in it may be of files that have changed since, or of a pack not here any more.
+            // One of the same files as a gun that is to be in it is that gun's
+            Set<String> over = new TreeSet<>();
+            slots.forEach((key, slot) -> {
+                if (!wished.contains(key) && (unwished.contains(key) || namesLeftOut.contains(slot.name())
+                        || request.without().contains(namespaceOf(slot.name())))) {
+                    over.add(slot.name());
+                }
+            });
             String about = file.state().about();
             s.said().accept(name() + (about == null || about.isBlank() ? "" : " (" + about + ")") + ": " + has
                     + " regions are up to date, " + old.size()
@@ -468,11 +480,19 @@ public final class RegionBake {
             names("Out of date (the gun's files, its override or this mod changed)", old);
             names("Not in it", none);
             names("Damaged", bad);
-            names("In it, though left out here", List.copyOf(unwished.values()));
-            if (!old.isEmpty() || !none.isEmpty() || !bad.isEmpty() || !unwished.isEmpty()) {
-                // with the same words, or what may not be shared would be in it again
-                s.said().accept("/taczspray regions bake" + (request.defaults() ? " default_guns"
-                        : request.without().isEmpty() ? "" : " without " + String.join(" ", new TreeSet<>(request.without())))
+            names("In it, though left out here", List.copyOf(over));
+            // with other words, what may not be shared could be in it again
+            int at = about == null ? -1 : about.indexOf(ASKED);
+            String asked = at < 0 ? "" : about.substring(at + ASKED.length());
+            String now = about();
+            now = now.contains(ASKED) ? now.substring(now.indexOf(ASKED) + ASKED.length()) : "";
+            if (!asked.equals(now)) {
+                s.said().accept("It was baked " + (asked.isEmpty() ? "with every gun pack" : "with \"" + asked + "\"")
+                        + ", and is checked " + (now.isEmpty() ? "for every gun pack" : "with \"" + now + "\"")
+                        + ": with the same words, only what has changed is listed.");
+            }
+            if (!old.isEmpty() || !none.isEmpty() || !bad.isEmpty() || !over.isEmpty()) {
+                s.said().accept("/taczspray regions bake" + (words().isEmpty() ? "" : " " + words())
                         + " writes the file again.");
             }
         }
@@ -522,7 +542,7 @@ public final class RegionBake {
             try {
                 if (begin()) {
                     items = items();
-                    leaveOut(items);
+                    leaveOut(items, List.of());
                     if (stopped.get() == null && !s.work().usable()) {
                         stop("the folder of what is worked out cannot be written to");
                     }
@@ -631,13 +651,15 @@ public final class RegionBake {
         /**
          * Marks what is not to be in the file: every gun of which anything is in a namespace left out ({@link
          * Request#without}), be it only a texture it borrows. Reads the files of each gun for it. A namespace of
-         * which no gun has anything is a mistake, and stops the bake.
+         * which no gun has anything is a mistake, and stops the bake. Of an animation nothing is in a region.
+         *
+         * @param known namespaces that are no mistake either
          */
-        private void leaveOut(List<Item> items) {
+        private void leaveOut(List<Item> items, Collection<String> known) {
             if (request.without().isEmpty()) {
                 return;
             }
-            Set<String> there = new TreeSet<>();
+            Set<String> there = new TreeSet<>(known);
             request.bare().forEach(gun -> there.add(namespace(gun)));
             Map<RegionNames.Target, Set<String>> seen = new HashMap<>();
             Map<String, String> out = new HashMap<>();
@@ -653,7 +675,7 @@ public final class RegionBake {
                     seen.put(of, item.read);
                 }
                 List<String> all = new ArrayList<>(List.of(item.gun, displayFile(item.target)));
-                all.addAll(new TreeSet<>(seen.get(of)));
+                seen.get(of).stream().filter(RegionBake::isInRegion).sorted().forEach(all::add);
                 for (String each : all) {
                     there.add(namespace(each));
                     if (request.without().contains(namespace(each))) {
@@ -887,13 +909,7 @@ public final class RegionBake {
                 bytes = BakedWriter.write(temp, versions, about(), entries,
                         key -> s.work().raw(key, made.get(key).refusal != null));
                 content = readBack(temp, versions, made);
-                try {
-                    regionKeys = s.file().replace(temp);
-                } catch (FileSystemException e) {
-                    // another program holds the old one open for a moment (a virus scanner, the indexer)
-                    LockSupport.parkNanos(50_000_000L);
-                    regionKeys = s.file().replace(temp);
-                }
+                regionKeys = s.file().replace(temp);
             } catch (IOException | RuntimeException e) {
                 Files.deleteIfExists(temp);
                 throw e;
@@ -915,12 +931,16 @@ public final class RegionBake {
 
         /** What a person is told of the file: what made it, and what was left out of it by request. */
         private String about() {
-            if (request.without().isEmpty()) {
-                return s.about();
-            }
-            String all = s.about() + "; without " + String.join(", ", new TreeSet<>(request.without()));
+            String words = words();
+            String all = s.about() + (words.isEmpty() ? "" : ASKED + words);
             return all.length() <= BakedRegions.MAX_TEXT ? all
-                    : s.about() + "; without " + request.without().size() + " gun packs' namespaces";
+                    : s.about() + ASKED + "without " + request.without().size() + " gun packs' namespaces";
+        }
+
+        /** What was written behind the command to leave guns out, as it is written again; empty for nothing. */
+        private String words() {
+            return request.defaults() ? "default_guns" : request.without().isEmpty() ? ""
+                    : "without " + String.join(" ", new TreeSet<>(request.without()));
         }
 
         /**
@@ -1054,7 +1074,7 @@ public final class RegionBake {
             Set<String> read = new TreeSet<>();
             kept.forEach(i -> read.addAll(i.read));
             Set<String> packs = new TreeSet<>();
-            read.forEach(f -> packs.add(namespace(f)));
+            read.stream().filter(RegionBake::isInRegion).forEach(f -> packs.add(namespace(f)));
             out.add("The file is worked out from the models and textures of these gun packs, and sharing it is subject to"
                     + " their licenses: " + String.join(", ", packs));
             Map<String, Integer> over = over(read);
@@ -1184,7 +1204,7 @@ public final class RegionBake {
 
                 private byte[] note(String namespace, String path, @Nullable byte[] bytes) {
                     Reading of = reading.get();
-                    if (of != null && !path.startsWith(ANIMATIONS)) {
+                    if (of != null) {
                         (bytes != null ? of.read : of.missing).add(namespace + ":" + path);
                     }
                     return bytes;
@@ -1207,6 +1227,16 @@ public final class RegionBake {
 
     private static String namespace(String id) {
         return id.substring(0, id.indexOf(':'));
+    }
+
+    /** The namespace of what an entry is of, by its name: the mod's own regions have none in theirs. */
+    private static String namespaceOf(String entry) {
+        return entry.indexOf(':') < 0 ? GunInputs.NAMESPACE : namespace(entry);
+    }
+
+    /** Whether anything of that file may be in a region: of an animation, only which bones it moves is asked. */
+    private static boolean isInRegion(String file) {
+        return !file.startsWith(ANIMATIONS, file.indexOf(':') + 1);
     }
 
     private String name() {

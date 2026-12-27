@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -28,6 +29,7 @@ import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Consumer;
@@ -72,6 +74,8 @@ public final class BakedRegions {
     /** Entries that do not read are told of one by one up to this many. */
     private static final int TOLD = 5;
     private static final String UNREAD = "does not read";
+    /** How often another file is tried to be put in this one's place. */
+    private static final int MOVES = 4;
 
     /**
      * What of the file is used, for {@code /taczspray perf}.
@@ -125,6 +129,8 @@ public final class BakedRegions {
     private volatile String unused;
     /** Shared while an entry is read, held alone while another file is put in this one's place. */
     private final ReadWriteLock place = new ReentrantReadWriteLock();
+    /** What each thread last asked for an entry: one it then finds wrong is that file's, whichever is here by now. */
+    private final ThreadLocal<Index> asked = new ThreadLocal<>();
 
     /**
      * Reads nothing yet.
@@ -185,6 +191,7 @@ public final class BakedRegions {
     @Nullable
     private Raw raw(String key, boolean refusal) {
         for (Index ix = opened(); ix != null; ix = index) {
+            asked.set(ix);
             Slot slot = slot(ix, key);
             if (slot == null || slot.refusal() != refusal) {
                 return null;
@@ -206,14 +213,20 @@ public final class BakedRegions {
         return slot != null && !slot.refusal();
     }
 
-    /** The entry under {@code key} is not what it says: it is not used again while the game runs. */
+    /** The entry this thread was given for {@code key} is not what it says: it is not used again while the game runs. */
     void ignore(String key) {
-        ignore(opened(), key, UNREAD);
+        ignore(asked(), key, UNREAD);
     }
 
-    /** Memory ran out over the entry under {@code key}: it is not used again while the game runs either. */
+    /** Memory ran out over the one it was given: it is not used again while the game runs either. */
     void skip(String key) {
-        ignore(opened(), key, "takes more memory than there is to read it");
+        ignore(asked(), key, "takes more memory than there is to read it");
+    }
+
+    @Nullable
+    private Index asked() {
+        Index ix = asked.get();
+        return ix == null ? opened() : ix;
     }
 
     private void ignore(@Nullable Index ix, String key, String why) {
@@ -279,10 +292,16 @@ public final class BakedRegions {
         place.writeLock().lock();
         try {
             synchronized (this) {
-                RegionCache.move(by, file);
+                moved(by);
+                FileTime modified = next.modified();
+                try {
+                    modified = Files.getLastModifiedTime(file);
+                } catch (IOException e) {
+                    // it is there all the same, and a move keeps the time
+                }
                 opened = true;
                 unused = null;
-                index = new Index(next.size(), Files.getLastModifiedTime(file), next.about(), next.slots());
+                index = new Index(next.size(), modified, next.about(), next.slots());
             }
         } finally {
             place.writeLock().unlock();
@@ -294,6 +313,21 @@ public final class BakedRegions {
             }
         });
         return regions;
+    }
+
+    private void moved(Path by) throws IOException {
+        for (int turn = 1; ; turn++) {
+            try {
+                RegionCache.move(by, file);
+                return;
+            } catch (FileSystemException e) {
+                // another program holds the old one open for a moment (a virus scanner, the indexer)
+                if (turn == MOVES) {
+                    throw e;
+                }
+                LockSupport.parkNanos(50_000_000L);
+            }
+        }
     }
 
     private void unused(String why) {
