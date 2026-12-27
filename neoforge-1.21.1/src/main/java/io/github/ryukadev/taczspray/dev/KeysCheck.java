@@ -50,6 +50,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
@@ -74,6 +75,7 @@ public final class KeysCheck extends ScreenScript {
 
     /** What the server is to have. */
     private UnlockRecord want;
+    private Approved first;
     private volatile int mouseEvents;
     /** Screens that opened or closed, as the game says. */
     private volatile int screens;
@@ -115,16 +117,13 @@ public final class KeysCheck extends ScreenScript {
                 return;
             }
             Approved.Server pictures = approved();
-            Approved first = pictures.picture("01");
-            var uuid = on(() -> mc.player.getUUID());
+            first = pictures.picture("01");
             act(() -> DevWindow.size(960, 540, 2));
-            player(r -> first.before(uuid).withBalance(Wallet.CREDITS, CREDITS).withBalance(Wallet.PIGMENT, PIGMENT),
-                    first.carried(), Map.of());
+            fresh();
             // in a corner, where nothing is
             act(() -> mouse.move(0, 0));
             ticks(2);
             mouseEvents = 0;
-            want = record();
             everything();
             looks();
             shortcuts();
@@ -595,8 +594,18 @@ public final class KeysCheck extends ScreenScript {
         }
     }
 
+    /** The player as the first of the pictures has them, with what the steps spend. */
+    private void fresh() throws Exception {
+        UUID uuid = on(() -> mc.player.getUUID());
+        player(r -> first.before(uuid).withBalance(Wallet.CREDITS, CREDITS).withBalance(Wallet.PIGMENT, PIGMENT),
+                first.carried(), Map.of());
+        want = record();
+    }
+
     /** A look clicked twice is on the gun; clicked on and on it is put on once. */
     private void twice() throws Exception {
+        // the looks drawn so far would have others further down the page, each time elsewhere
+        fresh();
         open();
         click("tab:looks");
         for (String look : List.of("waves", "marble")) {
@@ -605,6 +614,9 @@ public final class KeysCheck extends ScreenScript {
                 Node n = shown().scene().node("look:" + look);
                 // the mouse stays where it is, though the first click may bring the page to show all of the cell
                 int scrolled = shown().state().scroll();
+                if (shown().scene().at(n.x() + n.w() / 2, n.y() + n.h() / 2 - scrolled, scrolled) != n) {
+                    throw new IllegalStateException(look + " is not where it can be clicked");
+                }
                 for (int k = 0; k < 5; k++) {
                     click(n, scrolled);
                 }
@@ -631,7 +643,8 @@ public final class KeysCheck extends ScreenScript {
             open();
             click("tab:draw");
             drawn("one drawn to be hurt over", -1, 1, () -> click("draw:one"));
-            until(() -> mc.screen instanceof UnlockResultScreen, 100);
+            checks.check("what was drawn is shown", until(() -> mc.screen instanceof UnlockResultScreen, 100),
+                    on(() -> mc.screen));
             harmed("what was drawn from it", closes, closes);
         }
         server(p -> {
@@ -640,7 +653,8 @@ public final class KeysCheck extends ScreenScript {
             can.getItem().finishUsingItem(can, p.level(), p);
             return null;
         });
-        until(() -> mc.screen instanceof UnlockResultScreen, 100);
+        checks.check("what a can gave is shown", until(() -> mc.screen instanceof UnlockResultScreen, 100),
+                on(() -> mc.screen));
         harmed("what a can gave", false, true);
         set(true);
     }
