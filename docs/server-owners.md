@@ -168,8 +168,8 @@ Besides the mouse and Tab with the arrow keys, these work:
 
 | Input | What it does |
 |---|---|
-| Double-click on a finish | Applies it to the gun shown, as "Apply" beside "This gun only" does |
-| `F` | Adds the finish under the pointer, or the one with the focus, to the favorites, or takes it out |
+| Double-click on a finish | Applies it to the gun shown, as "Apply" beside "This model only" does |
+| `F` | Adds the finish under the pointer to the favorites, or takes it out. After keys were used it is the finish with the focus. When there is none, it is the one being previewed |
 | `Ctrl` + `1`, `2`, `3` | Goes to the first, second or third tab |
 | `Home`, `End` | Goes to the top or the end of the list |
 
@@ -285,7 +285,7 @@ Commands run at permission level 2, as the player when they are online, so `@s` 
 
 ### Scoreboard and other mods
 
-- Balances are copied to the objectives `taczspray.credits` and `taczspray.pigment` for data packs to read. Their titles follow `[unlock.names]`; a scoreboard has one title for all players, so the name for `*` is used, or the first one listed. A title set with `/scoreboard objectives modify ... displayname` is left alone. They are copies only: changing a score does not change the balance, and the next change of the balance overwrites it. `/taczspray credits` and `/taczspray pigment` change balances.
+- Balances are copied to the objectives `taczspray.credits` and `taczspray.pigment` for data packs to read. They are copies only: changing a score does not change the balance, and the next change of the balance overwrites it. `/taczspray credits` and `/taczspray pigment` change balances. The titles of the two objectives follow `[unlock.names]`; a scoreboard has one title for all players, so the name for `*` is used, or the first one listed. A title set with `/scoreboard objectives modify ... displayname` is left alone.
 - Other mods can read and change balances with `UnlockBalances` in `io.github.ryukadev.taczspray.api`, and listen for `FinishUnlockedEvent`, `FinishLockedEvent`, `BalanceChangedEvent` and `PigmentRefundEvent`.
 
 ### Switching modes
@@ -379,7 +379,7 @@ The command's messages and the report are in English only. These forms of the co
 | Command | Description |
 |---|---|
 | `/taczspray regions bake [threads] [default_guns \| without <namespaces>]` | Works out the guns and writes the file. `threads`, from 1 to 8, is how many at once; the default is up to 4, depending on the processor. More take more memory; a game given less than 4 GB always works out one at a time, whatever number is given. `default_guns` leaves out the guns of other gun packs. `without` leaves out the gun packs that are named (below). |
-| `/taczspray regions check [default_guns \| without <namespaces>]` | Tells what in the file is out of date or damaged, and what is not in it. With the words the file was baked with, what was left out is not counted as missing. A gun has up to two entries, `shell` for the patterns that paint its shell and `full` for those that paint all of it. It writes nothing. |
+| `/taczspray regions check [default_guns \| without <namespaces>]` | Tells what in the file is out of date or damaged, and what is not in it. With the words the file was baked with, what was left out is not counted as missing. When the file was baked with other words, it says so. A gun has up to two entries, `shell` for the patterns that paint its shell and `full` for those that paint all of it. It writes nothing. |
 | `/taczspray regions stop` | Ends the bake or check that is running. |
 
 After an update of TaCZ, of a gun pack or of this mod, `check` tells whether to bake again. A gun whose files have changed is worked out on the player's computer, so a file that is out of date never puts a finish in the wrong place. A file that is cut short, or was made by a version of this mod that works guns out differently, is not used at all; when a single entry is damaged, only that entry is left out. The player's log says so in both cases, and the player's computer works out what is missing. `/taczspray perf` shows how many entries came from the file.
@@ -392,7 +392,7 @@ A single pack is left out by its namespace, the part of a gun's id before the co
 /taczspray regions bake without some_pack another_pack
 ```
 
-A gun is left out when its id, its display file, its model or any of its textures is of one of these namespaces, so a gun of another pack that only borrows a texture is left out too. The report lists which guns were left out and for which file. A namespace that no gun uses stops the command, and it lists the ones there are. The players' computers work these guns out themselves.
+A gun is left out when its id, its display file, the model that is drawn or a texture of that model is of one of these namespaces, for the full model or for the one shown at a distance. A gun of another pack that only borrows such a texture is left out too. Icons, crosshairs and animations do not count, as nothing of them is in the file. The report lists which guns were left out and for which file. A namespace that no gun uses stops the command, and it lists the ones there are. The players' computers work these guns out themselves.
 
 ## Commands
 
