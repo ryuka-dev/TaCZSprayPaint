@@ -110,7 +110,7 @@ An invalid value, such as a negative weight or a number of weights other than fi
 
 ### Changing settings in the game
 
-In the main menu's mod list, the Config button of this mod opens a page with the most common settings: the mode for new worlds, spray can crafting in unlock mode, showing wear, and the three [player settings](#player-settings-clienttoml). The other settings are changed in `settings.toml` and `client.toml`.
+In the main menu's mod list, the Config button of this mod opens a page with the most common settings: the mode for new worlds, spray can crafting in unlock mode, showing wear, and four of the [player settings](#player-settings-clienttoml). The other settings are changed in `settings.toml` and `client.toml`.
 
 - "Done" writes only what was changed. Everything else in the files, comments included, stays as it is. When a value in the file is not valid, the page shows the default in use and says so, and leaves the file's value alone unless it is changed.
 - The mode for new worlds does not affect worlds that already exist.
@@ -159,6 +159,21 @@ This section applies only to worlds in unlock mode. Spray mode ignores everythin
 - A spray can draws 1 finish and a case draws 10. No gun has to be held, and no credits are spent. A duplicate from a can is not refunded and gives no pigment.
 - A can for one specific finish unlocks that finish. It cannot be used, and is not used up, when the player already has it. Cases for one specific finish cannot be given in unlock mode.
 - For a player who uses random finishes, the list of their unlocked finishes is sent to the games of the other players on the server, so that those can draw the guns they hold.
+
+### The "My Finishes" screen
+
+It opens with `U`. The key is changed in the game's controls, under "TaCZ Spray Paint". Xaero's Minimap uses `U` for its list of waypoints by default; with both mods installed, one of the two needs another key. A modpack sets the key it wants in the `options.txt` it ships.
+
+Besides the mouse and Tab with the arrow keys, these work:
+
+| Input | What it does |
+|---|---|
+| Double-click on a finish | Applies it to the gun shown, as "Apply" beside "This gun only" does |
+| `F` | Adds the finish under the pointer, or the one with the focus, to the favorites, or takes it out |
+| `Ctrl` + `1`, `2`, `3` | Goes to the first, second or third tab |
+| `Home`, `End` | Goes to the top or the end of the list |
+
+By default the screen closes when the player takes damage. A player can turn that off with `[screen] close_when_hurt` in their [player settings](#player-settings-clienttoml).
 
 ### Getting started
 
@@ -270,7 +285,7 @@ Commands run at permission level 2, as the player when they are online, so `@s` 
 
 ### Scoreboard and other mods
 
-- Balances are copied to the objectives `taczspray.credits` and `taczspray.pigment` for data packs to read. They are copies only: changing a score does not change the balance, and the next change of the balance overwrites it. `/taczspray credits` and `/taczspray pigment` change balances.
+- Balances are copied to the objectives `taczspray.credits` and `taczspray.pigment` for data packs to read. Their titles follow `[unlock.names]`; a scoreboard has one title for all players, so the name for `*` is used, or the first one listed. A title set with `/scoreboard objectives modify ... displayname` is left alone. They are copies only: changing a score does not change the balance, and the next change of the balance overwrites it. `/taczspray credits` and `/taczspray pigment` change balances.
 - Other mods can read and change balances with `UnlockBalances` in `io.github.ryukadev.taczspray.api`, and listen for `FinishUnlockedEvent`, `FinishLockedEvent`, `BalanceChangedEvent` and `PigmentRefundEvent`.
 
 ### Switching modes
@@ -293,7 +308,8 @@ Each player has a `config/taczspray/client.toml` of their own, in their game fol
 | `[shaders] see_through_glass` | `true` | Glass on painted guns while a shader pack is on. `true` draws it see-through, as without a shader pack. `false` draws it as solid paint. Without a shader pack it does nothing. |
 | `[displays] painted_display_guns` | `32` | How many painted guns on TaCZ's gun pegboards and in its display cases (TaCZ 1.2.0) are drawn with their finishes: the nearest ones. The rest are shown unpainted. `0` shows them all unpainted. |
 | `[others] painted_held_guns` | `38` | How many guns with a finish on other players, mobs and armor stands (in either hand, or on the back) are drawn with their finishes: the nearest ones, counted gun by gun. The rest are shown unpainted. The player's own guns are not counted and always show their finishes. Applies in spray mode and in unlock mode alike. `0` shows them all unpainted. |
-| `[regions] prewarm` | `default_guns` | When the game works out which parts of a gun a finish covers, before the gun is seen (below). `default_guns`: on the title screen for TaCZ's own guns, and in a world, while a screen such as the inventory or the pause menu is open, for the guns that can have a finish there. `all_guns`: the same, and on the title screen for the guns of every installed gun pack. `in_game`: only in a world, while a screen is open. `off`: not before a gun is seen with a finish. |
+| `[screen] close_when_hurt` | `true` | In unlock mode, whether "My Finishes", and a draw opened from it, closes when the player takes damage. Death closes it either way. |
+| `[regions] prewarm` | `default_guns` | When the game works out which parts of a gun a finish covers, before the gun is seen (below). `default_guns`: on the title screen for TaCZ's own guns, and in a world, while a screen such as the inventory or the pause menu is open, for the guns that can have a finish there. `all_guns`: the same, and on the title screen for the guns of every installed gun pack. `in_game`: only in a world, while a screen is open. `off`: not before a gun is seen with a finish. On a computer with one or two processors (threads) it is never done in a world, whatever the setting. |
 | `[regions] title_threads` | `1` | With `prewarm = "all_guns"`, how many guns are worked out at once on the title screen, from 1 to 4. More take less time and use more of the processor and the memory. With the other values, and in a world, it is always one. |
 | `[regions] generate_regions` | `true` | Whether guns are worked out on this computer at all. `false`: only what is on disk already, or came with a modpack, is used, and other guns show without their finishes. |
 
@@ -303,7 +319,7 @@ TaCZ draws unpainted guns on pegboards and in display cases in a way that costs 
 
 `painted_held_guns` does the same for guns on others. A player whose game stutters in a crowd of players with painted guns lowers it. With TaCZ 1.2.0, a painted gun on someone, on the ground or in an item frame is shown unpainted until its finish is ready, and the first time TaCZ draws a gun of that kind this way it may be missing for a few frames, as TaCZ's own unpainted guns are.
 
-Which parts of a gun a finish covers is worked out from the gun pack's files, once for each gun. It takes from a fraction of a second to some seconds of one processor core, away from the part of the game that draws, and the result is kept in `taczspray-cache` in the game folder. A gun that has not been worked out shows without its finish until it is. With `prewarm`, most guns are ready before they are seen. It runs at low priority, on one thread unless `title_threads` says otherwise, and stops when the screen is closed or a world is opened. A player whose computer should do no such work on the title screen sets `in_game` or `off`. The folder can be deleted at any time; the guns are then worked out again.
+Which parts of a gun a finish covers is worked out from the gun pack's files, once for each gun. It takes from a fraction of a second to some seconds of one processor core, away from the part of the game that draws, and the result is kept in `taczspray-cache` in the game folder. A gun that has not been worked out shows without its finish until it is. With `prewarm`, most guns are ready before they are seen. It runs at low priority, on one thread unless `title_threads` says otherwise, and stops when the screen is closed or a world is opened. A computer with one or two processors has none to spare in a world, so there it is done on the title screen only. A player whose computer should do no such work on the title screen sets `in_game` or `off`. The folder can be deleted at any time; the guns are then worked out again.
 
 ## Guns of other gun packs (experimental)
 
@@ -355,20 +371,28 @@ The author of a modpack can work out all of its guns once and include the result
 
 1. Start the game as players will have it: the same gun packs, versions of TaCZ and this mod, resource packs, and files in `config/taczspray/guns/`. Enter any world; its mode does not matter.
 2. Run `/taczspray regions bake`. It works in the background and says in the chat how far it is. With many gun packs it takes some minutes. `/taczspray regions stop` ends it, and the same command later goes on from there.
-3. Include `config/taczspray/baked-regions.bin` with the client, together with `config/taczspray/guns/` if there is one. The game reads the file when it starts.
-4. Read `taczspray-cache/baked-regions.txt` in the game folder. It lists the guns that are left out or cannot be painted, with the reasons, and what to include. The `taczspray-cache` folder itself does not belong in the modpack, and can be deleted afterwards.
+3. Include `config/taczspray/baked-regions.bin` with the client, together with `config/taczspray/guns/` if there is one. A player's game reads the file when it starts. The game that baked it uses it from then on, without a restart.
+4. Read `taczspray-cache/baked-regions.txt` in the game folder. It lists the guns that are left out, cannot be painted, have no display file or are not in this version of TaCZ, with the reasons, and what to include. The `taczspray-cache` folder itself does not belong in the modpack, and can be deleted afterwards.
 
 The command's messages and the report are in English only. These forms of the command exist:
 
 | Command | Description |
 |---|---|
-| `/taczspray regions bake [threads] [default_guns]` | Works out the guns and writes the file. `threads`, from 1 to 8, is how many at once; the default is up to 4, depending on the processor. More take more memory; a game given less than 4 GB always works out one at a time, whatever number is given. `default_guns` leaves out the guns of other gun packs. |
-| `/taczspray regions check` | Tells what in the file is out of date or damaged, and what is not in it. A gun has up to two entries, `shell` for the patterns that paint its shell and `full` for those that paint all of it. It writes nothing. |
+| `/taczspray regions bake [threads] [default_guns \| without <namespaces>]` | Works out the guns and writes the file. `threads`, from 1 to 8, is how many at once; the default is up to 4, depending on the processor. More take more memory; a game given less than 4 GB always works out one at a time, whatever number is given. `default_guns` leaves out the guns of other gun packs. `without` leaves out the gun packs that are named (below). |
+| `/taczspray regions check [default_guns \| without <namespaces>]` | Tells what in the file is out of date or damaged, and what is not in it. With the words the file was baked with, what was left out is not counted as missing. A gun has up to two entries, `shell` for the patterns that paint its shell and `full` for those that paint all of it. It writes nothing. |
 | `/taczspray regions stop` | Ends the bake or check that is running. |
 
 After an update of TaCZ, of a gun pack or of this mod, `check` tells whether to bake again. A gun whose files have changed is worked out on the player's computer, so a file that is out of date never puts a finish in the wrong place. A file that is cut short, or was made by a version of this mod that works guns out differently, is not used at all; when a single entry is damaged, only that entry is left out. The player's log says so in both cases, and the player's computer works out what is missing. `/taczspray perf` shows how many entries came from the file.
 
 The file holds data worked out from the models and textures of the gun packs. To share it, the licence of each of those packs, or its author, has to allow that. The same goes for a resource pack that replaces files of the guns; the report lists these. `default_guns` leaves out every pack but TaCZ's own.
+
+A single pack is left out by its namespace, the part of a gun's id before the colon. Several are separated by spaces:
+
+```
+/taczspray regions bake without some_pack another_pack
+```
+
+A gun is left out when its id, its display file, its model or any of its textures is of one of these namespaces, so a gun of another pack that only borrows a texture is left out too. The report lists which guns were left out and for which file. A namespace that no gun uses stops the command, and it lists the ones there are. The players' computers work these guns out themselves.
 
 ## Commands
 
