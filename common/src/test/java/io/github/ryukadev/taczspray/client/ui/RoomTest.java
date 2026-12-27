@@ -339,6 +339,11 @@ class RoomTest {
         }
 
         @Override
+        public String modsButton() {
+            return of.modsButton();
+        }
+
+        @Override
         public String look(String look) {
             return "Golden Marble of the Morning Light over the Northern Sea (" + of.look(look) + ")";
         }

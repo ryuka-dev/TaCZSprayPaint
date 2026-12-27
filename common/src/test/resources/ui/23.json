@@ -343,17 +343,15 @@
   ["bar",415,30,234,46,93],
   ["fill",176,25,427,240,"B008060C"],
   ["fill",0,0,427,25,"9008060C"],
-  ["fill",182,55,418,209,"FFD32CE6"],
-  ["fill",184,57,416,207,"FF151515"],
-  ["text",194,67,1,true,[["„Violette Schuppen“ mit Pigment","FFFFFF"]]],
-  ["text",194,77,1,true,[["freischalten","FFFFFF"]]],
-  ["text",194,93,1,true,[["Pigment ","D0D0D0"],["640","FFFFFF"],[" → ","D0D0D0"],["40","F2C14E"]]],
-  ["text",194,105,1,true,[["Passend für mitgeführte Waffen: 3 / 4","D0D0D0"]]],
-  ["text",194,115,1,true,[["Die erste Lackierung wird automatisch auf","D0D0D0"]]],
-  ["text",194,125,1,true,[["alle Waffen angewendet","D0D0D0"]]],
-  ["text",194,137,1,true,[["Einlösung nicht widerrufbar","D0D0D0"]]],
-  ["button","Freischalten · 600 Pigment",194,155,212,20,"ON"],
-  ["button","Abbrechen",194,177,212,20,"ON"],
-  ["frame",193,176,407,198,"FFFFFFFF"]
+  ["fill",182,65,418,199,"FFD32CE6"],
+  ["fill",184,67,416,197,"FF151515"],
+  ["text",194,77,1,true,[["„Violette Schuppen“ mit Pigment","FFFFFF"]]],
+  ["text",194,87,1,true,[["freischalten","FFFFFF"]]],
+  ["text",194,103,1,true,[["Pigment ","D0D0D0"],["640","FFFFFF"],[" → ","D0D0D0"],["40","F2C14E"]]],
+  ["text",194,115,1,true,[["Passend für mitgeführte Waffen: 3 / 4","D0D0D0"]]],
+  ["text",194,127,1,true,[["Einlösung nicht widerrufbar","D0D0D0"]]],
+  ["button","Freischalten · 600 Pigment",194,145,212,20,"ON"],
+  ["button","Abbrechen",194,167,212,20,"ON"],
+  ["frame",193,166,407,188,"FFFFFFFF"]
 ]
 }

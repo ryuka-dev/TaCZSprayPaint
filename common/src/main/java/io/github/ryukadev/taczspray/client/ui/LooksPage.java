@@ -208,7 +208,8 @@ final class LooksPage {
     private float nothing(float y) {
         String how = pen.facts.craft() ? Texts.NOTHING_HOW_CRAFT : pen.facts.alone() ? Texts.NOTHING_HOW_ALONE
                 : Texts.NOTHING_HOW;
-        return notice(y, pen.say(Texts.NOTHING), pen.say(how, pen.facts.creditsName(), pen.facts.pigmentName()),
+        return notice(y, pen.say(Texts.NOTHING), pen.say(how, pen.facts.creditsName(), pen.facts.pigmentName(),
+                        pen.facts.words().modsButton()),
                 pen.say(Texts.OPEN_DRAW));
     }
 

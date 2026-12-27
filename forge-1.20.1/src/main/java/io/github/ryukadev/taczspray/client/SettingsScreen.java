@@ -4,6 +4,8 @@ import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.PlayerSettings;
 import io.github.ryukadev.taczspray.Settings;
 import io.github.ryukadev.taczspray.SettingsForm;
+import io.github.ryukadev.taczspray.UnlockRules;
+import io.github.ryukadev.taczspray.client.ui.Words;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -54,6 +56,8 @@ public final class SettingsScreen extends Screen {
     @Nullable
     private final Screen parent;
     private final SettingsForm form;
+    /** What the draws' currency is called. */
+    private final String credits;
     private final List<Watched> watched = new ArrayList<>();
     private final List<EditBox> boxes = new ArrayList<>();
     private Rows rows;
@@ -80,6 +84,11 @@ public final class SettingsScreen extends Screen {
         PlayerSettings.readAgain();
         form = new SettingsForm(Settings.pageDefaultMode(), Settings.pageCraftCans(), Settings.pageWear(),
                 PlayerSettings.pageGlass(), PlayerSettings.pageDisplayGuns(), PlayerSettings.pageHeldGuns());
+        // the file this page edits is this computer's: its name for them, not that of a server the game is on
+        String own = UnlockRules.nameFor(Settings.creditsNames(),
+                Minecraft.getInstance().getLanguageManager().getSelected());
+        String translated = Component.translatable("taczspray.currency.credits").getString();
+        credits = own == null ? translated : Words.plain(own, translated);
     }
 
     /** The button in the mod list. Called in a game with a screen only: a server never loads this class. */
@@ -115,7 +124,7 @@ public final class SettingsScreen extends Screen {
                 .create(0, 0, CONTROL, 20, name, (b, v) -> changed(form.defaultMode(), v)));
         note("taczspray.settings.default_mode.note");
         setting("taczspray.settings.craft_cans", form.craftCans(), name -> onOff(name, form.craftCans()));
-        note("taczspray.settings.craft_cans.note");
+        text(Component.translatable("taczspray.settings.craft_cans.note", credits), GRAY);
         setting("taczspray.settings.wear", form.wear(), name -> onOff(name, form.wear()));
         note("taczspray.settings.wear.note");
         note("taczspray.settings.server");

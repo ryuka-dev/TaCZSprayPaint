@@ -245,6 +245,15 @@ public final class Settings {
         return UnlockRules.read(values, problem -> TaczSpray.LOG.error("settings.toml {}", problem));
     }
 
+    /** What the file calls the credits now, by language; nothing is logged, as {@link #unlockRules} does that. */
+    public static Map<String, String> creditsNames() {
+        if (!loaded()) {
+            return Map.of();
+        }
+        String key = "names.credits";
+        return UnlockRules.read(Map.of(key, UNLOCK.get(key).get()), problem -> { }).creditsNames();
+    }
+
     /** The deposit settings and the commands unlock mode runs, as the file has them now; what is wrong is logged. */
     public static UnlockHooks unlockHooks() {
         if (!loaded()) {

@@ -84,11 +84,7 @@ final class Dialogs {
         List<String> carried = pen.facts.carried();
         String goes = pen.say(Texts.BUY_FITS, carried.size(),
                 carried.stream().filter(g -> pen.facts.table().on(look, g)).count());
-        List<String> fits = new ArrayList<>(pen.wrap.wrap(goes, inner));
-        String then = first(look) ? pen.say(Texts.BUY_FIRST) : "";
-        if (!then.isEmpty()) {
-            fits.addAll(pen.wrap.wrap(then, inner));
-        }
+        List<String> fits = pen.wrap.wrap(goes, inner);
         List<String> last = pen.wrap.wrap(pen.say(Texts.BUY_FINAL), inner);
         int height = 48 + 10 * (title.size() + fits.size() + last.size()) + (beside ? 20 : 42);
         float bx = left(width);
@@ -99,8 +95,7 @@ final class Dialogs {
         y = pen.lines(fits, bx + 10, y + 12, Tone.SUB, 10) + 2;
         y = pen.lines(last, bx + 10, y, Tone.SUB, 10) + 8;
         read(bx + 10, by + 10, inner, y - 8 - by - 10, String.join(" ", title),
-                name + " " + pen.amount(pigment) + " → " + pen.amount(pigment - price), goes, then,
-                pen.say(Texts.BUY_FINAL));
+                name + " " + pen.amount(pigment) + " → " + pen.amount(pigment - price), goes, pen.say(Texts.BUY_FINAL));
         String why = ui.asking() ? pen.say(Texts.WAITING) : price > pigment
                 ? pen.say(Texts.SHORT_PIGMENT, pen.amount(price - pigment), name) : null;
         yes = Amounts.button(pen, beside ? Math.floorDiv(inner - 6, 2) : inner, (n, of) -> pen.say(Texts.PRICE, n, of),
@@ -113,13 +108,6 @@ final class Dialogs {
             button(YES, yes, bx + 10, y, inner, why, Act.of(Act.Kind.YES));
             button(NO, no, bx + 10, y + 22, inner, null, Act.of(Act.Kind.NO));
         }
-    }
-
-    /** Whether having the look puts it on every gun, as the server does with the first that is not for one gun. */
-    private boolean first(String look) {
-        Facts f = pen.facts;
-        return f.mine() != null && f.config().fallback() == null && f.boundTo(look) == null
-                && f.mine().unlocked().stream().allMatch(l -> f.boundTo(l) != null);
     }
 
     private void trade(long amount) {

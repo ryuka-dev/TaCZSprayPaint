@@ -316,6 +316,11 @@ public final class Rehearsal {
         // --- what things are called: as long as such texts are, so that they are broken into lines
 
         @Override
+        public String modsButton() {
+            return "Mods";
+        }
+
+        @Override
         public String say(String key, Object... args) {
             return "What this says is " + args.length;
         }

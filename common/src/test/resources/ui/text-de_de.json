@@ -64,8 +64,7 @@
   "taczspray.screen.draw.pity_note":"Dublette bei ausgelöster Garantie: kein Pigment",
   "taczspray.screen.plain.only":"Nur je Modell möglich",
   "taczspray.screen.random.favorites.short":"Favoriten",
-  "taczspray.screen.random.unlocked.short":"Freigeschaltet",
-  "taczspray.screen.buy.first":"Die erste Lackierung wird automatisch auf alle Waffen angewendet"
+  "taczspray.screen.random.unlocked.short":"Freigeschaltet"
 },
 "look":{
   "amethyst":"Amethyst",
