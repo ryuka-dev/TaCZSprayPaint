@@ -920,6 +920,7 @@ public final class RegionService implements RegionSource, RegionBake.Room {
         if (!s.generates().getAsBoolean()) {
             // until the resources change, as another pack's region may be among those kept
             bindFailure(en, e, null, "no region is kept for it, and none is worked out on this computer", null, false);
+            en.missed = key;
             if (saidNone.compareAndSet(false, true)) {
                 s.events().warn("none is kept for " + en.target.gun() + ", and working them out is turned off "
                         + "(generate_regions): guns without one are drawn without a finish");
@@ -1501,6 +1502,33 @@ public final class RegionService implements RegionSource, RegionBake.Room {
         }
     }
 
+    /**
+     * What the pack ships with was written anew while the game runs ({@link BakedRegions#replace}): a region it has is
+     * no longer worked out here, and is looked for again where it could not be had. What is in memory stays as it is.
+     *
+     * @param regions the keys of the regions it has
+     */
+    void renewed(Set<String> regions) {
+        synchronized (lock) {
+            for (Job job : alive) {
+                if (regions.contains(job.key)) {
+                    job.stop = true;   // one asked for begins again, and finds it there; so does the list
+                }
+            }
+            for (Entry en : entries.values()) {
+                String missed = en.missed;
+                if (en.failure != null && missed != null && regions.contains(missed)) {
+                    en.missed = null;
+                    en.epoch = -1;
+                    en.lookedIn = -1;
+                    en.readIn = -1;
+                    lookFor(en);
+                }
+            }
+            lock.notifyAll();
+        }
+    }
+
     private boolean alone(@Nullable Job job) {
         for (Job a : alive) {
             if (a != job && a.reserved > 0) {
@@ -1952,6 +1980,7 @@ public final class RegionService implements RegionSource, RegionBake.Room {
             en.key = key;
             en.failure = null;
             en.failureKept = false;
+            en.missed = null;
             en.epoch = e;
         }
         if (replaced) {
@@ -1977,6 +2006,7 @@ public final class RegionService implements RegionSource, RegionBake.Room {
             en.failure = new IOException(en.target.gun() + " " + en.target.cover().key() + ": " + why);
             en.failureKept = key != null;
             en.refused = refused;
+            en.missed = key == null ? onlyFor : null;
             en.key = key;
             hadModels = en.models != null;
             hold(en, null);
@@ -2075,6 +2105,9 @@ public final class RegionService implements RegionSource, RegionBake.Room {
         /** The failure is of the gun's files, whether kept or found as they were read. */
         volatile boolean refused;
         volatile String key;
+        /** The failure is not the files': the key a region is to be had under, once one is ({@link #renewed}). */
+        @Nullable
+        volatile String missed;
         /** The epoch what was found is bound to; -1 for none, {@link #FOR_THIS_GAME} for this game. */
         volatile long epoch = -1;
         /** The epoch it was last looked for in (taken to be read, or its files read and keyed); -1 for none. */

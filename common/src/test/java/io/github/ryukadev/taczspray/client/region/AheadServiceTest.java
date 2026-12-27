@@ -1092,6 +1092,55 @@ class AheadServiceTest {
         assertEquals(List.of("m16a1"), gen.begun);
     }
 
+    /**
+     * The file is baked anew in this game: what is half way is had from it instead, whether the list or somebody waits
+     * for it, and so is what could not be had here.
+     */
+    @Test
+    void aFileBakedMeanwhileIsUsedAtOnce() throws IOException {
+        List<String> guns = List.of("ak47", "m4a1", "m16a1");
+        RegionService author = service(dir.resolve("author"));
+        guns.forEach(g -> ready(author, region(g)));
+        author.stop();
+        Map<String, byte[]> bodies = new TreeMap<>();
+        kept(dir.resolve("author")).forEach((name, bytes) -> bodies.put(name.substring(0, name.indexOf('.')), bytes));
+        Path temp = dir.resolve("baking.tmp");
+        BakedWriter.write(temp, "v", "", bodies.entrySet().stream()
+                .map(e -> new BakedWriter.Entry(e.getKey(), false, e.getValue().length, "one")).toList(), bodies::get);
+        BakedRegions pack = new BakedRegions(dir.resolve(BakedRegions.NAME), "v", warnings::add);
+        store = new LayeredCache(pack, new RegionCache(dir.resolve("cache"), 1 << 30));
+        gen.begun.clear();
+        gen.done.clear();
+
+        gen.fault.put("m16a1", () -> new IllegalStateException("not in this game"));
+        RegionService s = service();
+        await("m16a1 is given up for this game", () -> s.get(region("m16a1")) instanceof RegionSource.Failed);
+        gen.endless.add("m4a1");
+        halfWay(s, "ak47");
+        s.want(region("m4a1"), RegionService.Priority.HELD);
+        await("m4a1 is begun", () -> gen.steps("m4a1").get() >= 1);
+
+        s.renewed(pack.replace(temp));
+        ready(s, region("m4a1"));
+        ready(s, region("m16a1"));
+        over(s);
+        assertEquals(2, s.stats().shipped());
+        assertEquals(List.of(), gen.done, "none was worked out to its end");
+        assertEquals(0, s.aheadStats().made());
+        open(s, "ak47");
+        over(s);
+        assertEquals(0, s.aheadStats().toMake(), "the list finds it there");
+        assertEquals(0, s.aheadStats().made());
+        assertEquals(1, gen.begun("ak47"));
+        assertEquals(Map.of(), kept());
+        // of one it does not have nothing changes
+        gen.endless.clear();
+        halfWay(s, "ai_awp");
+        s.renewed(Set.of("f".repeat(64)));
+        afterLooks();
+        assertEquals(1, s.aheadStats().threads());
+    }
+
     /** One that stands still, and may for long, keeps no memory from what is worked out beside the service. */
     @Test
     void whatIsWorkedOutBesideItGetsTheRoomOfOneNobodyWaitsFor() {
