@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "On pegboards and in display cases, this many of the nearest guns show their finishes. The rest are shown unpainted",
   "taczspray.settings.held_guns": "Painted guns held by others",
   "taczspray.settings.held_guns.note": "On other players, mobs and armor stands, this many of the nearest guns show their finishes. The rest are shown unpainted",
+  "taczspray.settings.close_when_hurt": "Close \"My Finishes\" when hurt",
   "taczspray.settings.more": "The other settings are in settings.toml and client.toml, in config/taczspray/",
   "taczspray.settings.bad_in_file": "The value in the file is not valid. The default is in use",
   "taczspray.settings.out_of_range": "Valid range: 0 to %s",

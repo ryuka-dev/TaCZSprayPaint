@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "An Lochwänden und in Vitrinen zeigen höchstens so viele Waffen ihre Lackierung, und zwar die nächstgelegenen. Die übrigen erscheinen unlackiert",
   "taczspray.settings.held_guns": "Gehaltene Waffen mit Lackierung",
   "taczspray.settings.held_guns.note": "Bei anderen Spielern, Kreaturen und Rüstungsständern zeigen höchstens so viele Waffen ihre Lackierung, und zwar die nächstgelegenen. Die übrigen erscheinen unlackiert",
+  "taczspray.settings.close_when_hurt": "„Meine Lackierungen“ bei Schaden schließen",
   "taczspray.settings.more": "Alle weiteren Einstellungen stehen in settings.toml und client.toml unter config/taczspray/",
   "taczspray.settings.bad_in_file": "Der Wert in der Datei ist ungültig. Es gilt der Standardwert",
   "taczspray.settings.out_of_range": "Gültiger Bereich: 0 bis %s",

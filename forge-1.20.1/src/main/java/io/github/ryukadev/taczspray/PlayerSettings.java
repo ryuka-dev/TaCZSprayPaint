@@ -18,6 +18,7 @@ public final class PlayerSettings {
     private static final ForgeConfigSpec.BooleanValue SEE_THROUGH_GLASS;
     private static final ForgeConfigSpec.IntValue PAINTED_DISPLAY_GUNS;
     private static final ForgeConfigSpec.IntValue PAINTED_HELD_GUNS;
+    private static final ForgeConfigSpec.BooleanValue CLOSE_WHEN_HURT;
     private static final ForgeConfigSpec.ConfigValue<String> PREWARM;
     private static final ForgeConfigSpec.IntValue TITLE_THREADS;
     private static final ForgeConfigSpec.BooleanValue GENERATE_REGIONS;
@@ -57,6 +58,11 @@ public final class PlayerSettings {
                 "Lower it if a crowd with painted guns makes the game stutter, or raise it on a fast computer; 0 draws them all plain.",
                 "Guns on the ground, in item frames and on display blocks are not counted.")
                 .defineInRange("painted_held_guns", PAINTED_HELD_GUNS_DEFAULT, 0, SettingsForm.MOST_GUNS);
+        b.pop();
+        b.push("screen");
+        CLOSE_WHEN_HURT = b.comment("Whether the My Finishes screen, and a draw opened from it, closes when the player takes",
+                "damage. Death closes it either way.")
+                .define("close_when_hurt", true);
         b.pop();
         b.push("regions");
         PREWARM = b.comment("Which part of a gun a finish covers is worked out from the gun pack's files, once for each",
@@ -98,6 +104,10 @@ public final class PlayerSettings {
         return SettingsForm.guns(paintedHeldGuns(), PAINTED_HELD_GUNS_DEFAULT);
     }
 
+    public static SettingsForm.Field<Boolean> pageCloseWhenHurt() {
+        return SettingsForm.flag(closeWhenHurt(), true);
+    }
+
     /**
      * Writes what the settings page changed of these, and nothing else. They apply at once.
      *
@@ -108,6 +118,7 @@ public final class PlayerSettings {
         form.glass().toWrite().ifPresent(on -> out.put(SEE_THROUGH_GLASS, on));
         form.displayGuns().toWrite().ifPresent(n -> out.put(PAINTED_DISPLAY_GUNS, n));
         form.heldGuns().toWrite().ifPresent(n -> out.put(PAINTED_HELD_GUNS, n));
+        form.closeWhenHurt().toWrite().ifPresent(on -> out.put(CLOSE_WHEN_HURT, on));
         return SettingsFile.write(FILE, SPEC, out);
     }
 
@@ -137,6 +148,15 @@ public final class PlayerSettings {
             return SPEC.isLoaded() ? PAINTED_HELD_GUNS.get() : PAINTED_HELD_GUNS_DEFAULT;
         } catch (RuntimeException e) {
             return PAINTED_HELD_GUNS_DEFAULT;
+        }
+    }
+
+    /** Whether taking damage closes the My Finishes screen; the default until the file has been read. */
+    public static boolean closeWhenHurt() {
+        try {
+            return !SPEC.isLoaded() || Settings.on(CLOSE_WHEN_HURT);
+        } catch (RuntimeException e) {
+            return true;
         }
     }
 

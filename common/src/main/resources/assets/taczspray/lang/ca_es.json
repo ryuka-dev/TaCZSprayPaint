@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "Nombre màxim d'armes que es mostren amb el seu acabat als panells perforats i a les vitrines, començant per les més properes. La resta es mostren sense acabat",
   "taczspray.settings.held_guns": "Armes amb acabat en mans d'altres",
   "taczspray.settings.held_guns.note": "Nombre màxim d'armes que es mostren amb el seu acabat en altres jugadors, criatures i maniquins, començant per les més properes. La resta es mostren sense acabat",
+  "taczspray.settings.close_when_hurt": "Tanca «Els meus acabats» en rebre dany",
   "taczspray.settings.more": "Les altres opcions són a settings.toml i client.toml, dins de config/taczspray/",
   "taczspray.settings.bad_in_file": "El valor del fitxer no és vàlid. S'utilitza el valor per defecte",
   "taczspray.settings.out_of_range": "Valors possibles: de 0 a %s",

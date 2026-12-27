@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "Liczba najbliższych sztuk broni, które na tablicach i w gablotach są pokazywane z malowaniem. Pozostałe są pokazywane bez malowania",
   "taczspray.settings.held_guns": "Broń z malowaniem u innych graczy i stworzeń",
   "taczspray.settings.held_guns.note": "Liczba najbliższych sztuk broni, które u innych graczy i stworzeń oraz na stojakach na zbroję są pokazywane z malowaniem. Pozostałe są pokazywane bez malowania",
+  "taczspray.settings.close_when_hurt": "Zamykanie ekranu „Moje malowania” po otrzymaniu obrażeń",
   "taczspray.settings.more": "Pozostałe ustawienia znajdują się w plikach settings.toml i client.toml w config/taczspray/",
   "taczspray.settings.bad_in_file": "Wartość w pliku jest nieprawidłowa. Używana jest wartość domyślna",
   "taczspray.settings.out_of_range": "Dozwolony zakres: od 0 do %s",

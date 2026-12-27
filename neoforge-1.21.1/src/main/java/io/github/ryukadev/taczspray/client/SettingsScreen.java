@@ -80,7 +80,8 @@ public final class SettingsScreen extends Screen {
         super(Component.translatable("taczspray.settings.title"));
         this.parent = parent;
         form = new SettingsForm(Settings.pageDefaultMode(), Settings.pageCraftCans(), Settings.pageWear(),
-                PlayerSettings.pageGlass(), PlayerSettings.pageDisplayGuns(), PlayerSettings.pageHeldGuns());
+                PlayerSettings.pageGlass(), PlayerSettings.pageDisplayGuns(), PlayerSettings.pageHeldGuns(),
+                PlayerSettings.pageCloseWhenHurt());
         // the file this page edits is this computer's: its name for them, not that of a server the game is on
         String own = UnlockRules.nameFor(Settings.creditsNames(),
                 Minecraft.getInstance().getLanguageManager().getSelected());
@@ -133,6 +134,7 @@ public final class SettingsScreen extends Screen {
         note("taczspray.settings.display_guns.note");
         setting("taczspray.settings.held_guns", form.heldGuns(), name -> number(name, form.heldGuns()));
         note("taczspray.settings.held_guns.note");
+        setting("taczspray.settings.close_when_hurt", form.closeWhenHurt(), name -> onOff(name, form.closeWhenHurt()));
         note("taczspray.settings.more");
     }
 

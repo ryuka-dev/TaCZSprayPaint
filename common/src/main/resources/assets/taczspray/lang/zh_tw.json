@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "穿孔板和展示櫃上，由近到遠，最多此數量的槍枝顯示外觀，其餘顯示原廠外觀",
   "taczspray.settings.held_guns": "其他玩家與生物手持槍枝的外觀顯示數量",
   "taczspray.settings.held_guns.note": "其他玩家、生物和盔甲座手持的槍枝，由近到遠，最多此數量顯示外觀，其餘顯示原廠外觀",
+  "taczspray.settings.close_when_hurt": "受傷時關閉「我的外觀」",
   "taczspray.settings.more": "其餘設定位於 config/taczspray/ 中的 settings.toml 和 client.toml",
   "taczspray.settings.bad_in_file": "檔案中的值無效，目前使用預設值",
   "taczspray.settings.out_of_range": "有效範圍：0 至 %s",

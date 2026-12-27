@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "타공판과 진열장에서는 가까운 순서대로 최대 이 수만큼의 총기에 도색이 표시됩니다. 나머지는 도색 없이 표시됩니다",
   "taczspray.settings.held_guns": "다른 플레이어 등이 든 총기의 도색 표시 수",
   "taczspray.settings.held_guns.note": "다른 플레이어, 몹, 갑옷 거치대가 든 총기는 가까운 순서대로 최대 이 수만큼 도색이 표시됩니다. 나머지는 도색 없이 표시됩니다",
+  "taczspray.settings.close_when_hurt": "피해를 입으면 “내 도색” 화면 닫기",
   "taczspray.settings.more": "그 밖의 설정은 config/taczspray/의 settings.toml과 client.toml에 있습니다",
   "taczspray.settings.bad_in_file": "파일의 값이 올바르지 않아 기본값을 사용 중입니다",
   "taczspray.settings.out_of_range": "유효 범위: 0~%s",

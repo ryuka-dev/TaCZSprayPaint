@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "Silah panolarında ve vitrinlerde, en yakındaki silahların yalnızca bu kadarı kaplamasıyla gösterilir. Kalanlar kaplamasız gösterilir",
   "taczspray.settings.held_guns": "Kaplamasıyla gösterilecek en fazla silah (diğer oyuncular ve canlılar)",
   "taczspray.settings.held_guns.note": "Diğer oyuncularda, canlılarda ve zırh askılarında, en yakındaki silahların yalnızca bu kadarı kaplamasıyla gösterilir. Kalanlar kaplamasız gösterilir",
+  "taczspray.settings.close_when_hurt": "Hasar alınca “Kaplamalarım” ekranını kapat",
   "taczspray.settings.more": "Diğer ayarlar, config/taczspray/ içindeki settings.toml ve client.toml dosyalarındadır",
   "taczspray.settings.bad_in_file": "Dosyadaki değer geçersiz. Varsayılan değer kullanılıyor",
   "taczspray.settings.out_of_range": "Geçerli aralık: 0 ile %s arası",

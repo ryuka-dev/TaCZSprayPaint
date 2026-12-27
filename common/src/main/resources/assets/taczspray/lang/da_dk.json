@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "Det højeste antal våben, der vises med lakering på hultavler og i montrer (de nærmeste vælges). Resten vises uden lakering",
   "taczspray.settings.held_guns": "Lakerede våben hos andre spillere og væsener",
   "taczspray.settings.held_guns.note": "Det højeste antal våben, der vises med lakering hos andre spillere, væsener og brynjeholdere (de nærmeste vælges). Resten vises uden lakering",
+  "taczspray.settings.close_when_hurt": "Luk ”Mine lakeringer” ved skade",
   "taczspray.settings.more": "De øvrige indstillinger findes i settings.toml og client.toml i config/taczspray/",
   "taczspray.settings.bad_in_file": "Værdien i filen er ugyldig. Standardværdien bruges",
   "taczspray.settings.out_of_range": "Gyldigt interval: 0 til %s",

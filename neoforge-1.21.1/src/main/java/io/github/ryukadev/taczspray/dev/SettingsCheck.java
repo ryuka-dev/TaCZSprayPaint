@@ -164,7 +164,7 @@ public final class SettingsCheck {
                 checks.check("the mod list has a button for the page", screen != null, screen);
                 checks.check("the page fits the smallest window", screen.width == 320 && screen.height == 240,
                         screen.width + "x" + screen.height);
-                checks.check("six settings", controls(screen).size() == 6, controls(screen).size());
+                checks.check("seven settings", controls(screen).size() == 7, controls(screen).size());
                 checks.check("a wrong mode shows as the default", ((CycleButton<?>) controls(screen).get(0)).getValue()
                         == io.github.ryukadev.taczspray.Mode.SPRAY, Settings.pageDefaultMode().problem());
             }

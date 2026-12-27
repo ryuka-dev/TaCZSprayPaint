@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "Paneletako eta bitrinetako armetatik zenbatek erakusten duten akabera, hurbilenetatik hasita. Gainerakoak margotu gabe erakusten dira",
   "taczspray.settings.held_guns": "Arma margotuak besteen eskuetan",
   "taczspray.settings.held_guns.note": "Beste jokalarien, izakien eta armadurarentzako euskarrien armetatik zenbatek erakusten duten akabera, hurbilenetatik hasita. Gainerakoak margotu gabe erakusten dira",
+  "taczspray.settings.close_when_hurt": "Itxi «Nire akaberak» kaltea jasotzean",
   "taczspray.settings.more": "Gainerako ezarpenak config/taczspray/ karpetako settings.toml eta client.toml fitxategietan daude",
   "taczspray.settings.bad_in_file": "Fitxategiko balioa ez da baliozkoa. Balio lehenetsia erabiltzen da",
   "taczspray.settings.out_of_range": "Balio onartuak: 0 eta %s artekoak",

@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "Nombre maximal d'armes affichées avec leur finition sur les panneaux perforés et dans les vitrines, les plus proches d'abord. Les autres apparaissent sans finition",
   "taczspray.settings.held_guns": "Armes avec finition tenues par d'autres",
   "taczspray.settings.held_guns.note": "Nombre maximal d'armes affichées avec leur finition sur les autres joueurs, les créatures et les porte-armures, les plus proches d'abord. Les autres apparaissent sans finition",
+  "taczspray.settings.close_when_hurt": "Fermer « Mes finitions » en cas de dégâts",
   "taczspray.settings.more": "Les autres paramètres se trouvent dans settings.toml et client.toml, dans config/taczspray/",
   "taczspray.settings.bad_in_file": "La valeur du fichier n'est pas valide. La valeur par défaut est utilisée",
   "taczspray.settings.out_of_range": "Valeurs possibles : de 0 à %s",

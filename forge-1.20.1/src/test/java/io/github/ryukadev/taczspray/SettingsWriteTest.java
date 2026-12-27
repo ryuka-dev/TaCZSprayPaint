@@ -55,7 +55,8 @@ class SettingsWriteTest {
 
     private static SettingsForm form() {
         return new SettingsForm(Settings.pageDefaultMode(), Settings.pageCraftCans(), Settings.pageWear(),
-                PlayerSettings.pageGlass(), PlayerSettings.pageDisplayGuns(), PlayerSettings.pageHeldGuns());
+                PlayerSettings.pageGlass(), PlayerSettings.pageDisplayGuns(), PlayerSettings.pageHeldGuns(),
+                PlayerSettings.pageCloseWhenHurt());
     }
 
     /** The lines that are not the same, each file's by itself. */

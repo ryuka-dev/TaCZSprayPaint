@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "Número de armas en paneles y vitrinas que muestran su acabado, empezando por las más cercanas. El resto se muestra sin pintar",
   "taczspray.settings.held_guns": "Armas pintadas en manos de otros",
   "taczspray.settings.held_guns.note": "Número de armas de otros jugadores, criaturas y soportes para armadura que muestran su acabado, empezando por las más cercanas. El resto se muestra sin pintar",
+  "taczspray.settings.close_when_hurt": "Cerrar «Mis acabados» al recibir daño",
   "taczspray.settings.more": "Los demás ajustes están en settings.toml y client.toml, en config/taczspray/",
   "taczspray.settings.bad_in_file": "El valor del archivo no es válido. Se usa el valor por defecto",
   "taczspray.settings.out_of_range": "Intervalo válido: de 0 a %s",

@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "จำกัดจำนวนปืนที่แสดงลายสีบน Pegboard และใน Gun Display Case โดยเริ่มจากกระบอกที่ใกล้ที่สุด ที่เหลือแสดงด้วยสีดั้งเดิม",
   "taczspray.settings.held_guns": "จำนวนปืนในมือผู้อื่นที่มีลายสี",
   "taczspray.settings.held_guns.note": "จำกัดจำนวนปืนที่แสดงลายสีในมือผู้เล่นอื่น ม็อบ และแท่นวางชุดเกราะ โดยเริ่มจากกระบอกที่ใกล้ที่สุด ที่เหลือแสดงด้วยสีดั้งเดิม",
+  "taczspray.settings.close_when_hurt": "ปิดหน้า “ลายสีของฉัน” เมื่อได้รับความเสียหาย",
   "taczspray.settings.more": "การตั้งค่าอื่นอยู่ใน settings.toml และ client.toml ในโฟลเดอร์ config/taczspray/",
   "taczspray.settings.bad_in_file": "ค่าในไฟล์ไม่ถูกต้อง ขณะนี้ใช้ค่าเริ่มต้น",
   "taczspray.settings.out_of_range": "ช่วงที่ใช้ได้: 0 ถึง %s",

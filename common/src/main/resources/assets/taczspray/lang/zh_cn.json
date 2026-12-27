@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "枪械挂板和展示柜上，最近的若干把显示外观，其余显示原样",
   "taczspray.settings.held_guns": "他人手持的上漆枪械数量",
   "taczspray.settings.held_guns.note": "其他玩家、生物和盔甲架身上，最近的若干把显示外观，其余显示原样",
+  "taczspray.settings.close_when_hurt": "受伤时关闭「我的外观」",
   "taczspray.settings.more": "其余设置位于 config/taczspray/ 中的 settings.toml 和 client.toml",
   "taczspray.settings.bad_in_file": "文件中的值无效，当前使用默认值",
   "taczspray.settings.out_of_range": "有效范围：0 到 %s",

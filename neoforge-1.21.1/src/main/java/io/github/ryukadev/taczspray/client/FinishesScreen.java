@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.client;
 
 import io.github.ryukadev.taczspray.Mode;
+import io.github.ryukadev.taczspray.PlayerSettings;
 import io.github.ryukadev.taczspray.UnlockWire;
 import io.github.ryukadev.taczspray.client.ui.Asking;
 import io.github.ryukadev.taczspray.client.ui.Endings;
@@ -72,6 +73,11 @@ public final class FinishesScreen extends SceneScreen implements Endings.Screen 
     @Override
     protected boolean over() {
         return ClientCatalog.mode() != Mode.UNLOCK;
+    }
+
+    @Override
+    protected boolean closesWhenHurt() {
+        return PlayerSettings.closeWhenHurt();
     }
 
     @Override

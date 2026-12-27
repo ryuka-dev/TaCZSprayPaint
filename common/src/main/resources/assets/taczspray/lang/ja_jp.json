@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "パンチングボードとディスプレイケースでは、近いものから順に、最大でこの数の銃に塗装が表示されます。残りは塗装なしで表示されます",
   "taczspray.settings.held_guns": "他のプレイヤーなどが持つ銃の塗装表示数",
   "taczspray.settings.held_guns.note": "他のプレイヤー、Mob、防具立てが持つ銃では、近いものから順に、最大でこの数の銃に塗装が表示されます。残りは塗装なしで表示されます",
+  "taczspray.settings.close_when_hurt": "被ダメージ時に「マイ塗装」を閉じる",
   "taczspray.settings.more": "その他の設定は、config/taczspray/ の settings.toml と client.toml にあります",
   "taczspray.settings.bad_in_file": "ファイル内の値が無効なため、デフォルト値を使用しています",
   "taczspray.settings.out_of_range": "有効範囲：0～%s",

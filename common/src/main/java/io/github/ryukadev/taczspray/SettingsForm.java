@@ -15,9 +15,10 @@ import java.util.Optional;
  * @param glass        whether glass is see-through under a shader pack
  * @param displayGuns  how many guns on display blocks are drawn with their paint
  * @param heldGuns     how many guns on others are drawn with their paint
+ * @param closeWhenHurt whether taking damage closes the My Finishes screen
  */
 public record SettingsForm(Field<Mode> defaultMode, Field<Boolean> craftCans, Field<Boolean> wear, Field<Boolean> glass,
-                           Field<Integer> displayGuns, Field<Integer> heldGuns) {
+                           Field<Integer> displayGuns, Field<Integer> heldGuns, Field<Boolean> closeWhenHurt) {
     /** The highest a number of guns may be, as {@code client.toml} takes it. */
     public static final int MOST_GUNS = 4096;
 

@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "Giới hạn số súng có hiện mẫu sơn trên Pegboard và trong Gun Display Case, ưu tiên súng gần nhất. Số còn lại hiển thị nguyên bản",
   "taczspray.settings.held_guns": "Số súng người khác đang cầm có hiện mẫu sơn",
   "taczspray.settings.held_guns.note": "Giới hạn số súng có hiện mẫu sơn khi người chơi khác, sinh vật hoặc giá để giáp cầm, ưu tiên súng gần nhất. Số còn lại hiển thị nguyên bản",
+  "taczspray.settings.close_when_hurt": "Đóng “Mẫu sơn của tôi” khi nhận sát thương",
   "taczspray.settings.more": "Các cài đặt khác nằm trong settings.toml và client.toml, thuộc thư mục config/taczspray/",
   "taczspray.settings.bad_in_file": "Giá trị trong tệp không hợp lệ. Đang dùng giá trị mặc định",
   "taczspray.settings.out_of_range": "Khoảng hợp lệ: 0 đến %s",

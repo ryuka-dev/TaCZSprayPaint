@@ -294,6 +294,7 @@
   "taczspray.settings.display_guns.note": "Batas jumlah senjata yang menampilkan corak di Pegboard dan Gun Display Case, mulai dari yang terdekat. Sisanya ditampilkan tanpa corak",
   "taczspray.settings.held_guns": "Jumlah senjata di tangan pihak lain yang menampilkan corak",
   "taczspray.settings.held_guns.note": "Batas jumlah senjata yang menampilkan corak di tangan pemain lain, makhluk, dan cagak zirah, mulai dari yang terdekat. Sisanya ditampilkan tanpa corak",
+  "taczspray.settings.close_when_hurt": "Tutup “Corak saya” saat terluka",
   "taczspray.settings.more": "Pengaturan lainnya ada di settings.toml dan client.toml dalam folder config/taczspray/",
   "taczspray.settings.bad_in_file": "Nilai di dalam file tidak valid. Nilai bawaan yang dipakai",
   "taczspray.settings.out_of_range": "Rentang yang valid: 0 hingga %s",
