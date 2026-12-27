@@ -33,6 +33,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -602,11 +603,15 @@ public final class KeysCheck extends ScreenScript {
             click("look:!");
             act(() -> {
                 Node n = shown().scene().node("look:" + look);
-                for (int k = 0; k < 4; k++) {
-                    click(n, shown().state().scroll());
+                // the mouse stays where it is, though the first click may bring the page to show all of the cell
+                int scrolled = shown().state().scroll();
+                for (int k = 0; k < 5; k++) {
+                    click(n, scrolled);
                 }
             });
-            step(look + " clicked twice and on is put on the gun, once", there(),
+            // were the third click one of its own, the fourth would put it on again, and the fifth preview it
+            step(look + " clicked twice and on is put on the gun, once",
+                    on(() -> shown().scene().node("layer:gun").act().kind() != Act.Kind.APPLY),
                     r -> r.withGun(GUN, new UnlockRecord.Look(look)));
             ticks(12);
         }
@@ -618,23 +623,48 @@ public final class KeysCheck extends ScreenScript {
         for (boolean closes : new boolean[]{true, false, true}) {
             set(closes);
             open();
-            ticks(5);
-            server(p -> {
-                p.setGameMode(GameType.SURVIVAL);
-                p.invulnerableTime = 0;
-                p.hurt(p.damageSources().generic(), 1);
-                p.setGameMode(GameType.CREATIVE);
-                p.setHealth(p.getMaxHealth());
-                return null;
-            });
-            boolean felt = until(() -> mc.player.hurtTime > 0, 40);
-            ticks(3);
-            checks.check("hurt with the setting " + (closes ? "on, the screen closes" : "off, the screen stays"),
-                    felt && (closes ? closed() : there()), "hurt " + felt + ", open is " + on(() -> mc.screen));
-            act(() -> mc.setScreen(null));
-            // no longer red from this one
-            until(() -> mc.player.hurtTime == 0, 40);
+            harmed("the screen", closes, closes);
         }
+        // what was drawn from it does as it does; what a can gave always closes
+        for (boolean closes : new boolean[]{true, false}) {
+            set(closes);
+            open();
+            click("tab:draw");
+            drawn("one drawn to be hurt over", -1, 1, () -> click("draw:one"));
+            until(() -> mc.screen instanceof UnlockResultScreen, 100);
+            harmed("what was drawn from it", closes, closes);
+        }
+        server(p -> {
+            ItemStack can = new ItemStack(ModItems.SPRAY_CAN.get());
+            p.setItemInHand(InteractionHand.MAIN_HAND, can);
+            can.getItem().finishUsingItem(can, p.level(), p);
+            return null;
+        });
+        until(() -> mc.screen instanceof UnlockResultScreen, 100);
+        harmed("what a can gave", false, true);
+        set(true);
+    }
+
+    /** Harms the player with a screen open. */
+    private void harmed(String what, boolean on, boolean closes) throws Exception {
+        ticks(5);
+        Screen open = on(() -> mc.screen);
+        server(p -> {
+            p.setGameMode(GameType.SURVIVAL);
+            p.invulnerableTime = 0;
+            p.hurt(p.damageSources().generic(), 1);
+            p.setGameMode(GameType.CREATIVE);
+            p.setHealth(p.getMaxHealth());
+            return null;
+        });
+        boolean felt = until(() -> mc.player.hurtTime > 0, 40);
+        ticks(3);
+        Screen now = on(() -> mc.screen);
+        checks.check("hurt with the setting " + (on ? "on, " : "off, ") + what + (closes ? " closes" : " stays"),
+                felt && open != null && now == (closes ? null : open), "hurt " + felt + ", open was " + open + ", is " + now);
+        act(() -> mc.setScreen(null));
+        // no longer red from this one
+        until(() -> mc.player.hurtTime == 0, 40);
     }
 
     private void set(boolean closeWhenHurt) throws Exception {

@@ -45,11 +45,9 @@ public final class ScreenState {
      * and what is said above the cells may come or go: so what counts is where the mouse was and what is previewed
      * since, not what lies there by the time of the second.
      *
-     * @param told    whether what others are sent of a random pick was to be read before the click, or is sent to nobody
      * @param applied it was put on: another click there does nothing until it is too late for that
      */
-    private record Clicked(Chosen what, @Nullable String gun, double x, double y, long until, boolean told,
-                           boolean applied) {
+    private record Clicked(Chosen what, @Nullable String gun, double x, double y, long until, boolean applied) {
         boolean again(double x, double y, long now) {
             return now - until < 0 && Math.abs(x - this.x) <= NEAR && Math.abs(y - this.y) <= NEAR;
         }
@@ -269,7 +267,8 @@ public final class ScreenState {
 
     /**
      * A look clicked twice is put on the gun, as the button of its row does: where that cannot be pressed, neither can
-     * this, and it never spends.
+     * this, and it never spends. A random pick of those had is not, where others are sent the list of them: that is
+     * said once it is previewed, and is to be read first.
      *
      * @return whether something was pressed: a sound is played
      */
@@ -288,10 +287,9 @@ public final class ScreenState {
         cursor.keys(false);
         cursor.focus(n);
         boolean cell = n.act().kind() == Act.Kind.PREVIEW;
-        boolean told = facts.alone() || Chosen.UNLOCKED.equals(ui.preview());
         boolean pressed = press(n, now);
         if (cell && pressed && ui.preview() != null) {
-            clicked = new Clicked(ui.preview(), ui.gun(), x, y, now + DOUBLE, told, false);
+            clicked = new Clicked(ui.preview(), ui.gun(), x, y, now + DOUBLE, false);
         }
         return pressed;
     }
@@ -303,12 +301,12 @@ public final class ScreenState {
         }
         Node row = scene().node(LeftColumn.node(Layer.GUN));
         if (row == null || row.act().kind() != Act.Kind.APPLY
-                || Chosen.UNLOCKED.equals(first.what()) && !first.told()) {
+                || Chosen.UNLOCKED.equals(first.what()) && !facts.alone()) {
             return false;
         }
         boolean pressed = press(row, now);
         if (pressed) {
-            clicked = new Clicked(first.what(), first.gun(), first.x(), first.y(), now + GUARD, true, true);
+            clicked = new Clicked(first.what(), first.gun(), first.x(), first.y(), now + GUARD, true);
         }
         return pressed;
     }
@@ -341,6 +339,7 @@ public final class ScreenState {
 
     /** Page up (-1) and down (1). */
     public boolean page(int by, long now) {
+        clicked = null;
         boolean moved = cursor.page(by);
         hover(now);
         return moved;
@@ -351,6 +350,7 @@ public final class ScreenState {
         if (ui.box() != null || !cursor.edge(end)) {
             return false;
         }
+        clicked = null;
         hover(now);
         return true;
     }
@@ -365,7 +365,7 @@ public final class ScreenState {
         if (ui.box() != null) {
             return false;
         }
-        Node on = cursor.looked();
+        Node on = cursor.meant();
         Act.Kind kind = on == null ? Act.Kind.READ : on.act().kind();
         String look = kind == Act.Kind.PREVIEW || kind == Act.Kind.STAR ? on.act().on()
                 : ui.preview() == null ? null : ui.preview().look();
@@ -560,6 +560,7 @@ public final class ScreenState {
         if (tab == ui.tab()) {
             return;
         }
+        clicked = null;
         scrolls.put(ui.tab(), scroll());
         show(ui.tab(tab).preview(null).note(null), now);
         cursor.turn(scrolls.getOrDefault(tab, 0));

@@ -109,6 +109,27 @@ public final class ChatCheck extends Script {
         run("reload");
         title = title(Mirror.PIGMENT, PIGMENT);
         checks.check("given the translation again it goes by the owner's name", PIGMENT.equals(title), title);
+        // as the world's files give it back, and the owner's name for it is taken away and given again
+        for (boolean named : new boolean[]{false, true}) {
+            saved(Mirror.CREDITS);
+            SettingsEdit.set("unlock.names", "credits", named ? "[\"*=" + CREDITS + "\"]" : "[]");
+            run("reload");
+            String wanted = named ? CREDITS : translated;
+            title = title(Mirror.CREDITS, wanted);
+            checks.check("a title read from the world's files is changed with the name " + (named ? "given" : "taken away"),
+                    wanted.equals(title), title);
+        }
+        until(() -> ClientUnlocks.rules().rules().creditsNames().containsValue(CREDITS), 600);
+    }
+
+    /** The title written and read again as the world's files have it: another object, its style not the empty one. */
+    private void saved(String objective) throws Exception {
+        server(p -> {
+            var o = p.server.getScoreboard().getObjective(objective);
+            o.setDisplayName(Component.Serializer.fromJson(Component.Serializer.toJson(o.getDisplayName(),
+                    p.registryAccess()), p.registryAccess()));
+            return null;
+        });
     }
 
     private void run(String command) throws Exception {

@@ -179,7 +179,7 @@ class ScreenStateTest {
         assertEquals(Chosen.look(look), s.ui().preview());
     }
 
-    /** What others are sent of it is said once it is previewed: it takes a click that comes after that. */
+    /** What others are sent of it is said once it is previewed, and is to be read: only its button puts it on. */
     @Test
     void aRandomPickOfAllIsNotPutOnBeforeWhatItSendsIsSaid() {
         PlayServer server = player();
@@ -191,9 +191,45 @@ class ScreenStateTest {
         assertEquals(List.of(), server.asked);
         assertNotNull(s.scene().node("looks:privacy"));
         now += LATER;
+        for (int k = 0; k < 6; k++) {
+            s.click(at[0], at[1], now);
+        }
+        assertEquals(List.of(), server.asked, "with its button alone");
+    }
+
+    /** Whatever moves the page, or turns it, ends what the click before may have begun. */
+    @Test
+    void aPageTurnedBetweenTwoClicksMakesThemTwo() {
+        for (int how = 0; how < 3; how++) {
+            PlayServer server = player();
+            ScreenState s = open(server);
+            double[] at = middle(s, "look:waves");
+            s.click(at[0], at[1], now);
+            switch (how) {
+                case 0 -> s.edge(true, now);
+                case 1 -> s.page(1, now);
+                default -> {
+                    s.tab(1, now);
+                    s.tab(0, now);
+                }
+            }
+            s.click(at[0], at[1], now);
+            assertEquals(List.of(), server.asked, "way " + how);
+            now += LATER;
+        }
+        // nor is one there passed over, as another right after what was put on is
+        PlayServer server = player();
+        ScreenState s = open(server);
+        double[] at = middle(s, "look:waves");
         s.click(at[0], at[1], now);
         s.click(at[0], at[1], now);
-        assertEquals(1, server.asked.size(), server.asked.toString());
+        assertEquals(1, server.asked.size());
+        s.click(at[0], at[1], now);
+        assertNull(s.ui().preview());
+        s.tab(1, now);
+        s.tab(0, now);
+        s.click(at[0], at[1], now);
+        assertNotNull(s.ui().preview());
     }
 
     // --- the keys for what a click does
@@ -219,6 +255,25 @@ class ScreenStateTest {
         see(s, "look:" + lacked(server, 1));
         assertFalse(s.star(now));
         assertEquals(asked, server.asked);
+        // the mouse still where it clicked: what is under it, though the focus went elsewhere, or another is previewed
+        now += LATER;
+        double[] sakura = middle(s, "look:sakura");
+        s.point(sakura[0], sakura[1], now);
+        s.click(sakura[0], sakura[1], now);
+        s.click(sakura[0], sakura[1], now);
+        assertNull(s.ui().preview(), "put on");
+        boolean liked = server.record.favorites().contains("sakura");
+        assertTrue(s.star(now));
+        assertEquals(!liked, server.record.favorites().contains("sakura"));
+        now += LATER;
+        click(s, "look:waves");
+        double[] star = middle(s, "star:sakura");
+        s.point(star[0], star[1], now);
+        s.click(star[0], star[1], now);
+        assertEquals(liked, server.record.favorites().contains("sakura"));
+        assertTrue(s.star(now));
+        assertEquals(!liked, server.record.favorites().contains("sakura"));
+        assertEquals("waves", s.ui().preview().look());
         // on no cell, the one previewed
         s.point(0, 0, now);
         assertTrue(s.star(now));

@@ -195,6 +195,12 @@ final class Cursor {
         return mouse ? pointed() : keys ? focused() : null;
     }
 
+    /** What a key for what is looked at is for: as {@link #looked}, and what was clicked with the mouse still on it. */
+    @Nullable
+    Node meant() {
+        return mouse || !keys ? pointed() : focused();
+    }
+
     boolean wheel(double notches) {
         int before = scroll;
         scroll = scene.clamp(scroll - (int) Math.rint(notches * 24));
