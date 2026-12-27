@@ -211,7 +211,7 @@ The log has a line when the prices of one draw and of ten do not fit together: t
 By default a series is drawn from only with its own spray cans. With `credits` in the series file, credits can be used too:
 
 ```json
-"credits": {"price": 140, "ten_price": 1400}
+"credits": {"price": 260, "ten_price": 2600}
 ```
 
 Both prices are required. A series that leaves out most Standard patterns refunds more pigment than the default pool does, so its price has to be higher. If the price is too low, refunds are turned off for that series; the lowest price is in the log and in `/taczspray odds admin <series>`. The prices in `examples/series/metal.json` are set for the default rules, with refunds on. Changing `[odds] grades`, `per_grade`, `credits_percent` or the patterns of a series changes the lowest price.
@@ -535,7 +535,7 @@ A series is a set of patterns with its own odds, like a weapon case. The file na
   "name": {"en_us": "Metal Collection", "zh_cn": "金属系列"},
   "looks": ["brushed", "chrome", "anodized", "gold", "titanium", "custom_example_copper"],
   "grades": [0, 50, 35, 15, 0],
-  "credits": {"price": 140, "ten_price": 1400}
+  "credits": {"price": 260, "ten_price": 2600}
 }
 ```
 

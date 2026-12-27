@@ -205,7 +205,7 @@ Minecraft 1.21.1 上染料标签是 `c:dyes`，产物写作 `"result": {"id": "t
 系列默认只能通过系列喷漆罐抽取。在系列文件中写上 `credits`，就可以用漆券从中抽取：
 
 ```json
-"credits": {"price": 140, "ten_price": 1400}
+"credits": {"price": 260, "ten_price": 2600}
 ```
 
 两个价格都要写。系列去掉了大量制式图案，重复返还的颜料比默认池多，价格需要相应提高；设置得过低时该系列的返还会关闭，最低价格见日志或 `/taczspray odds admin <系列>`。`examples/series/metal.json` 里的价格按默认规则写成，返还是开启的。更改 `[odds] grades`、`per_grade`、`credits_percent` 或系列的图案之后，最低价格会随之改变。
@@ -531,7 +531,7 @@ mod 还自带九张手绘外观，每张只对应一把枪：`amethyst`（AKM）
   "name": {"en_us": "Metal Collection", "zh_cn": "金属系列"},
   "looks": ["brushed", "chrome", "anodized", "gold", "titanium", "custom_example_copper"],
   "grades": [0, 50, 35, 15, 0],
-  "credits": {"price": 140, "ten_price": 1400}
+  "credits": {"price": 260, "ten_price": 2600}
 }
 ```
 
