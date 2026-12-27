@@ -131,6 +131,8 @@ public final class BakedRegions {
     private final ReadWriteLock place = new ReentrantReadWriteLock();
     /** What each thread last asked for an entry: one it then finds wrong is that file's, whichever is here by now. */
     private final ThreadLocal<Index> asked = new ThreadLocal<>();
+    /** Asked for an entry when there was no file. */
+    private static final Index NONE = new Index(0, FileTime.fromMillis(0), "", Map.of());
 
     /**
      * Reads nothing yet.
@@ -190,7 +192,9 @@ public final class BakedRegions {
     /** What the file has under {@code key}, of that kind; looked for again when the file was replaced meanwhile. */
     @Nullable
     private Raw raw(String key, boolean refusal) {
-        for (Index ix = opened(); ix != null; ix = index) {
+        Index ix = opened();
+        asked.set(ix == null ? NONE : ix);
+        for (; ix != null; ix = index) {
             asked.set(ix);
             Slot slot = slot(ix, key);
             if (slot == null || slot.refusal() != refusal) {
@@ -285,7 +289,8 @@ public final class BakedRegions {
      * open.
      *
      * @return the keys of the regions it has
-     * @throws IOException when it does not read or could not be moved: the file there is stays in use
+     * @throws IOException when it does not read or could not be moved: the file there is stays in use, unless the disk
+     *                     moves by copying and that was cut short, which is found out when it is next read
      */
     Set<String> replace(Path by) throws IOException {
         Index next = read(by, versions);

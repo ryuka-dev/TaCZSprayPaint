@@ -454,6 +454,43 @@ class RegionBakeTest {
             guns.keySet().removeIf(g -> g.startsWith("third:"));
             pack.files.keySet().removeIf(f -> f.startsWith("third:"));
         }
+        // what the check says to do can be done, and the same words can be written ever after
+        for (int k = 0; k < 2; k++) {
+            assertNull(baker().bakeNow(new RegionBake.Request(guns, Set.of(), false, 1, Set.of("third"))).stopped(),
+                    said.toString());
+            said.clear();
+            baker().checkNow(new RegionBake.Request(guns, Set.of(), false, 1, Set.of("third")));
+            assertTrue(told("10 regions are up to date, 0 are out of date, 0 are not in it"), said.toString());
+            assertFalse(told("left out here"), said.toString());
+        }
+    }
+
+    /** A gun of another namespace that has a file of one left out is known by its own name, once its files changed. */
+    @Test
+    void whatABorrowerWasIsToldAfterItChanged() throws IOException {
+        other("borrows", 13);
+        pack.files.put("third:textures/gun/uv/borrows.png", pack.files.remove("pack:textures/gun/uv/borrows.png"));
+        String display = "pack:display/guns/borrows_display.json";
+        pack.put(display, new String(pack.files.get(display), java.nio.charset.StandardCharsets.UTF_8)
+                .replace("pack:gun/uv/borrows", "third:gun/uv/borrows"));
+        assertNull(bake(1).stopped(), said.toString());
+        pack.put("third:textures/gun/uv/borrows.png", concat(png(256, 256), new byte[]{0}));
+        said.clear();
+        baker().checkNow(without("third"));
+        assertTrue(said.stream().anyMatch(l -> l.startsWith("In it, though left out here: ")
+                && l.contains("pack:borrows") && !l.contains("m4")), said.toString());
+    }
+
+    /** With TaCZ's own guns alone, what the file has of others is too much. */
+    @Test
+    void whatTheFileHasOfOthersIsToldOfTaczsAlone() throws IOException {
+        assertNull(bake(1).stopped(), said.toString());
+        said.clear();
+        baker().checkNow(new RegionBake.Request(Map.of(), true, 1));
+        assertTrue(told("2 regions are up to date, 0 are out of date, 0 are not in it"), said.toString());
+        assertTrue(said.stream().anyMatch(l -> l.startsWith("In it, though left out here: ") && l.contains("pack:m4")
+                && !l.contains("ak47")), said.toString());
+        assertTrue(told("/taczspray regions bake default_guns writes the file again."), said.toString());
     }
 
     /**
@@ -468,7 +505,9 @@ class RegionBakeTest {
         pack.put("moves:animations/m4.animation.json", "{\"animations\":{}}");
         assertNull(bake(1).stopped(), said.toString());
         String report = reportNow();
-        assertTrue(report.contains("file/Livelier"), report);
+        assertTrue(report.contains("and nothing else of them. Nothing of these is in the file, but without the same pack"
+                + " those guns are worked out on the player's computer:\n  file/Livelier: 1 file\n"), report);
+        assertTrue(report.contains("their licenses apply as well:\n  file/Shiny: 1 file\n"), report);
         assertTrue(report.contains("subject to their licenses: pack, tacz\n"), report);
         assertNotNull(baker().bakeNow(without("moves")).stopped());
         assertTrue(told("no gun has anything of moves"), said.toString());

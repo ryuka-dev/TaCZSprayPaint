@@ -169,7 +169,7 @@ Besides the mouse and Tab with the arrow keys, these work:
 | Input | What it does |
 |---|---|
 | Double-click on a finish | Applies it to the gun shown, as "Apply" beside "This model only" does |
-| `F` | Adds the finish under the pointer to the favorites, or takes it out. After keys were used it is the finish with the focus. When there is none, it is the one being previewed |
+| `F` | Adds the finish under the pointer to the favorites, or takes it out. After the keys were used to move the focus it is the finish with the focus. When there is none, it is the one being previewed |
 | `Ctrl` + `1`, `2`, `3` | Goes to the first, second or third tab |
 | `Home`, `End` | Goes to the top or the end of the list |
 
@@ -285,7 +285,7 @@ Commands run at permission level 2, as the player when they are online, so `@s` 
 
 ### Scoreboard and other mods
 
-- Balances are copied to the objectives `taczspray.credits` and `taczspray.pigment` for data packs to read. They are copies only: changing a score does not change the balance, and the next change of the balance overwrites it. `/taczspray credits` and `/taczspray pigment` change balances. The titles of the two objectives follow `[unlock.names]`; a scoreboard has one title for all players, so the name for `*` is used, or the first one listed. A title set with `/scoreboard objectives modify ... displayname` is left alone.
+- Balances are copied to the objectives `taczspray.credits` and `taczspray.pigment` for data packs to read. They are copies only: changing a score does not change the balance, and the next change of the balance overwrites it. `/taczspray credits` and `/taczspray pigment` change balances. The titles of the two objectives come from `[unlock.names]`; a scoreboard has one title for all players, so the name for `*` is used, or the first one listed. A title set with `/scoreboard objectives modify ... displayname` is left alone.
 - Other mods can read and change balances with `UnlockBalances` in `io.github.ryukadev.taczspray.api`, and listen for `FinishUnlockedEvent`, `FinishLockedEvent`, `BalanceChangedEvent` and `PigmentRefundEvent`.
 
 ### Switching modes

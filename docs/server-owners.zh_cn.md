@@ -163,7 +163,7 @@ Minecraft 1.21.1 上染料标签是 `c:dyes`，产物写作 `"result": {"id": "t
 | 操作 | 作用 |
 |---|---|
 | 双击一款外观 | 应用到正在展示的枪，和“仅此型号”旁边的“应用”相同 |
-| `F` | 收藏鼠标指着的外观，已收藏时取消。使用按键操作之后是有焦点的外观，都没有时是正在预览的外观 |
+| `F` | 收藏鼠标指着的外观，已收藏时取消。用按键移动焦点之后是有焦点的外观，都没有时是正在预览的外观 |
 | `Ctrl` + `1`、`2`、`3` | 切换到第一、二、三个标签 |
 | `Home`、`End` | 到列表的顶部、末尾 |
 
@@ -279,7 +279,7 @@ on_unlock = ['tellraw @a ["{name}: ", {"translate": "taczspray.pattern.{look}", 
 
 ### 记分板和其他模组
 
-- 余额会同步到记分项 `taczspray.credits` 和 `taczspray.pigment`，供数据包读取。它们只是副本：直接修改分数不会改变余额，下次余额变化时会被覆盖。增减余额使用 `/taczspray credits` 和 `/taczspray pigment`。两个记分项的标题跟着 `[unlock.names]` 走；标题是所有玩家共用的，所以取 `*` 的名称，没有 `*` 时取写在第一个的。用 `/scoreboard objectives modify ... displayname` 改过的标题不会被覆盖。
+- 余额会同步到记分项 `taczspray.credits` 和 `taczspray.pigment`，供数据包读取。它们只是副本：直接修改分数不会改变余额，下次余额变化时会被覆盖。增减余额使用 `/taczspray credits` 和 `/taczspray pigment`。两个记分项的标题取自 `[unlock.names]`；标题是所有玩家共用的，所以取 `*` 的名称，没有 `*` 时取写在第一个的。用 `/scoreboard objectives modify ... displayname` 改过的标题不会被覆盖。
 - 其他模组可以使用 `io.github.ryukadev.taczspray.api` 中的 `UnlockBalances` 查询和增减余额，并监听 `FinishUnlockedEvent`、`FinishLockedEvent`、`BalanceChangedEvent` 和 `PigmentRefundEvent`。
 
 ### 切换模式

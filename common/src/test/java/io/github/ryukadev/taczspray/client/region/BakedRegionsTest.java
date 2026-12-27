@@ -418,6 +418,13 @@ class BakedRegionsTest {
         baked.ignore(KEY);
         assertFalse(baked.holds(KEY));
         assertEquals(1, baked.state().bad());
+        // and where there was no file yet, it was another store's
+        Files.delete(file());
+        BakedRegions first = new BakedRegions(file(), VERSIONS, said::add);
+        assertNull(first.get(KEY));
+        first.replace(other(Map.of(KEY, region), "three"));
+        first.ignore(KEY);
+        assertTrue(first.holds(KEY));
     }
 
     @Test
