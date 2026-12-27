@@ -37,8 +37,10 @@ import java.util.UUID;
  * may differ from those two no more than about as much as they differ from each other.
  * <li>While every player is handed one gun after another, so that copies come, go and make room for others, what the
  * graphics card holds of each is the gun's own texture; and once that is over the crowd is drawn from the pages.
- * <li>With the shader pack switched off no page is left; on again, they come back; and so after the game's resources
- * are reloaded.
+ * <li>All pages are there from when the shader pack is in use, and none is made after that: not while guns come and go,
+ * nor when a reload of the game's resources takes every copy out of them.
+ * <li>With the shader pack switched off no page is left; on again, they come back; and guns are drawn from them after
+ * the reload as before it.
  * </ul>
  * Lines start {@code [pages]}, verdicts {@code [check]}; then the game quits. Not part of the mod's behaviour.
  */
@@ -71,6 +73,9 @@ public final class PageCheck {
     private int looked;
     private long most;
     private String wrong;
+    private int made;
+    /** The fewest copies there were at once since the reload. */
+    private long fewest;
 
     /** The mean of some frames, by channel. */
     private static final class Average {
@@ -177,6 +182,9 @@ public final class PageCheck {
             });
         }
         if (ticks == 140) {
+            made = SharedPages.held()[1];
+            checks.check("the pages are there before a gun wants one", SharedPages.held()[0] == SharedPages.PAGES,
+                    SharedPages.held()[0] + ", " + SharedPages.counts()[1] + " drawings from them so far");
             gather(mc);
         }
         int at = ticks - FIRST;
@@ -217,6 +225,8 @@ public final class PageCheck {
                         wrong == null ? looked + " looks, at most " + most + " copies at once" : wrong);
                 long out = SharedPages.counts()[3];
                 checks.check("copies no longer drawn made room for others", out > 0, out + " copies");
+                checks.check("no page was made while guns came and went", made == SharedPages.held()[1], made
+                        + " made before, " + SharedPages.held()[1] + " now");
                 wrong = null;
             }
             case 200 -> before = SharedPages.counts();
@@ -225,21 +235,30 @@ public final class PageCheck {
             case 260 -> {
                 look("the shader pack off");
                 checks.check("no page is left with the shader pack off", !Shaders.inUse() && wrong == null
-                        && SharedPages.counts()[0] == 0, SharedPages.counts()[0] + " copies; " + wrong);
+                        && SharedPages.counts()[0] == 0 && SharedPages.held()[0] == 0, SharedPages.held()[0]
+                        + " pages, " + SharedPages.counts()[0] + " copies; " + wrong);
                 ComposeLife.Iris.shaders(true);
             }
             case 400 -> before = SharedPages.counts();
             case 420 -> {
                 drawnFromPages("with the shader pack on again");
+                made = SharedPages.held()[1];
+                fewest = SharedPages.counts()[0];
                 mc.reloadResourcePacks();
             }
             case 700 -> before = SharedPages.counts();
             case 720 -> {
                 drawnFromPages("after the resources were reloaded");
+                checks.check("every copy went with the reload, and no page was made for it", fewest == 0
+                        && made == SharedPages.held()[1], "at the fewest " + fewest + " copies; " + made
+                        + " made before, " + SharedPages.held()[1] + " now");
                 checks.summary();
                 mc.stop();
             }
             default -> {
+                if (at > 420) {
+                    fewest = Math.min(fewest, SharedPages.counts()[0]);
+                }
             }
         }
     }
