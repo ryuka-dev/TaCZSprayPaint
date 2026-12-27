@@ -402,8 +402,7 @@ public final class RegionBake {
         // ---- check
 
         void check() {
-            // afresh: what this game found of it so far is not what a player's finds
-            BakedRegions file = new BakedRegions(s.file().file(), BakedRegions.versions(regions.release()), s.said());
+            BakedRegions file = afresh(s.said());
             Map<String, BakedRegions.Slot> slots = file.slots();
             if (slots.isEmpty() && file.state().unused() == null) {
                 s.said().accept(file.state().about() == null ? "There is no " + name() + "."
@@ -535,6 +534,11 @@ public final class RegionBake {
             }
         }
 
+        /** The file as it is on the disk: what this game found of it so far is not what a player's finds. */
+        private BakedRegions afresh(Consumer<String> said) {
+            return new BakedRegions(s.file().file(), BakedRegions.versions(regions.release()), said);
+        }
+
         // ---- bake
 
         Outcome bake() {
@@ -544,7 +548,8 @@ public final class RegionBake {
                 if (begin()) {
                     items = items();
                     // one the file here has entries of, or was baked without, is no mistake, though its pack be gone
-                    leaveOut(items, namespaces(s.file()));
+                    leaveOut(items, namespaces(afresh(said -> {
+                    })));
                     if (stopped.get() == null && !s.work().usable()) {
                         stop("the folder of what is worked out cannot be written to");
                     }
