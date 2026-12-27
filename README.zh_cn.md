@@ -59,6 +59,11 @@
 
 代码：GPL-3.0，与永恒枪械工坊：Zero 相同。
 
-`common/src/main/resources/assets/taczspray/finishes/` 中的外观数据由 TaCZ 默认枪包的模型生成。对每把可喷涂的枪，它以本 mod 自己的格式保存被喷涂的面的角点与贴图坐标，以及需要上色的贴图像素。该枪包由 Serene Wave Studio 与 Timeless Squad 制作（美术：NekoCrane、Receke、Pos_2333），采用 [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/) 许可，因此这些数据以同一许可分享，仅限非商业用途。数据中不包含其贴图的任何像素：外观是在玩家本机上，喷涂到随 TaCZ 安装的贴图上的。
+本 mod 中有两样东西是为 TaCZ 默认枪包制作的。该枪包由 Serene Wave Studio 与 Timeless Squad 制作（美术：NekoCrane、Receke、Pos_2333），采用 [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/) 许可：
 
-关于这些数据，已在 [MCModderAnchor/TACZ#830](https://github.com/MCModderAnchor/TACZ/issues/830) 询问过 TaCZ 的开发者。一位开发者答复：附属模组在必要时使用默认枪包的资产，或在其基础上制作内容，他们不反对，只要不拿去出售；同时说明这并非正式授权，因为资产由多人完成，无法代表所有作者。如枪包的任何作者希望修改此处的内容，请提交 issue。
+- `common/src/main/resources/assets/taczspray/finishes/layouts.json`：对枪包中本 mod 会喷涂的每把枪，记录其贴图尺寸，以及其模型各个面在贴图上位置的 SHA-256 摘要，由枪包的模型计算得出。本 mod 用它检查手绘外观与已安装的枪是否吻合。
+- `common/src/main/resources/assets/taczspray/painted/` 中的手绘外观。它们是本 mod 自己绘制的图，颜色都不取自枪包的贴图，但每一张都是照着枪包中某把枪的贴图布局绘制的，保留了其轮廓。
+
+这两样以该枪包的许可分享，仅限非商业用途；详细说明见 `finishes` 文件夹中的 `NOTICE.txt`。本 mod 不包含枪包的模型文件与贴图文件；说明文档的部分配图中有枪包的枪。1.3 及以前，本 mod 还附带由枪包模型生成的区域文件（每把枪哪些面要喷涂、在贴图上的位置）。从 1.4 起，这些改为由游戏根据已安装的枪包计算：在玩家本机上计算，或由整合包作者算好后随整合包附带。外观喷涂到已安装枪包的贴图上。
+
+关于本 mod 当时附带的区域文件、手绘外观以及介绍页上的图片，已在 [MCModderAnchor/TACZ#830](https://github.com/MCModderAnchor/TACZ/issues/830) 询问过 TaCZ 的开发者。一位开发者答复：附属模组在必要时使用默认枪包的资产，或在其基础上制作内容，他们不反对，只要不拿去出售；同时说明这并非正式授权，因为资产由多人完成，无法代表所有作者。如枪包的任何作者希望修改此处的内容，请提交 issue。

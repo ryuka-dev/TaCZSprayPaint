@@ -74,16 +74,27 @@ game. Lines missing from a file are shown in English.
 
 Code: GPL-3.0, the same as Timeless and Classics Zero.
 
-The finish data in `common/src/main/resources/assets/taczspray/finishes/` is made from the models of TaCZ's default gun pack.
-For each gun that can be painted, it keeps the corners and texture coordinates of the faces that get painted, and
-which texture pixels to paint, in a format of this mod's own. The pack is by Serene Wave Studio and Timeless Squad
-(art by NekoCrane, Receke and Pos_2333) and is licensed under
-[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/), so this data is shared under the same license,
-for non-commercial use only. It holds none of their texture pixels: finishes are painted onto the textures already
-installed with TaCZ, on the player's own machine.
+Two things in the mod are made for TaCZ's default gun pack, by Serene Wave Studio and Timeless Squad (art by
+NekoCrane, Receke and Pos_2333), which is licensed under
+[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/):
 
-The TaCZ developers were asked about this data in
-[MCModderAnchor/TACZ#830](https://github.com/MCModderAnchor/TACZ/issues/830). One of them replied that they don't
-object to addons using the default pack's assets where needed, or making things based on them, as long as none of it
-is sold. They also said this isn't a formal license, since the assets were made by several people and they can't
-speak for all of them. If any of the pack's authors would like something changed here, please open an issue.
+- `common/src/main/resources/assets/taczspray/finishes/layouts.json`: for each gun of the pack that the mod paints,
+  the sizes of its textures and SHA-256 digests of where the faces of its models lie on them, worked out from the
+  pack's models. The mod uses it to check that a finish painted by hand fits the gun that is installed.
+- The finishes painted by hand, in `common/src/main/resources/assets/taczspray/painted/`. They are the mod's own
+  pictures, and none of their colours come from the pack's textures, but each one is painted to fit the texture of one
+  of the pack's guns and keeps its outlines.
+
+These two are shared under the pack's license, for non-commercial use only; `NOTICE.txt` in the `finishes` folder
+gives the details. The mod carries none of the pack's model or texture files, though some pictures in its guides show
+guns of the pack. Up to 1.3 it also carried region files taken from the pack's models (which faces of each gun to
+paint, and where on its texture). From 1.4, those are worked out in the game from the gun packs installed there, on the
+player's own machine or, where a modpack includes the result, on its author's, and finishes are painted onto the
+textures of the installed packs.
+
+The TaCZ developers were asked about the region files the mod carried then, the finishes painted by hand and the
+pictures on the mod's pages in [MCModderAnchor/TACZ#830](https://github.com/MCModderAnchor/TACZ/issues/830). One of
+them replied that they don't object to addons using the default pack's assets where needed, or making things based on
+them, as long as none of it is sold. They also said this isn't a formal license, since the assets were made by several
+people and they can't speak for all of them. If any of the pack's authors would like something changed here, please
+open an issue.
