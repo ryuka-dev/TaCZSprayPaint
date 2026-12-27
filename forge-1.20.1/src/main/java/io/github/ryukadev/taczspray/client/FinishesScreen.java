@@ -197,23 +197,46 @@ public final class FinishesScreen extends SceneScreen implements Endings.Screen 
             }
             return true;
         }
-        if (typing()) {
-            return !steers(key) && search(key, scanCode, modifiers);
-        }
-        if (FinishesKey.is(key, scanCode, modifiers)) {
+        boolean typing = typing();
+        if (!typing && FinishesKey.is(key, scanCode, modifiers)) {
             if (first) {
                 leave();
             }
             return true;
         }
-        // by where the key is: a keyboard may have its digits behind shift
-        if (key >= GLFW.GLFW_KEY_0 && key <= GLFW.GLFW_KEY_9) {
-            return state.digit(key - GLFW.GLFW_KEY_0, now());
+        int digit = digit(key);
+        boolean alt = (modifiers & GLFW.GLFW_MOD_ALT) != 0;
+        // with Alt as well it is how some keyboards type a character
+        boolean command = !alt && (modifiers & (Minecraft.ON_OSX ? GLFW.GLFW_MOD_SUPER : GLFW.GLFW_MOD_CONTROL)) != 0;
+        if (digit >= 0 && command) {
+            if (first) {
+                state.tab(digit - 1, now());
+            }
+            return true;
         }
-        if (key >= GLFW.GLFW_KEY_KP_0 && key <= GLFW.GLFW_KEY_KP_9) {
-            return state.digit(key - GLFW.GLFW_KEY_KP_0, now());
+        if (typing) {
+            return !steers(key) && search(key, scanCode, modifiers);
         }
-        return key == GLFW.GLFW_KEY_BACKSPACE && state.erase(now());
+        if (digit >= 0) {
+            return state.digit(digit, now());
+        }
+        return switch (key) {
+            case GLFW.GLFW_KEY_BACKSPACE -> state.erase(now());
+            case GLFW.GLFW_KEY_HOME, GLFW.GLFW_KEY_END -> state.edge(key == GLFW.GLFW_KEY_END, now());
+            case GLFW.GLFW_KEY_F -> {
+                if (first && !alt && !command && !control && state.star(now())) {
+                    clicked();
+                }
+                yield true;
+            }
+            default -> false;
+        };
+    }
+
+    /** The digit on a key, by where the key is: a keyboard may have its digits behind shift; -1 for none. */
+    private static int digit(int key) {
+        return key >= GLFW.GLFW_KEY_0 && key <= GLFW.GLFW_KEY_9 ? key - GLFW.GLFW_KEY_0
+                : key >= GLFW.GLFW_KEY_KP_0 && key <= GLFW.GLFW_KEY_KP_9 ? key - GLFW.GLFW_KEY_KP_0 : -1;
     }
 
     /** Whether a key goes to the scene though the field has the focus. */

@@ -96,6 +96,16 @@ public final class Rehearsal {
                     LeftColumn.node(LookPick.Layer.GUN))) {
                 press(player, s, layers, key, tab);
             }
+            Node cell = s.scene().node(LooksPage.CELL + LOOKS.get(0));
+            if (cell != null) {
+                s.edge(false, now());
+                for (int k = 0; k < 2; k++) {
+                    s.click(cell.x() + 1, cell.y() + 1, now());
+                    layers.of(s.drawn());
+                }
+                s.star(now());
+                s.edge(true, now());
+            }
         }
         if (tab == Tab.GUNS) {
             s.search("bar", now());
