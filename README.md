@@ -72,7 +72,7 @@ game. Lines missing from a file are shown in English.
 
 ## License
 
-Code: GPL-3.0, the same as Timeless and Classics Zero.
+GPL-3.0, the same as Timeless and Classics Zero, for the code and the data, except for what is listed here.
 
 Two things in the mod are made for TaCZ's default gun pack, by Serene Wave Studio and Timeless Squad (art by
 NekoCrane, Receke and Pos_2333), which is licensed under
@@ -85,12 +85,12 @@ NekoCrane, Receke and Pos_2333), which is licensed under
   pictures, and none of their colours come from the pack's textures, but each one is painted to fit the texture of one
   of the pack's guns and keeps its outlines.
 
-These two are shared under the pack's license, for non-commercial use only; `NOTICE.txt` in the `finishes` folder
-gives the details. The mod carries none of the pack's model or texture files, though some pictures in its guides show
-guns of the pack. Up to 1.3 it also carried region files taken from the pack's models (which faces of each gun to
-paint, and where on its texture). From 1.4, those are worked out in the game from the gun packs installed there, on the
-player's own machine or, where a modpack includes the result, on its author's, and finishes are painted onto the
-textures of the installed packs.
+These two are shared under the pack's license, for non-commercial use only; `NOTICE.txt` in the `finishes` folder gives
+the details. The mod carries none of the pack's model or texture files, though some pictures in its guides show guns of
+the pack, which stay under its license. Up to 1.3 it also carried region files taken from the pack's models (which
+faces of each gun to paint, and where on its texture). From 1.4, those are worked out in the game from the gun packs
+installed there, on the player's own machine or, where a modpack includes the result, on its author's, and finishes are
+painted onto the textures of the installed packs.
 
 The TaCZ developers were asked about the region files the mod carried then, the finishes painted by hand and the
 pictures on the mod's pages in [MCModderAnchor/TACZ#830](https://github.com/MCModderAnchor/TACZ/issues/830). One of

@@ -26,4 +26,4 @@ What else in the mod has to do with the pack:
 - Some pictures of the guides, in taczspray-examples/media/guide/, are screenshots with guns of the pack in them. Those
   guns are the pack's, under its license.
 
-The rest of TaCZ Spray Paint (its code) is GPL-3.0.
+The rest of TaCZ Spray Paint, its code and its data, is GPL-3.0.
