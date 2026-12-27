@@ -335,7 +335,7 @@
   "taczspray.screen.note.painted": "Arma hau margotuta dago. Haren ezarpenek pintura-kentzailea erabili ondoren dute eragina",
   "taczspray.screen.note.no_gun": "Ez dago armarik inbentarioan. Erakusten den arma «Armak» atalean alda daiteke",
   "taczspray.screen.note.price_changed": "Prezioa aldatu egin da. Ez da ezer gastatu",
-  "taczspray.screen.note.no_answer": "Zerbitzariak oraindik ez du erantzun. Zerbitzariko saldoak eta desblokeatutako akaberak dira baliozkoak",
+  "taczspray.screen.note.no_answer": "Zerbitzariak oraindik ez du erantzun, baina baliteke eragiketa burutu izana. Zerbitzariko saldoak eta akaberak dira baliozkoak",
   "taczspray.screen.note.check": "Ez da emaitzarik jaso. Saldoak eta desblokeatutako akaberak bat datoz orain zerbitzarikoekin",
   "taczspray.screen.note.limited": "Eskaera gehiegi denbora gutxian. Ez da ezer gastatu",
   "taczspray.screen.note.favorites_full": "Gogokoen mugara iritsi da (%1$s)",

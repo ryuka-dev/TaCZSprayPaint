@@ -335,7 +335,7 @@
   "taczspray.screen.note.painted": "Dette våben er sprøjtelakeret. Indstillingerne gælder først, når malingfjerner er brugt",
   "taczspray.screen.note.no_gun": "Intet våben i tasken. Det viste våben kan skiftes under ”Våben”",
   "taczspray.screen.note.price_changed": "Prisen er ændret. Der er ikke betalt noget",
-  "taczspray.screen.note.no_answer": "Intet svar fra serveren endnu. Saldi og oplåste lakeringer på serveren gælder",
+  "taczspray.screen.note.no_answer": "Intet svar fra serveren endnu. Handlingen kan allerede være gennemført. Saldi og oplåste lakeringer på serveren gælder",
   "taczspray.screen.note.check": "Der kom intet resultat. Saldi og oplåste lakeringer svarer nu til serverens",
   "taczspray.screen.note.limited": "For mange anmodninger på kort tid. Der er ikke betalt noget",
   "taczspray.screen.note.favorites_full": "Grænsen for favoritter er nået (%1$s)",

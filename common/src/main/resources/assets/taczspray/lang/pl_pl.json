@@ -335,7 +335,7 @@
   "taczspray.screen.note.painted": "Ta broń jest pomalowana. Ustawienia będą obowiązywać po użyciu zmywacza farby",
   "taczspray.screen.note.no_gun": "Brak broni w ekwipunku. Pokazywaną broń można zmienić w sekcji „Broń”",
   "taczspray.screen.note.price_changed": "Cena się zmieniła. Niczego nie pobrano",
-  "taczspray.screen.note.no_answer": "Serwer jeszcze nie odpowiedział. Obowiązują salda i odblokowane malowania zapisane na serwerze",
+  "taczspray.screen.note.no_answer": "Serwer jeszcze nie odpowiedział. Operacja mogła już zostać wykonana. Obowiązują salda i malowania z serwera",
   "taczspray.screen.note.check": "Nie otrzymano wyniku. Salda i odblokowane malowania są teraz zgodne z serwerem",
   "taczspray.screen.note.limited": "Zbyt wiele żądań w krótkim czasie. Niczego nie pobrano",
   "taczspray.screen.note.favorites_full": "Osiągnięto limit ulubionych (%1$s)",

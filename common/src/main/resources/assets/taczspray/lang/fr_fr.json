@@ -335,7 +335,7 @@
   "taczspray.screen.note.painted": "Cette arme est peinte. Ses réglages prendront effet une fois la peinture retirée au décapant",
   "taczspray.screen.note.no_gun": "Aucune arme dans l'inventaire. L'arme affichée se change dans l'onglet « Armes »",
   "taczspray.screen.note.price_changed": "Le prix a changé. Rien n'a été dépensé",
-  "taczspray.screen.note.no_answer": "Pas encore de réponse du serveur. Les soldes et déblocages valables sont ceux du serveur",
+  "taczspray.screen.note.no_answer": "Pas encore de réponse du serveur. L'opération a peut-être abouti. Les soldes et déblocages du serveur font foi",
   "taczspray.screen.note.check": "Aucun résultat reçu. Les soldes et déblocages affichés sont désormais ceux du serveur",
   "taczspray.screen.note.limited": "Trop de demandes en peu de temps. Rien n'a été dépensé",
   "taczspray.screen.note.favorites_full": "Nombre maximal de favoris atteint (%1$s)",

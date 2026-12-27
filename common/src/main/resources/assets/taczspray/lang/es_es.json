@@ -335,7 +335,7 @@
   "taczspray.screen.note.painted": "Esta arma está pintada. Sus ajustes surten efecto tras usar un quitapinturas",
   "taczspray.screen.note.no_gun": "No hay armas en el inventario. El arma mostrada se puede cambiar en la pestaña «Armas»",
   "taczspray.screen.note.price_changed": "El precio ha cambiado. No se ha gastado nada",
-  "taczspray.screen.note.no_answer": "El servidor aún no ha respondido. Los saldos y los acabados desbloqueados válidos son los del servidor",
+  "taczspray.screen.note.no_answer": "El servidor aún no ha respondido, pero la operación ya puede haberse completado. Los saldos y desbloqueos válidos son los del servidor",
   "taczspray.screen.note.check": "No se ha recibido ningún resultado. Los saldos y los acabados desbloqueados ya coinciden con los del servidor",
   "taczspray.screen.note.limited": "Demasiadas solicitudes en poco tiempo. No se ha gastado nada",
   "taczspray.screen.note.favorites_full": "Límite de favoritos alcanzado (%1$s)",

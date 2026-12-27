@@ -335,7 +335,7 @@
   "taczspray.screen.note.painted": "Aquesta arma està pintada. La configuració tindrà efecte un cop treta la pintura amb el decapant",
   "taczspray.screen.note.no_gun": "No hi ha cap arma a l'inventari. L'arma mostrada es canvia a la pestanya «Armes»",
   "taczspray.screen.note.price_changed": "El preu ha canviat. No s'ha gastat res",
-  "taczspray.screen.note.no_answer": "El servidor encara no ha respost. Els saldos i desbloquejos vàlids són els que consten al servidor",
+  "taczspray.screen.note.no_answer": "El servidor encara no ha respost, però potser l'operació ja s'ha fet. Els saldos i desbloquejos vàlids són els del servidor",
   "taczspray.screen.note.check": "No s'ha rebut cap resultat. Els saldos i desbloquejos mostrats ja són els del servidor",
   "taczspray.screen.note.limited": "Massa sol·licituds en poc temps. No s'ha gastat res",
   "taczspray.screen.note.favorites_full": "S'ha assolit el màxim de preferits (%1$s)",

@@ -335,7 +335,7 @@
   "taczspray.screen.note.painted": "Khẩu súng này đã được sơn. Thiết lập có hiệu lực sau khi dùng chất tẩy sơn",
   "taczspray.screen.note.no_gun": "Không mang theo súng nào. Có thể đổi súng hiển thị trong tab “Súng”",
   "taczspray.screen.note.price_changed": "Giá đã thay đổi. Số dư không bị trừ",
-  "taczspray.screen.note.no_answer": "Máy chủ chưa phản hồi. Số dư và mẫu sơn đã mở khóa được tính theo dữ liệu trên máy chủ",
+  "taczspray.screen.note.no_answer": "Máy chủ chưa phản hồi, nhưng yêu cầu có thể đã được xử lý. Số dư và mẫu sơn đã mở khóa tính theo máy chủ",
   "taczspray.screen.note.check": "Không nhận được kết quả của yêu cầu. Số dư và mẫu sơn đã mở khóa vừa được cập nhật theo máy chủ",
   "taczspray.screen.note.limited": "Quá nhiều yêu cầu trong thời gian ngắn. Số dư không bị trừ",
   "taczspray.screen.note.favorites_full": "Số mục yêu thích đã đạt giới hạn (%1$s)",

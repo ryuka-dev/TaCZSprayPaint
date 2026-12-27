@@ -335,7 +335,7 @@
   "taczspray.screen.note.painted": "此槍枝已噴漆，使用去漆劑後才會依設定顯示",
   "taczspray.screen.note.no_gun": "未攜帶槍枝。顯示的槍枝可在「槍枝」分頁更換",
   "taczspray.screen.note.price_changed": "價格已變動，未扣除任何餘額",
-  "taczspray.screen.note.no_answer": "伺服器尚未回應。餘額與已解鎖外觀以伺服器資料為準",
+  "taczspray.screen.note.no_answer": "伺服器尚未回應，操作可能已完成。餘額與已解鎖外觀以伺服器資料為準",
   "taczspray.screen.note.check": "未收到處理結果。餘額與已解鎖外觀已更新為伺服器資料",
   "taczspray.screen.note.limited": "操作過於頻繁，未扣除任何餘額",
   "taczspray.screen.note.favorites_full": "收藏數量已達上限（%1$s）",

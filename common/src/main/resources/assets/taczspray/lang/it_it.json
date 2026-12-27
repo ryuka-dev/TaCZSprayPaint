@@ -335,7 +335,7 @@
   "taczspray.screen.note.painted": "Quest'arma è verniciata. Le sue impostazioni avranno effetto una volta rimossa la vernice con lo sverniciatore",
   "taczspray.screen.note.no_gun": "Nessuna arma nell'inventario. L'arma mostrata si cambia nella scheda «Armi»",
   "taczspray.screen.note.price_changed": "Il prezzo è cambiato. Non è stato speso nulla",
-  "taczspray.screen.note.no_answer": "Il server non ha ancora risposto. Valgono i saldi e gli sblocchi registrati sul server",
+  "taczspray.screen.note.no_answer": "Nessuna risposta dal server, ma l'operazione potrebbe essere già avvenuta. Fanno fede i saldi e gli sblocchi sul server",
   "taczspray.screen.note.check": "Nessun risultato ricevuto. I saldi e gli sblocchi mostrati ora sono quelli del server",
   "taczspray.screen.note.limited": "Troppe richieste in poco tempo. Non è stato speso nulla",
   "taczspray.screen.note.favorites_full": "Numero massimo di preferiti raggiunto (%1$s)",

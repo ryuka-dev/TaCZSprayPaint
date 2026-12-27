@@ -335,7 +335,7 @@
   "taczspray.screen.note.painted": "この銃はスプレーで塗装されています。設定は塗装剥離剤の使用後に反映されます",
   "taczspray.screen.note.no_gun": "銃を所持していません。表示する銃は「銃」タブで変更できます",
   "taczspray.screen.note.price_changed": "価格が変更されました。何も消費されていません",
-  "taczspray.screen.note.no_answer": "サーバーからの応答がまだありません。残高とアンロック状況はサーバーの記録に従います",
+  "taczspray.screen.note.no_answer": "サーバーから応答がありませんが、処理済みの可能性があります。残高とアンロック状況はサーバーの記録に従います",
   "taczspray.screen.note.check": "結果を受信できませんでした。残高とアンロック状況をサーバーの記録に合わせて更新しました",
   "taczspray.screen.note.limited": "短時間の操作回数が多すぎます。何も消費されていません",
   "taczspray.screen.note.favorites_full": "お気に入りの数が上限に達しています（%1$s）",

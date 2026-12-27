@@ -335,7 +335,7 @@
   "taczspray.screen.note.painted": "This gun is painted. Its settings take effect after Paint Remover is used",
   "taczspray.screen.note.no_gun": "No gun carried. The gun shown can be changed on the \"Guns\" tab",
   "taczspray.screen.note.price_changed": "The price has changed. Nothing was spent",
-  "taczspray.screen.note.no_answer": "No response from the server yet. The balances and unlocked finishes on the server apply",
+  "taczspray.screen.note.no_answer": "No server response yet, but the request may have gone through. Balances and unlocked finishes on the server apply",
   "taczspray.screen.note.check": "No result was received. Balances and unlocked finishes now match the server",
   "taczspray.screen.note.limited": "Too many requests in a short time. Nothing was spent",
   "taczspray.screen.note.favorites_full": "Favorites limit reached (%1$s)",
