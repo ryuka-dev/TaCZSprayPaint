@@ -184,6 +184,7 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
             // a reload. Called here, not from a listener of UnlockSync's own: this event comes after every reload
             // listener (TaCZ's gun packs are read again by now), and the facts must be new before the catalog is made
             UnlockSync.reloaded();
+            Bank.objectives(event.getPlayerList().getServer());
         }
         double[] bands = now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers();
         boolean unlockMode = WorldMode.current() == Mode.UNLOCK;

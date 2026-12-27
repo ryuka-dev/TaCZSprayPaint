@@ -23,11 +23,20 @@ public final class Mirror {
         return objective.startsWith(PREFIX);
     }
 
-    /** Makes the two balance objectives and the batch counter, where they are not there yet. */
-    public static void ensure(Scores scores) {
-        scores.create(CREDITS, "taczspray.currency.credits");
-        scores.create(PIGMENT, "taczspray.currency.pigment");
-        scores.create(BATCH, "taczspray.objective.batch");
+    /**
+     * What is added to a title's translation key while it shows the owner's name for a currency: no language file has
+     * such a key, so the name that goes with it is shown, and the title can still be told from one set by a command.
+     */
+    public static final String NAMED = ".named";
+
+    /**
+     * Makes the two balance objectives and the batch counter, where they are not there yet, and has the first two go by
+     * the owner's names. A title is one for everybody, so of names by language it takes {@link UnlockRules#nameForAll}.
+     */
+    public static void ensure(Scores scores, UnlockRules rules) {
+        scores.title(CREDITS, "taczspray.currency.credits", UnlockRules.nameForAll(rules.creditsNames()));
+        scores.title(PIGMENT, "taczspray.currency.pigment", UnlockRules.nameForAll(rules.pigmentNames()));
+        scores.title(BATCH, "taczspray.objective.batch", null);
     }
 
     /**

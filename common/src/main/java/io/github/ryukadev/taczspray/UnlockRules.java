@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -139,6 +140,13 @@ public record UnlockRules(boolean craftCans, boolean duplicates, long price, lon
     public static String nameFor(Map<String, String> names, String language) {
         String own = names.get(language);
         return own != null ? own : names.get("*");
+    }
+
+    /** The one name for players of every language: the one for {@code "*"}, else the first listed, else null. */
+    @Nullable
+    public static String nameForAll(Map<String, String> names) {
+        String all = names.get("*");
+        return all != null || names.isEmpty() ? all : names.values().iterator().next();
     }
 
     private record Reader(Map<String, ?> values, Consumer<String> problems) {
