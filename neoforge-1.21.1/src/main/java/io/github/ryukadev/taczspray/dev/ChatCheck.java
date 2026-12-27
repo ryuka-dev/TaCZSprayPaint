@@ -1,5 +1,6 @@
 package io.github.ryukadev.taczspray.dev;
 
+import io.github.ryukadev.taczspray.Mirror;
 import io.github.ryukadev.taczspray.client.ClientUnlocks;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.ChatScreen;
@@ -82,6 +83,10 @@ public final class ChatCheck extends Script {
      * what is in effect.
      */
     private void rename() throws Exception {
+        String translated = on(() -> Component.translatable("taczspray.currency.credits").getString());
+        String title = title(Mirror.CREDITS, translated);
+        checks.check("without a name the objective has the translation for its title", translated.equals(title), title);
+        run("scoreboard objectives modify " + Mirror.PIGMENT + " displayname \"By hand\"");
         for (String name : List.of("Coins", "Tokens", CREDITS)) {
             SettingsEdit.set("unlock.names", "credits", "[\"*=" + name + "\"]");
             SettingsEdit.set("unlock.names", "pigment", "[\"*=" + (name.equals(CREDITS) ? PIGMENT : name) + "\"]");
@@ -95,6 +100,35 @@ public final class ChatCheck extends Script {
                 && ClientUnlocks.rules().rules().creditsNames().containsValue(CREDITS)
                 && ClientUnlocks.rules().rules().pigmentNames().containsValue(PIGMENT), 600);
         checks.check("the names given are taken up by /reload", known, known);
+        title = title(Mirror.CREDITS, CREDITS);
+        checks.check("the objective goes by the owner's name", CREDITS.equals(title), title);
+        title = title(Mirror.PIGMENT, "By hand");
+        checks.check("a title set with a command stays", "By hand".equals(title), title);
+        run("scoreboard objectives modify " + Mirror.PIGMENT
+                + " displayname {\"translate\":\"taczspray.currency.pigment\"}");
+        run("reload");
+        title = title(Mirror.PIGMENT, PIGMENT);
+        checks.check("given the translation again it goes by the owner's name", PIGMENT.equals(title), title);
+    }
+
+    private void run(String command) throws Exception {
+        server(p -> {
+            p.server.getCommands().performPrefixedCommand(p.server.createCommandSourceStack(), command);
+            return null;
+        });
+    }
+
+    /** What an objective is titled, for this game's language; as soon as it is what is waited for. */
+    private String title(String objective, String waited) throws Exception {
+        String is = null;
+        for (int k = 0; k < 300 && !waited.equals(is); k++) {
+            ticks(2);
+            is = server(p -> {
+                var o = p.server.getScoreboard().getObjective(objective);
+                return o == null ? null : o.getDisplayName().getString();
+            });
+        }
+        return is;
     }
 
     private void commands(String language) throws Exception {

@@ -27,7 +27,9 @@ import org.lwjgl.glfw.GLFW;
 
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -41,9 +43,10 @@ import java.util.Set;
  * <li>of every frame: one gun drawn at the most and {@value ScreenCounts#TEXTURES} textures made, nothing composed on
  * the render thread, no hand-painted finish read there;
  * <li>the gun in the hand has its paint in the very first frame after the screen is closed;
- * <li>against a screen with nothing but the same gun, {@value #PAIRS} stretches of each taken in turn: no slower than
- * those are apart among themselves, or than a tenth of theirs ({@link Frames#against}).
+ * <li>what each page itself takes of a frame, nobody touching it: no more than the game's own inventory of creative
+ * mode takes in the same place, {@value #PAIRS} stretches of each taken in turn.
  * </ul>
+ * What a frame takes against a screen with nothing but the same gun is told too, and judged by nothing.
  * With no limit on the frames a second, or what a frame costs would be hidden. Not part of the mod's behaviour.
  *
  * <p>TaCZ builds a gun's models the first time it is carried or drawn, on a thread of its own. To tell its share from
@@ -170,8 +173,8 @@ public final class FramesCheck extends ScreenScript {
             still();
             closed();
             results();
+            againstTheGames();
             against();
-            theGamesOwn();
 
             checks.check("no frame draws more than one gun in the screen", mostGuns == 1, mostGuns);
             checks.check("no frame makes more than " + ScreenCounts.TEXTURES + " textures", mostTextures >= 1
@@ -392,15 +395,57 @@ public final class FramesCheck extends ScreenScript {
         }
     }
 
-    /** For scale, and judged by nothing: what a full screen of the game's own takes, with nobody touching it. */
-    private void theGamesOwn() throws Exception {
-        act(() -> mc.setScreen(new CreativeModeInventoryScreen(mc.player, mc.player.connection.enabledFeatures(), false)));
+    /**
+     * Each page against a full screen of the game's own, with nobody touching either: only what drawing the screen takes,
+     * as the world behind them is the same. They are taken in turn, and the first round is for the game to warm up on.
+     */
+    private void againstTheGames() throws Exception {
+        List<String> pages = List.of("tab:looks", "tab:guns", "tab:draw");
+        List<Frames.Stretch> games = new ArrayList<>();
+        Map<String, List<Frames.Stretch>> ours = new LinkedHashMap<>();
+        for (int k = 0; k <= PAIRS; k++) {
+            boolean counts = k > 0;
+            act(() -> mc.setScreen(new CreativeModeInventoryScreen(mc.player, mc.player.connection.enabledFeatures(),
+                    false)));
+            // it turns itself into the survival one where the player is not in creative mode
+            Frames.Stretch game = ofItself("the game's", CreativeModeInventoryScreen.class);
+            if (counts) {
+                games.add(game);
+            }
+            act(() -> mc.setScreen(null));
+            open();
+            for (String page : pages) {
+                click(page);
+                act(() -> mouse.move(0, 0));
+                checks.check(page + ": every picture is there before it is compared", pictures(), "still waited for");
+                Frames.Stretch own = ofItself(page, FinishesScreen.class);
+                if (counts) {
+                    ours.computeIfAbsent(page, p -> new ArrayList<>()).add(own);
+                }
+            }
+            act(() -> mc.setScreen(null));
+        }
+        double most = Frames.middle(games);
+        ours.forEach((page, all) -> {
+            String what = String.format(Locale.ROOT, "%.3f ms against %.3f", Frames.middle(all), most);
+            log("{} itself, the middle of {}: {}", page, all.size(), what);
+            checks.check(page + " takes no more of a frame than the game's creative inventory", all.size() == PAIRS
+                    && Frames.middle(all) <= most, what);
+        });
+    }
+
+    /** What the open screen itself takes of each frame; it is to be that one from the first to the last. */
+    private Frames.Stretch ofItself(String what, Class<? extends Screen> is) throws Exception {
         ticks(40);
-        // it turns itself into the survival one where the player is not in creative mode
-        String open = on(() -> mc.screen == null ? "nothing" : mc.screen.getClass().getSimpleName());
-        Frames.Stretch s = taken(STILL, () -> ticks(20));
-        log("for scale, the game's {} untouched: {}; the screen itself {}", open, s, on(own::end));
-        act(() -> mc.setScreen(null));
+        Screen before = on(() -> mc.screen);
+        taken(STILL, () -> ticks(20));
+        Frames.Stretch s = on(own::end);
+        log("{} untouched, itself {}", what, s);
+        if (!is.isInstance(before) || on(() -> mc.screen) != before) {
+            throw new IllegalStateException("open was " + before + ", then " + on(() -> mc.screen) + ", not a "
+                    + is.getSimpleName());
+        }
+        return s;
     }
 
     private void against() throws Exception {
@@ -424,8 +469,7 @@ public final class FramesCheck extends ScreenScript {
             log("the screen, {}: {}; the screen itself {}", k + 1, with.get(k), on(own::end));
         }
         for (Frames.Against a : Frames.against(with, without)) {
-            log("the screen against the gun alone: {}", a);
-            checks.check("the screen against the gun alone, " + a.measure(), a.ok(), a);
+            log("for scale, the screen against the gun alone: {}", a);
         }
         act(() -> mc.setScreen(null));
     }

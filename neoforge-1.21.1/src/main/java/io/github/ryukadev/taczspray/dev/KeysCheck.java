@@ -9,7 +9,9 @@ import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.JoinHints;
 import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.item.ModItems;
+import io.github.ryukadev.taczspray.PlayerSettings;
 import io.github.ryukadev.taczspray.Settings;
+import io.github.ryukadev.taczspray.SettingsForm;
 import io.github.ryukadev.taczspray.TenPull;
 import io.github.ryukadev.taczspray.UnlockRecord;
 import io.github.ryukadev.taczspray.Wallet;
@@ -124,6 +126,7 @@ public final class KeysCheck extends ScreenScript {
             want = record();
             everything();
             looks();
+            shortcuts();
             unlock();
             guns();
             draws();
@@ -131,6 +134,8 @@ public final class KeysCheck extends ScreenScript {
             sizes();
             checks.check("no part of it was the mouse's", mouseEvents == 0, mouseEvents + " events");
             onTheMouse();
+            twice();
+            hurt();
         } finally {
             HeldKeys.source(null);
             act(keys::releaseAll);
@@ -184,6 +189,41 @@ public final class KeysCheck extends ScreenScript {
                 r -> r.withFallback(UnlockRecord.Random.UNLOCKED));
         press(n -> n.act().kind() == Act.Kind.REROLL);
         step("drawn anew", true, UnlockRecord::nextRound);
+    }
+
+    /** The keys that are there to save a way with the others. */
+    private void shortcuts() throws Exception {
+        focus("look:marble");
+        key(GLFW.GLFW_KEY_F);
+        step("F takes the look with the focus out of the favourites", true, r -> r.withFavorites(r.favorites().stream()
+                .filter(l -> !l.equals("marble")).toList()));
+        focus("look:marble");
+        key(GLFW.GLFW_KEY_F);
+        step("... and marks it again", true, r -> {
+            List<String> more = new ArrayList<>(r.favorites());
+            more.add("marble");
+            return r.withFavorites(more);
+        });
+        key(GLFW.GLFW_KEY_END);
+        int end = on(() -> shown().state().scroll());
+        checks.check("End goes to the end of the page", end > 0 && on(() -> shown().scene().clamp(Integer.MAX_VALUE)) == end,
+                end);
+        key(GLFW.GLFW_KEY_HOME);
+        int top = on(() -> shown().state().scroll());
+        checks.check("Home goes to the top", top == 0, top);
+        act(() -> keys.press(GLFW.GLFW_KEY_2, GLFW.GLFW_KEY_LEFT_CONTROL));
+        ticks(2);
+        checks.check("Ctrl and 2 turn to the guns", on(() -> shown().scene().node("guns:search") != null), "");
+        focus("guns:search");
+        act(() -> keys.press(GLFW.GLFW_KEY_3, GLFW.GLFW_KEY_LEFT_CONTROL));
+        ticks(2);
+        checks.check("Ctrl and 3 turn to the draws, and write nothing where text is typed",
+                on(() -> shown().scene().node("draw:one") != null && shown().state().search().isEmpty()),
+                on(() -> shown().state().search()));
+        act(() -> keys.press(GLFW.GLFW_KEY_1, GLFW.GLFW_KEY_LEFT_CONTROL));
+        ticks(2);
+        checks.check("Ctrl and 1 turn back to the looks", on(() -> shown().scene().node("look:marble") != null), "");
+        step("none of those changed anything", true, r -> r);
     }
 
     /** The box that asks before pigment is spent. */
@@ -552,6 +592,61 @@ public final class KeysCheck extends ScreenScript {
             bind(key, was);
             act(() -> mc.setScreen(null));
         }
+    }
+
+    /** A look clicked twice is on the gun; clicked on and on it is put on once. */
+    private void twice() throws Exception {
+        open();
+        click("tab:looks");
+        for (String look : List.of("waves", "marble")) {
+            click("look:!");
+            act(() -> {
+                Node n = shown().scene().node("look:" + look);
+                for (int k = 0; k < 4; k++) {
+                    click(n, shown().state().scroll());
+                }
+            });
+            step(look + " clicked twice and on is put on the gun, once", there(),
+                    r -> r.withGun(GUN, new UnlockRecord.Look(look)));
+            ticks(12);
+        }
+        act(() -> mc.setScreen(null));
+    }
+
+    /** Damage closes the screen, unless the player's settings say it stays. */
+    private void hurt() throws Exception {
+        for (boolean closes : new boolean[]{true, false, true}) {
+            set(closes);
+            open();
+            ticks(5);
+            server(p -> {
+                p.setGameMode(GameType.SURVIVAL);
+                p.invulnerableTime = 0;
+                p.hurt(p.damageSources().generic(), 1);
+                p.setGameMode(GameType.CREATIVE);
+                p.setHealth(p.getMaxHealth());
+                return null;
+            });
+            boolean felt = until(() -> mc.player.hurtTime > 0, 40);
+            ticks(3);
+            checks.check("hurt with the setting " + (closes ? "on, the screen closes" : "off, the screen stays"),
+                    felt && (closes ? closed() : there()), "hurt " + felt + ", open is " + on(() -> mc.screen));
+            act(() -> mc.setScreen(null));
+            // no longer red from this one
+            until(() -> mc.player.hurtTime == 0, 40);
+        }
+    }
+
+    private void set(boolean closeWhenHurt) throws Exception {
+        act(() -> {
+            SettingsForm form = new SettingsForm(Settings.pageDefaultMode(), Settings.pageCraftCans(),
+                    Settings.pageWear(), PlayerSettings.pageGlass(), PlayerSettings.pageDisplayGuns(),
+                    PlayerSettings.pageHeldGuns(), PlayerSettings.pageCloseWhenHurt());
+            form.closeWhenHurt().set(closeWhenHurt);
+            if (!PlayerSettings.write(form) || PlayerSettings.closeWhenHurt() != closeWhenHurt) {
+                throw new IllegalStateException("the setting is not taken up");
+            }
+        });
     }
 
     private void bind(KeyMapping key, InputConstants.Key to) throws Exception {

@@ -104,4 +104,14 @@ class FramesTest {
     private static boolean all(List<Frames.Against> of) {
         return of.stream().allMatch(Frames.Against::ok);
     }
+
+    @Test
+    void theMiddleOfStretchesIsThatOfTheMiddleOne() {
+        assertEquals(2, Frames.middle(List.of(stretch(9, 9, 9), stretch(1, 2, 30), stretch(1, 1, 1))));
+        assertEquals(3, Frames.middle(List.of(stretch(3))));
+        // nothing measured is within nothing
+        assertTrue(Double.isNaN(Frames.middle(List.of())));
+        assertTrue(Double.isNaN(Frames.middle(List.of(stretch(1), stretch()))));
+        assertFalse(Frames.middle(List.of()) <= 1);
+    }
 }
