@@ -23,11 +23,11 @@ class AheadGateTest {
     private final AheadGate gate = new AheadGate(nanos::get);
 
     private static Facts title(Prewarm prewarm) {
-        return new Facts(prewarm, Screen.TITLE, false, false, false, false, false, false, false);
+        return new Facts(prewarm, Screen.TITLE, false, false, false, false, false, false, false, false);
     }
 
     private static Facts world(Prewarm prewarm, Screen screen) {
-        return new Facts(prewarm, screen, true, true, false, true, false, true, false);
+        return new Facts(prewarm, screen, true, true, false, true, false, true, false, false);
     }
 
     /** The next tick comes so much after the last. */
@@ -50,7 +50,7 @@ class AheadGateTest {
         int screens = 0;
         for (Prewarm p : Prewarm.values()) {
             for (Screen on : Screen.values()) {
-                for (int bits = 0; bits < 1 << 7; bits++) {
+                for (int bits = 0; bits < 1 << 8; bits++) {
                     boolean world = (bits & 1) != 0;
                     boolean player = (bits & 2) != 0;
                     boolean server = (bits & 4) != 0;
@@ -58,12 +58,13 @@ class AheadGateTest {
                     boolean overlay = (bits & 16) != 0;
                     boolean catalog = (bits & 32) != 0;
                     boolean loop = (bits & 64) != 0;
-                    Facts f = new Facts(p, on, world, player, server, connection, overlay, catalog, loop);
+                    boolean few = (bits & 128) != 0;
+                    Facts f = new Facts(p, on, world, player, server, connection, overlay, catalog, loop, few);
                     State want = State.SHUT;
                     if (!overlay && on != Screen.LOADING) {
                         if (world && player && loop) {
                             want = State.LOOP;
-                        } else if (world && player && catalog && on == Screen.OTHER && p != Prewarm.OFF) {
+                        } else if (world && player && catalog && on == Screen.OTHER && p != Prewarm.OFF && !few) {
                             want = State.SCREEN;
                         } else if ((bits & 15) == 0 && on == Screen.TITLE && p != Prewarm.OFF && p != Prewarm.IN_GAME) {
                             want = State.TITLE;
@@ -75,8 +76,9 @@ class AheadGateTest {
                 }
             }
         }
-        assertEquals(2 * 4, title, "the mod's own guns or all, whatever a catalogue left over or the switch says");
-        assertEquals(3 * 4, screens, "any but off, on a server of one's own or another's");
+        assertEquals(2 * 8, title, "the mod's own guns or all, whatever a catalogue left over, the switch or the"
+                + " processors say");
+        assertEquals(3 * 4, screens, "any but off, on a server of one's own or another's, with processors to spare");
     }
 
     @Test
@@ -155,7 +157,7 @@ class AheadGateTest {
     /** The game's thread is held up, and no screen says so: in every state, as if it had shut half a second in. */
     @Test
     void itIsShutWhileNoTickComes() {
-        Facts loop = new Facts(Prewarm.OFF, Screen.NONE, true, true, false, true, false, true, true);
+        Facts loop = new Facts(Prewarm.OFF, Screen.NONE, true, true, false, true, false, true, true, false);
         for (Facts f : List.of(AT_TITLE, ON_SCREEN, loop)) {
             tick(f, 50);
             rest(f, 1000);
@@ -226,12 +228,13 @@ class AheadGateTest {
         tick(AT_TITLE, 0);
         assertFalse(gate.entering());
         // the game draws the screen it loads behind without a tick between
-        gate.shut(() -> new Facts(Prewarm.DEFAULT_GUNS, Screen.LOADING, false, false, false, false, false, false, false));
+        gate.shut(() -> new Facts(Prewarm.DEFAULT_GUNS, Screen.LOADING, false, false, false, false, false, false, false,
+                false));
         assertTrue(gate.entering());
         // and closes the one before after that
         gate.shut();
         assertTrue(gate.entering());
-        tick(new Facts(Prewarm.DEFAULT_GUNS, Screen.LOADING, true, false, true, true, false, false, false), 50);
+        tick(new Facts(Prewarm.DEFAULT_GUNS, Screen.LOADING, true, false, true, true, false, false, false, false), 50);
         assertTrue(gate.entering());
         tick(world(Prewarm.DEFAULT_GUNS, Screen.NONE), 50);
         assertFalse(gate.entering());
@@ -249,8 +252,43 @@ class AheadGateTest {
         assertTrue(gate.off(), "as it was");
         tick(world(Prewarm.IN_GAME, Screen.NONE), 50);
         assertFalse(gate.off(), "shut, but not for good");
-        tick(new Facts(Prewarm.OFF, Screen.NONE, true, true, false, true, false, true, true), 50);
+        tick(new Facts(Prewarm.OFF, Screen.NONE, true, true, false, true, false, true, true, false), 50);
         assertFalse(gate.off(), "the switch goes before the setting");
+    }
+
+    private static Facts withFew(Facts f) {
+        return new Facts(f.prewarm(), f.screen(), f.world(), f.player(), f.server(), f.connection(), f.overlay(),
+                f.catalog(), f.loop(), true);
+    }
+
+    @Test
+    void withFewProcessorsTheTitleScreenIsTheOnlyTime() {
+        assertTrue(AheadGate.few(1) && AheadGate.few(2));
+        assertFalse(AheadGate.few(3));
+        assertFalse(gate.titleOver(), "nothing is known yet");
+        tick(withFew(AT_TITLE), 0);
+        rest(withFew(AT_TITLE), 1000);
+        assertEquals(State.TITLE, gate.state());
+        assertFalse(gate.titleOver());
+        // from the moment a world is entered on, which comes without a tick
+        gate.shut(() -> withFew(new Facts(Prewarm.DEFAULT_GUNS, Screen.LOADING, false, false, false, false, false, false,
+                false, false)));
+        assertTrue(gate.titleOver());
+        assertFalse(gate.off(), "the player did not turn it off");
+        tick(withFew(ON_SCREEN), 50);
+        rest(withFew(ON_SCREEN), 2000);
+        assertFalse(gate.open());
+        assertTrue(gate.titleOver());
+        // and back
+        tick(withFew(AT_TITLE), 50);
+        assertFalse(gate.titleOver());
+        rest(withFew(AT_TITLE), 1000);
+        assertEquals(State.TITLE, gate.state());
+        // the switch goes before it, as before the setting
+        tick(new Facts(Prewarm.OFF, Screen.NONE, true, true, false, true, false, true, true, true), 50);
+        assertFalse(gate.titleOver());
+        tick(ON_SCREEN, 50);
+        assertFalse(gate.titleOver(), "with processors to spare it never is");
     }
 
     @Test
@@ -262,7 +300,7 @@ class AheadGateTest {
         assertEquals(Prewarm.IN_GAME, Prewarm.of(null, Prewarm.IN_GAME));
         for (boolean overlay : EITHER) {
             assertEquals(State.SHUT, AheadGate.of(new Facts(Prewarm.OFF, Screen.TITLE, false, false, false, false,
-                    overlay, false, true)), "the switch is for worlds only");
+                    overlay, false, true, false)), "the switch is for worlds only");
         }
     }
 }

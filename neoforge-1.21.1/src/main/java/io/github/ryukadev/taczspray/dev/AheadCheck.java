@@ -26,7 +26,8 @@ import java.util.function.Supplier;
  * <version> ahead} with no region kept): when regions are worked out ahead in a world. Nothing is while playing, in the
  * chat, or on a screen that draws guns; on the inventory and the pause menu they are, the guns carried first; closing
  * the screen stops it at once, and a reload of the resources for as long as it takes. The game is then closed with a
- * region half way, which is to keep it from closing no more than from playing.
+ * region half way, which is to keep it from closing no more than from playing. On a computer with few processors ({@code
+ * -XX:ActiveProcessorCount=2} makes any one such) nothing is on any screen.
  * Lines start {@code [ahead]}, verdicts {@code [check]}. Not part of the mod's behaviour.
  */
 public final class AheadCheck extends Script {
@@ -76,6 +77,18 @@ public final class AheadCheck extends Script {
         });
         ticks(20);
         checks.check("the guns are carried", on(() -> !mc.player.getMainHandItem().isEmpty()), CARRIED);
+        int processors = Runtime.getRuntime().availableProcessors();
+        checks.check("it knows whether there are processors to spare", stats().titleOnly() == AheadGate.few(processors),
+                processors + " processors, " + PerfText.ahead(stats()));
+        if (AheadGate.few(processors)) {
+            still("while playing", null);
+            still("on the inventory", () -> new InventoryScreen(mc.player));
+            still("on the pause menu", () -> new PauseScreen(true));
+            AheadStats s = stats();
+            checks.check("nothing is half way, and nothing went wrong", s.threads() == 0 && s.halted() == null
+                    && s.skipped() == 0, PerfText.ahead(s));
+            return;
+        }
         still("while playing", null);
         works("on the inventory", () -> new InventoryScreen(mc.player), true);
         carriedFirst();

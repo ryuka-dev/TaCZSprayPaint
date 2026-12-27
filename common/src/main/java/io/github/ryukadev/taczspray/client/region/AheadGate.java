@@ -20,6 +20,16 @@ public final class AheadGate {
     static final long STEADY_NANOS = 1_000_000_000L;
     /** How long without a tick it stays open: ten ticks. */
     static final long SILENT_NANOS = 500_000_000L;
+    /**
+     * With this many processors or fewer the thread that works ahead has none of its own: in a world its share is taken
+     * from the game's own threads, and is felt. Measured with two of them: up to nine frames over 50 ms in a stretch
+     * that has none without it.
+     */
+    private static final int FEW = 2;
+
+    public static boolean few(int processors) {
+        return processors <= FEW;
+    }
 
     /** What the player lets be worked out ahead: {@code prewarm} in {@code client.toml}. */
     public enum Prewarm {
@@ -68,9 +78,10 @@ public final class AheadGate {
      * @param overlay    the loading picture of a resource reload is over the screen
      * @param catalog    the server has said what it has: it has this mod
      * @param loop       development: worked out in a world with no screen open too, to measure what that costs
+     * @param few        the computer has {@link #few} processors: the title screen is the only time for it
      */
     public record Facts(Prewarm prewarm, Screen screen, boolean world, boolean player, boolean server,
-                        boolean connection, boolean overlay, boolean catalog, boolean loop) {
+                        boolean connection, boolean overlay, boolean catalog, boolean loop, boolean few) {
     }
 
     public enum State {
@@ -94,6 +105,8 @@ public final class AheadGate {
     private volatile boolean entering;
     /** The player wants nothing worked out ahead. */
     private volatile boolean off;
+    /** The computer has few processors, and the title screen has been left. */
+    private volatile boolean titleOver;
     /** What it would be, and since when: the render thread's. */
     private State next = State.SHUT;
     private long since;
@@ -141,6 +154,14 @@ public final class AheadGate {
         return off;
     }
 
+    /**
+     * Whether it opens on the title screen only, for the computer's sake, and that is over: it does not open in this
+     * world, so what stands still half way is let go, and begun again on the title screen.
+     */
+    public boolean titleOver() {
+        return titleOver;
+    }
+
     /** {@link System#nanoTime} when it last shut. */
     public long shutAt() {
         long ticked = tickedAt;   // before the state: a tick writes it after
@@ -156,7 +177,8 @@ public final class AheadGate {
             if (f.loop()) {
                 return State.LOOP;
             }
-            return f.catalog() && f.screen() == Screen.OTHER && f.prewarm() != Prewarm.OFF ? State.SCREEN : State.SHUT;
+            return f.catalog() && f.screen() == Screen.OTHER && f.prewarm() != Prewarm.OFF && !f.few() ? State.SCREEN
+                    : State.SHUT;
         }
         boolean nowhere = !f.world() && !f.player() && !f.server() && !f.connection();
         return nowhere && f.screen() == Screen.TITLE
@@ -165,6 +187,10 @@ public final class AheadGate {
 
     private static boolean entering(Facts f) {
         return !f.player() && (f.world() || f.server() || f.connection() || f.screen() == Screen.LOADING);
+    }
+
+    private static boolean titleOver(Facts f) {
+        return f.few() && !f.loop() && (f.player() || entering(f));
     }
 
     /**
@@ -177,6 +203,7 @@ public final class AheadGate {
             Facts f = facts.get();
             now = of(f);
             entering = entering(f);
+            titleOver = titleOver(f);
             off = f.prewarm() == Prewarm.OFF && !f.loop();
         } catch (RuntimeException | LinkageError e) {
             now = State.SHUT;
@@ -213,7 +240,9 @@ public final class AheadGate {
         shut();
         try {
             // no tick may come before the world has loaded: the game draws its loading screen without
-            entering = entering(facts.get());
+            Facts f = facts.get();
+            entering = entering(f);
+            titleOver = titleOver(f);
         } catch (RuntimeException | LinkageError e) {
             // as it was
         }

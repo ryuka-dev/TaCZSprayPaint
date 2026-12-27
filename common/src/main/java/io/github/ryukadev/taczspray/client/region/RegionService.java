@@ -205,11 +205,14 @@ public final class RegionService implements RegionSource, RegionBake.Room {
      * @param stopMost  and the longest of all
      * @param work      units of work done, which only grows while something is done
      * @param rounds    development: how often the list was gone through
+     * @param titleOnly it is done on the title screen only, for the computer's sake, and that was left ({@link
+     *                  AheadGate#titleOver})
      * @param halted    why no more is worked out ahead in this game; null where it is
      */
     public record AheadStats(AheadGate.State gate, int guns, int toLook, int toMake, long kept, long made,
                              long refused, long dropped, int skipped, boolean full, int threads, boolean working,
-                             int stops, long stopMid, long stopMost, long work, int rounds, @Nullable String halted) {
+                             int stops, long stopMid, long stopMost, long work, int rounds, boolean titleOnly,
+                             @Nullable String halted) {
     }
 
     /**
@@ -1330,6 +1333,14 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                 if (stopped || s.epoch().closed()) {
                     throw new Stopped();
                 }
+                if (ahead.gate().titleOver()) {
+                    // there is no waiting for the gate then, and little is left to do: it is written to the end
+                    job.thread.still();
+                    if (running.remove(job)) {
+                        lock.notifyAll();
+                    }
+                    return;
+                }
                 standAside();
             }
         }
@@ -1361,7 +1372,7 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                     }
                     return false;
                 }
-                if (halted != null || ahead.gate().off()) {
+                if (halted != null || ahead.gate().off() || ahead.gate().titleOver()) {
                     job.stop = true;
                 }
                 check(job);
@@ -1911,7 +1922,8 @@ public final class RegionService implements RegionSource, RegionBake.Room {
             return new AheadStats(ahead.gate().state(), queue.guns(), queue.toLook(e), queue.toMake(e),
                     aheadKept.get(), aheadMade.get(), aheadRefused.get(), aheadDropped.get(), queue.skipped(),
                     queue.full(), aheads.size(), aheads.stream().anyMatch(t -> t.going), stopCount,
-                    last.length == 0 ? 0 : last[last.length / 2], stopMost, aheadWork.get(), rounds, halted);
+                    last.length == 0 ? 0 : last[last.length / 2], stopMost, aheadWork.get(), rounds,
+                    ahead.gate().titleOver(), halted);
         }
     }
 

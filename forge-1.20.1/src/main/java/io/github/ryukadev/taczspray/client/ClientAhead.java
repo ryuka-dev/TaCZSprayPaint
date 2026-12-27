@@ -92,6 +92,8 @@ public final class ClientAhead {
     private static Object server;
     @Nullable
     private static Paintable paintable;
+    /** Asked once: it may change while the game runs, and is not worth asking for each tick. */
+    private static final boolean FEW = AheadGate.few(Runtime.getRuntime().availableProcessors());
     private static int ticks;
     private static boolean parked;
 
@@ -123,7 +125,7 @@ public final class ClientAhead {
         Minecraft mc = Minecraft.getInstance();
         return new AheadGate.Facts(prewarm(), ClientRegions.baking() ? AheadGate.Screen.BUSY : kind(screen),
                 mc.level != null, mc.player != null, mc.getSingleplayerServer() != null, mc.getConnection() != null,
-                mc.getOverlay() != null, ClientCatalog.known(), LOOPING && !parked);
+                mc.getOverlay() != null, ClientCatalog.known(), LOOPING && !parked, FEW);
     }
 
     private static AheadGate.Screen kind(@Nullable Screen screen) {

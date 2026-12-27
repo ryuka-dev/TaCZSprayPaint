@@ -59,11 +59,14 @@ class AheadServiceTest {
     /** The mod's own guns there are here, each with one region. */
     private static final List<String> OWN = List.of("ak47", "m4a1", "m16a1", "ai_awp");
     private static final Facts TITLE = new Facts(Prewarm.ALL_GUNS, Screen.TITLE, false, false, false, false, false,
-            false, false);
+            false, false, false);
     private static final Facts IN_WORLD = new Facts(Prewarm.ALL_GUNS, Screen.OTHER, true, true, true, true, false,
-            true, false);
+            true, false, false);
     private static final Facts LOADING = new Facts(Prewarm.ALL_GUNS, Screen.LOADING, false, false, true, false, false,
-            false, false);
+            false, false, false);
+    /** In a world on a computer with two processors. */
+    private static final Facts FEW = new Facts(Prewarm.ALL_GUNS, Screen.OTHER, true, true, true, true, false, true,
+            false, true);
 
     @TempDir
     Path dir;
@@ -827,7 +830,7 @@ class AheadServiceTest {
     void whatStandsStillGoesOnceThePlayerTurnsItOff() throws IOException {
         RegionService s = service();
         halfWay(s, "ak47");
-        gate.tick(() -> new Facts(Prewarm.OFF, Screen.NONE, true, true, true, true, false, true, false));
+        gate.tick(() -> new Facts(Prewarm.OFF, Screen.NONE, true, true, true, true, false, true, false, false));
         over(s);
         assertEquals(1, s.aheadStats().dropped());
         assertEquals(Map.of(), kept());
@@ -837,6 +840,61 @@ class AheadServiceTest {
         over(s);
         assertEquals(1, s.aheadStats().made());
         assertEquals(0, s.aheadStats().skipped());
+    }
+
+    /** With few processors nothing is half way in a world: it is let go as one is entered, and begun again after. */
+    @Test
+    void withFewProcessorsWhatStandsStillGoesAsAWorldIsEntered() throws IOException {
+        RegionService s = service();
+        halfWay(s, "ak47");
+        gate.shut(() -> FEW);
+        over(s);
+        assertEquals(Map.of(), kept());
+        assertTrue(s.aheadStats().titleOnly());
+        s.ahead(wishes("ak47"));
+        assertEquals(0, s.aheadStats().threads());
+        // one asked for is worked out as ever
+        ready(s, region("m4a1"));
+        // however often: it says nothing of the region
+        for (int k = 0; k < 4; k++) {
+            halfWay(s, "ak47");
+            assertFalse(s.aheadStats().titleOnly());
+            gate.shut(() -> FEW);
+            over(s);
+        }
+        gen.endless.clear();
+        open(TITLE);
+        s.ahead(wishes("ak47"));
+        over(s);
+        assertEquals(1, s.aheadStats().made());
+        assertEquals(0, s.aheadStats().skipped());
+        assertEquals(6, gen.begun("ak47"));
+    }
+
+    /** ... but for one that is worked out, and only being written: little is left to do. */
+    @Test
+    void withFewProcessorsWhatIsBeingWrittenIsWrittenToTheEnd() throws IOException {
+        RegionCache cache = new RegionCache(dir.resolve("cache"), 1 << 30);
+        AtomicInteger pieces = new AtomicInteger();
+        store = new Broken(true, new AtomicInteger()) {
+            @Override
+            public boolean put(String key, RegionGenerator.Bins bins, RegionCheckpoint between) {
+                return cache.put(key, bins, () -> {
+                    if (pieces.incrementAndGet() == 2) {
+                        gate.shut(() -> FEW);
+                    }
+                    between.reached();
+                });
+            }
+        };
+        gen.large.put("ak47", 600_000);
+        RegionService s = service();
+        open(s, "ak47");
+        over(s);
+        assertEquals(10, pieces.get());
+        assertEquals(1, kept().size());
+        assertEquals(0, s.aheadStats().dropped());
+        assertEquals(1, s.aheadStats().stops());
     }
 
     @Test

@@ -71,6 +71,7 @@ public final class PlayerSettings {
                 "all_guns: as default_guns, and on the title screen for the guns of every installed gun pack.",
                 "in_game: in a world only, while a screen is open.",
                 "off: not before a gun is seen with a finish.",
+                "On a computer with one or two processors it is never done in a world.",
                 "It stops at once when the screen is closed or a world is opened.")
                 .defineInList("prewarm", Prewarm.DEFAULT_GUNS.key(), Arrays.stream(Prewarm.values()).map(Prewarm::key)
                         .toList());
