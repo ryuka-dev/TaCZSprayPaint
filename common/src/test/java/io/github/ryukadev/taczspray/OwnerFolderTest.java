@@ -81,19 +81,27 @@ class OwnerFolderTest {
 
     @Test
     void theHashesAreThoseOfTheGuidesThatWereReleased() {
-        // what 1.0.0, 1.1.0 and 1.2.0 wrote, by `git show v1.x.0:docs/server-owners*.md` with line feeds
+        // what every release until now wrote, by `git show v1.x.x:docs/server-owners*.md` with line feeds
         assertEquals(Set.of("0c253744656c65345336cf21300618726068a2a6c1cefc64c440ddfcece36abc",
                         "305f220daf948d16efc8876ea3c8fbdcb82696874e4bec22f9e7019e51e3d091",
-                        "37f1aeb828886fc241e579228e1596876ec446a6e908fc57dfab641825a8c409"),
+                        "37f1aeb828886fc241e579228e1596876ec446a6e908fc57dfab641825a8c409",
+                        "fa00f05d3e6f6f4d90149e6f930990f83037d54999275ba75c72dd9550d3a3ec",
+                        "70c0051a3179d04fcd90f7b3b75e75fec8089f7d4fae115ac668c068b401d0e4"),
                 OwnerFolder.EARLIER.get("server-owners.md"));
         assertEquals(Set.of("2cb82087eb344c509c1d71d051b14ea05290f57c946b7eb55b95b04dcecb6dc4",
                         "19dbe0ddfa6eda26f96ccde48f2956a54497634909461bdcfc97556c77ce438e",
-                        "9c26fcab76f730198fe475a02c001f88bd62e71cdbcda996c81358b3331b4a13"),
+                        "9c26fcab76f730198fe475a02c001f88bd62e71cdbcda996c81358b3331b4a13",
+                        "a331879c1cee89893bc4d0bcc81a80995b491e5f6914986b6e67f944fa7643bc",
+                        "1ba84544fd3e9f15fe32a922ab2ba2616c8d802914cbf9515cf073cfe6c01414"),
                 OwnerFolder.EARLIER.get("server-owners.zh_cn.md"));
-        // what 1.2.0 wrote of the guide to making finishes, by `git show v1.2.0:docs/making-finishes*.md`
-        assertEquals(Set.of("e10248973294589cac9425ad3d334e2f01c5189a8df8f811459c1de128508c5d"),
+        // and of the guide to making finishes, from 1.2.0 on, by `git show v1.x.x:docs/making-finishes*.md`
+        assertEquals(Set.of("e10248973294589cac9425ad3d334e2f01c5189a8df8f811459c1de128508c5d",
+                        "f724a4efda536f555edbdd93c05b1ff99ece33e111c2ddf23ae4ccc94c55b1d8",
+                        "65b12f3e4e129d7aa7338669170256ddcc29dfe0525ec907ba8c99aac4953591"),
                 OwnerFolder.EARLIER.get("making-finishes.md"));
-        assertEquals(Set.of("e639c17e808b6cc9365e9ce60b5e95e9f792b47c5ae846710c5d1ecc325f0e32"),
+        assertEquals(Set.of("e639c17e808b6cc9365e9ce60b5e95e9f792b47c5ae846710c5d1ecc325f0e32",
+                        "7d34ed6c81e4a19f6a3c0a3450b4ce67cfb497591a28c4635e2b8e054cc7bcb3",
+                        "0246f1e51066b43cd6d094004b5aa35ecab59c0858657314f87092a83d932982"),
                 OwnerFolder.EARLIER.get("making-finishes.zh_cn.md"));
         // the hash is the plain SHA-256 of the text, which is how the ones above were taken
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -183,6 +191,16 @@ class OwnerFolderTest {
         assertEquals("new server-owners.md", text(examples.resolve("server-owners.md")));
         assertFalse(Files.exists(examples.resolve("making-finishes.md")), "a guide deleted is not written again");
         assertFalse(Files.exists(examples.resolve("media/guide/first-paint.png")), "nor the pictures that went with it");
+    }
+
+    @Test
+    void theOneGuideReleasesHadBeforeTheSplitIsTheOnlyOneNotNamedAsSplit() {
+        // left out here, a release's guide brings back the guide to making finishes an owner deleted
+        for (String guide : new String[]{"server-owners.md", "server-owners.zh_cn.md"}) {
+            Set<String> before = new java.util.HashSet<>(OwnerFolder.EARLIER.get(guide));
+            before.removeAll(OwnerFolder.SPLIT_BY);
+            assertEquals(2, before.size(), guide + ": 1.0.0's and 1.1.0's");
+        }
     }
 
     @Test

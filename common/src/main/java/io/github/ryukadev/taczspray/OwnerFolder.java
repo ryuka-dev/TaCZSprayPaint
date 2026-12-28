@@ -46,22 +46,30 @@ final class OwnerFolder {
             "first-paint.png", "glass-item.png", "others-see.png", "tilt.png", "wear-marks.png");
     /**
      * The guides as earlier releases wrote them, by the SHA-256 of their text with line ends as line feeds: the one
-     * guide of 1.0.0 and 1.1.0, before it was split, and 1.2.0's two. A file that is still one
+     * guide of 1.0.0 and 1.1.0, before it was split, and the two of 1.2.0 to 1.3.1. A file that is still one
      * of these is the mod's, unchanged, and out of date. A guide a release left as it was has no entry for it.
      */
     static final Map<String, Set<String>> EARLIER = Map.of(
             "server-owners.md", Set.of(
                     "0c253744656c65345336cf21300618726068a2a6c1cefc64c440ddfcece36abc",
                     "305f220daf948d16efc8876ea3c8fbdcb82696874e4bec22f9e7019e51e3d091",
-                    "37f1aeb828886fc241e579228e1596876ec446a6e908fc57dfab641825a8c409"),
+                    "37f1aeb828886fc241e579228e1596876ec446a6e908fc57dfab641825a8c409",
+                    "fa00f05d3e6f6f4d90149e6f930990f83037d54999275ba75c72dd9550d3a3ec",
+                    "70c0051a3179d04fcd90f7b3b75e75fec8089f7d4fae115ac668c068b401d0e4"),
             "server-owners.zh_cn.md", Set.of(
                     "2cb82087eb344c509c1d71d051b14ea05290f57c946b7eb55b95b04dcecb6dc4",
                     "19dbe0ddfa6eda26f96ccde48f2956a54497634909461bdcfc97556c77ce438e",
-                    "9c26fcab76f730198fe475a02c001f88bd62e71cdbcda996c81358b3331b4a13"),
+                    "9c26fcab76f730198fe475a02c001f88bd62e71cdbcda996c81358b3331b4a13",
+                    "a331879c1cee89893bc4d0bcc81a80995b491e5f6914986b6e67f944fa7643bc",
+                    "1ba84544fd3e9f15fe32a922ab2ba2616c8d802914cbf9515cf073cfe6c01414"),
             MAKING + ".md", Set.of(
-                    "e10248973294589cac9425ad3d334e2f01c5189a8df8f811459c1de128508c5d"),
+                    "e10248973294589cac9425ad3d334e2f01c5189a8df8f811459c1de128508c5d",
+                    "f724a4efda536f555edbdd93c05b1ff99ece33e111c2ddf23ae4ccc94c55b1d8",
+                    "65b12f3e4e129d7aa7338669170256ddcc29dfe0525ec907ba8c99aac4953591"),
             MAKING + ".zh_cn.md", Set.of(
-                    "e639c17e808b6cc9365e9ce60b5e95e9f792b47c5ae846710c5d1ecc325f0e32"));
+                    "e639c17e808b6cc9365e9ce60b5e95e9f792b47c5ae846710c5d1ecc325f0e32",
+                    "7d34ed6c81e4a19f6a3c0a3450b4ce67cfb497591a28c4635e2b8e054cc7bcb3",
+                    "0246f1e51066b43cd6d094004b5aa35ecab59c0858657314f87092a83d932982"));
     /** The guide releases before 1.2.0 wrote, in each language: where it is out of date, the other is not there yet. */
     private static final String SPLIT = "server-owners";
     /**
@@ -70,7 +78,11 @@ final class OwnerFolder {
      */
     static final Set<String> SPLIT_BY = Set.of(
             "37f1aeb828886fc241e579228e1596876ec446a6e908fc57dfab641825a8c409",
-            "9c26fcab76f730198fe475a02c001f88bd62e71cdbcda996c81358b3331b4a13");
+            "9c26fcab76f730198fe475a02c001f88bd62e71cdbcda996c81358b3331b4a13",
+            "fa00f05d3e6f6f4d90149e6f930990f83037d54999275ba75c72dd9550d3a3ec",
+            "70c0051a3179d04fcd90f7b3b75e75fec8089f7d4fae115ac668c068b401d0e4",
+            "a331879c1cee89893bc4d0bcc81a80995b491e5f6914986b6e67f944fa7643bc",
+            "1ba84544fd3e9f15fe32a922ab2ba2616c8d802914cbf9515cf073cfe6c01414");
     /** A guide larger than this was not written by the mod: it is not read to find out. */
     private static final long LARGEST_GUIDE = 1 << 20;
 
