@@ -364,6 +364,8 @@ class FinishReportTest {
                     {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "ak47_full_12"}"""), 16, tile(16),
                     Picture.of("ak47_full_12", 64, 64, paint, marks), far);
             assertEquals(one[2] != null, FinishReport.read(plain).contains(". Far model: "), FinishReport.read(plain));
+            assertTrue(FinishReport.read(plain).endsWith(one[2] != null ? "no second layer on the gun"
+                    : "no second layer"), FinishReport.read(plain));
         }
     }
 }

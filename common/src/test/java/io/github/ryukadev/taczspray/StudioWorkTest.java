@@ -1386,11 +1386,92 @@ class StudioWorkTest {
             seen = settle(work);
             assertEquals(List.of(StudioWork.Note.of("taczspray.studio.in_file", out.getFileName().toString(),
                     StudioWork.Note.of("taczspray.studio.too_detailed"))), seen.problems());
+            assertEquals(List.of(), said(seen.remarks(), out.getFileName().toString()), "nor is it said to be missing");
             assertFalse(Files.exists(out));
             assertEquals(1, CustomFinish.readAll(dir.resolve("finishes"), layouts).size(), "a server reads the rest");
+            // one from elsewhere in its place costs a server the finish: that is no remark
+            BufferedImage byHand = new BufferedImage(own[0], own[1], BufferedImage.TYPE_INT_ARGB);
+            byHand.setRGB(12, 5, GOLD);
+            ImageIO.write(byHand, "png", out.toFile());
+            save(paint, painted);
+            seen = settle(work);
+            assertEquals(2, said(seen.problems(), out.getFileName().toString()).size(), seen.problems().toString());
+            assertTrue(Files.exists(out));
+            Files.delete(out);
             save(paint, filled(w, h, RED, null));
             settle(work);
             assertTrue(Files.exists(out), "and it is back once it fits");
+        }
+    }
+
+    /** The texture gone is not a second layer painted out: the one in the finish's folder is what is left of it. */
+    @Test
+    void aSecondLayerWhoseTextureIsThrownAwayIsMadeAnewFromTheFinishs(@TempDir Path dir) throws Exception {
+        StudioWork work = marked(dir, "gold");
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        Path texture = studio.resolve("gold/" + StudioFiles.UNDER);
+        Path out = finishes.resolve("gold/under.png");
+        for (boolean open : new boolean[]{false, true}) {
+            save(texture, row(texture, 10, 20, GOLD));
+            settle(work);
+            byte[] good = Files.readAllBytes(out);
+            // saved half, or of another size: the good one stays, and that is said beside what is wrong
+            ImageIO.write(new BufferedImage(40, 40, BufferedImage.TYPE_INT_ARGB), "png", texture.toFile());
+            clock += 5000;
+            Files.setLastModifiedTime(texture, FileTime.fromMillis(clock));
+            StudioWork.Seen seen = settle(work);
+            assertEquals(1, said(seen.problems(), "under.png").size(), seen.problems().toString());
+            assertEquals(List.of("the one in the finish's folder is left as it is, and a server reads it with the paint "
+                    + "as it is now"), said(seen.remarks(), "under.png"));
+            Files.delete(texture);
+            if (open) {
+                seen = settle(work);
+                assertEquals(List.of(), seen.problems());
+                assertTrue(said(seen.remarks(), "under.png").get(0).endsWith("opening the painting again makes it anew "
+                        + "from that one"), seen.remarks().toString());
+                assertArrayEquals(good, Files.readAllBytes(out));
+            }
+            work = StudioWork.open(studio, finishes, layouts(), "gold");
+            assertEquals(1, said(work.opening(), "under.png").size(), work.opening().toString());
+            assertNull(settle(work).problem());
+            assertArrayEquals(good, Files.readAllBytes(out));
+            assertEquals(GOLD, ImageIO.read(texture.toFile()).getRGB(12, 5));
+        }
+    }
+
+    /** What is written of one second layer keeps what was written of the other. */
+    @Test
+    void bothSecondLayersPaintedOutWhileThePaintingWasClosedStayOut(@TempDir Path dir) throws Exception {
+        Layouts layouts = layouts();
+        int[] size = layouts.size(layouts.of(GUN));
+        int[] farSize = layouts.farSize(layouts.of(GUN));
+        StudioWork work = StudioWork.start(dir.resolve("studio"), dir.resolve("finishes"), layouts, "gold", GUN,
+                new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]),
+                new StudioWork.Model(GEO, ownTexture(farSize), farSize[0], farSize[1]));
+        Path at = dir.resolve("studio/gold");
+        for (String paint : new String[]{StudioFiles.TEXTURE, StudioFiles.FAR_TEXTURE}) {
+            save(at.resolve(paint), row(at.resolve(paint), 0, 30, RED));
+        }
+        for (String marks : new String[]{StudioFiles.WEAR, StudioFiles.FAR_WEAR}) {
+            save(at.resolve(marks), row(at.resolve(marks), 0, 30, 0xFFFFFFFF));
+        }
+        String[] both = {StudioFiles.UNDER, StudioFiles.FAR_UNDER};
+        for (String under : both) {
+            save(at.resolve(under), row(at.resolve(under), 10, 20, GOLD));
+        }
+        settle(work);
+        for (String under : both) {
+            Path out = dir.resolve("finishes/gold").resolve(at.resolve(under).getFileName());
+            assertTrue(Files.exists(out));
+        }
+        save(at.resolve(both[0]), ImageIO.read(at.resolve("original.png").toFile()));
+        save(at.resolve(both[1]), ImageIO.read(at.resolve("far_original.png").toFile()));
+        work = StudioWork.open(dir.resolve("studio"), dir.resolve("finishes"), layouts, "gold");
+        assertEquals(List.of(), work.opening());
+        settle(work);
+        for (String under : both) {
+            assertFalse(Files.exists(dir.resolve("finishes/gold").resolve(at.resolve(under).getFileName())), under);
         }
     }
 
@@ -1412,16 +1493,6 @@ class StudioWorkTest {
         assertEquals(List.of(), work.opening());
         assertNull(settle(work).problem());
         assertNull(under(work.look()));
-        assertFalse(Files.exists(out));
-
-        // thrown away to begin afresh
-        save(texture, row(texture, 10, 20, GOLD));
-        settle(work);
-        assertTrue(Files.exists(out));
-        Files.delete(texture);
-        work = StudioWork.open(studio, finishes, layouts(), "gold");
-        assertEquals(List.of(), work.opening());
-        assertNull(settle(work).problem());
         assertFalse(Files.exists(out));
 
         // the paint painted out first, then the second layer, then painted anew: nothing is left behind of it
@@ -1455,7 +1526,7 @@ class StudioWorkTest {
         BufferedImage own = ImageIO.read(studio.resolve("gold/original.png").toFile());
         BufferedImage byHand = new BufferedImage(own.getWidth(), own.getHeight(), BufferedImage.TYPE_INT_ARGB);
         byHand.setRGB(12, 5, 0xFFFFFFFF);
-        String said = "the one in the finish's folder was put there by hand, and is not the one painted here";
+        String said = "the one in the finish's folder was not written from here, and is not the one painted here";
 
         // a tile's marks from before, told of and given another name in finish.json before the file itself is
         ImageIO.write(byHand, "png", out.toFile());
@@ -1526,9 +1597,21 @@ class StudioWorkTest {
         save(texture, row(texture, 10, 20, GOLD));
         settle(work);
         int colour = 0xFF104080;
-        for (String broken : new String[]{null, "{\"under.png\": [", "{\"under.png\": {}}", "[]", "{\"under.png\": \"0\"}"}) {
+        for (String broken : new String[]{null, "white", "{\"under.png\": [", "{\"under.png\": {}}", "[]",
+                "{\"under.png\": \"0\"}"}) {
             if (broken == null) {
                 Files.delete(note);
+            } else if (broken.equals("white")) {
+                // saved again by an editor that keeps what is see-through in white
+                Files.delete(note);
+                BufferedImage again = ImageIO.read(out.toFile());
+                for (int i = 0; i < again.getWidth() * again.getHeight(); i++) {
+                    int x = i % again.getWidth();
+                    int y = i / again.getWidth();
+                    again.setRGB(x, y, again.getRGB(x, y) >>> 24 == 0 ? 0xFFFFFF : again.getRGB(x, y));
+                }
+                ImageIO.write(again, "png", out.toFile());
+                assertEquals(0xFFFFFF, ImageIO.read(out.toFile()).getRGB(0, 0));
             } else {
                 Files.writeString(note, broken);
             }

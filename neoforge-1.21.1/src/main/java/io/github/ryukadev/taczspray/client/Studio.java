@@ -53,7 +53,7 @@ public final class Studio {
     private static StudioWork work;
     /** How worn the open painting is shown. */
     private static double wear;
-    /** Whether it is shown with all the paint off that wear may take off, however worn it is shown. */
+    /** Whether it is shown with all the paint off that wear may take off; it is shown with no wear otherwise. */
     private static boolean peeled;
     /** The finish guns are drawn with for the open painting at that wear; made when first asked for. */
     @Nullable

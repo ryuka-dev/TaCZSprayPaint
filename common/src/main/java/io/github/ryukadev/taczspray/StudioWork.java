@@ -54,6 +54,7 @@ import java.util.stream.Stream;
  * studio/&lt;name&gt;/textures/entity/far_under.png its second layer, and
  * studio/&lt;name&gt;/far_original.png            its texture untouched
  * studio/&lt;name&gt;/studio.json                 which gun and texture layout this is for
+ * studio/&lt;name&gt;/written.json                which second layers in the finish's folder were written from here
  * finishes/&lt;name&gt;/paint.png                 the paint alone, written whenever the texture is saved, and taken
  *                                          away when nothing is painted any more
  * finishes/&lt;name&gt;/wear.png                  the marks, while there are any
@@ -197,10 +198,12 @@ public final class StudioWork {
      * @param drawn   what is painted, ARGB row by row, alpha 0 where nothing is; null when nothing is anywhere, and
      *                when it could not be read
      * @param known   whether it was read: the finish's file is left as it is otherwise
-     * @param problem why it was not, or why what is painted is left out of the finish
+     * @param problem why it was not, or why what is painted is left out of the finish; null where there is no texture
      */
     private record Drawn(@Nullable int[] drawn, int width, int height, boolean known, @Nullable Note problem) {
         static final Drawn NONE = new Drawn(null, 0, 0, true, null);
+        /** The texture to paint it on is not there: thrown away, which is not the same as painted out. */
+        static final Drawn GONE = new Drawn(null, 0, 0, false, null);
 
         static Drawn unread(Note problem) {
             return new Drawn(null, 0, 0, false, problem);
@@ -814,8 +817,10 @@ public final class StudioWork {
     /** @param paint the texture the paint itself is on: one to start a second layer on is made as large */
     private void layered(Layer layer, Path paint) {
         try {
-            // one written from here is what was painted then: what became of the painting since is in the work folder
-            if (Files.isRegularFile(layer.out) && !ours(layer) && unpainted(layer) && naming(layer) == Naming.NOT) {
+            // one written from here is what was painted then: what became of the painting since is in the work folder.
+            // With no texture there it is all that is left of the second layer, whoever wrote it
+            if (Files.isRegularFile(layer.out) && (!Files.exists(layer.file) || !ours(layer) && unpainted(layer))
+                    && naming(layer) == Naming.NOT) {
                 String why;
                 try {
                     why = takeOver(layer);
@@ -905,15 +910,26 @@ public final class StudioWork {
                 && digest.equals(digest(layer.out));
     }
 
-    /** Whether the finish's file holds exactly what is painted here, whoever put it there. */
+    /** Whether the finish's file holds what is painted here and nothing else, whoever put it there. */
     private static boolean holds(Layer layer, Drawn read) {
+        int[] drawn = read.drawn();
+        if (drawn == null) {
+            return false;
+        }
         try {
             BufferedImage image = readImage(layer.out, (w, h) -> {
                 if (w != read.width() || h != read.height()) {
                     throw new IllegalArgumentException("of another size");
                 }
             });
-            return Arrays.equals(Images.argb(image), read.drawn());
+            int[] theirs = Images.argb(image);
+            for (int i = 0; i < drawn.length; i++) {
+                // what is wholly see-through is nothing, in whatever colour an editor keeps it
+                if (theirs[i] != drawn[i] && (theirs[i] >>> 24 != 0 || drawn[i] >>> 24 != 0)) {
+                    return false;
+                }
+            }
+            return true;
         } catch (IOException | RuntimeException e) {
             return false;
         }
@@ -1024,7 +1040,7 @@ public final class StudioWork {
         }
         layer.held = null;
         if (!Files.isRegularFile(layer.file)) {
-            return Drawn.NONE;
+            return Drawn.GONE;
         }
         reading = layer.file;
         try {
@@ -1055,16 +1071,23 @@ public final class StudioWork {
      * touched that did not come from here: that is said.
      */
     private void write(Layer layer, Drawn read, List<Note> problems, List<Note> remarks) throws IOException {
-        Naming naming = naming(layer);
-        boolean ours = ours(layer);
-        if (!read.known() || naming == Naming.NAMED || naming == Naming.UNKNOWN && !ours) {
+        if (naming(layer) == Naming.NAMED) {
             return;
         }
-        if (Files.exists(layer.out) && !ours && !(read.drawn() != null && holds(layer, read))) {
+        if (!read.known()) {
+            if (layer.held == null && Files.exists(layer.out)) {
+                remarks.add(Note.of("taczspray.studio.in_file", layer.name(), "the one in the finish's folder is left as "
+                        + "it is, and a server reads it with the paint as it is now" + (read.problem() != null ? ""
+                        : ". The texture it is painted on is gone from the work folder: opening the painting again "
+                        + "makes it anew from that one")));
+            }
+            return;
+        }
+        if (Files.exists(layer.out) && !ours(layer) && !holds(layer, read)) {
             if (read.drawn() != null || read.problem() != null) {
                 problems.add(Note.of("taczspray.studio.in_file", layer.name(), "the one in the finish's folder was "
-                        + "put there by hand, and is not the one painted here. It is left as it is, and a server reads "
-                        + "it with the rest of the finish. Move it out of that folder and save again"));
+                        + "not written from here, and is not the one painted here. It is left as it is, and a server "
+                        + "reads it with the rest of the finish. Move it out of that folder and save again"));
             } else {
                 remarks.add(Note.of("taczspray.studio.in_file", layer.name(), "it was put in the finish's folder by "
                         + "hand, and is not shown here. Opening the painting again takes it in"));
@@ -1816,14 +1839,16 @@ public final class StudioWork {
                     CustomFinish.FAR_UNDER, pixels(second.painted()) + " painted, and nothing is painted on "
                             + far.texture().getFileName() + ": the second layer shows only where paint comes off"));
         }
+        // marks of its own on none of its paint are none: it goes by the gun's then
+        byte[] readiness = read.picture().pixels().readiness();
         if (second.drawn() != null) {
             // without marks of its own it goes by the gun's, and where those come to lie is not known here
-            return read.marks() == null && nearMarks ? List.of() : underNotes(farUnder, second,
+            return readiness == null && nearMarks ? List.of() : underNotes(farUnder, second,
                     second.on(CustomFinish.FAR_UNDER, read.picture().width(), read.picture().height()), read.paint(),
-                    read.marks() == null ? null : read.picture().pixels().readiness(), null,
-                    CustomFinish.FAR_WEAR);
+                    readiness, null, CustomFinish.FAR_WEAR);
         }
-        return read.marks() == null || !nearUnder || second.problem() != null ? List.of() : List.of(Note.of(
+        boolean missed = readiness != null && nearUnder && second.known() && second.problem() == null;
+        return !missed ? List.of() : List.of(Note.of(
                 "taczspray.studio.in_file", CustomFinish.FAR_UNDER, "nothing is painted on it, and "
                         + CustomFinish.FAR_WEAR + " marks where the far model's paint comes off: there the far model, "
                         + "which other players see, shows the gun as it is"));

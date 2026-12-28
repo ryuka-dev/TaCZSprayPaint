@@ -433,7 +433,7 @@ public final class FinishReport {
         if (wearMarks > 0) {
             s.append(". Wear marks on ").append(wearMarks).append(wearMarks == 1 ? " pixel" : " pixels");
             if (under == null) {
-                none.add("no second layer");
+                none.add(look.far() != null && look.far().under() ? "no second layer on the gun" : "no second layer");
             }
         } else if (paint != null) {
             none.add("no wear marks");
