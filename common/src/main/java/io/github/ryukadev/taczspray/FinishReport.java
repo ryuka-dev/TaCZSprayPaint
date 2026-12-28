@@ -327,19 +327,22 @@ public final class FinishReport {
      */
     public static String read(CustomFinish finish, @Nullable int[] paint, @Nullable int[] lit,
                               @Nullable byte[] readiness) {
-        return read(finish, paint, lit, readiness, null, null);
+        return read(finish, paint, lit, readiness, null, null, null, null);
     }
 
     /**
-     * The same, with which tile each pixel takes.
+     * The same, with which tile each pixel takes, and what shows where the paint has come off.
      *
      * @param tiling     as {@link Picture.Pixels#tiling}; null when none does
+     * @param see        how see-through each pixel is, as {@link Picture.Pixels#see}; null when none is
+     * @param under      the second layer at each pixel, painted where it cannot be seen too, alpha 0 where there is
+     *                   none; null when there is none at all
      * @param gameFrames how many frames a texture of the game's has, -1 where that is not known; null where nothing
      *                   is known of them (a server has no textures)
      */
     public static String read(CustomFinish finish, @Nullable int[] paint, @Nullable int[] lit,
-                              @Nullable byte[] readiness, @Nullable byte[] tiling,
-                              @Nullable ToIntFunction<String> gameFrames) {
+                              @Nullable byte[] readiness, @Nullable byte[] tiling, @Nullable byte[] see,
+                              @Nullable int[] under, @Nullable ToIntFunction<String> gameFrames) {
         CustomLook look = finish.look();
         StringBuilder s = new StringBuilder();
         s.append("grade ").append(finish.grade()).append(", wear ").append(number(finish.wearMin())).append(" to ")
@@ -429,8 +432,37 @@ public final class FinishReport {
         int wearMarks = paint == null ? 0 : wearMarks(paint, readiness);
         if (wearMarks > 0) {
             s.append(". Wear marks on ").append(wearMarks).append(wearMarks == 1 ? " pixel" : " pixels");
+            if (under == null) {
+                none.add(look.far() != null && look.far().under() ? "no second layer on the gun" : "no second layer");
+            }
         } else if (paint != null) {
             none.add("no wear marks");
+        }
+        if (paint != null && under != null) {
+            int all = 0;
+            int solid = 0;
+            int shows = 0;
+            for (int i = 0; i < paint.length; i++) {
+                all += under[i] >>> 24 != 0 ? 1 : 0;
+                solid += paint[i] >>> 24 != 0 && readiness != null && readiness[i] != 0
+                        && (see == null || see[i] == Picture.SOLID) ? 1 : 0;
+                shows += readiness != null && Picture.underSeen(paint, readiness, see, under, i) ? 1 : 0;
+            }
+            s.append(". Second layer on ").append(all).append(all == 1 ? " pixel" : " pixels").append(", showing on ")
+                    .append(shows).append(" of the ").append(solid).append(" marked to wear that are not glass");
+        }
+        Picture far = paint == null ? null : look.far();
+        if (far != null && (under != null || far.under())) {
+            Picture.Pixels pixels = far.pixels();
+            int own = 0;
+            for (int i = 0; pixels.under() != null && i < pixels.under().length; i++) {
+                own += pixels.under()[i] >>> 24 != 0 ? 1 : 0;
+            }
+            s.append(". Far model: ").append(own > 0
+                    ? "a second layer of its own on " + own + (own == 1 ? " pixel" : " pixels")
+                    // with marks of its own nothing is carried over to it
+                    : pixels.readiness() == null && wearMarks > 0 ? "the gun's second layer carried over"
+                    : "no second layer");
         }
         if (!none.isEmpty()) {
             String all = String.join(", ", none);
@@ -446,7 +478,8 @@ public final class FinishReport {
             return read(finish, null, null, null);
         }
         Picture.Pixels pixels = picture.pixels();
-        return read(finish, pixels.argb(), pixels.lit(), pixels.readiness(), pixels.tiling(), null);
+        return read(finish, pixels.argb(), pixels.lit(), pixels.readiness(), pixels.tiling(), pixels.see(),
+                pixels.under(), null);
     }
 
     /** How many painted pixels a lit picture gives a colour other than the paint's. */

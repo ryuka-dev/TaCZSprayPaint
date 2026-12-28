@@ -117,6 +117,26 @@ class LookInboxTest {
                 () -> inbox.look(look("dragon"), Picture.Head.of(picture), Picture.Head.of(other)));
     }
 
+    /** What is under paint that comes off nowhere is never seen: no server packs one. The far model's goes by these. */
+    @Test
+    void aSecondLayerUnderPaintThatComesOffNowhereIsRefused() {
+        LookInbox inbox = new LookInbox();
+        inbox.list(Set.of("custom_dragon"));
+        int[] argb = new int[64 * 64];
+        Arrays.fill(argb, 0xFF806040);
+        int[] under = new int[argb.length];
+        under[3] = 0xFFD0A030;
+        Picture unmarked = Picture.of("ak47_full_12", 64, 64, argb, null, null, null, null, null, under);
+        assertEquals("a second layer goes with marks of where the paint comes off",
+                assertThrows(IllegalArgumentException.class, () -> send(inbox, "dragon", unmarked)).getMessage());
+        byte[] marks = new byte[argb.length];
+        marks[3] = 1;
+        Picture marked = Picture.of("ak47_full_12", 64, 64, argb, marks, null, null, null, null, under);
+        CustomLook dragon = sendBoth(inbox, "dragon", marked, unmarked);
+        assertArrayEquals(under, dragon.picture().pixels().under());
+        assertArrayEquals(under, dragon.far().pixels().under());
+    }
+
     @Test
     void bothPicturesCountAgainstWhatAServerMayHave() {
         LookInbox inbox = new LookInbox();

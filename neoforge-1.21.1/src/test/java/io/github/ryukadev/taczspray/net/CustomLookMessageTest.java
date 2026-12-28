@@ -92,6 +92,36 @@ class CustomLookMessageTest {
         assertEquals(128, back.far().width());
     }
 
+    /** That there is a second layer is said apart from the pictures' data, which does not read without knowing it. */
+    @Test
+    void theSecondLayersOfBothPicturesAreSentWithAPaintedFinish() {
+        int[] argb = new int[256 * 256];
+        java.util.Arrays.fill(argb, 0xFF4060A0);
+        byte[] marks = new byte[argb.length];
+        java.util.Arrays.fill(marks, 0, 500, (byte) 90);
+        int[] under = new int[argb.length];
+        java.util.Arrays.fill(under, 0, 400, 0xFFD0A030);
+        int[] farArgb = new int[128 * 128];
+        java.util.Arrays.fill(farArgb, 0xFF20A090);
+        int[] farUnder = new int[farArgb.length];
+        java.util.Arrays.fill(farUnder, 100, 130, 0xFF30C0D0);
+        for (int which = 1; which < 4; which++) {
+            boolean near = (which & 1) != 0;
+            boolean far = (which & 2) != 0;
+            CustomFinish f = CustomFinish.parse("worn", JsonParser.parseString("""
+                    {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "ak47_full_12"}
+                    """).getAsJsonObject(), 16, tile(16), Picture.of("ak47_full_12", 256, 256, argb, marks, null, null,
+                    null, null, near ? under : null), Picture.of("ak47_full_12", 128, 128, farArgb, null, null, null,
+                    null, null, far ? farUnder : null));
+            CustomLook back = NetworkTestAccess.roundTripPainted(f.look());
+            assertEquals(near, back.picture().under());
+            assertEquals(far, back.far().under());
+            assertArrayEquals(near ? under : null, back.picture().pixels().under());
+            assertArrayEquals(far ? farUnder : null, back.far().pixels().under());
+            assertArrayEquals(marks, back.picture().pixels().readiness());
+        }
+    }
+
     @Test
     void thePaperAPaintingWasPaintedOnIsSentWithIt() {
         int[] argb = new int[256 * 256];

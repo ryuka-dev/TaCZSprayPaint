@@ -53,6 +53,8 @@ public final class Studio {
     private static StudioWork work;
     /** How worn the open painting is shown. */
     private static double wear;
+    /** Whether it is shown with all the paint off that wear may take off; it is shown with no wear otherwise. */
+    private static boolean peeled;
     /** The finish guns are drawn with for the open painting at that wear; made when first asked for. */
     @Nullable
     private static Finish shown;
@@ -165,18 +167,44 @@ public final class Studio {
         close();
         work = opened.knowing(Studio::isItem).framing(FinishTextures.instance()::framesOf)
                 .sizing(FinishTextures.instance()::frameSizeOf);
-        wear = 0;
         looseOwed = true;
         openingSaid = false;
     }
 
-    /** Shows the open painting as worn as this, 0 to 1. */
+    /** Shows the open painting as worn as this, 0 to 1, and no longer {@link #peel() peeled}. */
     public static Component wear(double to) throws Problem {
         StudioWork open = opened();
         wear = Math.max(0, Math.min(1, to));
+        peeled = false;
         shown = null;
         FinishTextures.instance().forget(CustomLook.PREFIX + open.name());
         return Component.translatable("taczspray.studio.wear", String.format(Locale.ROOT, "%.2f", wear));
+    }
+
+    /**
+     * Shows the open painting with all the paint off that wear may take off, as no gun ever is, for its painter to see
+     * what is under it: through every save, until the wear to show it at is given again. The gun is as new otherwise,
+     * so that the second layer is in the colours it is painted in.
+     */
+    public static Component peel() throws Problem {
+        StudioWork open = opened();
+        StudioWork.Peelable peelable = open.peelable();
+        if (peelable == null) {
+            throw new Problem(Component.translatable("taczspray.studio.bare"));
+        }
+        if (peelable.marked() == 0) {
+            throw new Problem(Component.translatable("taczspray.studio.peel_none"));
+        }
+        peeled = true;
+        wear = 0;
+        shown = null;
+        FinishTextures.instance().forget(CustomLook.PREFIX + open.name());
+        return Component.translatable("taczspray.studio.peel", peelable.marked(), peelable.second());
+    }
+
+    /** Whether that finish is the open painting on its own gun, {@link #peel() peeled}. */
+    static boolean peeled(String finish) {
+        return peeled && look(finish) != null;
     }
 
     /** Closes the open painting: guns are drawn as they are again. The files stay. */
@@ -202,6 +230,8 @@ public final class Studio {
         }
         work = null;
         shown = null;
+        wear = 0;
+        peeled = false;
     }
 
     private static Layouts layouts() throws Problem {
@@ -343,7 +373,9 @@ public final class Studio {
                 looseOwed = true;
             }
             if (seen.status() != null) {
-                mc.gui.setOverlayMessage(told(seen.status()), false);
+                MutableComponent status = told(seen.status()).copy();
+                mc.gui.setOverlayMessage(peeled ? status.append(Component.translatable("taczspray.studio.peeled"))
+                        : status, false);
             }
             say(mc, seen.problems(), ChatFormatting.RED);
             say(mc, seen.remarks(), ChatFormatting.YELLOW);

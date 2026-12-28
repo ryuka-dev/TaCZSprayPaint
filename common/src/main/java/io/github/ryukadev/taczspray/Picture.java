@@ -12,11 +12,12 @@ import java.util.zip.Inflater;
  * painted. It holds none of the gun's own texture, so it can be handed on with a server or a modpack. With the paint
  * goes where a worn gun loses it: the painter marks that, and nowhere else does it come off. And with it, how
  * see-through the gun is drawn at each place, painted or not: glass, or not drawn at all. And, for a finish that has
- * it, how some of the painted places look lit ({@code lit.png}; {@link Reactions}), and which of them take a
- * texture laid over them ({@link Tiling}) and how bright.
+ * it, how some of the painted places look lit ({@code lit.png}; {@link Reactions}), which of them take a
+ * texture laid over them ({@link Tiling}) and how bright, and what shows where the paint comes off
+ * ({@code under.png}, the second layer).
  *
  * <p>Kept packed (deflated), as it travels to clients: a server keeps every finish for as long as it runs, and a
- * picture unpacked is up to 10 MB.
+ * picture unpacked is up to 16 MB.
  *
  * @param layout which laying-out of the gun's texture it was painted for: the name of that gun's whole-gun texel
  *               directory under {@code finishes/} (the default gun pack's models change between TaCZ releases)
@@ -28,8 +29,10 @@ import java.util.zip.Inflater;
  *               laid out ({@link io.github.ryukadev.taczspray.region.LayoutKey.Keys}), the near one for a picture of
  *               the gun and the far one for a picture of its far model. A gun laid out so takes the picture whether
  *               or not the default gun packs' guns of its layout are laid out so; null when it is not known
+ * @param under  whether what is packed ends with a second layer ({@link Pixels#under}); without one it is packed as
+ *               it was before there were any, byte for byte
  */
-public record Picture(String layout, int width, int height, byte[] packed, @Nullable String paper) {
+public record Picture(String layout, int width, int height, byte[] packed, @Nullable String paper, boolean under) {
     public static final Pattern LAYOUT = Pattern.compile("[a-z0-9_]{1,64}");
     /** A paper: a {@link io.github.ryukadev.taczspray.region.LayoutKey} digest, hex SHA-256. */
     public static final Pattern PAPER = Pattern.compile("[0-9a-f]{64}");
@@ -62,15 +65,24 @@ public record Picture(String layout, int width, int height, byte[] packed, @Null
      *                  for none, else 1 for the first of them on; null when none does
      * @param shade     with {@code tiling}, how bright the tile is at each pixel that takes one (255 as it is, 0 where
      *                  none is)
+     * @param under     the second layer, what shows on a worn gun once the paint has come off, ARGB for each pixel,
+     *                  alpha 0 where that is the gun as it is; only where there is paint that is not glass and comes
+     *                  off (anywhere it is not glass when {@code readiness} is null: a far model's picture may go by
+     *                  the near one's marks); null when there is none
      */
     public record Pixels(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see, @Nullable int[] lit,
-                         @Nullable byte[] tiling, @Nullable byte[] shade) {
+                         @Nullable byte[] tiling, @Nullable byte[] shade, @Nullable int[] under) {
         public Pixels(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see) {
-            this(argb, readiness, see, null, null, null);
+            this(argb, readiness, see, null, null, null, null);
         }
 
         public Pixels(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see, @Nullable int[] lit) {
-            this(argb, readiness, see, lit, null, null);
+            this(argb, readiness, see, lit, null, null, null);
+        }
+
+        public Pixels(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see, @Nullable int[] lit,
+                      @Nullable byte[] tiling, @Nullable byte[] shade) {
+            this(argb, readiness, see, lit, tiling, shade, null);
         }
 
         /**
@@ -115,7 +127,7 @@ public record Picture(String layout, int width, int height, byte[] packed, @Null
     }
 
     /** A picture still to come, as a client is told of it: what it is of, and how many packed bytes. */
-    public record Head(String layout, int width, int height, int packed, @Nullable String paper) {
+    public record Head(String layout, int width, int height, int packed, @Nullable String paper, boolean under) {
         public Head {
             if (!LAYOUT.matcher(layout).matches() || packed < 1 || packed > MAX_PACKED) {
                 throw new IllegalArgumentException("bad picture of " + packed + " bytes for " + layout);
@@ -125,17 +137,26 @@ public record Picture(String layout, int width, int height, byte[] packed, @Null
         }
 
         public Head(String layout, int width, int height, int packed) {
-            this(layout, width, height, packed, null);
+            this(layout, width, height, packed, null, false);
         }
 
         public static Head of(Picture p) {
-            return new Head(p.layout, p.width, p.height, p.packed.length, p.paper);
+            return new Head(p.layout, p.width, p.height, p.packed.length, p.paper, p.under);
+        }
+
+        /** The picture this is the head of, its bytes in. */
+        public Picture with(byte[] packed) {
+            return new Picture(layout, width, height, packed, paper, under);
         }
     }
 
-    /** A picture of which it is not known what paper it was painted on. */
+    /** A picture with no second layer, of which it is not known what paper it was painted on. */
     public Picture(String layout, int width, int height, byte[] packed) {
-        this(layout, width, height, packed, null);
+        this(layout, width, height, packed, null, false);
+    }
+
+    private Picture(String layout, int width, int height, Packed packed) {
+        this(layout, width, height, packed.bytes(), null, packed.under());
     }
 
     public Picture {
@@ -152,7 +173,7 @@ public record Picture(String layout, int width, int height, byte[] packed, @Null
 
     /** The same picture, said to be painted on {@code paper} (null for not known). */
     public Picture onPaper(@Nullable String paper) {
-        return new Picture(layout, width, height, packed, paper);
+        return new Picture(layout, width, height, packed, paper, under);
     }
 
     private static void checkPaper(@Nullable String paper) {
@@ -234,11 +255,24 @@ public record Picture(String layout, int width, int height, byte[] packed, @Null
     public static Picture of(String layout, int width, int height, int[] argb, @Nullable byte[] readiness,
                              @Nullable byte[] see, @Nullable int[] lit, @Nullable byte[] tiling,
                              @Nullable byte[] shade) {
+        return of(layout, width, height, argb, readiness, see, lit, tiling, shade, null);
+    }
+
+    /**
+     * The same, with what shows where the paint comes off: {@code under} as {@link Pixels#under}, or null. What it
+     * says of a place where nothing is painted, where it is glass or where the paint never comes off is left out: it
+     * could never be seen.
+     *
+     * @throws IllegalArgumentException as above
+     */
+    public static Picture of(String layout, int width, int height, int[] argb, @Nullable byte[] readiness,
+                             @Nullable byte[] see, @Nullable int[] lit, @Nullable byte[] tiling,
+                             @Nullable byte[] shade, @Nullable int[] under) {
         checkSize(width, height);
         if (argb.length != width * height || (readiness != null && readiness.length != argb.length)
                 || (see != null && see.length != argb.length) || (lit != null && lit.length != argb.length)
                 || (tiling != null && tiling.length != argb.length) || (shade != null && shade.length != argb.length)
-                || (tiling == null) != (shade == null)) {
+                || (tiling == null) != (shade == null) || (under != null && under.length != argb.length)) {
             throw new IllegalArgumentException("the picture's pixels do not fill " + width + "x" + height);
         }
         boolean any = false;
@@ -248,7 +282,7 @@ public record Picture(String layout, int width, int height, byte[] packed, @Null
         if (!any) {
             throw new IllegalArgumentException(NOTHING);
         }
-        return new Picture(layout, width, height, pack(argb, readiness, see, lit, tiling, shade));
+        return new Picture(layout, width, height, pack(argb, readiness, see, lit, tiling, shade, under));
     }
 
     private static final String NOTHING = "the picture has no paint on it, and makes nothing see-through";
@@ -346,10 +380,40 @@ public record Picture(String layout, int width, int height, byte[] packed, @Null
     }
 
     /**
+     * A second layer drawn 1, 2 or 4 times as finely as the picture or as coarsely, as large as the picture: each of
+     * its pixels takes the colour at its place, as it takes its mark ({@link #readiness}).
+     *
+     * @param what  the layer's name for whoever made it, its file's
+     * @param drawn ARGB row by row, {@code drawnWidth} wide
+     * @throws IllegalArgumentException when it is not the picture's shape at one of those sizes
+     */
+    public static int[] under(String what, int[] drawn, int drawnWidth, int width, int height) {
+        int drawnHeight = drawnWidth < 1 ? 0 : drawn.length / drawnWidth;
+        checkMarks(what, drawnWidth, drawnHeight, width, height);
+        if (drawn.length != drawnWidth * drawnHeight) {
+            throw new IllegalArgumentException(what + "'s pixels do not fill " + drawnWidth + "x" + drawnHeight);
+        }
+        int[] out = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            int from = (int) ((y + 0.5) * drawnHeight / height) * drawnWidth;
+            for (int x = 0; x < width; x++) {
+                out[y * width + x] = drawn[from + (int) ((x + 0.5) * drawnWidth / width)];
+            }
+        }
+        return out;
+    }
+
+    /**
      * Bytes a pixel, unpacked: four of colour, one of wear, one of how see-through, four of the colour lit, one of
      * which tile it takes and one of how bright that is.
      */
     private static final int PLANES = 12;
+    /** Bytes a pixel after those, in a picture that has a second layer: its colour. */
+    private static final int UNDER = 4;
+
+    /** @param under whether the bytes end with a second layer */
+    record Packed(byte[] bytes, boolean under) {
+    }
 
     /** The pixels four bytes each (alpha, red, green, blue), bare ones all zero, deflated. */
     static byte[] pack(int[] argb) {
@@ -388,10 +452,24 @@ public record Picture(String layout, int width, int height, byte[] packed, @Null
      */
     static byte[] pack(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see, @Nullable int[] lit,
                        @Nullable byte[] tiling, @Nullable byte[] shade) {
+        return pack(argb, readiness, see, lit, tiling, shade, null).bytes();
+    }
+
+    /**
+     * The same, then four bytes each of what shows where the paint has come off ({@link Pixels#under}; all zero where
+     * it is the gun as it is, and where it could not be seen: no paint there, glass, or paint that never comes off).
+     * Without a pixel of it that can be seen there are no such bytes.
+     */
+    static Packed pack(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see, @Nullable int[] lit,
+                       @Nullable byte[] tiling, @Nullable byte[] shade, @Nullable int[] under) {
         if ((tiling == null) != (shade == null)) {
             throw new IllegalArgumentException("which tile each pixel takes goes with how bright it is");
         }
-        byte[] raw = new byte[argb.length * PLANES];
+        boolean second = false;
+        for (int i = 0; under != null && i < argb.length && !second; i++) {
+            second = underSeen(argb, readiness, see, under, i);
+        }
+        byte[] raw = new byte[argb.length * (second ? PLANES + UNDER : PLANES)];
         for (int i = 0; i < argb.length; i++) {
             int s = see == null ? SOLID : see(see[i] & 0xFF);
             int c = argb[i] >>> 24 == 0 || s == GONE ? 0 : argb[i];
@@ -410,8 +488,21 @@ public record Picture(String layout, int width, int height, byte[] packed, @Null
             boolean tiled = c != 0 && tiling != null && tiling[i] != 0 && shade[i] != 0;
             raw[argb.length * 10 + i] = tiled ? tiling[i] : 0;
             raw[argb.length * 11 + i] = tiled ? shade[i] : 0;
+            if (second && underSeen(argb, readiness, see, under, i)) {
+                int u = argb.length * PLANES + i * 4;
+                raw[u] = (byte) (under[i] >>> 24);
+                raw[u + 1] = (byte) (under[i] >>> 16);
+                raw[u + 2] = (byte) (under[i] >>> 8);
+                raw[u + 3] = (byte) under[i];
+            }
         }
-        return deflate(raw);
+        return new Packed(deflate(raw), second);
+    }
+
+    /** Whether a pixel's second layer is there and can come to show: under paint that is not glass and comes off. */
+    static boolean underSeen(int[] argb, @Nullable byte[] readiness, @Nullable byte[] see, int[] under, int i) {
+        return under[i] >>> 24 != 0 && argb[i] >>> 24 != 0 && (see == null || see[i] == SOLID)
+                && (readiness == null || readiness[i] != 0);
     }
 
     /** Bytes deflated, as a picture's are and a tile's frames are. */
@@ -446,11 +537,13 @@ public record Picture(String layout, int width, int height, byte[] packed, @Null
      *
      * @throws IllegalArgumentException as {@link #argb()}; also when it says what a picture this mod packed never
      *                                  says (wear without paint, paint where the gun is not drawn, glass thinner
-     *                                  than is drawn, a lit colour or a tile without paint)
+     *                                  than is drawn, a lit colour or a tile without paint, a second layer where
+     *                                  it could not be seen or none where it is said to have one)
      */
     public Pixels pixels() {
         int count = width * height;
-        byte[] raw = inflate(packed, count * PLANES, "the picture's data", width + "x" + height + " pixels");
+        byte[] raw = inflate(packed, count * (under ? PLANES + UNDER : PLANES), "the picture's data",
+                width + "x" + height + " pixels");
         int[] argb = new int[width * height];
         boolean any = false;
         for (int i = 0; i < argb.length; i++) {
@@ -525,7 +618,35 @@ public record Picture(String layout, int width, int height, byte[] packed, @Null
             tiling[i] = (byte) which;
             shade[i] = bright;
         }
-        return new Pixels(argb, readiness, see, lit, tiling, shade);
+        return new Pixels(argb, readiness, see, lit, tiling, shade, under ? second(raw, argb, readiness, see) : null);
+    }
+
+    /** The second layer out of the bytes of a picture that has one, checked against the rest of it. */
+    private static int[] second(byte[] raw, int[] argb, @Nullable byte[] readiness, @Nullable byte[] see) {
+        int[] out = new int[argb.length];
+        boolean any = false;
+        for (int i = 0; i < out.length; i++) {
+            int at = out.length * PLANES + i * 4;
+            int a = raw[at] & 0xFF;
+            if (a == 0) {
+                if (raw[at + 1] != 0 || raw[at + 2] != 0 || raw[at + 3] != 0) {
+                    throw new IllegalArgumentException("the picture's data has a second layer's colour that is not "
+                            + "there");
+                }
+                continue;
+            }
+            out[i] = a << 24 | (raw[at + 1] & 0xFF) << 16 | (raw[at + 2] & 0xFF) << 8 | (raw[at + 3] & 0xFF);
+            if (!underSeen(argb, readiness, see, out, i)) {
+                throw new IllegalArgumentException("the picture's data has a second layer where "
+                        + (argb[i] == 0 ? "there is no paint" : see != null && see[i] != SOLID ? "the paint is glass"
+                        : "the paint never comes off"));
+            }
+            any = true;
+        }
+        if (!any) {
+            throw new IllegalArgumentException("the picture's data says it has a second layer and has none");
+        }
+        return out;
     }
 
     /**

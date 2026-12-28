@@ -30,6 +30,8 @@ tasks.named('test', Test).configure {
         // against the default gun packs, which are not in the repository: parityTest
         excludeTags 'parity', 'corpus', 'census'
     }
+    // one process goes through them in about 13 minutes; no test writes where another reads (each its own @TempDir)
+    maxParallelForks = Math.max(1, Math.min(4, Runtime.runtime.availableProcessors().intdiv(2)))
     // LangTest looks for the texts the loaders' code asks for
     ['forge-1.20.1', 'neoforge-1.21.1'].each {
         inputs.dir(rootProject.file("$it/src/main/java")).withPathSensitivity(PathSensitivity.RELATIVE)

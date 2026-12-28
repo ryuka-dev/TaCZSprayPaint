@@ -11,7 +11,7 @@
 | 是什么 | 一张可以平铺的小图，像内置图案一样铺满枪身 | 像画皮肤一样，直接画在某一把枪上 |
 | 用在哪些枪上 | 任意多把 | 只有画的那一把 |
 | 要用的软件 | 任意画图软件 | [Blockbench](https://www.blockbench.net/) 桌面版（免费） |
-| 能做到什么 | 颜色、图案、动态效果、半透明的漆面 | 每个部位画什么都由自己决定；还可以指定哪里掉漆、把部件做成玻璃或藏起来、在枪里放物品、做会亮的灯、在部件上铺贴图（例如流动的熔岩） |
+| 能做到什么 | 颜色、图案、动态效果、半透明的漆面 | 每个部位画什么都由自己决定；还可以指定哪里掉漆、掉漆后露出什么、把部件做成玻璃或藏起来、在枪里放物品、做会亮的灯、在部件上铺贴图（例如流动的熔岩） |
 | 从哪里读起 | [第一部分](#第一部分图案外观) | [第二部分](#第二部分手绘外观) |
 
 ## 开始之前
@@ -109,7 +109,7 @@
 | `projection` | `"box"` | 图案怎么铺。`"side"` 从枪的侧面整张投上去，条纹、波浪的方向在整把枪上一致；`"box"` 每个面各铺各的。不论哪一种，每把喷出来的枪图案的位置都不一样，方向也是四个直角方向里的一个：同一个外观的两把枪不会一模一样，条纹朝哪边也没法指定 |
 | `pixel` | `0.25` | 图案的一个像素在枪上有多大，0.05 到 2。数字越大图案越粗。单位是模型单位，16 个模型单位是一个方块。写 0.25 时，边长 32 像素的图每 8 个模型单位重复一次，而 AK 大约长 43 |
 | `anim` | 无 | 动态效果，最多 8 个，见下表。只有持枪的人自己看得到，原因见[别的玩家看到什么](#别的玩家看到什么) |
-| `material` | 普通漆面 | 光影包下的材质：`smoothness` 是光滑度（0 到 1），`metal` 是不是金属。只在支持 LabPBR 的光影包下有区别 |
+| `material` | 普通漆面 | 光影包下的材质：`smoothness` 是光滑度（0 到 1），`metal` 是不是金属，写 `true` 或 `false`。光影包默认都不读，要玩家自己打开，见[光影包下的材质](#光影包下的材质) |
 | `plain_cans` | `true` | 写 `false` 时，没有指定系列或外观的喷漆罐和喷漆箱不会喷出它，只能从系列、指定外观的喷漆罐或指令得到。例外见[配置说明](server-owners.zh_cn.md#设置settingstoml)里的 `[plain_can] series` |
 | `glass` | `0` | 漆面有多透，0.05（只透一点）到 0.85（很透）；0 是不透。谁能看到见[别的玩家看到什么](#别的玩家看到什么) |
 | `on_inspect` | 无 | 检视这把枪时的动画，图案外观可以用其中的 `glow` 和 `sweep`，见[检视时的动画](#第八步检视时的动画) |
@@ -137,6 +137,19 @@
 ```
 
 外观在揭晓界面里用的小图可以自己指定：在它的文件夹里、`pattern.png` 旁边放一张 `icon.png` 或 `icon.gif`，要求见[预览图](#预览图)。
+
+#### 光影包下的材质
+
+`material` 写进枪的高光贴图，格式是 LabPBR。光影包读高光贴图时才看得出区别，而试过的几个光影包默认都不读，要玩家自己在光影包的设置里打开：
+
+| 光影包 | 设置 |
+|---|---|
+| BSL（10.1.9） | **Material** → **Advanced Materials** 打开；**Material Format** 保持 labPBR 1.3 |
+| Complementary Reimagined（r5.10） | **RP Support** 选 labPBR。它会取代光影包自带的材质，方块的样子也会变 |
+| Photon（1.4） | **材质** → **高光贴图** 打开 |
+| MakeUp Ultra Fast（9.6b） | 没有这个设置，它不读高光贴图 |
+
+[远处模型](#别的玩家看到什么)没有高光贴图，看不到 `material` 的效果。别的玩家手里的枪通常就是远处模型。
 
 ## 第二部分：手绘外观
 
@@ -243,15 +256,16 @@
 | 枪的模型 | 工作文件夹 `models/gun.geo.json` | 在 Blockbench 里打开的就是它。旁边的 `models/far.geo.json` 是远处模型 |
 | 画的内容 | 工作文件夹 `textures/entity/gun.png` | 外观文件夹里对应的是 `paint.png` |
 | 掉漆的位置 | 工作文件夹 `textures/entity/wear.png` | 见[第四步](#第四步哪里掉漆) |
+| 掉漆后露出什么 | 工作文件夹 `textures/entity/under.png` | 见[漆下面的第二层](#漆下面的第二层) |
 | 玻璃和隐藏 | 工作文件夹 `textures/entity/glass.png` | 见[第六步](#第六步玻璃和隐藏部件) |
-| 远处模型 | 工作文件夹 `textures/entity/far.png`、`far_wear.png` | 见[别的玩家看到什么](#别的玩家看到什么) |
+| 远处模型 | 工作文件夹 `textures/entity/far.png`、`far_wear.png`、`far_under.png` | 见[别的玩家看到什么](#别的玩家看到什么) |
 | `finish.json` | 外观文件夹 | mod 只在第一次写出，之后不会改它 |
 | `lit.png` | 外观文件夹 | 自己放进去，mod 不会动它，见[第七步](#第七步会亮的部位) |
 | `icon.png` 或 `icon.gif` | 外观文件夹 | 自己放进去，mod 不会动它，见[预览图](#预览图) |
 | `tiles` 里写到的图（`lava.png` 之类） | 外观文件夹 | 自己放进去，mod 不会动它们，见[第九步](#第九步铺在部件上的贴图) |
 | 另加的形状 | 工作文件夹，`models/gun.geo.json` 里名字是 `shape_...` 的组 | mod 把它们写进外观文件夹里的 `shapes.geo.json`，见[第十步](#第十步另加的形状) |
 
-外观文件夹里的 `paint.png`、`wear.png`、`glass.png`、`far.png`、`far_wear.png` 每次都按工作文件夹重写，工作文件夹里没有对应内容时会被删除，所以**不要直接改外观文件夹里的这五张图**。工作文件夹里的 `original.png`、`far_original.png`、`studio.json` 不要改。
+外观文件夹里的 `paint.png`、`wear.png`、`under.png`、`glass.png`、`far.png`、`far_wear.png`、`far_under.png` 每次都按工作文件夹重写，工作文件夹里没有对应内容时会被删除，所以**不要直接改外观文件夹里的这七张图**。工作文件夹里的 `original.png`、`far_original.png`、`studio.json`、`written.json` 不要改。
 
 ### 第四步：哪里掉漆
 
@@ -281,11 +295,35 @@
 
 ![磨损 0.6：没做标记和做了标记](media/guide/wear-marks.png)
 
-- 掉漆的地方露出枪原来的样子。在标记过的范围里，棱角和外露的部位先掉，凹处后掉，每把枪的划痕各不相同。
+- 掉漆的地方露出枪原来的样子，除非另外画了[第二层](#漆下面的第二层)。在标记过的范围里，棱角和外露的部位先掉，凹处后掉，每把枪的划痕各不相同。
 - 常见的做法是：主图案一直完整，周围的底色照常磨损。先用油漆桶把整个部件填成中灰，再把主图案的位置涂黑。主图案在 `wear.png` 上看不到，照着枪的形状找位置，在游戏里用 `/taczpaint wear 0.6` 看，没盖住的地方再补。只有几个像素的小记号，光照枪的形状是找不准的。两个办法：涂一块比记号大一圈的黑，它周围那一点漆也跟着不掉；或者用能显示光标坐标的图像软件（Paint.NET、GIMP 之类）打开 `textures/entity/` 里的 `gun.png` 和 `wear.png`，两张图一样大时，同一个像素在两张图上的坐标相同。在 Blockbench 之外改过的图，要重新拖进 Blockbench 一次，不然它下次保存会把自己手里的旧图写回去。
 - 标记要用白、灰、黑，不要用彩色。想去掉标记，擦掉或涂黑。
 - 标记只在画了内容的位置起作用。
 - 一处都不标时，旧枪仍然会变暗、变脏。想让外观保持干净，在 `finish.json` 里用 `"wear": [0, 0.4]` 限制磨损。
+
+#### 漆下面的第二层
+
+掉漆的地方可以不露枪，改为露出另外画的一层，例如另一种颜色的漆，或者绿锈下面发亮的铜。这一层画在单独的一张图上，也就是工作文件夹里的 `textures/entity/under.png`。
+
+1. 先照上面的做法在 `wear.png` 上标出哪里掉漆。第二层只在那些位置露出来。
+2. 把 `under.png` 拖进 Blockbench，选**导入纹理**，在**纹理**面板里点它。它是枪原来的贴图，和还没画过的 `gun.png` 看起来一模一样，动笔之前先看清面板里选中的是哪一张。画的内容和掉漆的标记都不会显示在这张图上。
+3. 画上掉漆后要露出的内容。最省事的是把整个部件填满：露出哪些由磨损决定。没画的位置照旧露出枪原来的样子。
+4. Ctrl+S，在游戏里执行 `/taczpaint peel`。它把所有会磨掉的漆都隐去，第二层一次全部看得到。`/taczpaint wear 0` 恢复，`/taczpaint wear 0.6` 看实际磨损时的样子。
+
+同一把枪，磨损 0.6：左边没有第二层，右边有。掉漆的位置相同：
+
+![磨损 0.6：没有第二层和有第二层](media/guide/second-layer.png)
+
+聊天栏的灰字里会有一段 `Second layer on 5120 pixels, showing on 812 of the 850 marked to wear that are not glass`：第二层画了 5120 个像素；标了掉漆、又不是玻璃的 850 个像素里，812 个会露出第二层，其余 38 个露出枪原来的样子。画了 `far.png` 以后，这一行还会写明远处模型上露出什么：`the gun's second layer carried over`（沿用枪上的第二层）、`a second layer of its own on 96 pixels`（用它自己的，96 个像素）或 `no second layer`（没有第二层）。
+
+- 露出多少由枪的磨损决定，磨损低的枪几乎看不到。标记涂中灰时，磨损 0.3 大约掉 5% 的漆，0.6 大约掉 22%。想让每把枪都露出一些，在 `finish.json` 里给外观定一个最小磨损，例如 `"wear": [0.4, 1]`。
+- 服务器可以关闭磨损显示（`settings.toml` 的 `[wear] show`）。关闭后每把枪都按外观的最小磨损显示，没写 `"wear"` 时就是 0，这时看不到第二层。
+- 颜色要和漆容易区分。露出来的部分几乎都和漆同色时，会出一行黄字，说明磨损后看不出变化。
+- 第二层自己不会再被磨掉，只会和枪的其他部分一起变暗、变脏。
+- 第二层是静止的：`anim`、检视动画、`lit.png`、`tiles` 只改变它上面的漆。开光影时，它和漆一样使用外观的 `material`。
+- 玻璃下面没有第二层。玻璃上掉了漆的位置露出枪原来的实心表面。
+- `under.png` 算在画的 1 MB 里。两样加起来放不下时会出一行红字，显示和保存的画都不带第二层：外观文件夹里的 `under.png` 会先拿掉，等放得下了再写回去。
+- 自己放进外观文件夹的 `under.png`，在打开手绘时会并入工作文件夹。工作文件夹里已经画了第二层时不并入，外观文件夹里的那一张原样留着，不会被覆盖，这时会出一行红字，要留哪一张自行决定。`far_under.png` 也一样。
 
 ### 第五步：枪托和加长弹匣
 
@@ -680,7 +718,7 @@
 - 帧按钟表走，一秒 20 刻。用同一张外观的枪都一起动，和世界里方块上的同一张贴图不一定同步。
 - 光影包下照旧是贴图：枪上的熔岩不发光，也不照亮周围。
 - 先铺贴图，再盖 `lit.png`，最后是动态效果（`anim`，以及检视动画里的 `glow`、`sweep`）。`lit.png` 在贴图上画了别的颜色时，亮着的时候会把贴图盖住。
-- 图的文件名用小写字母、数字和 `_`，后面加 `.png`，例如 `lava.png`。不能用文件夹里已经有用途的名字（`paint.png`、`wear.png`、`glass.png`、`far.png`、`far_wear.png`、`lit.png`、`icon.png`、`pattern.png`）；每一项要有自己的标记图；同一张图不能既当标记图又当帧图。
+- 图的文件名用小写字母、数字和 `_`，后面加 `.png`，例如 `lava.png`。不能用文件夹里已经有用途的名字（`paint.png`、`wear.png`、`under.png`、`glass.png`、`far.png`、`far_wear.png`、`far_under.png`、`lit.png`、`icon.png`、`pattern.png`）；每一项要有自己的标记图；同一张图不能既当标记图又当帧图。
 - 标记图或帧图不存在、读不了时，聊天栏出红字；`/reload` 之后这个外观不会加载。
 - 标记跟着画一起发送，算在画的 1 MB 里；帧图算在所有图合计的 8 MB 里（见[放到服务器上](#放到服务器上)）。
 - 只有手绘外观能用 `tiles`。
@@ -754,7 +792,7 @@ TaCZ 给每把枪准备了两个模型：一个完整的，一个简单的（TaC
 
 | | 自己在第一人称下 | 别的玩家（默认设置） |
 |---|---|---|
-| 画的内容、掉漆 | 看得到 | 看得到（搬到远处模型上） |
+| 画的内容、掉漆、第二层 | 看得到 | 看得到（搬到远处模型上） |
 | 平时的亮度（`"lit"`） | 看得到 | 看得到 |
 | 玻璃 | 看得到 | 显示成实心 |
 | 隐藏的部件 | 隐藏 | 远处模型上有的照常显示。远处模型没有子弹 |
@@ -778,10 +816,11 @@ TaCZ 给每把枪准备了两个模型：一个完整的，一个简单的（TaC
 - 只要在远处模型上画了内容，它就只显示在那里画的内容，不再从枪上搬任何东西：没画到的地方是枪原来的样子。所以**要么整个画完，要么一笔都不画**：枪上画了的部位，这里都要再画一遍。
 - `far.png` 也可以像枪的贴图那样放大，它可以是自己原大小的 2 倍或 4 倍，和枪的贴图多大无关，见[画得更细](#画得更细)。它的一个像素在枪上有多大每把枪不一样，效果以展示框里看到的为准。
 - 它的掉漆位置标在 `textures/entity/far_wear.png` 上，做法和 `wear.png` 相同：拖进这个标签页，选**导入纹理**，点它，涂灰色。没有标记时，按枪上的标记掉漆。
+- 那里露出什么画在 `textures/entity/far_under.png` 上，做法和 [`under.png`](#漆下面的第二层) 相同。`far_wear.png` 没有标记时可以不画：枪上的第二层会跟着枪上的标记一起搬过来。`far_wear.png` 有了标记，就什么都不搬了，没画 `far_under.png` 的话露出远处模型原来的样子，这时会出一行黄字提醒。
 - 外观用了 `lit.png` 时，自己画的远处模型不会跟着变亮，要在 `far.png` 上直接画成平时该有的亮度。
 - 只画远处模型不算外观：枪本身必须画了内容，或者标了玻璃。
 - 没有远处模型的枪，工作文件夹里没有这几个文件。
-- `far.png` 只画在排布和画的时候一样的远处模型上。资源包或枪包改了远处模型的排布，或者别的 TaCZ 版本换了远处模型时，远处模型照没有 `far.png` 的样子从枪上搬画，日志里记一笔。`/taczpaint open` 发现远处模型的排布不一样时，会出一行黄字，工作文件夹里不放远处模型；外观文件夹里的 `far.png`、`far_wear.png` 原样保留。只要工作文件夹里没有远处模型，保存时就不动这两个文件。
+- `far.png` 只画在排布和画的时候一样的远处模型上。资源包或枪包改了远处模型的排布，或者别的 TaCZ 版本换了远处模型时，远处模型照没有 `far.png` 的样子从枪上搬画，日志里记一笔。`/taczpaint open` 发现远处模型的排布不一样时，会出一行黄字，工作文件夹里不放远处模型；外观文件夹里的 `far.png`、`far_wear.png`、`far_under.png` 原样保留。只要工作文件夹里没有远处模型，保存时就不动这三个文件。
 
 ### 画得更细
 
@@ -795,7 +834,7 @@ TaCZ 给每把枪准备了两个模型：一个完整的，一个简单的（TaC
 
 - 最长边不能超过 1024。贴图本身是 512 的枪只能放大到 2 倍，256 的可以到 4 倍，每把枪是多少见[枪的编号](#枪的编号)。
 - 放大不会丢掉已经画的内容，什么时候放大都可以。
-- `wear.png`、`glass.png` 不必跟着放大，它们各自可以是原大小的 1、2 或 4 倍。`lit.png` 必须和画的一样大。这几张图盖的是同一张贴图，所以画放大到 2 倍、`wear.png` 还是原大小时，`wear.png` 上的一个像素对应画上 2×2 的一块。想把掉漆标得和画一样细，把 `wear.png` 也照样放大。
+- `wear.png`、`under.png`、`glass.png` 不必跟着放大，它们各自可以是原大小的 1、2 或 4 倍。`lit.png` 必须和画的一样大。这几张图盖的是同一张贴图，所以画放大到 2 倍、`wear.png` 还是原大小时，`wear.png` 上的一个像素对应画上 2×2 的一块。想把掉漆标得和画一样细，把 `wear.png` 也照样放大。
 - `tiles` 的标记图（见[第九步](#第九步铺在部件上的贴图)）可以不动，只要它仍和画一样大，或者是画的 1/2、1/4。没写 `scale` 的帧图和画的像素一一对应，所以画放大以后它在枪上会变小，想保持原来的大小就写上 `scale`。
 - 放大以后，快捷栏上方提示里的像素数也按放大后的算。
 - 一张图压缩后不能超过 1 MB，否则没法发给玩家，游戏里会提示。在大贴图上大面积用噪点或细腻的渐变容易超，改用更平整的颜色，或者用小一号的贴图。
@@ -847,6 +886,16 @@ TaCZ 给每把枪准备了两个模型：一个完整的，一个简单的（TaC
 | `"..." is not a field this version of the mod reads`（这是警告，外观照常加载） | 字段名拼错了，或者写进了不该在的括号里。有相近的字段时，后面会跟一句 `The closest name is ...` | 改对名字，或照这一行说的把字段挪到该在的地方 |
 | `"v" must be 1`、`no "grade" (1 to 5)` | 缺少必填项 | 补上 `"v": 1` 和 `"grade"` |
 | `no pattern.png (a pattern) and no paint.png (a painted finish)` | 文件夹里没有图 | 图案外观要有 `pattern.png`；手绘外观是 `paint.png`，由 mod 写出 |
+| `"metal" in "material" is true or false, not "gold"` | `metal` 写成了某种金属的名字，或者写成了数字 | 写 `true` 或 `false`，不加引号 |
+| `under.png has no see-through pixels: it is to hold only the second layer ...` | 把枪的整张贴图存成了外观文件夹里的 `under.png` | 在工作文件夹的 `under.png` 上画，见[漆下面的第二层](#漆下面的第二层)；外观文件夹里的那一张由 mod 写 |
+| `under.png: 40 pixels painted, and none of it shows ...`（黄字） | 第二层画在不会掉漆的位置，或者画在玻璃上 | 在 `wear.png` 上把这些位置标成会掉漆 |
+| `under.png: 40 pixels painted, and nothing is painted on gun.png ...`（黄字） | `under.png` 和还没画过的 `gun.png` 看起来一样，画错了图 | 在 `under.png` 上撤销，先画 `gun.png` |
+| `under.png: the one in the finish's folder was put there by hand and could not be taken into the painting ...` | 自己放进外观文件夹的 `under.png` 无法对应到枪的贴图上，原因写在同一行后面 | 把它移出外观文件夹，重新执行 `/taczpaint open`，在工作文件夹里画第二层 |
+| `under.png: the one in the finish's folder was not written from here, and is not the one painted here ...` | 外观文件夹里的 `under.png` 不是从工作文件夹写出来的，而工作文件夹里也画了第二层 | 留工作文件夹里的：把另一张移出外观文件夹，再保存一次。留外观文件夹里的：删掉工作文件夹的 `textures/entity/under.png`，重新执行 `/taczpaint open` |
+| `under.png: 40 of the 42 pixels that show are the paint's own colour ...`（黄字） | 第二层和盖在上面的漆颜色一样 | 换一种和漆容易区分的颜色 |
+| `under.png: the one in the finish's folder is left as it is, and a server reads it ...`（黄字） | 工作文件夹里的 `under.png` 不见了，或者读不出来（原因在另一行红字里），所以外观文件夹里保留上次写出的那一张 | 把工作文件夹里的 `under.png` 改好并保存；或者删掉它，重新执行 `/taczpaint open`，会照外观文件夹里的那一张重新生成 |
+| `far_under.png: 40 pixels painted, and nothing is painted on far.png ...`（黄字） | 远处模型画了第二层，却没有画 `far.png` | 画 `far.png`；或者不画 `far_under.png`，枪上的第二层会随画一起搬过去 |
+| `far_under.png: nothing is painted on it, and far_wear.png marks where ...`（黄字） | 远处模型有自己的掉漆标记，没有第二层，而枪上有第二层 | 画 `far_under.png`，或者去掉 `far_wear.png` 上的标记 |
 | `the folder's name: lower-case letters, digits and _ only, at most 40` | 文件夹名不合要求 | 改名 |
 | `"cover" is for a pattern (pattern.png) ...` | 手绘外观里写了只属于图案外观的字段 | 删掉那一项 |
 | `"lit" needs the picture lit.png, and this finish has none, or none with a pixel on the paint` | 写了 `"lit"` 或在检视动画里用了 `lit`，却没有 `lit.png`，或者 `lit.png` 上没有一个像素落在画过的地方 | 照[第七步](#第七步会亮的部位)做一张 `lit.png`，或删掉 `lit` |

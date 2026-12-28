@@ -187,8 +187,8 @@ class RanksParityTest {
             SkinAlgo.Prepared got = SkinAlgo.prepare(base, side, t, 0.3, 16, 0.25, 77, 0.6, 3, 9, false, work);
             same(want, got, "pattern " + count);
             want = SkinAlgo.preparePicture(base, t, 0.3, picture, side, readiness, null, null, null, 77, 0.6, 9);
-            got = SkinAlgo.preparePicture(base, t, 0.3, picture, side, readiness, null, null, null, 77, 0.6, 9,
-                    work);
+            got = SkinAlgo.preparePicture(base, t, 0.3, picture, side, readiness, null, null, null, null, 77, 0.6, 9,
+                    false, work);
             same(want, got, "picture " + count);
         }
     }

@@ -66,9 +66,11 @@ final class Composer {
      *              low-detail model, which is solid anyway
      * @param maps  whether its specular map is made with it ({@link FinishTexture#specular}): a shader pack is on that
      *              may ask for it, and asks only once, as the texture is first drawn
+     * @param peeled whether all the paint that wear may take off is off: the painting open in the studio, for its
+     *               painter to see what is under it. Of a picture only
      */
     record Key(String finish, String look, ResourceLocation original, boolean lod, long wear, int pattern,
-               int wearNo, boolean solid, boolean maps) {
+               int wearNo, boolean solid, boolean maps, boolean peeled) {
     }
 
     /** Where a finish is read from. */
@@ -618,9 +620,8 @@ final class Composer {
      * @param farOf the picture painted for the low-detail model, where it lands here; null for none
      * @throws IllegalArgumentException when the picture does not fit the gun's texture
      */
-    private static Composed painted(Job job, @Nullable Picture farOf, ComposeCaches caches, Laps laps,
-                                    SkinTexels texels, int[] base, int width, int height,
-                                    @Nullable int[][] ownMap) {
+    static Composed painted(Job job, @Nullable Picture farOf, ComposeCaches caches, Laps laps,
+                            SkinTexels texels, int[] base, int width, int height, @Nullable int[][] ownMap) {
         Key key = job.key();
         Description d = job.description();
         Picture of = d.picture();
@@ -629,6 +630,9 @@ final class Composer {
         SkinTexels.Samples samples;
         int[] picture;
         byte[] readiness;
+        // what shows where the paint is off: always of the picture that says where it comes off, unless the far
+        // picture has one of its own
+        int[] under;
         int pictureWidth;
         // how far the paint is lit when nothing plays: so it is drawn wherever the gun is, and by whomever held
         double rest = d.reactions().lit();
@@ -645,6 +649,7 @@ final class Composer {
             samples = texels.expand(n);
             picture = painted.near.argb();
             readiness = painted.near.readiness();
+            under = painted.near.under();
             pictureWidth = of.width();
             lit = painted.near.lit();
             if (painted.near.tiling() != null) {
@@ -654,7 +659,7 @@ final class Composer {
             }
         } else if (farOf != null) {
             // painted for the low-detail model: nothing is carried over but, when it has no marks of its own, where
-            // the paint comes off, so that a gun worn in the hand is worn at a distance too
+            // the paint comes off, so that a gun worn in the hand is worn at a distance too, and then what shows there
             int times = Picture.times(farOf.width(), farOf.height(), width, height);
             n = Math.max(texels.scale, times);
             samples = texels.expand(n);
@@ -662,9 +667,14 @@ final class Composer {
             picture = farOwn.argb();
             pictureWidth = farOf.width();
             readiness = farOwn.readiness();
+            under = farOwn.under();
             if (readiness == null && painted.near.readiness() != null) {
-                readiness = SkinAlgo.coarser(carried(caches, painted, job, laps, of, samples, n, height, texels)
-                        .readiness(), width * n, n / times);
+                SkinAlgo.Carried carried = carried(caches, painted, job, laps, of, samples, n, height, texels);
+                SkinAlgo.Worn worn = SkinAlgo.coarser(carried.readiness(), carried.under(), width * n, n / times);
+                readiness = worn.readiness();
+                if (under == null) {
+                    under = worn.under();
+                }
             }
         } else {
             n = texels.scale;
@@ -673,12 +683,13 @@ final class Composer {
             SkinAlgo.Carried carried = carried(caches, painted, job, laps, of, samples, n, height, texels);
             picture = carried.argb();
             readiness = carried.readiness();
+            under = carried.under();
             pictureWidth = width * n;
         }
         // worn as a pattern on this gun is, however finely the picture is drawn
         SkinAlgo.Prepared prepared = SkinAlgo.preparePicture(base, samples, texels.texelSize / texels.scale, picture,
-                pictureWidth, readiness, lit, tiling, tilingShade, d.head().source().seed(), job.wear(),
-                key.wearNo(), caches.work);
+                pictureWidth, readiness, under, lit, tiling, tilingShade, d.head().source().seed(), job.wear(),
+                key.wearNo(), key.peeled(), caches.work);
         laps.lap(Meter.Seg.PREPARE);
         int[] argb = SkinAlgo.drawUp(base, width, height, n);
         laps.lap(Meter.Seg.DRAW_UP);
@@ -766,7 +777,8 @@ final class Composer {
             int fine = Math.max(main.scale, Picture.times(of.width(), of.height(), main.width, main.height));
             try {
                 far = SkinAlgo.farPicture(main.expand(fine), resting(caches, painted, d, of, main.width, main.height),
-                        of.width(), painted.near.readiness(), samples, height * n, texels.texelSize / n, laps::wanted);
+                        of.width(), painted.near.readiness(), painted.near.under(), samples, height * n,
+                        texels.texelSize / n, laps::wanted);
             } catch (SkinAlgo.TooThick e) {
                 // it takes long to find out, and is so however worn: not looked for again for the finish's other wears
                 painted.carry(main, texels, d, n, null, e);
@@ -777,11 +789,14 @@ final class Composer {
         return far;
     }
 
-    /** The texels where the paint shows: painted, not worn through, not hidden under another part. */
+    /**
+     * The texels where the paint shows, its second layer with it (it is of the finish's material as well): painted,
+     * not worn down to the gun, not hidden under another part.
+     */
     private static BitSet paintShowing(SkinAlgo.Prepared p) {
         BitSet out = new BitSet();
         for (int k = 0; k < p.n; k++) {
-            if (!p.hidden[k] && !p.chipped[k]) {
+            if (!p.hidden[k] && (!p.chipped[k] || p.under != null && p.under[k])) {
                 out.set(p.at[k]);
             }
         }
