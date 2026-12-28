@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "重复外观：%s（%s）",
   "taczspray.message.gun_in_off_hand": "需要在副手手持一把枪",
   "taczspray.message.had": "%s已解锁",
+  "taczspray.message.hold": "长按以使用",
   "taczspray.message.no_finishes": "这把枪没有可应用的外观",
   "taczspray.message.no_look": "这把枪没有「%s」这个外观",
   "taczspray.message.no_look_here": "此服务器未提供外观「%s」",

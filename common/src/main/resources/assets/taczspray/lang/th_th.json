@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "ซ้ำ: %s (%s)",
   "taczspray.message.gun_in_off_hand": "ต้องถือปืนไว้ในมือรอง",
   "taczspray.message.had": "%s ปลดล็อกอยู่แล้ว",
+  "taczspray.message.hold": "กดค้างเพื่อใช้งาน",
   "taczspray.message.no_finishes": "ปืนกระบอกนี้ไม่มีลายสีให้ใช้",
   "taczspray.message.no_look": "ปืนกระบอกนี้ไม่มีลายสี “%s”",
   "taczspray.message.no_look_here": "ลายสี “%s” ไม่มีให้ใช้บนเซิร์ฟเวอร์นี้",

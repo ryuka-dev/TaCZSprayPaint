@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Doublon : %s (%s)",
   "taczspray.message.gun_in_off_hand": "Une arme doit être tenue dans la main secondaire",
   "taczspray.message.had": "%s : finition déjà débloquée",
+  "taczspray.message.hold": "Maintenir pour utiliser",
   "taczspray.message.no_finishes": "Il n'y a aucune finition pour cette arme",
   "taczspray.message.no_look": "Cette arme n'a pas de finition « %s »",
   "taczspray.message.no_look_here": "La finition « %s » n'est pas disponible sur ce serveur",

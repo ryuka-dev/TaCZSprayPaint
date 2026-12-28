@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Duplicado: %s (%s)",
   "taczspray.message.gun_in_off_hand": "Es necesario sujetar un arma en la mano secundaria",
   "taczspray.message.had": "%s ya está desbloqueado",
+  "taczspray.message.hold": "Mantener pulsado para usar",
   "taczspray.message.no_finishes": "No hay acabados para esta arma",
   "taczspray.message.no_look": "Esta arma no tiene el acabado «%s»",
   "taczspray.message.no_look_here": "El acabado «%s» no está disponible en este servidor",

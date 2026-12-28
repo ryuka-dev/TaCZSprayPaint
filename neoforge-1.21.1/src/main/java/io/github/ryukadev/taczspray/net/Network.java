@@ -18,7 +18,7 @@ public final class Network {
     // 4: finishes painted by hand (a picture's head in CustomLookMessage, its pixels in PicturePartMessages)
     // 5: tiles and shapes of a painted finish (in CustomLookMessage; the frames of their own after its pictures'
     // parts)
-    // 6: the world's mode and whether wear shows in CatalogMessage
+    // 6: the world's mode and whether wear shows in CatalogMessage; what came of a spray (SprayMessage)
     private static final String PROTOCOL = "6";
 
     private Network() {
@@ -49,6 +49,8 @@ public final class Network {
                 (m, context) -> io.github.ryukadev.taczspray.client.ClientUnlocks.reply(m.bytes()));
         r.playToClient(UnlockBytes.Can.TYPE, UnlockBytes.Can.CODEC,
                 (m, context) -> io.github.ryukadev.taczspray.client.ClientUnlocks.can(m.bytes()));
+        r.playToClient(SprayMessage.TYPE, SprayMessage.CODEC,
+                (m, context) -> io.github.ryukadev.taczspray.client.SprayRing.answered(m.worked()));
         r.playToServer(UnlockBytes.Request.TYPE, UnlockBytes.Request.CODEC, (m, context) -> {
             if (context.player() instanceof ServerPlayer player) {
                 io.github.ryukadev.taczspray.UnlockSync.request(player, m.bytes());

@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "重複外觀：%s（%s）",
   "taczspray.message.gun_in_off_hand": "非慣用手需持有槍枝",
   "taczspray.message.had": "%s已解鎖",
+  "taczspray.message.hold": "按住以使用",
   "taczspray.message.no_finishes": "這把槍沒有可用的外觀",
   "taczspray.message.no_look": "這把槍沒有「%s」這個外觀",
   "taczspray.message.no_look_here": "此伺服器未提供外觀「%s」",

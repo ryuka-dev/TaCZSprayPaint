@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Duplikat: %s (%s)",
   "taczspray.message.gun_in_off_hand": "In der Zweithand muss eine Waffe gehalten werden",
   "taczspray.message.had": "%s ist bereits freigeschaltet",
+  "taczspray.message.hold": "Zum Verwenden gedrückt halten",
   "taczspray.message.no_finishes": "Für diese Waffe gibt es keine Lackierungen",
   "taczspray.message.no_look": "Diese Waffe hat keine Lackierung „%s“",
   "taczspray.message.no_look_here": "Die Lackierung „%s“ ist auf diesem Server nicht verfügbar",

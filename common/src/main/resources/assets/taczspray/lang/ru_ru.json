@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Дубликат: %s (%s)",
   "taczspray.message.gun_in_off_hand": "Необходимо держать оружие во второстепенной руке",
   "taczspray.message.had": "Раскраска уже разблокирована: %s",
+  "taczspray.message.hold": "Удерживать для использования",
   "taczspray.message.no_finishes": "Для этого оружия нет раскрасок",
   "taczspray.message.no_look": "У этого оружия нет раскраски «%s»",
   "taczspray.message.no_look_here": "Раскраска «%s» недоступна на этом сервере",

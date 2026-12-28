@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Duplicato: %s (%s)",
   "taczspray.message.gun_in_off_hand": "È necessario tenere un'arma nella mano secondaria",
   "taczspray.message.had": "%s: finitura già sbloccata",
+  "taczspray.message.hold": "Tenere premuto per usare",
   "taczspray.message.no_finishes": "Non ci sono finiture per quest'arma",
   "taczspray.message.no_look": "Quest'arma non ha la finitura «%s»",
   "taczspray.message.no_look_here": "La finitura «%s» non è disponibile su questo server",
