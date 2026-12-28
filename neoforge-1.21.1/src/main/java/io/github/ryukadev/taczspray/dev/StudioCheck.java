@@ -60,6 +60,8 @@ public final class StudioCheck {
     private int waited;
     private int underTicks;
     private int secondFound;
+    /** How many of the gun's own pixels {@link #blue} takes for the second layer's: a tape, a light. */
+    private int gunsOwn;
     private final Checks checks = new Checks(TaczSpray.LOG::info);
 
     private StudioCheck() {
@@ -137,7 +139,9 @@ public final class StudioCheck {
     private void under(Minecraft mc, int at) {
         switch (at) {
             case 0 -> {
-                checks.check("no second layer yet", second(mc) == 0, second(mc));
+                gunsOwn = blue(mc);
+                checks.check("the painting is drawn, and next to nothing on the gun is blue",
+                        gunsOwn >= 0 && gunsOwn < 1000, gunsOwn);
                 save(StudioFiles.WEAR, 1, (x, y, own) -> (y / 4) % 2 == 0 ? 0xFFFFFFFF : own);
                 save(StudioFiles.UNDER, 1, (x, y, own) -> UNDER);
             }
@@ -153,7 +157,7 @@ public final class StudioCheck {
                 secondFound = second(mc);
                 checks.check("peeled, it shows", secondFound > 1000, secondFound);
                 int clean = painted(mc, UNDER);
-                checks.check("and as it is painted, not dirtied", clean == secondFound, clean + " of " + secondFound);
+                checks.check("and as it is painted, not dirtied", clean > 0 && clean == secondFound, clean + " of " + secondFound);
                 shot(mc, "4c-peeled");
                 say(() -> Studio.wear(0.4));
             }
@@ -208,8 +212,14 @@ public final class StudioCheck {
         return n;
     }
 
-    /** How many of its pixels are the second layer's; -1 while there is none. */
-    private static int second(Minecraft mc) {
+    /** How many of its pixels are the second layer's; below 0 while there is no texture. */
+    private int second(Minecraft mc) {
+        int blue = blue(mc);
+        return blue < 0 ? blue : blue - gunsOwn;
+    }
+
+    /** How many of its pixels are blue, as {@link #UNDER} is; -1 while there is none. */
+    private static int blue(Minecraft mc) {
         int[] drawn = drawn(mc);
         if (drawn == null) {
             return -1;
