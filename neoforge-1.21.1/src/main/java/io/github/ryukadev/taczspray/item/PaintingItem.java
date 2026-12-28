@@ -101,7 +101,7 @@ public abstract class PaintingItem extends Item {
                 server.displayClientMessage(no, true);
                 if (told) {
                     // the client may have found nothing against it and begun
-                    Network.sendTo(server, new SprayMessage(false));
+                    Network.sendTo(server, new SprayMessage(false, server.getInventory().selected));
                 }
             }
             return InteractionResultHolder.fail(self);
@@ -170,7 +170,7 @@ public abstract class PaintingItem extends Item {
                 stack.shrink(used);
             }
             // after whatever shows what came of it
-            Network.sendTo(player, new SprayMessage(used > 0));
+            Network.sendTo(player, new SprayMessage(used > 0, player.getInventory().selected));
         }
         return stack;
     }

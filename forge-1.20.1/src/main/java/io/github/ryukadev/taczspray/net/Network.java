@@ -152,7 +152,7 @@ public final class Network {
     @SuppressWarnings("removal")
     private static void onSpray(SprayMessage message, Supplier<NetworkEvent.Context> context) {
         context.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                () -> () -> io.github.ryukadev.taczspray.client.SprayRing.answered(message.worked())));
+                () -> () -> io.github.ryukadev.taczspray.client.SprayRing.answered(message.worked(), message.slot())));
         context.get().setPacketHandled(true);
     }
 

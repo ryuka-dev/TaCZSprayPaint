@@ -15,12 +15,16 @@ package io.github.ryukadev.taczspray.client;
 public final class UseRing {
     /** Steps once round. */
     public static final int CELLS = 60;
-    /** The picture ({@code textures/gui/spray_ring.png}, drawn by {@code tools/ring.py}): cells this many pixels wide and
-     * high, this many to a row; those of the ring let go early after the others. */
+    /**
+     * The picture ({@code textures/gui/spray_ring.png}, drawn by {@code tools/ring.py}): cells this many pixels wide and
+     * high, this many to a row. What makes the part not lit clear, laid over the ring, is after the ring's own.
+     */
     public static final int SIDE = 23;
     public static final int ACROSS = 11;
     /** What is lit as soon as use is pressed: enough to be seen by who only taps. */
     static final int FIRST = CELLS / 12;
+    /** As far as it goes by itself. The rest is the server's to close, which counts its own ticks: a gap to be seen. */
+    static final int OPEN = CELLS - 4;
     /** Letting go early again this soon says so again, to those who know. */
     static final int SOON = 300;
     static final int WAIT = 20;
@@ -117,7 +121,7 @@ public final class UseRing {
         }
         if (left <= 0) {
             // the server may have seen it through, or not: it says
-            wait(start + length, CELLS - 1);
+            wait(start + length, OPEN);
             return;
         }
         early(now);
@@ -145,18 +149,27 @@ public final class UseRing {
     }
 
     /**
-     * The use is over, however it ended; the last to be told of it.
+     * The use is over, however it ended; the last to be told of it. From afar the end of a tap reaches the client while
+     * use is pressed again already, and ends that one too, with nothing else told of it.
      *
-     * @param held whether use is still held on the same thing. From afar the end of a tap reaches the client while it is
-     *             already pressed again, and ends that use too: the ring stands still until the game begins it again
+     * @param there whether what was used is still in hand and in view
+     * @param held  whether use is still held: the ring stands still until the game begins it again
      */
-    public void stopped(double now, boolean held) {
+    public void stopped(double now, boolean there, boolean held) {
         if (state == State.HOLDING) {
             now = Math.max(now, seen);
-            carry(now);
-            reached = Math.min(CELLS - 1, along(now));
-            since = now;
-            state = held ? State.BROKEN : State.NONE;
+            if (!there) {
+                state = State.NONE;
+            } else if (now - start >= length) {
+                wait(start + length, OPEN);
+            } else if (held) {
+                carry(now);
+                reached = along(now);
+                since = now;
+                state = State.BROKEN;
+            } else {
+                early(now);
+            }
         }
         spent = false;
     }
@@ -173,7 +186,10 @@ public final class UseRing {
 
     /** Let go of before the game began it again. */
     public void letGo(double now) {
-        if (state == State.BROKEN) {
+        if (state == State.BROKEN && now - since >= BROKEN_KEEP) {
+            // nobody looked meanwhile
+            state = State.NONE;
+        } else if (state == State.BROKEN) {
             now = Math.max(now, since);
             double at = reached;
             early(now);
@@ -181,13 +197,17 @@ public final class UseRing {
         }
     }
 
-    /** The server says what came of it. A use it turned down is not shown again before it is over. */
-    public void answered(double now, boolean worked) {
+    /**
+     * The server says what came of it. A use it turned down is not shown again before it is over.
+     *
+     * @param same whether it says so of what is used now; from afar it may be of what was in hand before
+     */
+    public void answered(double now, boolean worked, boolean same) {
         if (worked) {
             knows = true;
             lastEarly = Double.NEGATIVE_INFINITY;
         }
-        if (state == State.NONE) {
+        if (state == State.NONE || !same) {
             return;
         }
         if (!worked) {
@@ -217,6 +237,11 @@ public final class UseRing {
         return state == State.WAITING || state == State.DONE;
     }
 
+    /** Whether what came of a use that is over may still be told: another begun now could be one too many. */
+    public boolean awaits(double now) {
+        return state == State.WAITING && now - since < WAIT + WAIT_OUT;
+    }
+
     /** What is to be drawn now; false for nothing. */
     public boolean look(double now) {
         seen = now;
@@ -229,8 +254,7 @@ public final class UseRing {
                 return false;
             }
             case HOLDING -> {
-                // the last step is the server's to give
-                cell = (int) Math.min(CELLS - 1, Math.round(along(now)));
+                cell = (int) Math.round(along(now));
                 alpha = out(now - start - length - WAIT, WAIT_OUT);
                 word = carried * out(now - start - AGAIN, AGAIN);
                 strong = word;
@@ -288,7 +312,7 @@ public final class UseRing {
         return word;
     }
 
-    /** Where in the picture the ring with so many steps lit is; let go early, never all of them. */
+    /** Where in the picture the ring with so many steps lit is, or what makes the rest of it clear. */
     public static int across(int cell, boolean strong) {
         return index(cell, strong) % ACROSS * SIDE;
     }
@@ -306,7 +330,7 @@ public final class UseRing {
     }
 
     private double along(double now) {
-        return FIRST + (CELLS - FIRST) * ramp((now - start) / length);
+        return FIRST + (OPEN - FIRST) * ramp((now - start) / length);
     }
 
     private static float out(double t, double over) {

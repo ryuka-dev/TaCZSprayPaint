@@ -50,7 +50,7 @@ public final class Network {
         r.playToClient(UnlockBytes.Can.TYPE, UnlockBytes.Can.CODEC,
                 (m, context) -> io.github.ryukadev.taczspray.client.ClientUnlocks.can(m.bytes()));
         r.playToClient(SprayMessage.TYPE, SprayMessage.CODEC,
-                (m, context) -> io.github.ryukadev.taczspray.client.SprayRing.answered(m.worked()));
+                (m, context) -> io.github.ryukadev.taczspray.client.SprayRing.answered(m.worked(), m.slot()));
         r.playToServer(UnlockBytes.Request.TYPE, UnlockBytes.Request.CODEC, (m, context) -> {
             if (context.player() instanceof ServerPlayer player) {
                 io.github.ryukadev.taczspray.UnlockSync.request(player, m.bytes());

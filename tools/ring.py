@@ -4,9 +4,10 @@
     python tools/ring.py
 
 Writes common/src/main/resources/assets/taczspray/textures/gui/spray_ring.png: 11 by 11 cells of 23 by 23 pixels, row by
-row. The first 61 are the ring with 0 to 60 of its 60 steps lit, clockwise from the top, the rest of it faint; the
-other 60 are the ring let go of too early, with 0 to 59 lit and the rest of it clear. The size of the cells and their
-order are UseRing's and SprayRing's.
+row. The first 61 are the ring with 0 to 60 of its 60 steps lit, clockwise from the top, the rest of it faint. The other
+60, for 0 to 59 lit, are laid over those once use is let go of too early: what the rest lacks to be clear, and nothing
+where it is lit, so that however much of it is laid over, nothing in between is darker than either. The size of the cells
+and their order are UseRing's and SprayRing's.
 """
 from math import atan2, hypot, pi
 from pathlib import Path
@@ -21,7 +22,13 @@ FAINT = (160, 160, 160, 140), (0, 0, 0, 72)
 CLEAR = (160, 160, 160, 215), (0, 0, 0, 115)
 
 
-def cell(lit, rest):
+def more(faint, clear):
+    """What over the one gives the other, which has the same colour."""
+    assert faint[:3] == clear[:3]
+    return (*clear[:3], round(255 * (1 - (255 - clear[3]) / (255 - faint[3]))))
+
+
+def cell(lit, rest, over=False):
     img = Image.new("RGBA", (SIDE, SIDE), (0, 0, 0, 0))
     c = SIDE // 2
     for y in range(SIDE):
@@ -30,13 +37,16 @@ def cell(lit, rest):
             if not -1.5 <= off < 1.5:
                 continue
             on = atan2(x - c, c - y) / (2 * pi) % 1 < lit / STEPS
+            if on and over:
+                continue
             line, edge = (LIT, LIT_EDGE) if on else rest
             img.putpixel((x, y), line if -0.5 <= off < 0.5 else edge)
     return img
 
 
 def main():
-    cells = [cell(k, FAINT) for k in range(STEPS + 1)] + [cell(k, CLEAR) for k in range(STEPS)]
+    cells = [cell(k, FAINT) for k in range(STEPS + 1)] + [
+        cell(k, tuple(map(more, FAINT, CLEAR)), over=True) for k in range(STEPS)]
     sheet = Image.new("RGBA", (SIDE * ACROSS, SIDE * ACROSS), (0, 0, 0, 0))
     for i, img in enumerate(cells):
         sheet.paste(img, (i % ACROSS * SIDE, i // ACROSS * SIDE))

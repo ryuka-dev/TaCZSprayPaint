@@ -27,7 +27,8 @@ import java.lang.ref.WeakReference;
  * costs one look at whether there is.
  *
  * <p>And once a use has run its time, use has to be let go of before the next begins: held on, the game would begin it
- * again at once, and what the server says of that would cover what it said of the one that worked.
+ * again at once, and what the server says of that would cover what it said of the one that worked. Nor does one begin
+ * while it is not known what came of the last: from afar it would be one too many.
  *
  * <p>Render thread only; the item calls it on the client only, so a dedicated server never loads it.
  */
@@ -82,7 +83,8 @@ public final class SprayRing {
     public static void timeUp(LivingEntity who) {
         Minecraft mc = Minecraft.getInstance();
         if (who == mc.player) {
-            locked = true;
+            // a screen may have let go of the key for the player; it is looked at once that is closed
+            locked = mc.screen != null || mc.options.keyUse.isDown();
             RING.timeUp(mc.gui.getGuiTicks());
         }
     }
@@ -91,20 +93,24 @@ public final class SprayRing {
     public static void stopped(LivingEntity who) {
         Minecraft mc = Minecraft.getInstance();
         if (who == mc.player) {
-            RING.stopped(mc.gui.getGuiTicks(), mc.screen == null && mc.options.keyUse.isDown() && inHand(mc.player));
+            RING.stopped(mc.gui.getGuiTicks(), mc.screen == null && inHand(mc.player), mc.options.keyUse.isDown());
         }
     }
 
-    /** The server says whether anything was done. */
-    public static void answered(boolean worked) {
-        RING.answered(Minecraft.getInstance().gui.getGuiTicks(), worked);
+    /** The server says whether anything was done with what was in this slot. */
+    public static void answered(boolean worked, int of) {
+        Minecraft mc = Minecraft.getInstance();
+        boolean same = of == slot;
+        // let go of and pressed again before it was known: that was meant for this one
+        locked |= worked && same && mc.options.keyUse.isDown();
+        RING.answered(mc.gui.getGuiTicks(), worked, same);
     }
 
     private static boolean inHand(LocalPlayer p) {
         return p == player.get() && p.getInventory().selected == slot && p.getMainHandItem().is(item);
     }
 
-    /** The ring as the last frame has it, for a check of the game to read; null for none. */
+    /** The ring as the frame just drawn has it, for a check of the game to read; null for none. */
     @Nullable
     public static Drawn drawn() {
         return RING.shows() ? new Drawn(RING.cell(), RING.alpha(), RING.strong(), RING.word()) : null;
@@ -116,7 +122,8 @@ public final class SprayRing {
 
     @SubscribeEvent
     public static void pressed(InputEvent.InteractionKeyMappingTriggered event) {
-        if (locked && event.isUseItem() && painting(Minecraft.getInstance().player)) {
+        if (event.isUseItem() && (locked || RING.awaits(Minecraft.getInstance().gui.getGuiTicks()))
+                && painting(Minecraft.getInstance().player)) {
             event.setSwingHand(false);
             event.setCanceled(true);
         }
@@ -187,9 +194,8 @@ public final class SprayRing {
         float strong = RING.strong();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        // from the one look to the other: what is lit is lit in both, so one of them is always there whole
-        ring(g, x, y, false, Math.min(1, 2 - 2 * strong));
-        ring(g, x, y, true, Math.min(1, 2 * strong));
+        ring(g, x, y, false, 1);
+        ring(g, x, y, true, strong);
         g.setColor(1, 1, 1, 1);
         float word = RING.word();
         int alpha = (int) (255 * word);
