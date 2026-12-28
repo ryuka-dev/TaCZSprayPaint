@@ -13,6 +13,7 @@ import io.github.ryukadev.taczspray.client.ClientCatalog;
 import io.github.ryukadev.taczspray.client.ClientUnlocks;
 import io.github.ryukadev.taczspray.client.PickScreen;
 import io.github.ryukadev.taczspray.client.RevealScreen;
+import io.github.ryukadev.taczspray.client.SprayRing;
 import io.github.ryukadev.taczspray.client.UnlockResultScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -63,6 +64,12 @@ public final class MultiplayerWatch {
     /** Every finish drawn on each player (by name, or the ground), by gun, since the server said to start. */
     private final Map<String, Map<String, java.util.Set<String>>> drew = new HashMap<>();
     private boolean recording;
+
+    /** Use held down as the server said, and what the ring round the crosshair did meanwhile. */
+    private DevMouse mouse;
+    private int holdTo = -1;
+    private int ringTo;
+    private int ringLast;
 
     private MultiplayerWatch() {
     }
@@ -176,6 +183,17 @@ public final class MultiplayerWatch {
             unlockAsked = true;
             return;
         }
+        if (said.startsWith(MultiplayerCheck.HOLD)) {
+            if (mouse == null) {
+                mouse = new DevMouse();
+                mouse.take();
+            }
+            holdTo = ticks + Integer.parseInt(said.substring(MultiplayerCheck.HOLD.length()));
+            ringTo = 0;
+            ringLast = ticks;
+            mouse.down(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+            return;
+        }
         if (said.startsWith(MultiplayerUnlockCheck.SPEND)) {
             spend(said.substring(MultiplayerUnlockCheck.SPEND.length()).trim());
             return;
@@ -281,6 +299,19 @@ public final class MultiplayerWatch {
             return;
         }
         answers();
+        if (ticks <= holdTo) {
+            SprayRing.Drawn ring = SprayRing.drawn();
+            if (ring != null) {
+                ringTo = Math.max(ringTo, ring.cell());
+                ringLast = ticks;
+            }
+            if (ticks == holdTo) {
+                mouse.up(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+                // mp_verdict.py reads it
+                TaczSpray.LOG.info("[mp] client: held use: ring to {}, gone {} ticks before the end", ringTo,
+                        holdTo - ringLast);
+            }
+        }
         String me = mc.player.getGameProfile().getName();
         if (!revealSeen && mc.screen instanceof RevealScreen) {
             revealSeen = true;
