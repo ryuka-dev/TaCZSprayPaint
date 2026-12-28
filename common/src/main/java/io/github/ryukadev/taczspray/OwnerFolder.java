@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +15,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 
 /**
@@ -43,7 +45,7 @@ final class OwnerFolder {
     static final List<String> PICTURE_FILES = List.of(
             "blockbench-cartridge.png", "blockbench-fill.png", "blockbench-load-images.png", "blockbench-paint.png",
             "blockbench-parts.png", "blockbench-position.png", "blockbench-resize.png", "blockbench-wear.png",
-            "first-paint.png", "glass-item.png", "others-see.png", "tilt.png", "wear-marks.png");
+            "first-paint.png", "glass-item.png", "others-see.png", "second-layer.png", "tilt.png", "wear-marks.png");
     /**
      * The guides as earlier releases wrote them, by the SHA-256 of their text with line ends as line feeds: the one
      * guide of 1.0.0 and 1.1.0, before it was split, and the two of 1.2.0 to 1.3.1. A file that is still one
@@ -131,13 +133,17 @@ final class OwnerFolder {
             }
             List<String> stale = new ArrayList<>();
             List<String> unsplit = new ArrayList<>();
+            Set<String> pictures = new TreeSet<>();
             for (Map.Entry<String, Set<String>> known : earlier.entrySet()) {
                 Path guide = to.resolve(known.getKey());
                 if (Files.isRegularFile(guide) && Files.size(guide) <= LARGEST_GUIDE) {
-                    String hash = textHash(Files.readAllBytes(guide));
+                    byte[] text = Files.readAllBytes(guide);
+                    String hash = textHash(text);
                     if (known.getValue().contains(hash)) {
                         stale.add(known.getKey());
-                        if (!splitBy.contains(hash)) {
+                        if (known.getKey().startsWith(MAKING)) {
+                            pictures.addAll(unshown(new String(text, StandardCharsets.UTF_8)));
+                        } else if (!splitBy.contains(hash)) {
                             unsplit.add(known.getKey());
                         }
                     }
@@ -148,18 +154,16 @@ final class OwnerFolder {
             }
             // what is new first and the earlier guides last: they are what says there is anything to do, so a start
             // that fails half way is taken up again by the next. The pictures came with the guide to making finishes:
-            // a release that wrote that guide wrote them too, and one an owner deleted is not written again
-            for (String picture : unsplit.isEmpty() ? List.<String>of() : PICTURE_FILES) {
+            // a release that wrote that guide wrote those it shows, and one an owner deleted is not written again
+            for (String picture : unsplit.isEmpty() ? pictures : PICTURE_FILES) {
                 if (!Files.exists(to.resolve(PICTURES + picture))) {
                     put(source, PICTURES + picture, to.resolve(PICTURES + picture));
                 }
             }
             for (String guide : unsplit) {
-                if (guide.startsWith(SPLIT)) {
-                    String making = MAKING + guide.substring(SPLIT.length());
-                    if (!Files.exists(to.resolve(making))) {
-                        put(source, making, to.resolve(making));
-                    }
+                String making = MAKING + guide.substring(SPLIT.length());
+                if (!Files.exists(to.resolve(making))) {
+                    put(source, making, to.resolve(making));
                 }
             }
             for (String guide : stale) {
@@ -170,6 +174,11 @@ final class OwnerFolder {
             // the examples are a convenience: whatever goes wrong with them never stops the mod
             ModLog.LOG.warn("Could not write the examples to {}: {}", to, e.toString());
         }
+    }
+
+    /** The pictures an earlier guide to making finishes does not show: those that came after it. */
+    private static List<String> unshown(String guide) {
+        return PICTURE_FILES.stream().filter(p -> !guide.contains(PICTURES + p)).toList();
     }
 
     /** A file's SHA-256 as text is compared: its line ends as line feeds, whatever wrote it. */

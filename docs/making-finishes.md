@@ -310,10 +310,14 @@ A worn gun can show a second painting where the first has come off, in place of 
 3. Paint what should show where the paint has come off. Filling the whole part is the simplest: which of it shows is decided by the wear. Where you leave it unpainted, the gun shows.
 4. Ctrl+S, then run `/taczpaint peel` in the game. It hides all the paint that can come off, so you see the whole second layer at once. `/taczpaint wear 0` brings the paint back, and `/taczpaint wear 0.6` shows the gun as it looks when worn.
 
+The same gun at wear 0.6, without a second layer (left) and with one (right). The paint has come off in the same places:
+
+![Wear 0.6, without a second layer and with one](media/guide/second-layer.png)
+
 The grey line in the chat has a part like `Second layer on 5120 pixels, showing on 812 of the 850 marked to wear that are not glass`. In this example 38 marked pixels have no second layer, and the gun shows there. Once `far.png` is painted, the line also says what the far model shows: `the gun's second layer carried over`, `a second layer of its own on 96 pixels` or `no second layer`.
 
 - How much of it shows is the gun's wear. A gun sprayed with little wear shows next to none: with marks of mid grey, about 5% of the marked paint has come off at wear 0.3 and about 22% at 0.6. To have it show on every gun, give the finish a least wear in `finish.json`, such as `"wear": [0.4, 1]`.
-- A server can turn off showing wear (`[wear] show` in `settings.toml`). Every gun is then drawn at the least wear of its finish. That is 0 unless `"wear"` says otherwise, and the second layer is not seen.
+- A server can turn off showing wear (`[wear] show` in `settings.toml`). Every gun is then drawn at the least wear of its finish. That is 0 unless `"wear"` says otherwise, and at 0 the second layer is not seen.
 - Use a colour that is easy to tell from the paint. When nearly all of it is the paint's own colour, a yellow line says that nothing will be seen to change.
 - The second layer does not wear off itself. It gets darker and dirtier with the rest of the gun.
 - It stands still: `anim`, the inspection animation, `lit.png` and `tiles` change the paint over it and not the second layer. Under a shader pack it has the finish's `material`, as the paint does.
@@ -887,8 +891,9 @@ When all is well the log has a line like `3 custom finishes loaded: [custom_my_a
 | `under.png: 40 pixels painted, and none of it shows ...` (yellow) | The second layer is painted where the paint never comes off, or on glass | Mark those places on `wear.png` |
 | `under.png: 40 pixels painted, and nothing is painted on gun.png ...` (yellow) | `under.png` and an unpainted `gun.png` look the same, and the wrong one was painted | Undo it there, and paint on `gun.png` first |
 | `under.png: the one in the finish's folder was put there by hand and could not be taken into the painting ...` | The `under.png` you put in the finish folder cannot be read back from the gun's texture. The rest of the line says why | Move it out of the folder, run `/taczpaint open` again, and paint the second layer in the work folder |
-| `under.png: the one in the finish's folder was put there by hand, and is not the one painted here ...` | The finish folder holds an `under.png` that did not come from the work folder, and a second layer is painted in the work folder too | To keep the one in the work folder, move the other out of the finish folder and save again. To keep the other, delete `textures/entity/under.png` from the work folder and run `/taczpaint open` again |
+| `under.png: the one in the finish's folder was not written from here, and is not the one painted here ...` | The finish folder holds an `under.png` that did not come from the work folder, and a second layer is painted in the work folder too | To keep the one in the work folder, move the other out of the finish folder and save again. To keep the other, delete `textures/entity/under.png` from the work folder and run `/taczpaint open` again |
 | `under.png: 40 of the 42 pixels that show are the paint's own colour ...` (yellow) | The second layer has the colour of the paint over it | Paint it in a colour that is easy to tell from the paint |
+| `under.png: the one in the finish's folder is left as it is, and a server reads it ...` (yellow) | `under.png` in the work folder is gone, or does not read (a red line says why), so the last one written stays in the finish folder | Put `under.png` right in the work folder and save. Or delete it there and run `/taczpaint open` again: it is made anew from the one in the finish folder |
 | `far_under.png: 40 pixels painted, and nothing is painted on far.png ...` (yellow) | The far model has a second layer and no painting of its own | Paint `far.png`, or leave `far_under.png` unpainted: the gun's second layer is then carried over with the painting |
 | `far_under.png: nothing is painted on it, and far_wear.png marks where ...` (yellow) | The far model has marks of its own and no second layer, and the gun has one | Paint `far_under.png`, or take the marks off `far_wear.png` |
 | `the folder's name: lower-case letters, digits and _ only, at most 40` | The folder's name breaks the rule | Rename it |

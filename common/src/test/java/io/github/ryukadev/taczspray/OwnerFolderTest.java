@@ -127,8 +127,12 @@ class OwnerFolderTest {
         Path folder = dir.resolve("taczspray");
         Path examples = folder.resolve("examples");
         Files.createDirectories(examples);
-        byte[] earlier = "1.2.0's guide\n".getBytes(StandardCharsets.UTF_8);
+        // it shows two pictures, and the owner deleted one of them
+        byte[] earlier = "1.2.0's guide\n![](media/guide/tilt.png)\n![](media/guide/first-paint.png)\n"
+                .getBytes(StandardCharsets.UTF_8);
         Files.write(examples.resolve("making-finishes.md"), earlier);
+        Files.createDirectories(examples.resolve("media/guide"));
+        Files.writeString(examples.resolve("media/guide/tilt.png"), "1.2.0's");
         Files.writeString(examples.resolve("making-finishes.zh_cn.md"), "my own notes");
         Files.writeString(examples.resolve("server-owners.md"), "kept as it is");
 
@@ -139,6 +143,10 @@ class OwnerFolderTest {
         assertEquals("my own notes", text(examples.resolve("making-finishes.zh_cn.md")));
         assertEquals("kept as it is", text(examples.resolve("server-owners.md")));
         assertFalse(Files.exists(examples.resolve("server-owners.zh_cn.md")), "nothing is put beside it");
+        assertFalse(Files.exists(examples.resolve("media/guide/first-paint.png")), "a picture deleted stays so");
+        assertEquals("1.2.0's", text(examples.resolve("media/guide/tilt.png")));
+        assertEquals("new media/guide/second-layer.png", text(examples.resolve("media/guide/second-layer.png")),
+                "one the guide did not show yet comes with the guide that does");
     }
 
     @Test
