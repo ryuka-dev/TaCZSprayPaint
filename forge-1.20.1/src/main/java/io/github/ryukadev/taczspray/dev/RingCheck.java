@@ -9,6 +9,7 @@ import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.Mode;
 import io.github.ryukadev.taczspray.client.ClientCatalog;
+import io.github.ryukadev.taczspray.client.PickScreen;
 import io.github.ryukadev.taczspray.client.RevealScreen;
 import io.github.ryukadev.taczspray.client.SprayRing;
 import io.github.ryukadev.taczspray.client.UnlockResultScreen;
@@ -152,6 +153,8 @@ public final class RingCheck extends ScreenScript {
             keyboard();
             others();
             faraway();
+            death();
+            act(() -> mc.player.setXRot(-60));
             languages();
         }
         checks.check("the ring leaves what is drawn after it as it was", leftWith.equals(leftWithout)
@@ -161,9 +164,21 @@ public final class RingCheck extends ScreenScript {
     // --- in a world of spray mode
 
     private void firstTime() throws Exception {
+        // what most do first, and hear it spray
         give(can(16), false, true);
         film();
-        int from = press();
+        int from = at(() -> {
+            mouse.down(USE);
+            mouse.up(USE);
+        });
+        ticks(OVER);
+        List<Frame> tapped = cut();
+        checks.check("only tapped the first time: a ring and the word", word(tapped) == 1 && gaps(tapped) == 0,
+                word(tapped) + ", " + gaps(tapped));
+        checks.check("... gone in a while", last(tapped).tick() - from <= 48 && left() == 16, last(tapped));
+
+        film();
+        from = press();
         ticks(12);
         photograph(pictures.resolve("taczspray-ring-1-held.png"));
         int to = release();
@@ -176,7 +191,7 @@ public final class RingCheck extends ScreenScript {
         checks.check("held: the ring is there at once", first != null && first.tick() - from <= 2, first);
         checks.check("held: no word", held.stream().allMatch(f -> f.drawn() == null || f.drawn().word() == 0), "");
         int most = most(held);
-        int due = (int) Math.round(5 + 55.0 * (to - from) / LONG);
+        int due = (int) Math.round(5 + 51.0 * (to - from) / LONG);
         checks.check("held: as far round as it was held", Math.abs(most - due) <= 3, most + ", not " + due);
         List<Frame> after = between(film, to, Integer.MAX_VALUE);
         checks.check("let go early the first time: the word comes", word(after) == 1, word(after));
@@ -200,9 +215,16 @@ public final class RingCheck extends ScreenScript {
         checks.check("held long enough the gun is painted, with one can", done && painted() != null && left() == 15,
                 painted() + ", " + left());
         checks.check("... and nothing of the ring is over what it gave", on(SprayRing::drawn) == null, on(SprayRing::drawn));
-        act(() -> mc.setScreen(null));
-        ticks(20);
-        checks.check("... nor is another begun", left() == 15 && !on(() -> mc.player.isUsingItem()), left());
+        release();
+
+        give(new ItemStack(ModItems.SPRAY_CASE.get(), 2), false, true);
+        film();
+        press();
+        done = until(() -> mc.screen instanceof PickScreen, 80);
+        ticks(3);
+        film = cut();
+        checks.check("a case: seen through, and nothing of the ring over the ten", done && left() == 1 && most(film) >= 54
+                && film.get(film.size() - 1).drawn() == null, most(film) + ", " + left());
         release();
     }
 
@@ -222,14 +244,18 @@ public final class RingCheck extends ScreenScript {
                 .noneMatch(Frame::using), "");
         List<Frame> shown = film.stream().filter(f -> f.drawn() != null).toList();
         checks.check("the ring goes all the way round", most(shown) == UseRing.CELLS, most(shown));
+        checks.check("... and is open until the server has it", shown.stream().filter(Frame::using)
+                .allMatch(f -> f.drawn().cell() <= 56), "");
         checks.check("... never back", falls(shown) == 0, falls(shown));
         checks.check("... without a gap", gaps(film) == 0, gaps(film));
         checks.check("... and is gone right after", last(film).tick() - at <= 10, last(film).tick() - at);
         checks.check("... with no word", word(film) == 0, word(film));
         checks.check("it takes as long as it does", Math.abs(at - from - LONG) <= 4, at - from);
-        release();
-        ticks(2);
-        press();
+        // both between two ticks
+        act(() -> {
+            mouse.up(USE);
+            mouse.down(USE);
+        });
         checks.check("let go and pressed again, it is tried again", until(() -> says("taczspray.message.no_paint"), 6), "");
         release();
     }
@@ -255,14 +281,19 @@ public final class RingCheck extends ScreenScript {
     private void taps() throws Exception {
         give(can(16), false, true);
         film();
+        int second = 0;
         for (int k = 0; k < 10; k++) {
-            press();
+            int at = press();
+            second = k == 1 ? at : second;
             ticks(1);
             release();
             ticks(3);
         }
         ticks(OVER);
         List<Frame> film = cut();
+        List<Frame> on = between(film, second + 1, Integer.MAX_VALUE);
+        checks.check("tapped on and on: the word is there, and does not blink", word(on) == 1 && gaps(on) == 0
+                && on.get(0).drawn() != null, gaps(on));
         checks.check("tapped, it only begins", most(film) > 0 && most(film) <= 14, most(film));
         checks.check("... and is gone in a while", film.get(film.size() - 1).drawn() == null && left() == 16, left());
     }
@@ -284,7 +315,8 @@ public final class RingCheck extends ScreenScript {
             int most = ms == 0 ? 5 : 18;
             checks.check("turned down by the server: gone at once, and stays so" + far, last == null
                     || last.tick() - film.get(0).tick() <= most, last + ", from " + film.get(0).tick());
-            checks.check("... as begun as it was" + far, ms == 0 || last != null, last);
+            checks.check("... though the client went on" + far, film.stream().filter(Frame::using)
+                    .mapToInt(Frame::tick).distinct().count() > 40 && (ms == 0 || last != null), last);
             checks.check("... and nothing done" + far, painted() == null && left() == 16, left());
             quiet();
         }
@@ -307,6 +339,16 @@ public final class RingCheck extends ScreenScript {
         ticks(30);
         checks.check("the inventory closed again: nothing comes back", last(cut()) == null && painted() == null, painted());
         release();
+        // while it says something
+        give(can(16), false, true);
+        early(1);
+        early(1);
+        ticks(6);
+        checks.check("another slot while the word is there: it was", on(() -> SprayRing.drawn() != null
+                && SprayRing.drawn().word() == 1), on(SprayRing::drawn));
+        act(() -> keys.press(GLFW.GLFW_KEY_2));
+        ticks(2);
+        checks.check("... and is gone", on(SprayRing::drawn) == null, on(SprayRing::drawn));
     }
 
     private void gone(String what, Runnable by, int cans) throws Exception {
@@ -395,6 +437,8 @@ public final class RingCheck extends ScreenScript {
                 other.startUsingItem(InteractionHand.MAIN_HAND);
                 can.getItem().onUseTick(mc.level, other, can, LONG);
                 other.releaseUsingItem();
+                can.getItem().releaseUsing(can, mc.level, other, 5);
+                can.getItem().onStopUsing(can, other, 5);
                 can.getItem().finishUsingItem(can, mc.level, other);
             });
         }
@@ -422,14 +466,87 @@ public final class RingCheck extends ScreenScript {
         int resets = falls(film);
         checks.check("far away, a tap and then held: begun again once, as thought", resets == 1, resets);
         checks.check("... the ring never blinks", done && gaps(film) == 0, gaps(film));
-        boolean rises = false;
+        boolean even = true;
         for (int k = 1; k < film.size(); k++) {
-            rises |= film.get(k).drawn() != null && film.get(k - 1).drawn() != null
-                    && film.get(k).drawn().word() > film.get(k - 1).drawn().word();
+            SprayRing.Drawn a = film.get(k - 1).drawn();
+            SprayRing.Drawn b = film.get(k).drawn();
+            if (a != null && b != null) {
+                // it goes with time, and as the use is begun again it is as it was
+                even &= b.word() <= a.word() && (b.cell() >= a.cell() || a.word() > 0.1f && b.word() > a.word() - 0.2f);
+            }
         }
-        checks.check("... nor does the word", word(film) > 0.9f && !rises, word(film));
+        checks.check("... nor does the word", word(film) > 0.9f && even, word(film));
         release();
         quiet();
+
+        // only tapped: the use itself comes back from the server when it is let go of already
+        give(can(16), false, true);
+        early(1);
+        quiet();
+        lag.set(LAG_MS);
+        film();
+        press();
+        ticks(1);
+        release();
+        ticks(OVER + 20);
+        film = cut();
+        checks.check("far away, only tapped: the word, and no blink", word(film) == 1 && gaps(film) == 0
+                && film.get(film.size() - 1).drawn() == null, gaps(film));
+        quiet();
+
+        // ... and when that end comes after it is let go of, before the game's next tick says so
+        give(can(16), false, true);
+        early(1);
+        press();
+        ticks(3);
+        film();
+        act(() -> {
+            mouse.up(USE);
+            mc.player.stopUsingItem();
+        });
+        ticks(20);
+        film = cut();
+        checks.check("ended for the client as it is let go of: the word all the same", word(film) == 1 && gaps(film) == 0
+                && film.get(film.size() - 1).drawn() != null, last(film));
+
+        // turned down, and another slot's used by the time that is told
+        ItemStack none = can(16);
+        CanLabel.ofLook("no_such_look").writeTo(none);
+        give(none, false, true);
+        server(p -> {
+            p.getInventory().setItem(1, can(16));
+            p.inventoryMenu.broadcastChanges();
+            return null;
+        });
+        until(() -> mc.player.getInventory().getItem(1).is(ModItems.SPRAY_CAN.get()), 40);
+        lag.set(LAG_MS);
+        press();
+        ticks(3);
+        act(() -> keys.press(GLFW.GLFW_KEY_2));
+        boolean another = until(() -> SprayRing.drawn() == null, 5) && until(() -> SprayRing.drawn() != null, 10);
+        film();
+        done = until(() -> mc.screen instanceof RevealScreen, 120);
+        film = cut();
+        checks.check("far away, what is told of another slot leaves this one's ring", another && done && gaps(film) == 0
+                && most(film) >= 54, gaps(film) + ", " + most(film));
+        release();
+        quiet();
+
+        // round as far as it goes and let go of, and pressed again before it is known what came of it
+        for (boolean paint : new boolean[]{true, false}) {
+            give(paint ? can(16) : new ItemStack(ModItems.PAINT_REMOVER.get(), 16), !paint, true);
+            lag.set(LAG_MS);
+            press();
+            ticks(LONG + 2);
+            release();
+            ticks(2);
+            press();
+            ticks(80);
+            checks.check("far away, pressed again too soon: only the one " + (paint ? "sprayed" : "taken off"), left() == 15
+                    && (painted() != null) == paint && (paint || says("taczspray.message.removed")), left());
+            release();
+            quiet();
+        }
 
         give(new ItemStack(ModItems.PAINT_REMOVER.get(), 16), true, true);
         lag.loseAnswers(true);
@@ -443,6 +560,31 @@ public final class RingCheck extends ScreenScript {
                 && last != null && Math.abs(last.tick() - from - LONG - 25) <= 4, last + ", from " + from);
         checks.check("... and no other is begun", left() == 15 && says("taczspray.message.removed"), left());
         release();
+    }
+
+    /** Another player object: nothing tells that the last one's use is over. */
+    private void death() throws Exception {
+        server(p -> {
+            p.serverLevel().getGameRules().getRule(GameRules.RULE_DO_IMMEDIATE_RESPAWN).set(true, p.server);
+            return null;
+        });
+        give(can(16), false, true);
+        Object before = on(() -> mc.player);
+        press();
+        ticks(10);
+        boolean was = on(SprayRing::drawn) != null;
+        server(p -> {
+            p.kill();
+            return null;
+        });
+        release();
+        boolean another = until(() -> mc.player != null && mc.player != before, 100);
+        ticks(2);
+        checks.check("dead while holding: the ring is gone", was && another && on(SprayRing::drawn) == null,
+                on(SprayRing::drawn));
+        give(can(16), false, true);
+        List<Frame> film = held(10);
+        checks.check("... and is there for the next", most(film) > 10, most(film));
     }
 
     /** The word in every language, at the smallest window. */
@@ -474,11 +616,9 @@ public final class RingCheck extends ScreenScript {
         press();
         boolean done = until(() -> mc.screen instanceof UnlockResultScreen, 80);
         ticks(3);
-        checks.check("a can by itself: seen through", done && left() == 1 && most(cut()) >= 58, left());
-        act(() -> mc.setScreen(null));
-        film();
-        ticks(25);
-        checks.check("... and no other is begun", last(cut()) == null && left() == 1, left());
+        List<Frame> film = cut();
+        checks.check("a can by itself: seen through, and nothing of the ring over what it gave", done && left() == 1
+                && most(film) >= 54 && film.get(film.size() - 1).drawn() == null, most(film) + ", " + left());
         release();
 
         ItemStack one = can(16);
@@ -494,11 +634,11 @@ public final class RingCheck extends ScreenScript {
         film();
         int from = press();
         ticks(80);
-        List<Frame> film = cut();
-        Frame last = last(film);
+        Frame last = last(cut());
         String had = on(() -> Component.translatable("taczspray.message.had", ClientCatalog.lookName(look)).getString());
         checks.check("had already: nothing is used up, and it says why", left() == 15 && on(() -> shows(had)), had);
-        checks.check("... the ring goes with it", last != null && Math.abs(last.tick() - from - LONG) <= 4,
+        // were it told that it worked, it would stay five ticks more
+        checks.check("... the ring goes with it", last != null && Math.abs(last.tick() - from - LONG) <= 2,
                 last + ", from " + from);
         release();
 
@@ -533,6 +673,7 @@ public final class RingCheck extends ScreenScript {
         release();
         give(can(16), false, true);
         laid(at + ", going", before, d -> d.strong() == 0 && d.alpha() > 0.25 && d.alpha() < 0.75, 12, 10);
+        laid(at + ", coming to say so", before, d -> d.strong() > 0.2 && d.strong() < 0.8 && d.word() < 1, 2, OVER);
         before.close();
     }
 
@@ -558,29 +699,47 @@ public final class RingCheck extends ScreenScript {
         // the game's crosshair, 15 wide and high, and the ring round it on the same middle
         int left = (got.image().getWidth() / scale - 15) / 2 - (UseRing.SIDE - 15) / 2;
         int top = (got.image().getHeight() / scale - 15) / 2 - (UseRing.SIDE - 15) / 2;
-        boolean strong = d.strong() == 1;
-        int u = UseRing.across(d.cell(), strong);
-        int v = UseRing.down(d.cell(), strong);
         int worst = 0;
         int inked = 0;
         // one more all round: nothing is beside it either
         for (int y = -1; y <= UseRing.SIDE; y++) {
             for (int x = -1; x <= UseRing.SIDE; x++) {
                 boolean in = x >= 0 && y >= 0 && x < UseRing.SIDE && y < UseRing.SIDE;
-                int texel = in ? picture.getPixelRGBA(u + x, v + y) : 0;
+                // the ring, and what makes the rest of it clear over that
+                int texel = in ? texel(d, false, x, y) : 0;
+                int more = in ? texel(d, true, x, y) : 0;
                 double a = (texel >>> 24) / 255.0 * d.alpha();
+                double b = (more >>> 24) / 255.0 * d.alpha() * d.strong();
                 inked += a > 0 ? 1 : 0;
                 int was = before.getPixelRGBA((left + x) * scale + 1, (top + y) * scale + 1);
                 int is = got.image().getPixelRGBA((left + x) * scale + 1, (top + y) * scale + 1);
                 for (int c = 0; c < 24; c += 8) {
                     double due = (texel >> c & 0xFF) * a + (was >> c & 0xFF) * (1 - a);
+                    due = (more >> c & 0xFF) * b + due * (1 - b);
                     worst = Math.max(worst, (int) Math.round(Math.abs(due - (is >> c & 0xFF))));
                 }
             }
         }
+        int wide = on(() -> mc.font.width(Component.translatable(SprayRing.HOLD)));
+        int white = 0;
+        for (int y = top + 26; y < top + 40; y++) {
+            for (int x = left + 11 - wide / 2 - 4; x < left + 11 + wide / 2 + 4; x++) {
+                int is = got.image().getPixelRGBA(x * scale + 1, y * scale + 1);
+                // the game's white letters are not quite
+                white += Math.min(is & 0xFF, Math.min(is >> 8 & 0xFF, is >> 16 & 0xFF)) >= 240 ? 1 : 0;
+            }
+        }
+        if (d.word() == 0 || d.word() == 1) {
+            checks.check(what + ": " + (d.word() == 1 ? "the word is under it" : "nothing is under it"),
+                    d.word() == 1 ? white > 60 : white == 0, white + " white pixels");
+        }
         checks.check(what + ": as it should look", worst <= 3 && inked > 60, "off by " + worst + " of 255 at most, "
                 + inked + " pixels");
         got.image().close();
+    }
+
+    private int texel(SprayRing.Drawn d, boolean strong, int x, int y) {
+        return picture.getPixelRGBA(UseRing.across(d.cell(), strong) + x, UseRing.down(d.cell(), strong) + y);
     }
 
     /** Pixels of the middle that are not the same. */

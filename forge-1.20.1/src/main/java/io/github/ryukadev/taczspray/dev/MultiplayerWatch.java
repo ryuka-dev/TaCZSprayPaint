@@ -70,6 +70,7 @@ public final class MultiplayerWatch {
     private int holdTo = -1;
     private int ringTo;
     private int ringLast;
+    private int inUse;
 
     private MultiplayerWatch() {
     }
@@ -81,6 +82,7 @@ public final class MultiplayerWatch {
     public static void start() {
         MultiplayerWatch watch = new MultiplayerWatch();
         MinecraftForge.EVENT_BUS.addListener(watch::tick);
+        MinecraftForge.EVENT_BUS.addListener(watch::frame);
         MinecraftForge.EVENT_BUS.addListener(watch::chat);
         io.github.ryukadev.taczspray.client.GunTextures.watch(watch.new Drew());
         // the server says to one player's client alone what a can gave, after that player's own data has it
@@ -190,6 +192,7 @@ public final class MultiplayerWatch {
             }
             holdTo = ticks + Integer.parseInt(said.substring(MultiplayerCheck.HOLD.length()));
             ringTo = 0;
+            inUse = 0;
             ringLast = ticks;
             mouse.down(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
             return;
@@ -281,6 +284,15 @@ public final class MultiplayerWatch {
         }
     }
 
+    /** Every frame, once it is drawn. */
+    private void frame(TickEvent.RenderTickEvent event) {
+        SprayRing.Drawn ring = SprayRing.drawn();
+        if (event.phase == TickEvent.Phase.END && ticks <= holdTo && ring != null) {
+            ringTo = Math.max(ringTo, ring.cell());
+            ringLast = ticks;
+        }
+    }
+
     private void tick(TickEvent.ClientTickEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (event.phase != TickEvent.Phase.END) {
@@ -299,18 +311,14 @@ public final class MultiplayerWatch {
             return;
         }
         answers();
-        if (ticks <= holdTo) {
-            SprayRing.Drawn ring = SprayRing.drawn();
-            if (ring != null) {
-                ringTo = Math.max(ringTo, ring.cell());
-                ringLast = ticks;
-            }
-            if (ticks == holdTo) {
-                mouse.up(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
-                // mp_verdict.py reads it
-                TaczSpray.LOG.info("[mp] client: held use: ring to {}, gone {} ticks before the end", ringTo,
-                        holdTo - ringLast);
-            }
+        if (ticks <= holdTo && mc.player.isUsingItem()) {
+            inUse++;
+        }
+        if (ticks == holdTo) {
+            mouse.up(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+            // mp_verdict.py reads it
+            TaczSpray.LOG.info("[mp] client: held use: ring to {}, gone {} ticks before the end, in use {}",
+                    ringTo, holdTo - ringLast, inUse);
         }
         String me = mc.player.getGameProfile().getName();
         if (!revealSeen && mc.screen instanceof RevealScreen) {
