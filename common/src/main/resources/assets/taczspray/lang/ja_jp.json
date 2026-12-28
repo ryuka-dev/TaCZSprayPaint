@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "重複：%s（%s）",
   "taczspray.message.gun_in_off_hand": "オフハンドに銃を持つ必要があります",
   "taczspray.message.had": "%sはアンロック済みです",
+  "taczspray.message.hold": "長押しで使用",
   "taczspray.message.no_finishes": "この銃に使える塗装はありません",
   "taczspray.message.no_look": "この銃には「%s」の塗装がありません",
   "taczspray.message.no_look_here": "塗装「%s」はこのサーバーでは利用できません",

@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Дублікат: %s (%s)",
   "taczspray.message.gun_in_off_hand": "Потрібно тримати зброю в іншій руці",
   "taczspray.message.had": "Розфарбування вже розблоковано: %s",
+  "taczspray.message.hold": "Утримувати для використання",
   "taczspray.message.no_finishes": "Для цієї зброї немає розфарбувань",
   "taczspray.message.no_look": "Ця зброя не має розфарбування «%s»",
   "taczspray.message.no_look_here": "Розфарбування «%s» недоступне на цьому сервері",

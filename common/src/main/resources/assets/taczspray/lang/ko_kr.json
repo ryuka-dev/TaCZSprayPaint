@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "중복: %s (%s)",
   "taczspray.message.gun_in_off_hand": "다른 손에 총기를 들어야 합니다",
   "taczspray.message.had": "이미 해금된 도색: %s",
+  "taczspray.message.hold": "길게 눌러 사용",
   "taczspray.message.no_finishes": "이 총기에 쓸 수 있는 도색이 없습니다",
   "taczspray.message.no_look": "이 총기에는 “%s” 도색이 없습니다",
   "taczspray.message.no_look_here": "“%s” 도색은 이 서버에서 사용할 수 없습니다",

@@ -29,13 +29,16 @@ import java.util.stream.Stream;
  * Development check for a dedicated server, off unless it is started with {@code -Dtaczspray.mpcheck=true}. Once two
  * players are on: puts the example finish {@value #LOOK} (which the first start wrote into {@code examples/}) in the
  * owner's folder and runs {@code /reload}, so that the clients learn of it while connected; then the first player
- * sprays the gun in their off hand for real with a can of that finish (the server's roll, the reveal sent to them),
- * then holds it, facing the second; later takes the paint off with the remover. Then it says {@link #DONE} to
+ * sprays the gun in their off hand for real with a can of that finish (their client told to hold use down, the
+ * server's roll, the reveal sent to them), then holds it, facing the second; later takes the paint off with the
+ * remover, and tries a can that gives nothing. Then it says {@link #DONE} to
  * everyone (clients running {@link MultiplayerWatch} quit on it) and stops the server. Not part of the mod's behaviour.
  */
 public final class MultiplayerCheck {
     public static final String PROPERTY = "taczspray.mpcheck";
     public static final String DONE = "[taczspray] multiplayer check done";
+    /** Said to a player's client: hold use down for so many ticks. */
+    static final String HOLD = "[taczspray] hold use for ";
     private static final int SETTLE = 200;
     static final String LOOK = "custom_example_copper";
 
@@ -74,8 +77,9 @@ public final class MultiplayerCheck {
             case SETTLE - 100 -> addExample(server);
             case SETTLE -> setUp(a, b);
             case SETTLE + 20 -> {
-                ItemStack can = a.getMainHandItem();
-                can.getItem().finishUsingItem(can, a.level(), a);
+                hold(a, 60);
+            }
+            case SETTLE + 100 -> {
                 sprayed = FinishTag.of(a.getOffhandItem());
                 TaczSpray.LOG.info("[mp] server: {} sprayed: {}", name(a), sprayed);
                 checks.check("a spray", sprayed != null, sprayed);
@@ -95,7 +99,9 @@ public final class MultiplayerCheck {
                 a.setItemInHand(InteractionHand.OFF_HAND, gun);
                 ItemStack remover = new ItemStack(ModItems.PAINT_REMOVER.get());
                 a.setItemInHand(InteractionHand.MAIN_HAND, remover);
-                remover.getItem().finishUsingItem(remover, a.level(), a);
+                hold(a, 60);
+            }
+            case SETTLE + 500 -> {
                 ItemStack bare = a.getOffhandItem().copy();
                 a.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
                 a.setItemInHand(InteractionHand.MAIN_HAND, bare);
@@ -103,7 +109,22 @@ public final class MultiplayerCheck {
                 TaczSpray.LOG.info("[mp] server: after the remover {} holds {}", name(a), FinishTag.of(bare));
                 checks.check("the remover", FinishTag.of(bare) == null, FinishTag.of(bare));
             }
-            case SETTLE + 440 -> {
+            case SETTLE + 540 -> {
+                // what only the server knows: the client begins
+                ItemStack gun = a.getMainHandItem().copy();
+                a.setItemInHand(InteractionHand.OFF_HAND, gun);
+                ItemStack can = new ItemStack(ModItems.SPRAY_CAN.get());
+                CanLabel.ofLook("no_such_look").writeTo(can);
+                a.setItemInHand(InteractionHand.MAIN_HAND, can);
+                hold(a, 50);
+            }
+            case SETTLE + 630 -> {
+                checks.check("a can that gives nothing", FinishTag.of(a.getOffhandItem()) == null,
+                        FinishTag.of(a.getOffhandItem()));
+                a.setItemInHand(InteractionHand.MAIN_HAND, a.getOffhandItem().copy());
+                a.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            }
+            case SETTLE + 660 -> {
                 // a ten-pull: the ten go to the sprayer's client, which keeps the second (MultiplayerWatch)
                 ItemStack gun = a.getMainHandItem().copy();
                 a.setItemInHand(InteractionHand.OFF_HAND, gun);
@@ -114,17 +135,22 @@ public final class MultiplayerCheck {
                 TaczSpray.LOG.info("[mp] server: {} ten-pull rolled {}", name(a), tenPull != null);
                 checks.check("a ten-pull", tenPull != null, tenPull != null);
             }
-            case SETTLE + 540 -> {
+            case SETTLE + 760 -> {
                 boolean kept = tenPull != null && tenPull.finishes().get(1).equals(FinishTag.of(a.getOffhandItem()));
                 boolean gone = TenPull.of(a.getOffhandItem()) == null;
                 TaczSpray.LOG.info("[mp] server: {} kept the second of the ten {}; the ten gone {}"
                         + " (expect true, true)", name(a), kept, gone);
                 checks.check("the client kept the second of the ten", kept && gone, kept + ", " + gone);
             }
-            case SETTLE + 560 -> finish(server);
+            case SETTLE + 780 -> finish(server);
             default -> {
             }
         }
+    }
+
+    /** The player's own client holds use down, as a hand would ({@link MultiplayerWatch}). */
+    private static void hold(ServerPlayer player, int ticks) {
+        player.sendSystemMessage(Component.literal(HOLD + ticks));
     }
 
     private static TenPull tenPull;

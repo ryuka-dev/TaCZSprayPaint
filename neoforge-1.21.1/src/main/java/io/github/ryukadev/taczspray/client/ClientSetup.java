@@ -19,7 +19,9 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -49,6 +51,12 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void keys(RegisterKeyMappingsEvent event) {
         event.register(FinishesKey.KEY);
+    }
+
+    @SubscribeEvent
+    public static void overlays(RegisterGuiLayersEvent event) {
+        event.registerAbove(VanillaGuiLayers.CROSSHAIR, TaczSpray.id("spray_ring"), (g, delta) ->
+                SprayRing.draw(g, delta.getGameTimeDeltaPartialTick(true)));
     }
 
     @SubscribeEvent

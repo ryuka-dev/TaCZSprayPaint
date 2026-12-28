@@ -508,7 +508,7 @@ public final class KeysCheck extends ScreenScript {
     }
 
     /** Whether a field of it has what is asked for; they have other names in a game that is started otherwise. */
-    private static boolean holds(Object of, Class<?> as, Predicate<Object> is) throws IllegalAccessException {
+    static boolean holds(Object of, Class<?> as, Predicate<Object> is) throws IllegalAccessException {
         for (Field f : as.getDeclaredFields()) {
             if (!f.getType().isPrimitive() && !Modifier.isStatic(f.getModifiers())) {
                 f.setAccessible(true);

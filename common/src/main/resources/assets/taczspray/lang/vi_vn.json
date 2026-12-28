@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Trùng: %s (%s)",
   "taczspray.message.gun_in_off_hand": "Cần cầm một khẩu súng ở tay phụ",
   "taczspray.message.had": "%s đã được mở khóa từ trước",
+  "taczspray.message.hold": "Nhấn giữ để sử dụng",
   "taczspray.message.no_finishes": "Khẩu súng này không có mẫu sơn nào",
   "taczspray.message.no_look": "Khẩu súng này không có mẫu sơn “%s”",
   "taczspray.message.no_look_here": "Mẫu sơn “%s” không có trên máy chủ này",

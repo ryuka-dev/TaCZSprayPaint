@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Yinelenen: %s (%s)",
   "taczspray.message.gun_in_off_hand": "Diğer elde bir silah tutulmalı",
   "taczspray.message.had": "%s kaplamasının kilidi zaten açık",
+  "taczspray.message.hold": "Basılı tutularak kullanılır",
   "taczspray.message.no_finishes": "Bu silah için hiç kaplama yok",
   "taczspray.message.no_look": "Bu silah için “%s” adlı bir kaplama bulunmuyor",
   "taczspray.message.no_look_here": "“%s” kaplaması bu sunucuda mevcut değil",

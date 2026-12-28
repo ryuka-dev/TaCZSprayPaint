@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Duplicate: %s (%s)",
   "taczspray.message.gun_in_off_hand": "A gun must be held in the off hand",
   "taczspray.message.had": "%s is already unlocked",
+  "taczspray.message.hold": "Hold to use",
   "taczspray.message.no_finishes": "This gun doesn't have any finishes",
   "taczspray.message.no_look": "This gun has no %s finish",
   "taczspray.message.no_look_here": "The %s finish is not available on this server",

@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Duplikat: %s (%s)",
   "taczspray.message.gun_in_off_hand": "Należy trzymać broń w drugiej ręce",
   "taczspray.message.had": "Malowanie jest już odblokowane: %s",
+  "taczspray.message.hold": "Przytrzymaj, aby użyć",
   "taczspray.message.no_finishes": "Dla tej broni nie ma malowań",
   "taczspray.message.no_look": "Ta broń nie ma malowania „%s”",
   "taczspray.message.no_look_here": "Malowanie „%s” nie jest dostępne na tym serwerze",

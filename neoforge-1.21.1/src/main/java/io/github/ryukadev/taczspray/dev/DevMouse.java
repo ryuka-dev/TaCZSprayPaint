@@ -62,6 +62,15 @@ final class DevMouse {
         turned.invoke(window().getWindow(), 0, notches);
     }
 
+    /** Pressed and held where the mouse is, until {@link #up}. */
+    void down(int button) {
+        button(button, GLFW.GLFW_PRESS);
+    }
+
+    void up(int button) {
+        button(button, GLFW.GLFW_RELEASE);
+    }
+
     private void button(int button, int action) {
         pressed.invoke(window().getWindow(), button, action, 0);
     }

@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Dublet: %s (%s)",
   "taczspray.message.gun_in_off_hand": "Der skal holdes et våben i den anden hånd",
   "taczspray.message.had": "%s er allerede låst op",
+  "taczspray.message.hold": "Hold nede for at bruge",
   "taczspray.message.no_finishes": "Der er ingen lakeringer til dette våben",
   "taczspray.message.no_look": "Dette våben har ingen lakering ”%s”",
   "taczspray.message.no_look_here": "Lakeringen ”%s” er ikke tilgængelig på denne server",

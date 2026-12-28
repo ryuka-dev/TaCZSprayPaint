@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Duplikat: %s (%s)",
   "taczspray.message.gun_in_off_hand": "Senjata harus dipegang di tangan kedua",
   "taczspray.message.had": "%s sudah dibuka",
+  "taczspray.message.hold": "Tahan untuk menggunakan",
   "taczspray.message.no_finishes": "Tidak ada corak untuk senjata ini",
   "taczspray.message.no_look": "Senjata ini tidak punya corak “%s”",
   "taczspray.message.no_look_here": "Corak “%s” tidak tersedia di server ini",

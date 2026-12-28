@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Bikoiztua: %s (%s)",
   "taczspray.message.gun_in_off_hand": "Arma bat eduki behar da bigarren eskuan",
   "taczspray.message.had": "%s desblokeatuta dago jada",
+  "taczspray.message.hold": "Erabiltzeko, eduki sakatuta",
   "taczspray.message.no_finishes": "Ez dago arma honetarako akaberarik",
   "taczspray.message.no_look": "Arma honek ez du «%s» akaberarik",
   "taczspray.message.no_look_here": "«%s» akabera ez dago erabilgarri zerbitzari honetan",

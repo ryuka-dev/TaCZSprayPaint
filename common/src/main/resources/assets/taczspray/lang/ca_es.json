@@ -28,6 +28,7 @@
   "taczspray.message.duplicate": "Duplicat: %s (%s)",
   "taczspray.message.gun_in_off_hand": "Cal tenir una arma a la mà secundària",
   "taczspray.message.had": "%s ja està desbloquejat",
+  "taczspray.message.hold": "Mantén premut per utilitzar",
   "taczspray.message.no_finishes": "No hi ha acabats per a aquesta arma",
   "taczspray.message.no_look": "Aquesta arma no té l'acabat «%s»",
   "taczspray.message.no_look_here": "L'acabat «%s» no està disponible en aquest servidor",
