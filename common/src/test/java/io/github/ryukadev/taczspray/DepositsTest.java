@@ -29,7 +29,7 @@ class DepositsTest {
         }
 
         @Override
-        public void create(String objective, String title) {
+        public void title(String objective, String titleKey, @javax.annotation.Nullable String named) {
             kinds.putIfAbsent(objective, Kind.WRITABLE);
         }
 
@@ -107,7 +107,7 @@ class DepositsTest {
         assertEquals(Deposits.Refusal.READ_ONLY, ((Deposits.Refused) plan(b, Map.of(), new HashMap<>())).why());
         b.kinds.put("kills", Scores.Kind.TRIGGER);
         assertEquals(true, ((Deposits.Planned) plan(b, Map.of(), new HashMap<>())).trigger());
-        Mirror.ensure(b);
+        Mirror.ensure(b, UnlockRules.DEFAULT);
         assertEquals(Deposits.Refusal.OURS, ((Deposits.Refused) Deposits.plan(b, Mirror.CREDITS, ONE, 1, 1, Map.of(),
                 h -> null, id -> Optional.empty())).why());
     }

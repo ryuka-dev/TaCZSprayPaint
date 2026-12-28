@@ -378,7 +378,7 @@ final class UnlockCommands {
         Collection<String> holders = ScoreHolderArgument.getNamesWithDefaultWildcard(c, "targets");
         MinecraftServer server = source.getServer();
         WorldScores scores = new WorldScores(server.getScoreboard());
-        Mirror.ensure(scores);
+        Mirror.ensure(scores, FinishTables.unlock());
         java.util.Set<String> wanted = new java.util.HashSet<>(holders);
         Scores only = new Only(scores, objective, wanted);
         Deposits.Outcome outcome = Deposits.plan(only, objective, rate, hooks.minimum(), hooks.most(),
@@ -455,8 +455,8 @@ final class UnlockCommands {
         }
 
         @Override
-        public void create(String o, String title) {
-            all.create(o, title);
+        public void title(String o, String titleKey, @Nullable String named) {
+            all.title(o, titleKey, named);
         }
 
         @Override

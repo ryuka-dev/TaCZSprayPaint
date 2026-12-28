@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -352,5 +353,133 @@ class BakedRegionsTest {
         Files.move(other, file(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
                 java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         assertEquals(1, Files.size(file()));
+    }
+
+    private Path other(Map<String, byte[]> bodies, String about) throws IOException {
+        Path by = dir.resolve("by.bin");
+        BakedWriter.write(by, VERSIONS, about, entries(new TreeMap<>(bodies), "n"), bodies::get);
+        return by;
+    }
+
+    /** One baked in this game is used at once, and nothing found of the one before counts against it. */
+    @Test
+    void aFilePutInItsPlaceIsUsedFromThenOn() throws IOException {
+        RegionGenerator.Bins bins = new RegionGenerator.Bins(SmallRegions.noise(3000), null, null,
+                new LayoutKey.Keys("d".repeat(64), null));
+        byte[] region = RegionCache.encode(KEY, bins);
+        byte[] refusal = RegionCache.refused("no model");
+        // where there was none
+        BakedRegions baked = new BakedRegions(file(), VERSIONS, said::add);
+        assertNull(baked.get(KEY));
+        assertEquals(Set.of(KEY), baked.replace(other(Map.of(KEY, region, LAST, refusal), "one")));
+        assertArrayEquals(bins.main(), baked.get(KEY).main());
+        assertEquals("no model", baked.failed(LAST));
+        assertEquals("one", baked.state().about());
+        assertEquals(1, baked.state().refused());
+        // over one with an entry that does not read
+        baked.replace(other(Map.of(KEY, new byte[region.length], LAST, refusal), "two"));
+        assertNull(baked.get(KEY));
+        assertFalse(baked.holds(KEY));
+        assertEquals(1, baked.state().bad());
+        said.clear();
+        baked.replace(other(Map.of(KEY, region), "three"));
+        assertArrayEquals(bins.main(), baked.get(KEY).main());
+        assertNull(baked.failed(LAST));
+        assertEquals(new BakedRegions.State("three", 1, Files.size(file()), 0, 0, null), baked.state());
+        // over one that was not used
+        baked = open(new byte[]{1, 2, 3});
+        assertNull(baked.get(KEY));
+        assertNotNull(baked.state().unused());
+        said.clear();
+        baked.replace(other(Map.of(KEY, region), "four"));
+        assertTrue(baked.holds(KEY));
+        assertNull(baked.state().unused());
+        // changed by another program since, it is as any other
+        Files.setLastModifiedTime(file(), java.nio.file.attribute.FileTime.fromMillis(12345));
+        assertNull(baked.get(KEY));
+        assertTrue(said.get(0).contains("after a restart"), said.toString());
+    }
+
+    /** What was read of the file before, and is found wrong after another took its place, is not that one's fault. */
+    @Test
+    void anEntryFoundWrongIsOfTheFileItWasReadOf() throws IOException {
+        RegionGenerator.Bins bins = new RegionGenerator.Bins(SmallRegions.noise(3000), null, null,
+                new LayoutKey.Keys("d".repeat(64), null));
+        byte[] region = RegionCache.encode(KEY, bins);
+        BakedRegions baked = new BakedRegions(file(), VERSIONS, said::add);
+        baked.replace(other(Map.of(KEY, region), "one"));
+        assertNotNull(baked.get(KEY));
+        baked.replace(other(Map.of(KEY, region), "two"));
+        baked.ignore(KEY);
+        baked.skip(KEY);
+        assertTrue(baked.holds(KEY));
+        assertEquals(0, baked.state().bad());
+        assertNotNull(baked.get(KEY));
+        baked.ignore(KEY);
+        assertFalse(baked.holds(KEY));
+        assertEquals(1, baked.state().bad());
+        // and where there was no file yet, it was another store's
+        Files.delete(file());
+        BakedRegions first = new BakedRegions(file(), VERSIONS, said::add);
+        assertNull(first.get(KEY));
+        first.replace(other(Map.of(KEY, region), "three"));
+        first.ignore(KEY);
+        assertTrue(first.holds(KEY));
+    }
+
+    @Test
+    void aFileThatCannotTakeItsPlaceChangesNothing() throws IOException {
+        BakedRegions baked = open(SAMPLE);
+        Path by = Files.write(dir.resolve("by.bin"), Arrays.copyOf(SAMPLE, SAMPLE.length - 1));
+        assertThrows(IOException.class, () -> baked.replace(by));
+        assertThrows(IOException.class, () -> baked.replace(dir.resolve("none.bin")));
+        assertNotNull(baked.get(KEY));
+        assertArrayEquals(SAMPLE, Files.readAllBytes(file()));
+        assertEquals(List.of(), said);
+    }
+
+    /** A region asked for while the file is replaced, again and again: always there, and nothing said of the file. */
+    @Test
+    void whoReadsWhileItIsReplacedHasTheOneOrTheOther() throws Exception {
+        List<RegionGenerator.Bins> each = new ArrayList<>();
+        for (int k = 0; k < 2; k++) {
+            each.add(new RegionGenerator.Bins(SmallRegions.noise(40_000 + 9000 * k), null, null,
+                    new LayoutKey.Keys("d".repeat(64), null)));
+        }
+        List<String> told = java.util.Collections.synchronizedList(new ArrayList<>());
+        BakedRegions baked = new BakedRegions(file(), VERSIONS, told::add);
+        baked.replace(other(Map.of(KEY, RegionCache.encode(KEY, each.get(0))), "0"));
+        java.util.concurrent.atomic.AtomicBoolean over = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        List<String> wrong = java.util.Collections.synchronizedList(new ArrayList<>());
+        List<Thread> readers = new ArrayList<>();
+        for (int k = 0; k < 3; k++) {
+            Thread t = new Thread(() -> {
+                while (!over.get()) {
+                    RegionGenerator.Bins got = baked.get(KEY);
+                    if (got == null || each.stream().noneMatch(b -> Arrays.equals(b.main(), got.main()))) {
+                        wrong.add(got == null ? "none" : "neither");
+                        return;
+                    }
+                    reads.incrementAndGet();
+                }
+            });
+            readers.add(t);
+            t.start();
+        }
+        try {
+            for (int k = 1; k <= 60; k++) {
+                baked.replace(other(Map.of(KEY, RegionCache.encode(KEY, each.get(k % 2))), "" + k));
+            }
+        } finally {
+            over.set(true);
+            for (Thread t : readers) {
+                t.join();
+            }
+        }
+        assertEquals(List.of(), wrong);
+        assertEquals(List.of(), told);
+        assertTrue(reads.get() > 0);
+        assertEquals("60", baked.state().about());
     }
 }

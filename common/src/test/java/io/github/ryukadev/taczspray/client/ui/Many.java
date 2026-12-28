@@ -53,6 +53,11 @@ final class Many {
             }
 
             @Override
+            public String modsButton() {
+                return OF.words().modsButton();
+            }
+
+            @Override
             public String look(String look) {
                 named.incrementAndGet();
                 return "Pattern " + look.substring(4);

@@ -102,8 +102,7 @@
   "taczspray.screen.short.pigment":"颜料不足（差 %1$s）",
   "taczspray.screen.result.can":"重复 · 喷漆罐不返还颜料",
   "taczspray.screen.spray.world":"当前世界为喷漆模式，「我的外观」不可用。外观使用喷漆罐喷涂",
-  "taczspray.screen.spray.admin":"模式在 %1$s 中更改，重启后生效",
-  "taczspray.screen.buy.first":"首款外观自动应用于所有枪械"
+  "taczspray.screen.spray.admin":"模式在 %1$s 中更改，重启后生效"
 },
 "look":{
   "amethyst":"紫水晶",

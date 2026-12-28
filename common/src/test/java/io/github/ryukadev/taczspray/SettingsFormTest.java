@@ -55,7 +55,7 @@ class SettingsFormTest {
         }
         SettingsForm form = new SettingsForm(SettingsForm.mode("spray"), SettingsForm.flag(false, false),
                 SettingsForm.flag(true, true), SettingsForm.flag(true, true), SettingsForm.guns(32, 32),
-                SettingsForm.guns(38, 38));
+                SettingsForm.guns(38, 38), SettingsForm.flag(true, true));
         assertTrue(form.canSave());
         form.heldGuns().set(SettingsForm.typed("5000"));
         assertFalse(form.canSave());

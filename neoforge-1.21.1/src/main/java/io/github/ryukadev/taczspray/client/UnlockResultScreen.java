@@ -2,6 +2,7 @@ package io.github.ryukadev.taczspray.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import io.github.ryukadev.taczspray.Mode;
+import io.github.ryukadev.taczspray.PlayerSettings;
 import io.github.ryukadev.taczspray.UnlockPools;
 import io.github.ryukadev.taczspray.UnlockWire;
 import io.github.ryukadev.taczspray.client.ui.Asking;
@@ -189,6 +190,12 @@ public final class UnlockResultScreen extends SceneScreen implements Endings.Scr
     @Override
     protected boolean over() {
         return ClientCatalog.mode() != Mode.UNLOCK;
+    }
+
+    /** Drawn from the screen that has a setting for it, it does as that one; from a can it always closes. */
+    @Override
+    protected boolean closesWhenHurt() {
+        return !(back instanceof FinishesScreen) || PlayerSettings.closeWhenHurt();
     }
 
     /** Someone is hitting the player, or they died: out of every screen. */

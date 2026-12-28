@@ -336,8 +336,13 @@ public final class Bank {
     /** Unlock mode keeps its scoreboard objectives. */
     @SubscribeEvent
     public static void started(ServerStartedEvent event) {
+        objectives(event.getServer());
+    }
+
+    /** In unlock mode the objectives are there, and go by the names the owner gives the currencies now. */
+    static void objectives(MinecraftServer server) {
         if (WorldMode.current() == Mode.UNLOCK) {
-            Mirror.ensure(new WorldScores(event.getServer().getScoreboard()));
+            Mirror.ensure(new WorldScores(server.getScoreboard()), FinishTables.unlock());
         }
     }
 

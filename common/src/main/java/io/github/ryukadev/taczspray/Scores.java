@@ -22,8 +22,14 @@ public interface Scores {
 
     Kind kind(String objective);
 
-    /** Makes a dummy objective, when there is none of that name, titled by a translation key. */
-    void create(String objective, String titleKey);
+    /**
+     * Makes a dummy objective where there is none of that name, and titles it. One there is already is titled anew only
+     * while its title is one given here: what somebody set with a command stays.
+     *
+     * @param titleKey the title's translation
+     * @param named    what it is called instead, in every language; null for the translation
+     */
+    void title(String objective, String titleKey, @Nullable String named);
 
     /** Every holder's score in the objective. */
     List<DepositBatch.Row> rows(String objective);

@@ -364,6 +364,11 @@ final class Fixture {
         }
 
         @Override
+        public String modsButton() {
+            return "Mods";
+        }
+
+        @Override
         public String look(String look) {
             String s = of("look", look);
             return s == null ? look : s;

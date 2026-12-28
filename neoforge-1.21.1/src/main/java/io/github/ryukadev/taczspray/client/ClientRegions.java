@@ -294,10 +294,11 @@ public final class ClientRegions {
             // both are looked through on first use, on the service's thread
             RegionCache disk = new RegionCache(dir, CACHE_BYTES);
             RegionStore cache = disk;
+            BakedRegions shipped = new BakedRegions(FinishTables.folder().resolve(BakedRegions.NAME),
+                    BakedRegions.versions(release), events::warn);
             if (faults.isEmpty()) {
-                baked = new BakedRegions(FinishTables.folder().resolve(BakedRegions.NAME),
-                        BakedRegions.versions(release), events::warn);
-                cache = new LayeredCache(baked, disk);
+                baked = shipped;
+                cache = new LayeredCache(shipped, disk);
             }
             Minecraft mc = Minecraft.getInstance();
             Set<String> guns = names.guns().keySet();
@@ -313,7 +314,7 @@ public final class ClientRegions {
             baker = new RegionBake(new RegionBake.Settings(settings, service, disk,
                     new RegionCache(game.resolve(BAKE_DIR), Long.MAX_VALUE), new BakeCommand.Resources(),
                     ClientRegions::index, UnlockFacts::known, overrides::stale, FinishTables.folder().resolve(OVERRIDES),
-                    FinishTables.folder().resolve(BakedRegions.NAME), game.resolve(BAKE_REPORT), game,
+                    shipped, game.resolve(BAKE_REPORT), game,
                     TaczSpray.MOD_ID + " " + version(TaczSpray.MOD_ID) + ", TaCZ " + version("tacz"), BakeCommand::say,
                     line -> TaczSpray.LOG.info("[regions] {}", line)));
             TaczSpray.LOG.info("Regions are worked out for TaCZ {} ({}), kept in {}", TaczRelease.version(),

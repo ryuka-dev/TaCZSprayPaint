@@ -170,6 +170,18 @@ class LangTest {
         assertEquals(Set.of(), asked);
     }
 
+    /** With such a key a language would show its own text in place of the name the owner gave a currency. */
+    @Test
+    void noLanguageHasAnOwnersName() throws IOException {
+        List<String> wrong = new ArrayList<>();
+        eachText((language, key, text) -> {
+            if (key.endsWith(Mirror.NAMED)) {
+                wrong.add(language + ": " + key);
+            }
+        });
+        assertEquals(List.of(), wrong);
+    }
+
     /** What the pages and the settings say is only theirs: a text of theirs no one asks for is left over. */
     @Test
     void everyTextOfTheScreensIsAskedFor() throws IOException {

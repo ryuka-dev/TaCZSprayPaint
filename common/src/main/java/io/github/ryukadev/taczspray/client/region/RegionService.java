@@ -195,7 +195,8 @@ public final class RegionService implements RegionSource, RegionBake.Room {
      * @param guns      on the list, of them {@code toLook} not looked at yet
      * @param toMake    regions looked for and not kept
      * @param kept      regions found kept
-     * @param dropped   given up for want of memory, some to be taken up again
+     * @param dropped   begun and let go, most to be taken up again: for want of memory, or as the player turned it
+     *                  off, entered a world with few processors, or baked the file the region is now had from
      * @param skipped   given up too often, or gone wrong: not again in this game
      * @param full      the regions of the list take all they may on disk
      * @param threads   working ahead now
@@ -205,11 +206,14 @@ public final class RegionService implements RegionSource, RegionBake.Room {
      * @param stopMost  and the longest of all
      * @param work      units of work done, which only grows while something is done
      * @param rounds    development: how often the list was gone through
+     * @param titleOnly it is done on the title screen only, for the computer's sake, and that was left ({@link
+     *                  AheadGate#titleOver})
      * @param halted    why no more is worked out ahead in this game; null where it is
      */
     public record AheadStats(AheadGate.State gate, int guns, int toLook, int toMake, long kept, long made,
                              long refused, long dropped, int skipped, boolean full, int threads, boolean working,
-                             int stops, long stopMid, long stopMost, long work, int rounds, @Nullable String halted) {
+                             int stops, long stopMid, long stopMost, long work, int rounds, boolean titleOnly,
+                             @Nullable String halted) {
     }
 
     /**
@@ -288,6 +292,10 @@ public final class RegionService implements RegionSource, RegionBake.Room {
     private final AtomicLong aheadMade = new AtomicLong();
     private final AtomicLong aheadRefused = new AtomicLong();
     private final AtomicLong aheadDropped = new AtomicLong();
+    /** How often what the pack ships with was written anew in this game ({@link #renewed}). */
+    private volatile int renewals;
+    /** The regions it has had since the last time (guarded by {@link #lock}). */
+    private Set<String> renewed = Set.of();
     private final AtomicLong aheadWork = new AtomicLong();
     /** It was said that regions are not worked out here ({@link Settings#generates}). */
     private final AtomicBoolean saidNone = new AtomicBoolean();
@@ -804,6 +812,7 @@ public final class RegionService implements RegionSource, RegionBake.Room {
         // where TaCZ binds the textures: a function of the display, which the key covers, so the same for every region
         // of these files
         Textures textures = in.textures();
+        en.asked = renewals;
         if (useKept(en, e, key, in, textures)) {
             return;
         }
@@ -916,7 +925,8 @@ public final class RegionService implements RegionSource, RegionBake.Room {
     private void generateFor(Entry en, String key, long e, Textures textures) {
         if (!s.generates().getAsBoolean()) {
             // until the resources change, as another pack's region may be among those kept
-            bindFailure(en, e, null, "no region is kept for it, and none is worked out on this computer", null, false);
+            bindFailure(en, e, null, "no region is kept for it, and none is worked out on this computer", null, false,
+                    key);
             if (saidNone.compareAndSet(false, true)) {
                 s.events().warn("none is kept for " + en.target.gun() + ", and working them out is turned off "
                         + "(generate_regions): guns without one are drawn without a finish");
@@ -1330,6 +1340,14 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                 if (stopped || s.epoch().closed()) {
                     throw new Stopped();
                 }
+                if (ahead.gate().titleOver()) {
+                    // there is no waiting for the gate then, and little is left to do: it is written to the end
+                    job.thread.still();
+                    if (running.remove(job)) {
+                        lock.notifyAll();
+                    }
+                    return;
+                }
                 standAside();
             }
         }
@@ -1361,7 +1379,7 @@ public final class RegionService implements RegionSource, RegionBake.Room {
                     }
                     return false;
                 }
-                if (halted != null || ahead.gate().off()) {
+                if (halted != null || ahead.gate().off() || ahead.gate().titleOver()) {
                     job.stop = true;
                 }
                 check(job);
@@ -1488,6 +1506,42 @@ public final class RegionService implements RegionSource, RegionBake.Room {
             reserved -= bytes;
             lock.notifyAll();
         }
+    }
+
+    /**
+     * What the pack ships with was written anew while the game runs ({@link BakedRegions#replace}): a region it has is
+     * no longer worked out here, and is looked for again where it could not be had. What is in memory stays as it is.
+     *
+     * @param regions the keys of the regions it has
+     */
+    void renewed(Set<String> regions) {
+        synchronized (lock) {
+            renewed = Set.copyOf(regions);
+            renewals++;
+            for (Job job : alive) {
+                if (regions.contains(job.key)) {
+                    job.stop = true;   // one asked for begins again, and finds it there; so does the list
+                }
+            }
+            for (Entry en : entries.values()) {
+                String none = en.missed == null ? en.key : en.missed;
+                if (en.failure != null && none != null && regions.contains(none)) {
+                    lookForMissed(en);
+                }
+            }
+            lock.notifyAll();
+        }
+    }
+
+    /** Looks for what could not be had once more, in the same epoch (lock held). */
+    private void lookForMissed(Entry en) {
+        en.missed = null;
+        en.key = null;
+        en.failureKept = false;
+        en.epoch = -1;
+        en.lookedIn = -1;
+        en.readIn = -1;
+        lookFor(en);
     }
 
     private boolean alone(@Nullable Job job) {
@@ -1911,7 +1965,8 @@ public final class RegionService implements RegionSource, RegionBake.Room {
             return new AheadStats(ahead.gate().state(), queue.guns(), queue.toLook(e), queue.toMake(e),
                     aheadKept.get(), aheadMade.get(), aheadRefused.get(), aheadDropped.get(), queue.skipped(),
                     queue.full(), aheads.size(), aheads.stream().anyMatch(t -> t.going), stopCount,
-                    last.length == 0 ? 0 : last[last.length / 2], stopMost, aheadWork.get(), rounds, halted);
+                    last.length == 0 ? 0 : last[last.length / 2], stopMost, aheadWork.get(), rounds,
+                    ahead.gate().titleOver(), halted);
         }
     }
 
@@ -1940,6 +1995,7 @@ public final class RegionService implements RegionSource, RegionBake.Room {
             en.key = key;
             en.failure = null;
             en.failureKept = false;
+            en.missed = null;
             en.epoch = e;
         }
         if (replaced) {
@@ -1956,6 +2012,12 @@ public final class RegionService implements RegionSource, RegionBake.Room {
     /** @param refused whether it is the gun's files that give no region, and not what befell the reading of them */
     private void bindFailure(Entry en, long e, @Nullable String key, String why, @Nullable String onlyFor,
                              boolean refused) {
+        bindFailure(en, e, key, why, onlyFor, refused, key == null ? onlyFor : null);
+    }
+
+    /** @param missed the key a region is to be had under, once one is; null where the failure is the files' */
+    private void bindFailure(Entry en, long e, @Nullable String key, String why, @Nullable String onlyFor,
+                             boolean refused, @Nullable String missed) {
         boolean hadModels;
         synchronized (lock) {
             if (en.gone || onlyFor != null && !onlyFor.equals(en.pendingKey)) {
@@ -1965,10 +2027,15 @@ public final class RegionService implements RegionSource, RegionBake.Room {
             en.failure = new IOException(en.target.gun() + " " + en.target.cover().key() + ": " + why);
             en.failureKept = key != null;
             en.refused = refused;
+            en.missed = missed;
             en.key = key;
             hadModels = en.models != null;
             hold(en, null);
             en.epoch = e;
+            String none = missed == null ? key : missed;
+            if (none != null && en.asked != renewals && renewed.contains(none)) {
+                lookForMissed(en);   // it came between the asking and this
+            }
         }
         if (hadModels) {
             s.main().execute(() -> s.events().changed(en.region));
@@ -2063,6 +2130,11 @@ public final class RegionService implements RegionSource, RegionBake.Room {
         /** The failure is of the gun's files, whether kept or found as they were read. */
         volatile boolean refused;
         volatile String key;
+        /** The failure is not the files': the key a region is to be had under, once one is ({@link #renewed}). */
+        @Nullable
+        volatile String missed;
+        /** The {@link #renewals} as what is kept was last asked for it. */
+        volatile int asked;
         /** The epoch what was found is bound to; -1 for none, {@link #FOR_THIS_GAME} for this game. */
         volatile long epoch = -1;
         /** The epoch it was last looked for in (taken to be read, or its files read and keyed); -1 for none. */

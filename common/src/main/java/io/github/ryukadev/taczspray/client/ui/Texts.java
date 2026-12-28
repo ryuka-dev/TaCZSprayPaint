@@ -104,7 +104,7 @@ public final class Texts {
     public static final String NOTHING = S + "nothing.title";
     /** credits' name, pigment's name */
     public static final String NOTHING_HOW = S + "nothing.how";
-    /** credits' name, pigment's name */
+    /** credits' name, pigment's name, the main menu's button to the mods ({@link Words#modsButton}) */
     public static final String NOTHING_HOW_ALONE = S + "nothing.how.alone";
     /** credits' name, pigment's name */
     public static final String NOTHING_HOW_CRAFT = S + "nothing.how.craft";
@@ -126,8 +126,6 @@ public final class Texts {
     public static final String BUY = S + "buy.title";
     /** guns carried, those of them it goes on */
     public static final String BUY_FITS = S + "buy.fits";
-    /** The first look a player has goes on every gun at once. */
-    public static final String BUY_FIRST = S + "buy.first";
     public static final String BUY_FINAL = S + "buy.final";
     public static final String CANCEL = S + "cancel";
     public static final String WAITING = S + "waiting";

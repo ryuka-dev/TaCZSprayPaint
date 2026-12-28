@@ -78,6 +78,11 @@ class WordsTest {
 
     private record Coloured(Words of, String name) implements Words {
         @Override
+        public String modsButton() {
+            return of.modsButton();
+        }
+
+        @Override
         public String say(String key, Object... args) {
             return of.say(key, args);
         }

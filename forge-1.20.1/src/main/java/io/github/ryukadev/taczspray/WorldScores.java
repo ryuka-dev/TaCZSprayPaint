@@ -1,6 +1,8 @@
 package io.github.ryukadev.taczspray;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.Score;
 import net.minecraft.world.scores.Scoreboard;
@@ -31,11 +33,27 @@ public final class WorldScores implements Scores {
     }
 
     @Override
-    public void create(String objective, String titleKey) {
-        if (board.getObjective(objective) == null) {
-            board.addObjective(objective, ObjectiveCriteria.DUMMY, Component.translatable(titleKey),
+    public void title(String objective, String titleKey, @Nullable String named) {
+        // the name goes where a translation would, in which % means something
+        Component title = named == null ? Component.translatable(titleKey)
+                : Component.translatableWithFallback(titleKey + Mirror.NAMED, named.replace("%", "%%"));
+        Objective there = board.getObjective(objective);
+        if (there != null) {
+            Component now = there.getDisplayName();
+            if (!now.equals(title) && given(now, titleKey)) {
+                there.setDisplayName(title);
+            }
+        } else {
+            board.addObjective(objective, ObjectiveCriteria.DUMMY, title,
                     ObjectiveCriteria.RenderType.INTEGER);
         }
+    }
+
+    /** Whether a title is one {@link #title} gives: nothing but the translation, or the name in its place. */
+    private static boolean given(Component title, String titleKey) {
+        return title.getStyle().equals(Style.EMPTY) && title.getSiblings().isEmpty()
+                && title.getContents() instanceof TranslatableContents t && t.getArgs().length == 0
+                && (t.getKey().equals(titleKey) && t.getFallback() == null || t.getKey().equals(titleKey + Mirror.NAMED));
     }
 
     @Override

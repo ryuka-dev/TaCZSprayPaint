@@ -147,6 +147,24 @@ final class Cursor {
         return true;
     }
 
+    /** Scrolls to the top or the end, and takes the focus along when it is on what scrolls. */
+    boolean edge(boolean end) {
+        if (scene.scroll() == null) {
+            return false;
+        }
+        keys = true;
+        Node from = focused();
+        scroll = scene.clamp(end ? Integer.MAX_VALUE : 0);
+        if (from != null && from.moving()) {
+            List<Node> all = scene.nodes().stream().filter(n -> n.moving() && n.role() != Node.Role.STAR).toList();
+            int kept = scroll;
+            focus(all.get(end ? all.size() - 1 : 0));
+            // the end of the page is what was asked for, not only as much of it as shows the node
+            scroll = kept;
+        }
+        return true;
+    }
+
     void keys(boolean are) {
         keys = are;
     }
@@ -175,6 +193,12 @@ final class Cursor {
     @Nullable
     Node looked() {
         return mouse ? pointed() : keys ? focused() : null;
+    }
+
+    /** What a key for what is looked at is for: as {@link #looked}, and what was clicked with the mouse still on it. */
+    @Nullable
+    Node meant() {
+        return mouse || !keys ? pointed() : focused();
     }
 
     boolean wheel(double notches) {

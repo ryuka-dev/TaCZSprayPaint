@@ -3,7 +3,6 @@
 "taczspray.screen.and":["，", ", "],
 "taczspray.screen.bound":[null, "Only for %1$s"],
 "taczspray.screen.buy.final":[null, "This cannot be undone"],
-"taczspray.screen.buy.first":["首款外观自动应用于所有枪械", "The first finish applies to all guns automatically"],
 "taczspray.screen.buy.fits":[null, "Fits guns carried: %2$s / %1$s"],
 "taczspray.screen.buy.title":[null, "Unlock \"%1$s\" with %2$s"],
 "taczspray.screen.can_only":["仅限喷漆罐", "Spray cans only"],

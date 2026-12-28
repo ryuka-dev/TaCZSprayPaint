@@ -909,6 +909,11 @@ public final class Approved {
         }
 
         @Override
+        public String modsButton() {
+            return "Mods";
+        }
+
+        @Override
         public String say(String key, Object... args) {
             String s = raw(key);
             return s == null ? key : String.format(s, args);

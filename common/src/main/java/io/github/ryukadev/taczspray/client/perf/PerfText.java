@@ -135,6 +135,7 @@ public final class PerfText {
                 + " given up (" + s.skipped() + " for good)" + (s.full() ? ", disk share used up" : "") + "; stopped "
                 + s.stops() + " times, median " + f1(s.stopMid() / 1e6) + " ms, longest " + f1(s.stopMost() / 1e6)
                 + " ms; work " + s.work() + (s.rounds() == 0 ? "" : "; " + s.rounds() + " rounds")
+                + (s.titleOnly() ? "; on the title screen only, as this computer has few processors" : "")
                 + (s.halted() == null ? "" : "; no more in this game: " + s.halted());
     }
 

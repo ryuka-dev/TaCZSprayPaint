@@ -113,6 +113,11 @@ public abstract class SceneScreen extends Screen implements ScenePainter.Parts, 
     /** Closes the screen, whatever is open in it: damage, death. */
     protected abstract void leave();
 
+    /** Whether damage closes it. Death always does. */
+    protected boolean closesWhenHurt() {
+        return true;
+    }
+
     /** Whether what it shows is gone from the game; asked every tick. */
     protected boolean over() {
         return false;
@@ -169,11 +174,12 @@ public abstract class SceneScreen extends Screen implements ScenePainter.Parts, 
         if (player == null) {
             return;
         }
-        if (over() || player.isDeadOrDying() || lastHurt >= 0 && player.hurtTime > lastHurt) {
+        boolean hurt = lastHurt >= 0 && player.hurtTime > lastHurt;
+        lastHurt = player.hurtTime;
+        if (over() || player.isDeadOrDying() || hurt && closesWhenHurt()) {
             leave();
             return;
         }
-        lastHurt = player.hurtTime;
         Play p = play();
         if (p != null) {
             p.update(now());

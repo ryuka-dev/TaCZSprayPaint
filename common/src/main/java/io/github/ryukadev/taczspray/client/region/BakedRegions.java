@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -23,10 +24,14 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.LockSupport;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Consumer;
 
 /**
@@ -52,7 +57,7 @@ import java.util.function.Consumer;
  * thicker than a gun's do: composing counts what it takes, and gives such a gun up.
  *
  * <p>Opened on first use and read an entry at a time, closed each time: never mapped, which would keep the file from
- * being replaced. Asked on the region threads; {@link #state} on any.
+ * being replaced ({@link #replace}, by a bake in this game). Asked on the region threads; {@link #state} on any.
  */
 public final class BakedRegions {
     /** The file's name, in the mod's configuration folder. */
@@ -68,6 +73,9 @@ public final class BakedRegions {
     static final int MAX_NAME = 255;
     /** Entries that do not read are told of one by one up to this many. */
     private static final int TOLD = 5;
+    private static final String UNREAD = "does not read";
+    /** How often another file is tried to be put in this one's place. */
+    private static final int MOVES = 4;
 
     /**
      * What of the file is used, for {@code /taczspray perf}.
@@ -87,8 +95,21 @@ public final class BakedRegions {
     record Slot(boolean refusal, long at, int length, String name) {
     }
 
-    /** What the file's head says, with the file it was read from as it was then. */
-    record Index(long size, FileTime modified, String about, Map<String, Slot> slots) {
+    /**
+     * What the file's head says, with the file it was read from as it was then, and what was found of it since.
+     *
+     * @param bad     the entries found not to be what they say, by key: not used again while the game runs
+     * @param refused the refusals given ({@link #failed}), by key
+     */
+    record Index(long size, FileTime modified, String about, Map<String, Slot> slots, Set<String> bad,
+                 Set<String> refused) {
+        Index(long size, FileTime modified, String about, Map<String, Slot> slots) {
+            this(size, modified, about, slots, ConcurrentHashMap.newKeySet(), ConcurrentHashMap.newKeySet());
+        }
+    }
+
+    /** An entry's bytes, and what they were found by. */
+    private record Raw(Index of, byte[] bytes) {
     }
 
     /** Made by another version of what makes regions, and nothing wrong with it. */
@@ -106,10 +127,12 @@ public final class BakedRegions {
     private volatile Index index;
     @Nullable
     private volatile String unused;
-    /** The entries found not to be what they say, by key: not used again while the game runs. */
-    private final Set<String> bad = ConcurrentHashMap.newKeySet();
-    /** The refusals given ({@link #failed}), by key. */
-    private final Set<String> refused = ConcurrentHashMap.newKeySet();
+    /** Shared while an entry is read, held alone while another file is put in this one's place. */
+    private final ReadWriteLock place = new ReentrantReadWriteLock();
+    /** What each thread last asked for an entry: one it then finds wrong is that file's, whichever is here by now. */
+    private final ThreadLocal<Index> asked = new ThreadLocal<>();
+    /** Asked for an entry when there was no file. */
+    private static final Index NONE = new Index(0, FileTime.fromMillis(0), "", Map.of());
 
     /**
      * Reads nothing yet.
@@ -138,18 +161,13 @@ public final class BakedRegions {
     /** The region the file has under {@code key}; null for none, a refusal, or one that does not read. */
     @Nullable
     public RegionGenerator.Bins get(String key) {
-        Index ix = opened();
-        Slot slot = slot(ix, key);
-        if (slot == null || slot.refusal()) {
-            return null;
-        }
-        byte[] raw = bytes(ix, slot);
+        Raw raw = raw(key, false);
         if (raw == null) {
             return null;
         }
-        RegionGenerator.Bins bins = RegionCache.decode(raw, key);
+        RegionGenerator.Bins bins = RegionCache.decode(raw.bytes(), key);
         if (bins == null) {
-            ignore(key);
+            ignore(raw.of(), key, UNREAD);
         }
         return bins;
     }
@@ -157,27 +175,40 @@ public final class BakedRegions {
     /** The refusal the file has under {@code key}, made under these limits; null for none. */
     @Nullable
     public String failed(String key) {
-        String why = refusal(key);
+        Raw raw = raw(key, true);
+        String why = raw == null ? null : RegionCache.refusal(raw.bytes());
         if (why != null) {
-            refused.add(key);
+            raw.of().refused().add(key);
         }
         return why;
     }
 
     /** Whether {@link #failed} has one to give. */
     boolean refuses(String key) {
-        return refusal(key) != null;
+        Raw raw = raw(key, true);
+        return raw != null && RegionCache.refusal(raw.bytes()) != null;
     }
 
+    /** What the file has under {@code key}, of that kind; looked for again when the file was replaced meanwhile. */
     @Nullable
-    private String refusal(String key) {
+    private Raw raw(String key, boolean refusal) {
         Index ix = opened();
-        Slot slot = slot(ix, key);
-        if (slot == null || !slot.refusal()) {
-            return null;
+        asked.set(ix == null ? NONE : ix);
+        for (; ix != null; ix = index) {
+            asked.set(ix);
+            Slot slot = slot(ix, key);
+            if (slot == null || slot.refusal() != refusal) {
+                return null;
+            }
+            byte[] bytes = bytes(ix, slot);
+            if (bytes != null) {
+                return new Raw(ix, bytes);
+            }
+            if (index == ix) {
+                return null;   // it cannot be read now
+            }
         }
-        byte[] raw = bytes(ix, slot);
-        return raw == null ? null : RegionCache.refusal(raw);
+        return null;
     }
 
     /** Whether the file has a region under {@code key}, not found to be none so far. */
@@ -186,22 +217,27 @@ public final class BakedRegions {
         return slot != null && !slot.refusal();
     }
 
-    /** The entry under {@code key} is not what it says: it is not used again while the game runs. */
+    /** The entry this thread was given for {@code key} is not what it says: it is not used again while the game runs. */
     void ignore(String key) {
-        ignore(key, "does not read");
+        ignore(asked(), key, UNREAD);
     }
 
-    /** Memory ran out over the entry under {@code key}: it is not used again while the game runs either. */
+    /** Memory ran out over the one it was given: it is not used again while the game runs either. */
     void skip(String key) {
-        ignore(key, "takes more memory than there is to read it");
+        ignore(asked(), key, "takes more memory than there is to read it");
     }
 
-    private void ignore(String key, String why) {
-        Index ix = opened();
+    @Nullable
+    private Index asked() {
+        Index ix = asked.get();
+        return ix == null ? opened() : ix;
+    }
+
+    private void ignore(@Nullable Index ix, String key, String why) {
         Slot slot = ix == null ? null : ix.slots().get(key);
-        if (slot != null && bad.add(key) && bad.size() <= TOLD) {
+        if (slot != null && ix.bad().add(key) && ix.bad().size() <= TOLD) {
             said.accept(file.getFileName() + ": " + slot.name() + " " + why + ", and is not used"
-                    + (bad.size() == TOLD ? "; others that do not are not told of" : ""));
+                    + (ix.bad().size() == TOLD ? "; others that do not are not told of" : ""));
         }
     }
 
@@ -209,7 +245,7 @@ public final class BakedRegions {
     public State state() {
         Index ix = index;
         return ix == null ? new State(null, 0, 0, 0, 0, unused)
-                : new State(ix.about(), ix.slots().size(), ix.size(), bad.size(), refused.size(), null);
+                : new State(ix.about(), ix.slots().size(), ix.size(), ix.bad().size(), ix.refused().size(), null);
     }
 
     /** What the file's entries are of, by their keys; none when it is not used. */
@@ -220,7 +256,7 @@ public final class BakedRegions {
 
     @Nullable
     private Slot slot(@Nullable Index ix, String key) {
-        return ix == null || bad.contains(key) ? null : ix.slots().get(key);
+        return ix == null || ix.bad().contains(key) ? null : ix.slots().get(key);
     }
 
     @Nullable
@@ -242,6 +278,63 @@ public final class BakedRegions {
         return index;
     }
 
+    /** Where the file is. */
+    Path file() {
+        return file;
+    }
+
+    /**
+     * Puts another file in this one's place and uses that from now on, whatever was found of the one before. Its head
+     * is read first; nothing of the file is read while it is moved, as not every system moves one over a file that is
+     * open.
+     *
+     * @return the keys of the regions it has
+     * @throws IOException when it does not read or could not be moved: the file there is stays in use, unless the disk
+     *                     moves by copying and that was cut short, which is found out when it is next read
+     */
+    Set<String> replace(Path by) throws IOException {
+        Index next = read(by, versions);
+        place.writeLock().lock();
+        try {
+            synchronized (this) {
+                moved(by);
+                FileTime modified = next.modified();
+                try {
+                    modified = Files.getLastModifiedTime(file);
+                } catch (IOException e) {
+                    // it is there all the same, and a move keeps the time
+                }
+                opened = true;
+                unused = null;
+                index = new Index(next.size(), modified, next.about(), next.slots());
+            }
+        } finally {
+            place.writeLock().unlock();
+        }
+        Set<String> regions = new HashSet<>();
+        next.slots().forEach((key, slot) -> {
+            if (!slot.refusal()) {
+                regions.add(key);
+            }
+        });
+        return regions;
+    }
+
+    private void moved(Path by) throws IOException {
+        for (int turn = 1; ; turn++) {
+            try {
+                RegionCache.move(by, file);
+                return;
+            } catch (FileSystemException e) {
+                // another program holds the old one open for a moment (a virus scanner, the indexer)
+                if (turn == MOVES) {
+                    throw e;
+                }
+                LockSupport.parkNanos(50_000_000L);
+            }
+        }
+    }
+
     private void unused(String why) {
         unused = why;
         index = null;
@@ -251,6 +344,16 @@ public final class BakedRegions {
     /** An entry's bytes; null when they cannot be read now, or the file is not the one the index is of any more. */
     @Nullable
     private byte[] bytes(Index ix, Slot slot) {
+        place.readLock().lock();
+        try {
+            return index == ix ? read(ix, slot) : null;
+        } finally {
+            place.readLock().unlock();
+        }
+    }
+
+    @Nullable
+    private byte[] read(Index ix, Slot slot) {
         try (SeekableByteChannel in = Files.newByteChannel(file)) {
             if (in.size() == ix.size() && Files.getLastModifiedTime(file).equals(ix.modified())) {
                 ByteBuffer b = ByteBuffer.allocate(slot.length());

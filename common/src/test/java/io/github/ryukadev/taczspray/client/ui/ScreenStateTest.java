@@ -66,9 +66,273 @@ class ScreenStateTest {
         ScreenState s = open(player());
         click(s, "look:waves");
         int laid = s.laidOut();
+        now += ScreenState.DOUBLE;
         click(s, "look:waves");
         assertEquals(Chosen.look("waves"), s.ui().preview());
         assertEquals(laid, s.laidOut());
+    }
+
+    // --- a double click
+
+    /** Where a node's middle is on the screen, scrolled to where it is seen: a mouse stays there. */
+    private static double[] middle(ScreenState s, String key) {
+        Node n = s.scene().node(key);
+        assertNotNull(n, key + " is not there");
+        s.cursor().scrollTo(s.scene().into(n, s.scroll()));
+        return new double[]{n.x() + n.w() / 2, n.y() + n.h() / 2 - (n.moving() ? s.scroll() : 0)};
+    }
+
+    /** Points at it, scrolled to where it is seen. */
+    private void see(ScreenState s, String key) {
+        double[] at = middle(s, key);
+        s.point(at[0], at[1], now);
+    }
+
+    @Test
+    void aLookClickedTwiceIsPutOnTheGun() {
+        PlayServer server = player();
+        ScreenState s = open(server);
+        double[] at = middle(s, "look:waves");
+        assertTrue(s.click(at[0], at[1], now));
+        now += ScreenState.DOUBLE - 1;
+        assertTrue(s.click(at[0] + 3, at[1] - 3, now));
+        assertEquals(List.of("choose GUN " + GUN + " LOOK waves"), server.asked);
+        assertNull(s.ui().preview());
+        // a third with them does not begin a preview again, nor take away what was put on
+        now += ScreenState.GUARD - 1;
+        assertFalse(s.click(at[0], at[1], now));
+        assertNull(s.ui().preview());
+        assertEquals(1, server.asked.size());
+        now += 1;
+        assertTrue(s.click(at[0], at[1], now));
+        assertEquals(Chosen.look("waves"), s.ui().preview());
+    }
+
+    /** The first click scrolls the page until the whole cell is seen: the second is on another cell by then. */
+    @Test
+    void theSecondClickIsForTheSameLookThoughThePageMoved() {
+        int moved = 0;
+        for (String key : open(player()).scene().nodes().stream().map(Node::key)
+                .filter(k -> k.startsWith(LooksPage.CELL)).toList()) {
+            PlayServer server = player();
+            ScreenState s = open(server);
+            String look = key.substring(LooksPage.CELL.length());
+            Node n = s.scene().node(key);
+            // just enough of it to be clicked, at the bottom
+            Scene.Scroll page = s.scene().scroll();
+            s.cursor().scrollTo((int) (n.y() + 6 - page.top() - page.view()));
+            double x = n.x() + n.w() / 2;
+            double y = n.y() + 3 - s.scroll();
+            int before = s.scroll();
+            if (s.scene().at(x, y, before) != n) {
+                continue;
+            }
+            s.click(x, y, now);
+            moved += s.scroll() != before && s.scene().at(x, y, s.scroll()) != s.scene().node(key) ? 1 : 0;
+            boolean can = s.scene().node("layer:gun").act().kind() == Act.Kind.APPLY
+                    && s.scene().node("layer:gun").enabled();
+            now += 100;
+            s.click(x, y, now);
+            assertEquals(can ? 1 : 0, server.asked.size(), key + ": " + server.asked);
+            if (can) {
+                assertTrue(server.asked.get(0).startsWith("choose GUN " + GUN), server.asked.get(0));
+                assertTrue(server.asked.get(0).contains(look.equals("!") ? "PLAIN" : look), server.asked.get(0));
+            } else {
+                assertEquals(Chosen.look(look), s.ui().preview());
+            }
+            now += LATER;
+        }
+        assertTrue(moved > 3, "the page moved from under " + moved + " of them");
+    }
+
+    @Test
+    void twoClicksThatAreNoDoubleOnePutNothingOn() {
+        PlayServer server = player();
+        ScreenState s = open(server);
+        double[] at = middle(s, "look:waves");
+        s.click(at[0], at[1], now);
+        now += ScreenState.DOUBLE;
+        s.click(at[0], at[1], now);
+        assertEquals(Chosen.look("waves"), s.ui().preview());
+        // elsewhere, the wheel in between, the preview ended in between
+        s.click(at[0] + 6, at[1], now);
+        s.click(at[0], at[1], now);
+        s.wheel(0, now);
+        s.click(at[0], at[1], now);
+        s.back(now);
+        s.click(at[0], at[1], now);
+        assertEquals(List.of(), server.asked);
+    }
+
+    @Test
+    void aLookNotHadIsNotUnlockedByADoubleClick() {
+        PlayServer server = PlayServer.rich(Fixture.read("01"));
+        ScreenState s = open(server);
+        String look = lacked(server, 1);
+        double[] at = middle(s, "look:" + look);
+        for (int k = 0; k < 5; k++) {
+            s.click(at[0], at[1], now);
+            now += 50;
+        }
+        assertEquals(List.of(), server.asked);
+        assertNull(s.ui().box());
+        assertEquals(Chosen.look(look), s.ui().preview());
+    }
+
+    /** What others are sent of it is said once it is previewed, and is to be read: only its button puts it on. */
+    @Test
+    void aRandomPickOfAllIsNotPutOnBeforeWhatItSendsIsSaid() {
+        PlayServer server = player();
+        ScreenState s = open(server);
+        assertFalse(server.facts().alone());
+        double[] at = middle(s, "random:unlocked");
+        s.click(at[0], at[1], now);
+        s.click(at[0], at[1], now);
+        assertEquals(List.of(), server.asked);
+        assertNotNull(s.scene().node("looks:privacy"));
+        now += LATER;
+        for (int k = 0; k < 6; k++) {
+            s.click(at[0], at[1], now);
+        }
+        assertEquals(List.of(), server.asked, "with its button alone");
+    }
+
+    /** Whatever moves the page, or turns it, ends what the click before may have begun. */
+    @Test
+    void aPageTurnedBetweenTwoClicksMakesThemTwo() {
+        for (int how = 0; how < 3; how++) {
+            PlayServer server = player();
+            ScreenState s = open(server);
+            double[] at = middle(s, "look:waves");
+            s.click(at[0], at[1], now);
+            switch (how) {
+                case 0 -> s.edge(true, now);
+                case 1 -> s.page(1, now);
+                default -> {
+                    s.tab(1, now);
+                    s.tab(0, now);
+                }
+            }
+            s.click(at[0], at[1], now);
+            assertEquals(List.of(), server.asked, "way " + how);
+            now += LATER;
+        }
+        // nor is one there passed over, as another right after what was put on is
+        PlayServer server = player();
+        ScreenState s = open(server);
+        double[] at = middle(s, "look:waves");
+        s.click(at[0], at[1], now);
+        s.click(at[0], at[1], now);
+        assertEquals(1, server.asked.size());
+        s.click(at[0], at[1], now);
+        assertNull(s.ui().preview());
+        s.tab(1, now);
+        s.tab(0, now);
+        s.click(at[0], at[1], now);
+        assertNotNull(s.ui().preview());
+    }
+
+    // --- the keys for what a click does
+
+    @Test
+    void theStarKeyIsForWhatIsLookedAt() {
+        PlayServer server = player();
+        ScreenState s = open(server);
+        boolean had = server.record.favorites().contains("waves");
+        s.point(0, 0, now);
+        assertFalse(s.star(now), "nothing is looked at");
+        see(s, "look:waves");
+        assertTrue(s.star(now));
+        assertEquals(!had, server.record.favorites().contains("waves"));
+        // on its star the same; on the gun as it is, and on a look not had, nothing, whatever is previewed
+        see(s, "star:waves");
+        assertTrue(s.star(now));
+        assertEquals(had, server.record.favorites().contains("waves"));
+        click(s, "look:waves");
+        List<String> asked = List.copyOf(server.asked);
+        see(s, "look:!");
+        assertFalse(s.star(now));
+        see(s, "look:" + lacked(server, 1));
+        assertFalse(s.star(now));
+        assertEquals(asked, server.asked);
+        // the mouse still where it clicked: what is under it, though the focus went elsewhere, or another is previewed
+        now += LATER;
+        double[] sakura = middle(s, "look:sakura");
+        s.point(sakura[0], sakura[1], now);
+        s.click(sakura[0], sakura[1], now);
+        s.click(sakura[0], sakura[1], now);
+        assertNull(s.ui().preview(), "put on");
+        boolean liked = server.record.favorites().contains("sakura");
+        assertTrue(s.star(now));
+        assertEquals(!liked, server.record.favorites().contains("sakura"));
+        now += LATER;
+        click(s, "look:waves");
+        double[] star = middle(s, "star:sakura");
+        s.point(star[0], star[1], now);
+        s.click(star[0], star[1], now);
+        assertEquals(liked, server.record.favorites().contains("sakura"));
+        assertTrue(s.star(now));
+        assertEquals(!liked, server.record.favorites().contains("sakura"));
+        assertEquals("waves", s.ui().preview().look());
+        // on no cell, the one previewed
+        s.point(0, 0, now);
+        assertTrue(s.star(now));
+        assertEquals(!had, server.record.favorites().contains("waves"));
+    }
+
+    @Test
+    void theStarKeySaysWhenThereIsNoRoom() {
+        PlayServer server = player();
+        List<String> many = new java.util.ArrayList<>();
+        for (int k = 0; k < UnlockRecord.MAX_FAVORITES; k++) {
+            many.add("some_" + k);
+        }
+        for (String look : many) {
+            server.record = server.record.unlock(look);
+        }
+        server.record = server.record.withFavorites(many);
+        ScreenState s = open(server);
+        s.point(0, 0, now);
+        see(s, "look:waves");
+        assertFalse(s.star(now));
+        assertEquals(List.of(), server.asked);
+        assertEquals(Texts.NOTE_FAVORITES_FULL, ((Ui.Note.Told) s.ui().note()).key());
+        assertNotNull(s.takeSaid());
+    }
+
+    @Test
+    void aTabByItsPlace() {
+        ScreenState s = open(PlayServer.rich(Fixture.read("01")));
+        s.tab(2, now);
+        assertEquals(Tab.DRAW, s.ui().tab());
+        click(s, "draw:trade");
+        s.tab(0, now);
+        assertEquals(Tab.DRAW, s.ui().tab(), "not under a box");
+        assertFalse(s.edge(true, now));
+        s.back(now);
+        s.tab(3, now);
+        s.tab(-1, now);
+        assertEquals(Tab.DRAW, s.ui().tab());
+        s.tab(1, now);
+        assertEquals(Tab.GUNS, s.ui().tab());
+    }
+
+    @Test
+    void toTheTopAndToTheEnd() {
+        ScreenState s = open(player());
+        assertTrue(s.edge(true, now));
+        assertEquals(s.scene().scroll().most(), s.scroll());
+        assertNull(s.focused(), "the focus goes along only when it is on what scrolls");
+        s.cursor().focus(s.scene().node("look:waves"));
+        assertTrue(s.edge(true, now));
+        assertEquals(s.scene().scroll().most(), s.scroll());
+        List<Node> moving = s.scene().nodes().stream()
+                .filter(n -> n.moving() && n.role() != Node.Role.STAR).toList();
+        assertEquals(moving.get(moving.size() - 1), s.focused());
+        assertTrue(s.edge(false, now));
+        assertEquals(0, s.scroll());
+        assertEquals(moving.get(0), s.focused());
+        assertTrue(s.scene().seen(s.focused(), 0));
     }
 
     @Test

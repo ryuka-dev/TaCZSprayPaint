@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.dev;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.ClientRegions;
 import io.github.ryukadev.taczspray.client.perf.PerfText;
+import io.github.ryukadev.taczspray.client.region.AheadGate;
 import io.github.ryukadev.taczspray.client.region.HeapWatch;
 import io.github.ryukadev.taczspray.client.region.RegionService.AheadStats;
 import net.minecraft.client.Minecraft;
@@ -21,7 +22,7 @@ import java.util.Locale;
  * screen so long, opens the world as the list of worlds does, and logs how long it took until the world was drawn, how
  * long the work took to stand still once the title screen was left, and how much was done after it did, which is to be
  * nothing. With {@code -Dtaczspray.titlecheck.half=true} the world is opened while a region is being worked out, up to
- * a minute later. Then the game closes. Not part of the mod's behaviour.
+ * a minute later; on a computer with few processors none is half way in the world. Then the game closes. Not part of the mod's behaviour.
  */
 public final class TitleCheck {
     private static final String PROPERTY = "taczspray.titlecheck";
@@ -41,6 +42,7 @@ public final class TitleCheck {
     private volatile long drawnAt;
     private boolean working;
     private int stops;
+    private long made;
     private int ticks;
     /** When the work was first seen to stand still, and how much was done by then: the watching thread's. */
     private volatile long stillAt;
@@ -100,6 +102,7 @@ public final class TitleCheck {
         }
         log("before the world: {}", PerfText.ahead(s));
         stops = s == null ? 0 : s.stops();
+        made = s == null ? 0 : s.made();
         openedAt = System.nanoTime();
         Thread watch = new Thread(this::watch, "taczspray-titlecheck");
         watch.setDaemon(true);
@@ -146,7 +149,10 @@ public final class TitleCheck {
         boolean stopped = s == null || s.stops() > stops;
         double longest = s == null ? 0 : s.stopMost() / 1e6;
         long after = workDrawn - workThen;
-        boolean right = stillAt != 0 && after == 0 && (!working || stopped && longest <= MOST_MS);
+        // one that was only being written may be written to the end
+        boolean gone = !working || !AheadGate.few(Runtime.getRuntime().availableProcessors())
+                || s != null && s.threads() == 0 && (s.dropped() > 0 || s.made() > made);
+        boolean right = stillAt != 0 && after == 0 && (!working || stopped && longest <= MOST_MS) && gone;
         log("{}", String.format(Locale.ROOT, "%s: world_ms=%.0f half_way=%s seen_still_ms=%.1f longest_stop_ms=%.1f "
                         + "work_after=%d dropped=%d made=%d kept=%d heap_mb=%d", right ? "PASS" : "FAIL",
                 (drawnAt - openedAt) / 1e6, working, (stillAt - openedAt) / 1e6, longest, after,

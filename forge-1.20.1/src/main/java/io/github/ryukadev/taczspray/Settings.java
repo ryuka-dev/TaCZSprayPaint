@@ -87,7 +87,7 @@ public final class Settings {
                 "with fewer new patterns left than it gives is refused and costs nothing.")
                 .define("duplicates", (Object) d.duplicates(), Settings::present));
         UNLOCK.put("price", b.comment("Paint credits for one draw. A series takes credits only when its file has",
-                "\"credits\": {\"price\": 140, \"ten_price\": 1400}, its own two prices.")
+                "\"credits\": {\"price\": 260, \"ten_price\": 2600}, its own two prices.")
                 .define("price", (Object) d.price(), Settings::present));
         UNLOCK.put("ten_price", b.comment("Paint credits for ten draws at once.")
                 .define("ten_price", (Object) d.tenPrice(), Settings::present));
@@ -243,6 +243,15 @@ public final class Settings {
         Map<String, Object> values = new LinkedHashMap<>();
         UNLOCK.forEach((key, value) -> values.put(key, value.get()));
         return UnlockRules.read(values, problem -> TaczSpray.LOG.error("settings.toml {}", problem));
+    }
+
+    /** What the file calls the credits now, by language; nothing is logged, as {@link #unlockRules} does that. */
+    public static Map<String, String> creditsNames() {
+        if (!loaded()) {
+            return Map.of();
+        }
+        String key = "names.credits";
+        return UnlockRules.read(Map.of(key, UNLOCK.get(key).get()), problem -> { }).creditsNames();
     }
 
     /** The deposit settings and the commands unlock mode runs, as the file has them now; what is wrong is logged. */

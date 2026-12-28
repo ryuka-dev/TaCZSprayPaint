@@ -160,6 +160,13 @@ public final class Frames {
         }
     }
 
+    /** The middle one of the stretches' own middles, in milliseconds; not a number for none, or for one without frames. */
+    public static double middle(Collection<Stretch> of) {
+        double[] sorted = of.stream().mapToDouble(s -> s.percentile(0.5)).sorted().toArray();
+        // what is not a number is sorted last
+        return sorted.length == 0 || Double.isNaN(sorted[sorted.length - 1]) ? Double.NaN : sorted[sorted.length / 2];
+    }
+
     /** The middle and the slowest hundredth of the frames of {@code with} against those of {@code without}. */
     public static List<Against> against(Collection<Stretch> with, Collection<Stretch> without) {
         return List.of(against("p50", with, without, s -> s.percentile(0.5)),

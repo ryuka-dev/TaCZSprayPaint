@@ -100,6 +100,11 @@ public final class Languages {
         }
 
         @Override
+        public String modsButton() {
+            return names.modsButton();
+        }
+
+        @Override
         public String look(String look) {
             String s = file.get("taczspray.pattern." + look);
             return s == null ? names.look(look) : s;

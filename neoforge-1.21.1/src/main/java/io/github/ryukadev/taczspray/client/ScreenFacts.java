@@ -260,6 +260,12 @@ final class ScreenFacts implements Host {
             return Component.translatable(key, args).getString();
         }
 
+        /** The loader's button, so the loader's text: its translations do not all call it as the mod's own do. */
+        @Override
+        public String modsButton() {
+            return Component.translatable("fml.menu.mods").getString();
+        }
+
         @Override
         public String look(String look) {
             return ClientCatalog.lookName(look).getString();

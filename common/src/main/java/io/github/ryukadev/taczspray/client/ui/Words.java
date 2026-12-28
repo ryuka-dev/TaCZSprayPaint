@@ -25,6 +25,9 @@ public interface Words {
     /** A series, by its pool's key ({@code series.metal}). */
     String series(String pool);
 
+    /** What the main menu's button to the list of mods says: the game's own text, not one of the language file's. */
+    String modsButton();
+
     /** What a refusal says ({@link io.github.ryukadev.taczspray.UnlockWire.Reply}); its arguments are to be worded. */
     String told(String key, List<UnlockOutcome.Arg> args);
 
@@ -51,6 +54,11 @@ public interface Words {
             @Override
             public String told(String key, List<UnlockOutcome.Arg> args) {
                 return from.told(key, args);
+            }
+
+            @Override
+            public String modsButton() {
+                return from.modsButton();
             }
 
             @Override

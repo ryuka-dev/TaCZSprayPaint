@@ -11,7 +11,6 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -19,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -38,7 +38,7 @@ import java.util.function.Predicate;
 /**
  * Works out every region of the guns a modpack has and writes them to the file it ships with ({@link BakedRegions}):
  * {@code /taczspray regions bake}, for the pack's author, and {@code check}, which tells whether the file still fits the
- * guns. On threads of its own, beside the {@link RegionService}, whose bookkeeping of memory it shares.
+ * guns. Either may leave out whatever has anything of a gun pack ({@link Request#without}), which may not be shared. On threads of its own, beside the {@link RegionService}, whose bookkeeping of memory it shares.
  *
  * <p>What is worked out is kept in a folder of its own ({@link Settings#work}) as it comes, so that a bake stopped, by
  * the author or because the guns' files changed, goes on from there the next time. Regions are taken from there and
@@ -58,6 +58,13 @@ public final class RegionBake {
     private static final int NAMED = 10;
     /** What the display file of a gun the mod has rules for is called, after the gun. */
     private static final String DISPLAY = "_display";
+    private static final String DISPLAYS = "display/guns/";
+    private static final String ANIMATIONS = "animations/";
+    /** Before what was asked of a bake, in what the file says it is. */
+    private static final String ASKED = "; ";
+    private static final String WITHOUT = "without ";
+    /** In place of the namespaces, where they are more than the file has room to name. */
+    private static final String MANY = " gun packs' namespaces";
     private static final String AGAIN = "What was worked out is kept: the same command goes on from there.";
 
     /** The memory regions are worked out in, shared with whoever else works some out ({@link RegionService}). */
@@ -91,7 +98,7 @@ public final class RegionBake {
      * @param known     the guns the mod has rules for, by their ids
      * @param changed   whether the override files say something else now than what is in use
      * @param overrides the folder of the override files
-     * @param file      the file baked
+     * @param file      the file baked, as this game uses it
      * @param report    where the bake's report goes
      * @param game      the game's folder: paths are told from there, not from the root of the author's disk
      * @param about     what a person is told of the file: the mod's and TaCZ's versions
@@ -100,7 +107,7 @@ public final class RegionBake {
      */
     public record Settings(RegionService.Settings regions, RegionService room, RegionCache own, RegionCache work,
                            Resources resources, LongSupplier index, Predicate<String> known, BooleanSupplier changed,
-                           Path overrides, Path file, Path report, Path game, String about, Consumer<String> said,
+                           Path overrides, BakedRegions file, Path report, Path game, String about, Consumer<String> said,
                            Consumer<String> logged) {
     }
 
@@ -108,10 +115,16 @@ public final class RegionBake {
      * What a bake or check is of.
      *
      * @param guns     every gun there is, each with its display file, as the world has them now
+     * @param bare     the guns that name no display file
      * @param defaults only the guns the mod has rules for
      * @param threads  how many regions to work out at once; 0 for as many as fit this machine
+     * @param without  the namespaces of which nothing goes into the file: no gun, display, model or texture
      */
-    public record Request(Map<String, String> guns, boolean defaults, int threads) {
+    public record Request(Map<String, String> guns, Set<String> bare, boolean defaults, int threads,
+                          Set<String> without) {
+        Request(Map<String, String> guns, boolean defaults, int threads) {
+            this(guns, Set.of(), defaults, threads, Set.of());
+        }
     }
 
     /** What came of a bake. For its caller in tests; the game has the lines and the report. */
@@ -128,8 +141,16 @@ public final class RegionBake {
         /** Its files do not read: no region, and nothing kept of it, as its files have no key. */
         @Nullable
         volatile String unread;
-        /** One the mod has rules for that does not read because it is not there: older versions of TaCZ have fewer. */
+        /** One the mod has rules for that is not in the game: older versions of TaCZ have fewer. */
         volatile boolean absent;
+        /** The display file that is in no pack, though the gun is in the game: nothing is drawn of it. */
+        @Nullable
+        volatile String undrawn;
+        /** Its files as last read. */
+        volatile Set<String> read = Set.of();
+        /** It is not to be in the file, for the sake of this: its own id, its display's or a file of it. */
+        @Nullable
+        volatile String without;
         /** Not in the file for want of memory, or for a fault that is not the gun's. */
         @Nullable
         volatile String leftOut;
@@ -309,10 +330,8 @@ public final class RegionBake {
         /** Why it is over before its end; the first reason given stands. */
         private final AtomicReference<String> stopped = new AtomicReference<>();
         private final Map<String, Piece> pieces = new ConcurrentHashMap<>();
-        /** The files read of the resources, by {@code <namespace>:<path>}. */
-        private final Set<String> read = ConcurrentHashMap.newKeySet();
-        /** Those asked for that are in no pack. */
-        private final Set<String> missing = ConcurrentHashMap.newKeySet();
+        /** What the item being read on a thread has asked the resources for. */
+        private final ThreadLocal<Reading> reading = new ThreadLocal<>();
         /** The regions being worked out, the one begun first first. Guarded by {@link #lock}. */
         private final TreeMap<Integer, Work> alive = new TreeMap<>();
         private int begun;
@@ -383,11 +402,11 @@ public final class RegionBake {
         // ---- check
 
         void check() {
-            BakedRegions file = new BakedRegions(s.file(), BakedRegions.versions(regions.release()), s.said());
+            BakedRegions file = afresh(s.said());
             Map<String, BakedRegions.Slot> slots = file.slots();
             if (slots.isEmpty() && file.state().unused() == null) {
-                s.said().accept(file.state().about() == null ? "There is no " + s.file().getFileName() + "."
-                        : s.file().getFileName() + " has no entries.");
+                s.said().accept(file.state().about() == null ? "There is no " + name() + "."
+                        : name() + " has no entries.");
                 return;
             }
             if (file.state().unused() != null) {
@@ -396,20 +415,36 @@ public final class RegionBake {
             List<String> old = new ArrayList<>();
             List<String> none = new ArrayList<>();
             List<String> bad = new ArrayList<>();
+            Set<String> wished = new HashSet<>();
+            Set<String> unwished = new HashSet<>();
+            Set<String> namesLeftOut = new HashSet<>();
             int has = 0;
             int unread = 0;
+            int undrawn = 0;
             try {
                 Set<String> names = new HashSet<>();
                 slots.values().forEach(slot -> names.add(slot.name()));
-                for (Item item : begin() ? items() : List.<Item>of()) {
+                List<Item> items = begin() ? items() : List.of();
+                leaveOut(items, namespaces(file));
+                items.stream().filter(i -> i.without != null).forEach(i -> namesLeftOut.add(i.name));
+                kept(items).forEach(i -> namesLeftOut.remove(i.name));
+                for (Item item : items) {
                     RegionFiles in = files(item);
                     if (stopped.get() != null) {
                         break;
                     }
                     if (in == null) {
-                        unread += item.absent ? 0 : 1;
+                        if (item.without == null) {
+                            undrawn += item.undrawn == null ? 0 : 1;
+                            unread += item.absent || item.undrawn != null ? 0 : 1;
+                        }
                         continue;
                     }
+                    if (item.without != null) {
+                        unwished.add(in.key());
+                        continue;
+                    }
+                    wished.add(in.key());
                     switch (state(file, slots.get(in.key()), in, item)) {
                         case GOOD -> has++;
                         case OLD -> old.add(item.name);
@@ -427,15 +462,38 @@ public final class RegionBake {
                 s.said().accept("Check stopped: " + stopped.get() + ".");
                 return;
             }
-            s.said().accept(s.file().getFileName() + ": " + has + " regions are up to date, " + old.size()
+            // by their names too: what is in it may be of files that have changed since, or of a pack not here any more.
+            // One of the same files as a gun that is to be in it is that gun's. The mod's own have no namespace
+            Set<String> over = new TreeSet<>();
+            slots.forEach((key, slot) -> {
+                if (!wished.contains(key) && (unwished.contains(key) || namesLeftOut.contains(slot.name())
+                        || request.without().contains(namespaceOf(slot.name()))
+                        || request.defaults() && slot.name().indexOf(':') >= 0)) {
+                    over.add(slot.name());
+                }
+            });
+            String about = file.state().about();
+            s.said().accept(name() + (about == null || about.isBlank() ? "" : " (" + about + ")") + ": " + has
+                    + " regions are up to date, " + old.size()
                     + " are out of date, " + none.size() + " are not in it"
                     + (bad.isEmpty() ? "" : ", " + bad.size() + " in it are damaged")
-                    + (unread == 0 ? "" : ", " + unread + " have files that do not read") + ".");
+                    + (unread == 0 ? "" : ", " + unread + " have files that do not read")
+                    + (undrawn == 0 ? "" : ", " + undrawn + " are of guns whose display file is in no pack") + ".");
             names("Out of date (the gun's files, its override or this mod changed)", old);
             names("Not in it", none);
             names("Damaged", bad);
-            if (!old.isEmpty() || !none.isEmpty() || !bad.isEmpty()) {
-                s.said().accept("/taczspray regions bake writes the file again.");
+            names("In it, though left out here", List.copyOf(over));
+            // with other words, what may not be shared could be in it again
+            String asked = asked(about);
+            String now = asked(about());
+            if (!asked.equals(now)) {
+                s.said().accept("It was baked " + (asked.isEmpty() ? "with every gun pack" : "with \"" + asked + "\"")
+                        + ", and is checked " + (now.isEmpty() ? "for every gun pack" : "with \"" + now + "\"")
+                        + ": with the same words, only what has changed is listed.");
+            }
+            if (!old.isEmpty() || !none.isEmpty() || !bad.isEmpty() || !over.isEmpty()) {
+                s.said().accept("/taczspray regions bake" + (words().isEmpty() ? "" : " " + words())
+                        + " writes the file again.");
             }
         }
 
@@ -476,6 +534,11 @@ public final class RegionBake {
             }
         }
 
+        /** The file as it is on the disk: what this game found of it so far is not what a player's finds. */
+        private BakedRegions afresh(Consumer<String> said) {
+            return new BakedRegions(s.file().file(), BakedRegions.versions(regions.release()), said);
+        }
+
         // ---- bake
 
         Outcome bake() {
@@ -484,14 +547,21 @@ public final class RegionBake {
             try {
                 if (begin()) {
                     items = items();
-                    if (!s.work().usable()) {
+                    // one the file here has entries of, or was baked without, is no mistake, though its pack be gone
+                    leaveOut(items, namespaces(afresh(said -> {
+                    })));
+                    if (stopped.get() == null && !s.work().usable()) {
                         stop("the folder of what is worked out cannot be written to");
-                    } else {
+                    }
+                    if (stopped.get() == null) {
+                        List<Item> kept = kept(items);
                         s.work().sweep();
-                        s.said().accept("Baking the regions of " + guns(items).size() + " guns on " + threads
+                        s.said().accept("Baking the regions of " + guns(kept).size() + " guns"
+                                + (kept.size() == items.size() ? "" : ", " + (guns(items).size() - guns(kept).size())
+                                + " left out,") + " on " + threads
                                 + (threads == 1 ? " thread" : " threads") + (request.threads() > threads
                                 ? " (" + request.threads() + " asked for)" : "") + ". /taczspray regions stop ends it.");
-                        workOut(items);
+                        workOut(kept);
                     }
                 }
                 if (stopped.get() == null && sound() && overridesInUse()) {
@@ -500,7 +570,7 @@ public final class RegionBake {
             } catch (ResourceUnavailable e) {
                 stop("the game's resources did not give " + e.getMessage());
             } catch (IOException e) {
-                stop(s.file().getFileName() + " could not be written: " + e.getMessage());
+                stop(name() + " could not be written: " + e.getMessage());
             }
             s.said().accept("Bake stopped, no file written: " + stopped.get() + ". " + AGAIN);
             return outcome(stopped.get(), items, 0, 0, null);
@@ -585,6 +655,56 @@ public final class RegionBake {
             }
         }
 
+        /**
+         * Marks what is not to be in the file: every gun of which anything is in a namespace left out ({@link
+         * Request#without}), be it only a texture it borrows. Reads the files of each gun for it. A namespace of
+         * which no gun has anything is a mistake, and stops the bake. Of an animation nothing is in a region.
+         *
+         * @param known namespaces that are no mistake either
+         */
+        private void leaveOut(List<Item> items, Collection<String> known) {
+            if (request.without().isEmpty()) {
+                return;
+            }
+            Set<String> there = new TreeSet<>();
+            request.bare().forEach(gun -> there.add(namespace(gun)));
+            Map<RegionNames.Target, Set<String>> seen = new HashMap<>();
+            Map<String, String> out = new HashMap<>();
+            for (Item item : items) {
+                // the regions of a gun are of the same files
+                RegionNames.Target of = new RegionNames.Target(item.target.gun(), GunSpec.Cover.FULL,
+                        item.target.display());
+                if (!seen.containsKey(of)) {
+                    files(item);
+                    if (stopped.get() != null) {
+                        return;
+                    }
+                    seen.put(of, item.read);
+                }
+                List<String> all = new ArrayList<>(List.of(item.gun, displayFile(item.target)));
+                seen.get(of).stream().filter(RegionBake::isInRegion).sorted().forEach(all::add);
+                for (String each : all) {
+                    there.add(namespace(each));
+                    if (request.without().contains(namespace(each))) {
+                        out.putIfAbsent(item.gun, each);
+                    }
+                }
+            }
+            Set<String> unknown = new TreeSet<>(request.without());
+            unknown.removeAll(there);
+            unknown.removeAll(known);
+            if (!unknown.isEmpty()) {
+                stop("no gun has anything of " + String.join(", ", unknown) + "; what the guns have is of "
+                        + String.join(", ", there));
+                return;
+            }
+            items.forEach(i -> i.without = out.get(i.gun));
+        }
+
+        private static List<Item> kept(List<Item> items) {
+            return items.stream().filter(i -> i.without == null).toList();
+        }
+
         /** An item's files, read whole in one epoch; null when they do not read, or it is all over. */
         @Nullable
         private RegionFiles files(Item item) {
@@ -592,14 +712,20 @@ public final class RegionBake {
                 if (!sound()) {
                     return null;
                 }
+                Reading asked = new Reading();
+                reading.set(asked);
                 try {
                     RegionFiles in = RegionFiles.read(item.target, regions);
+                    item.read = asked.read;
                     return sound() ? in : null;
                 } catch (BadModelException e) {
                     if (sound()) {
+                        item.read = asked.read;
                         item.unread = e.getMessage();
-                        item.absent = item.target.display() == null && (!request.guns().containsKey(item.gun)
-                                || missing.contains(GunInputs.NAMESPACE + ":" + GunInputs.displayPath(item.target.gun())));
+                        item.absent = item.target.display() == null && !request.guns().containsKey(item.gun)
+                                && !request.bare().contains(item.gun);
+                        String display = displayFile(item.target);
+                        item.undrawn = !item.absent && asked.missing.contains(display) ? display : null;
                     }
                     return null;
                 } catch (ResourceUnavailable e) {
@@ -610,6 +736,8 @@ public final class RegionBake {
                         throw e;
                     }
                     LockSupport.parkNanos(100_000_000L);
+                } finally {
+                    reading.remove();
                 }
             }
         }
@@ -764,7 +892,7 @@ public final class RegionBake {
                 Piece piece = item.piece;
                 if (piece != null && piece.made) {
                     made.put(piece.key, piece);
-                } else if (item.unread == null && item.leftOut == null) {
+                } else if (item.unread == null && item.leftOut == null && item.without == null) {
                     // shares the files of one left out, or gave way to the last
                     item.leftOut = piece == null || piece.by.leftOut == null ? "not enough memory" : piece.by.leftOut;
                 }
@@ -780,37 +908,47 @@ public final class RegionBake {
                         p.name()));
             }
             String versions = BakedRegions.versions(regions.release());
-            Path temp = s.work().temp(s.file().getFileName().toString());
+            Path temp = s.work().temp(name());
             long bytes;
             String content;
+            Set<String> regionKeys;
             try {
-                Files.createDirectories(s.file().toAbsolutePath().getParent());
-                bytes = BakedWriter.write(temp, versions, s.about(), entries,
+                Files.createDirectories(s.file().file().toAbsolutePath().getParent());
+                bytes = BakedWriter.write(temp, versions, about(), entries,
                         key -> s.work().raw(key, made.get(key).refusal != null));
                 content = readBack(temp, versions, made);
-                try {
-                    RegionCache.move(temp, s.file());
-                } catch (FileSystemException e) {
-                    // another program holds the old one open for a moment (a virus scanner, the indexer)
-                    LockSupport.parkNanos(50_000_000L);
-                    RegionCache.move(temp, s.file());
-                }
+                regionKeys = s.file().replace(temp);
             } catch (IOException | RuntimeException e) {
                 Files.deleteIfExists(temp);
                 throw e;
             }
-            if (!request.defaults()) {
+            s.room().renewed(regionKeys);
+            if (!request.defaults() && request.without().isEmpty()) {
                 // of files no gun has any more; a bake of only some guns says nothing of the others
                 s.work().keepOnly(made.keySet());
             }
             report(items, made, start, bytes, content);
             long leftOut = items.stream().filter(i -> i.leftOut != null).count();
             s.said().accept((leftOut == 0 ? "" : "NOT COMPLETE: " + leftOut + " regions are left out. ")
-                    + s.file().getFileName() + ": " + made.size() + " entries, " + megabytes(bytes) + ", in "
-                    + (System.nanoTime() - start) / 1_000_000_000L + " s. This game uses it after a restart. Report: "
+                    + name() + ": " + made.size() + " entries, " + megabytes(bytes) + ", in "
+                    + (System.nanoTime() - start) / 1_000_000_000L + " s. This game uses it from now on. Report: "
                     + shown(s.report()));
             return outcome(null, items, (int) made.values().stream().filter(p -> p.refusal == null).count(),
                     (int) made.values().stream().filter(p -> p.refusal != null).count(), content);
+        }
+
+        /** What a person is told of the file: what made it, and what was left out of it by request. */
+        private String about() {
+            String words = words();
+            String all = s.about() + (words.isEmpty() ? "" : ASKED + words);
+            return all.length() <= BakedRegions.MAX_TEXT ? all
+                    : s.about() + ASKED + WITHOUT + request.without().size() + MANY;
+        }
+
+        /** What was written behind the command to leave guns out, as it is written again; empty for nothing. */
+        private String words() {
+            return request.defaults() ? "default_guns" : request.without().isEmpty() ? ""
+                    : WITHOUT + String.join(" ", new TreeSet<>(request.without()));
         }
 
         /**
@@ -868,8 +1006,9 @@ public final class RegionBake {
         private void report(List<Item> items, Map<String, Piece> made, long start, long bytes,
                             @Nullable String content) {
             List<String> out = new ArrayList<>();
-            List<Item> left = items.stream().filter(i -> i.leftOut != null).toList();
-            String file = s.file().getFileName().toString();
+            List<Item> kept = kept(items);
+            List<Item> left = kept.stream().filter(i -> i.leftOut != null).toList();
+            String file = name();
             if (content == null) {
                 out.add("NO FILE WRITTEN: no region could be worked out.");
             } else if (left.isEmpty()) {
@@ -883,20 +1022,37 @@ public final class RegionBake {
             if (content != null) {
                 out.add(file + ": " + bytes + " bytes, " + made.size() + " entries");
                 out.add("  what it holds (SHA-256, the same for the same guns on any computer): " + content);
-                out.add("  " + s.about() + "; " + BakedRegions.versions(regions.release()));
+                out.add("  " + about() + "; " + BakedRegions.versions(regions.release()));
             }
             out.add(count(true) + " regions were worked out before and used again, " + count(false)
                     + " were worked out now, in " + (System.nanoTime() - start) / 1_000_000_000L + " s; " + threads
                     + " at once" + (request.threads() > 0 ? " (" + request.threads() + " asked for)" : "")
                     + ", " + most + " at most in fact");
             out.add(request.defaults() ? "It does not include guns of other gun packs (default_guns)."
-                    : items.stream().allMatch(i -> i.gun.startsWith(GunInputs.NAMESPACE + ":"))
-                    ? "This game has no guns of other gun packs." : "It includes the guns of other gun packs.");
+                    : kept.stream().anyMatch(Run::others) ? "It includes the guns of other gun packs."
+                    : items.stream().anyMatch(Run::others) ? "It does not include guns of other gun packs: all are left out."
+                    : "This game has no guns of other gun packs.");
+            if (kept.size() < items.size()) {
+                out.add("");
+                leftOut(out, items);
+            }
 
-            Map<String, List<Item>> guns = guns(items);
-            int absent = guns.size();
-            guns.values().removeIf(of -> of.stream().allMatch(i -> i.absent));
-            absent -= guns.size();
+            Map<String, List<Item>> guns = guns(kept);
+            Set<String> absent = taken(guns, i -> i.absent);
+            Map<String, String> undrawn = new TreeMap<>();
+            guns.forEach((gun, of) -> {
+                if (of.stream().allMatch(i -> i.undrawn != null)) {
+                    undrawn.put(gun, of.get(0).undrawn + " is in no pack");
+                }
+            });
+            guns.keySet().removeAll(undrawn.keySet());
+            for (String gun : request.bare()) {
+                boolean known = s.known().test(gun);
+                // one the mod has rules for is read by the name its display has in every version
+                if (!known && !request.defaults() && !request.without().contains(namespace(gun))) {
+                    undrawn.put(gun, "it names none");
+                }
+            }
             Map<String, Set<String>> not = new TreeMap<>();
             guns.forEach((gun, of) -> {
                 if (of.stream().allMatch(i -> why(i) != null)) {
@@ -909,27 +1065,42 @@ public final class RegionBake {
                     && i.piece.refusal == null)).count() + " guns can be painted, " + unsupported + " cannot"
                     + (unsupported == 0 ? "" : ":"));
             not.forEach((why, of) -> out.add("  " + why + ": " + String.join(", ", of)));
-            if (absent > 0) {
-                out.add("not in this TaCZ version: " + absent + (absent == 1 ? " gun" : " guns"));
+            if (!absent.isEmpty()) {
+                out.add("not in this TaCZ version: " + counted(absent.size()) + ": " + String.join(", ", absent));
+            }
+            if (!undrawn.isEmpty()) {
+                out.add("in the game, but without a display file, so not drawn: " + counted(undrawn.size()));
+                undrawn.forEach((gun, why) -> out.add("  " + gun + ": " + why));
             }
 
             out.add("");
             out.add("To ship together:");
-            out.add("  " + shown(s.file()));
+            out.add("  " + shown(s.file().file()));
             for (Path p : overrideFiles()) {
                 out.add("  " + shown(p));
             }
+            Set<String> read = new TreeSet<>();
+            kept.forEach(i -> read.addAll(i.read));
             Set<String> packs = new TreeSet<>();
-            read.forEach(f -> packs.add(f.substring(0, f.indexOf(':'))));
+            read.stream().filter(RegionBake::isInRegion).forEach(f -> packs.add(namespace(f)));
             out.add("The file is worked out from the models and textures of these gun packs, and sharing it is subject to"
                     + " their licenses: " + String.join(", ", packs));
-            Map<String, Integer> over = over();
+            Map<String, Integer> over = over(read);
+            Map<String, Integer> moves = new TreeMap<>(over);
+            moves.keySet().removeAll(over(read.stream().filter(RegionBake::isInRegion).toList()).keySet());
+            over.keySet().removeAll(moves.keySet());
             if (!over.isEmpty()) {
                 out.add("");
                 out.add("Packs in use that replace files of these guns. Without the same pack a gun's files are"
                         + " others, and its region is worked out on the player's computer. The file is worked out from"
                         + " these packs too, and their licenses apply as well:");
-                over.forEach((pack, files) -> out.add("  " + pack + ": " + files + (files == 1 ? " file" : " files")));
+                replaced(out, over);
+            }
+            if (!moves.isEmpty()) {
+                out.add("");
+                out.add("Packs in use that replace animations of these guns, and nothing else of them. Nothing of these is"
+                        + " in the file, but without the same pack those guns are worked out on the player's computer:");
+                replaced(out, moves);
             }
 
             table(out, "The largest textures:", made, Piece::pixels, p -> p.textures.nearSize().width() + "x"
@@ -941,6 +1112,46 @@ public final class RegionBake {
             } catch (IOException e) {
                 s.said().accept("The report could not be written: " + e);
             }
+        }
+
+        private static void replaced(List<String> out, Map<String, Integer> by) {
+            by.forEach((pack, files) -> out.add("  " + pack + ": " + files + (files == 1 ? " file" : " files")));
+        }
+
+        /** The guns left out by request, by the namespace each is left out for. */
+        private void leftOut(List<String> out, List<Item> items) {
+            Map<String, Set<String>> by = new TreeMap<>();
+            Set<String> guns = new HashSet<>();
+            for (Item i : items) {
+                if (i.without != null && guns.add(i.gun)) {
+                    // one of another namespace has only a file of that one
+                    String own = i.gun;
+                    by.computeIfAbsent(namespace(i.without), n -> new TreeSet<>())
+                            .add(own.equals(i.without) ? own : own + " (" + i.without + ")");
+                }
+            }
+            out.add("left out, as asked: " + counted(guns.size()));
+            by.forEach((namespace, all) -> out.add("  " + namespace + ": " + String.join(", ", all)));
+        }
+
+        private static boolean others(Item i) {
+            return !i.gun.startsWith(GunInputs.NAMESPACE + ":");
+        }
+
+        /** Takes out the guns of which every item is so, and gives them. */
+        private static Set<String> taken(Map<String, List<Item>> guns, Predicate<Item> so) {
+            Set<String> out = new TreeSet<>();
+            guns.forEach((gun, of) -> {
+                if (of.stream().allMatch(so)) {
+                    out.add(gun);
+                }
+            });
+            guns.keySet().removeAll(out);
+            return out;
+        }
+
+        private static String counted(int guns) {
+            return guns + (guns == 1 ? " gun" : " guns");
         }
 
         /** Why an item has no region for its files' sake; null for one that has, or that was left out. */
@@ -979,9 +1190,9 @@ public final class RegionBake {
         }
 
         /** How many of the guns' files each pack replaces that another pack has too. */
-        private Map<String, Integer> over() {
+        private Map<String, Integer> over(Collection<String> read) {
             Map<String, Integer> out = new TreeMap<>();
-            for (String file : new TreeSet<>(read)) {
+            for (String file : read) {
                 try {
                     List<String> packs = s.resources().packs(file);
                     if (packs.size() > 1) {
@@ -1013,11 +1224,61 @@ public final class RegionBake {
                 }
 
                 private byte[] note(String namespace, String path, @Nullable byte[] bytes) {
-                    (bytes != null ? read : missing).add(namespace + ":" + path);
+                    Reading of = reading.get();
+                    if (of != null) {
+                        (bytes != null ? of.read : of.missing).add(namespace + ":" + path);
+                    }
                     return bytes;
                 }
             };
         }
+    }
+
+    /** The files one item asked for, by {@code <namespace>:<path>}: those there are, and those in no pack. */
+    private static final class Reading {
+        final Set<String> read = new HashSet<>();
+        final Set<String> missing = new HashSet<>();
+    }
+
+    private static String displayFile(RegionNames.Target target) {
+        String display = target.display();
+        return display == null ? GunInputs.NAMESPACE + ":" + GunInputs.displayPath(target.gun())
+                : namespace(display) + ":" + DISPLAYS + display.substring(display.indexOf(':') + 1) + ".json";
+    }
+
+    private static String namespace(String id) {
+        return id.substring(0, id.indexOf(':'));
+    }
+
+    /** The namespace of what an entry is of, by its name: the mod's own regions have none in theirs. */
+    private static String namespaceOf(String entry) {
+        return entry.indexOf(':') < 0 ? GunInputs.NAMESPACE : namespace(entry);
+    }
+
+    /** What a file says it was asked to leave out; empty for nothing. */
+    private static String asked(@Nullable String about) {
+        int at = about == null ? -1 : about.indexOf(ASKED);
+        return at < 0 ? "" : about.substring(at + ASKED.length());
+    }
+
+    /** The namespaces a baked file has entries of, and those it was baked without. */
+    private static Set<String> namespaces(BakedRegions file) {
+        Set<String> out = new HashSet<>();
+        file.slots().values().forEach(slot -> out.add(namespaceOf(slot.name())));
+        String asked = asked(file.state().about());
+        if (asked.startsWith(WITHOUT) && !asked.endsWith(MANY)) {
+            out.addAll(List.of(asked.substring(WITHOUT.length()).split(" ")));
+        }
+        return out;
+    }
+
+    /** Whether anything of that file may be in a region: of an animation, only which bones it moves is asked. */
+    private static boolean isInRegion(String file) {
+        return !file.startsWith(ANIMATIONS, file.indexOf(':') + 1);
+    }
+
+    private String name() {
+        return s.file().file().getFileName().toString();
     }
 
     private static String megabytes(long bytes) {

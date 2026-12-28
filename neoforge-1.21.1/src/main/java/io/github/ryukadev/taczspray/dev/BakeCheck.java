@@ -12,7 +12,8 @@ import java.util.List;
 
 /**
  * Runs client commands one after another in a world and then closes the game, off unless it is started with {@code
- * -Dtaczspray.bakecheck=regions_bake_4+regions_check+perf} (each after {@code /taczspray}, a space as {@code _}): each
+ * -Dtaczspray.bakecheck=regions_bake_4+regions_check+perf} (each after {@code /taczspray}, a space as {@code _}
+ * and a {@code _} of a gun pack's name as {@code __}): each
  * once no bake and no region check is under way any more, so that what it tells is of what came before it. {@code
  * reload} loads the resources again as F3+T does, at once. Everything is in the log. Not part of the mod's behaviour.
  */
@@ -57,8 +58,8 @@ public final class BakeCheck {
         if (reload) {
             mc.reloadResourcePacks();
         } else {
-            mc.player.connection.sendCommand(TaczSpray.MOD_ID + " " + next.replace("default_guns", "default guns")
-                    .replace('_', ' ').replace("default guns", "default_guns"));
+            mc.player.connection.sendCommand(TaczSpray.MOD_ID + " " + next.replace("default_guns", "default__guns")
+                    .replace("__", "\n").replace('_', ' ').replace('\n', '_'));
         }
         wait = BETWEEN;
     }

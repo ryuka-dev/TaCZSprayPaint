@@ -2,6 +2,7 @@ package io.github.ryukadev.taczspray.client.ui;
 
 import io.github.ryukadev.taczspray.Exchange;
 import io.github.ryukadev.taczspray.LookPick.Layer;
+import io.github.ryukadev.taczspray.UnlockOutcome;
 import io.github.ryukadev.taczspray.UnlockPools;
 import io.github.ryukadev.taczspray.UnlockRecord;
 import io.github.ryukadev.taczspray.UnlockWire;
@@ -25,6 +26,10 @@ public final class ScreenState {
      * "apply" would clear what the first applied. The buttons under a reel that has just stopped wait as long.
      */
     public static final int GUARD = 500;
+    /** How soon after a click on a look another in the same place puts it on the gun. */
+    static final int DOUBLE = 250;
+    /** How far apart two clicks in the same place may be: a hand moves a little. */
+    private static final int NEAR = 4;
 
     /**
      * Which gun and tab were shown when the screen was last open: kept by the loader until the connection ends.
@@ -33,6 +38,19 @@ public final class ScreenState {
      */
     public record Last(@Nullable String gun, Tab tab) {
         public static final Last NONE = new Last(null, Tab.LOOKS);
+    }
+
+    /**
+     * A click on a look's cell, until it is too late for a second. The first may scroll the page to show the whole cell,
+     * and what is said above the cells may come or go: so what counts is where the mouse was and what is previewed
+     * since, not what lies there by the time of the second.
+     *
+     * @param applied it was put on: another click there does nothing until it is too late for that
+     */
+    private record Clicked(Chosen what, @Nullable String gun, double x, double y, long until, boolean applied) {
+        boolean again(double x, double y, long now) {
+            return now - until < 0 && Math.abs(x - this.x) <= NEAR && Math.abs(y - this.y) <= NEAR;
+        }
     }
 
     private final Host host;
@@ -51,6 +69,8 @@ public final class ScreenState {
     private long guardUntil;
     private boolean returned;
     private long spendFrom;
+    @Nullable
+    private Clicked clicked;
     @Nullable
     private String said;
     private int laid;
@@ -245,19 +265,54 @@ public final class ScreenState {
         hover(now);
     }
 
-    /** @return whether something was pressed: a sound is played */
+    /**
+     * A look clicked twice is put on the gun, as the button of its row does: where that cannot be pressed, neither can
+     * this, and it never spends. A random pick of those had is not, where others are sent the list of them: that is
+     * said once it is previewed, and is to be read first.
+     *
+     * @return whether something was pressed: a sound is played
+     */
     public boolean click(double x, double y, long now) {
         cursor.point(x, y);
+        Clicked before = clicked;
+        clicked = null;
+        if (before != null && before.again(x, y, now) && (before.applied() || before.what().equals(ui.preview())
+                && Objects.equals(before.gun(), ui.gun()) && ui.box() == null)) {
+            return second(before, now);
+        }
         Node n = scene().at(x, y, scroll());
         if (n == null) {
             return false;
         }
         cursor.keys(false);
         cursor.focus(n);
-        return press(n, now);
+        boolean cell = n.act().kind() == Act.Kind.PREVIEW;
+        boolean pressed = press(n, now);
+        if (cell && pressed && ui.preview() != null) {
+            clicked = new Clicked(ui.preview(), ui.gun(), x, y, now + DOUBLE, false);
+        }
+        return pressed;
+    }
+
+    private boolean second(Clicked first, long now) {
+        if (first.applied()) {
+            clicked = first;
+            return false;
+        }
+        Node row = scene().node(LeftColumn.node(Layer.GUN));
+        if (row == null || row.act().kind() != Act.Kind.APPLY
+                || Chosen.UNLOCKED.equals(first.what()) && !facts.alone()) {
+            return false;
+        }
+        boolean pressed = press(row, now);
+        if (pressed) {
+            clicked = new Clicked(first.what(), first.gun(), first.x(), first.y(), now + GUARD, true);
+        }
+        return pressed;
     }
 
     public boolean wheel(double notches, long now) {
+        clicked = null;
         boolean moved = cursor.wheel(notches);
         hover(now);
         return moved;
@@ -284,9 +339,47 @@ public final class ScreenState {
 
     /** Page up (-1) and down (1). */
     public boolean page(int by, long now) {
+        clicked = null;
         boolean moved = cursor.page(by);
         hover(now);
         return moved;
+    }
+
+    /** To the top of the page, or to its end; not under a box. @return whether the page is one that scrolls */
+    public boolean edge(boolean end, long now) {
+        if (ui.box() != null || !cursor.edge(end)) {
+            return false;
+        }
+        clicked = null;
+        hover(now);
+        return true;
+    }
+
+    /**
+     * The star of the look the mouse or the focus is on, of the one previewed when that is no cell; of none that is not
+     * had. When there is no room for one more favourite, that is said.
+     *
+     * @return whether it was pressed: a sound is played
+     */
+    public boolean star(long now) {
+        if (ui.box() != null) {
+            return false;
+        }
+        Node on = cursor.meant();
+        Act.Kind kind = on == null ? Act.Kind.READ : on.act().kind();
+        String look = kind == Act.Kind.PREVIEW || kind == Act.Kind.STAR ? on.act().on()
+                : ui.preview() == null ? null : ui.preview().look();
+        Node star = look == null ? null : scene().node(LooksPage.STAR + look);
+        if (star == null) {
+            return false;
+        }
+        if (!star.enabled()) {
+            show(ui.note(new Ui.Note.Told(Texts.NOTE_FAVORITES_FULL,
+                    List.of(new UnlockOutcome.Num(UnlockRecord.MAX_FAVORITES)))), now);
+            sayNote();
+            return false;
+        }
+        return press(star, now);
     }
 
     /**
@@ -306,6 +399,13 @@ public final class ScreenState {
         Tab[] tabs = Tab.values();
         if (ui.box() == null) {
             to(tabs[Math.floorMod(ui.tab().ordinal() + by, tabs.length)], false, now);
+        }
+    }
+
+    /** To a tab by its place, from 0; nothing for a place there is none at, nor under a box. */
+    public void tab(int at, long now) {
+        if (ui.box() == null && at >= 0 && at < Tab.values().length) {
+            to(Tab.values()[at], false, now);
         }
     }
 
@@ -460,6 +560,7 @@ public final class ScreenState {
         if (tab == ui.tab()) {
             return;
         }
+        clicked = null;
         scrolls.put(ui.tab(), scroll());
         show(ui.tab(tab).preview(null).note(null), now);
         cursor.turn(scrolls.getOrDefault(tab, 0));
