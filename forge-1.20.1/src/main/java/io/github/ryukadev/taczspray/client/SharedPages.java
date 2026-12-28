@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.TextureUtil;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.tacz.guns.client.model.bedrock.BedrockModel;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.compat.Shaders;
 import io.github.ryukadev.taczspray.client.perf.Meter;
@@ -41,6 +42,11 @@ import java.util.Map;
  * draws with specular maps (a page has none), where TaCZ hands each gun over as it is drawn (releases before 1.2.0,
  * screens, the player's own hand), nor with the Accelerated Rendering mod, which gathers guns its own way.
  *
+ * <p>All pages are made as the shader pack comes into use, and stay until it does not. While they were made as they were
+ * needed, and let go of once empty, one was made every so often as guns come and go, and the frame after was at times
+ * some 30 ms longer, spent handing vertices to the graphics driver. Made while the pack is loaded, when no frame is on
+ * time anyway, they have not been seen to do that later.
+ *
  * <p>Drawing only notes what is wanted; pages change between frames ({@link #tick}, {@link #forget}), when nothing
  * drawn from them is still to be handed over. Render thread only.
  */
@@ -52,13 +58,13 @@ public final class SharedPages {
     /** The smallest and the largest texture put in a page, by its longer side; a smaller one takes as much room. */
     private static final int LEAST = 128;
     private static final int MOST = 512;
-    /** The most pages there are (fewer in a development check): what is over is drawn with its own texture. */
-    static final int PAGES = Math.max(1, Integer.getInteger("taczspray.dev.pages", 4));
+    /** How many pages there are (fewer in a development check): what is over is drawn with its own texture. */
+    public static final int PAGES = Math.max(1, Integer.getInteger("taczspray.dev.pages", 4));
     /** How many textures are copied into pages in one tick: each is uploaded as a whole. */
     private static final int PLACED_A_TICK = 2;
     /** After how many ticks not drawn a copy makes room for others, once there is no more. */
     private static final int IDLE_TICKS = 100;
-    /** How many textures are to be wanted before there is a first page: one or two guns gain nothing from it. */
+    /** How many textures are to be wanted before the first is copied: one or two guns gain nothing from it. */
     private static final int WORTH = 3;
     /** How many ticks after finding no room it is looked for again. */
     private static final int AGAIN_TICKS = 40;
@@ -106,6 +112,7 @@ public final class SharedPages {
 
     private static final Map<ResourceLocation, Spot> spots = new HashMap<>();
     private static final ArrayDeque<ResourceLocation> waiting = new ArrayDeque<>();
+    /** All of them while pages are used, none while they are not. */
     private static final Page[] pages = new Page[PAGES];
     private static boolean on;
     /** Development ({@link #ownOnly}). */
@@ -119,6 +126,8 @@ public final class SharedPages {
     private static long drawnFromPages;
     private static long drawnOnOwn;
     private static long movedOut;
+    /** How many pages were made so far. */
+    private static int made;
 
     private SharedPages() {
     }
@@ -177,11 +186,17 @@ public final class SharedPages {
             return;
         }
         if (!on) {
+            try {
+                make();
+            } catch (RuntimeException e) {
+                fail(e);
+                return;
+            }
             on = true;
             drawnBefore = drawnFromPages;
         }
         if (drawnFromPages > drawnBefore) {
-            // only once one was: whether TaCZ's models come here is not known before
+            // only once one was: another mod may have the place where TaCZ's models come here
             say("textures they share");
         }
         if (waiting.isEmpty() || waiting.size() < WORTH && spots.values().stream().noneMatch(s -> s.page != null)) {
@@ -207,11 +222,15 @@ public final class SharedPages {
                 Meter.RENDER.lap(Meter.Seg.PAGE, started);
             }
         } catch (RuntimeException e) {
-            failed = true;
-            on = false;
-            clear();
-            TaczSpray.LOG.warn("Could not put painted guns' textures together; each is drawn on its own", e);
+            fail(e);
         }
+    }
+
+    private static void fail(RuntimeException e) {
+        failed = true;
+        on = false;
+        clear();
+        TaczSpray.LOG.warn("Could not put painted guns' textures together; each is drawn on its own", e);
     }
 
     /** Logs what painted guns' low-detail models are drawn with, when it is another than was logged last. */
@@ -226,6 +245,7 @@ public final class SharedPages {
     @Nullable
     private static String whyNot() {
         return OFF ? "switched off" : failed ? "putting them together failed" : !Shaders.inUse() ? "no shader pack"
+                : !Models.handed() ? "this TaCZ hands each gun over as it is drawn"
                 : Shaders.wantMaps() ? "the shader pack draws with specular maps"
                 : Others.gather() ? "Accelerated Rendering is installed" : null;
     }
@@ -251,7 +271,7 @@ public final class SharedPages {
         return true;
     }
 
-    /** Finds room for a texture: in a page there is, in a new one, or that of others not drawn for a while. */
+    /** Finds room for a texture: what there is, or that of others not drawn for a while. */
     private static boolean room(Spot spot, int width, int height) {
         if (roomInPages(spot, width, height)) {
             return true;
@@ -262,40 +282,42 @@ public final class SharedPages {
                 movedOut++;
             }
         }
-        boolean found = roomInPages(spot, width, height);
-        for (Page page : pages.clone()) {
-            if (page != null && page.room.empty()) {
-                release(page);
-            }
-        }
-        return found;
+        return roomInPages(spot, width, height);
     }
 
     private static boolean roomInPages(Spot spot, int width, int height) {
-        for (int i = 0; i < PAGES; i++) {
-            if (pages[i] == null) {
-                Page page = new Page(TaczSpray.id("page/" + i));
-                // what went wrong before is not the page's
-                for (int k = 0; k < 8 && GlStateManager._getError() != GL11.GL_NO_ERROR; k++) {
-                }
-                TextureUtil.prepareImage(page.getId(), SIDE, SIDE);
-                int error = GlStateManager._getError();
-                if (error != GL11.GL_NO_ERROR) {
-                    page.releaseId();
-                    throw new IllegalStateException("the graphics card did not take a texture of " + SIDE + " a side ("
-                            + error + ")");
-                }
-                Minecraft.getInstance().getTextureManager().register(page.id, page);
-                pages[i] = page;
-            }
-            int at = pages[i].room.take(width, height);
+        for (Page page : pages) {
+            int at = page.room.take(width, height);
             if (at != PageRoom.NONE) {
-                spot.page = pages[i];
+                spot.page = page;
                 spot.at = at;
                 return true;
             }
         }
         return false;
+    }
+
+    /** Makes every page, blank. What goes wrong on the way leaves those made so far to {@link #clear}. */
+    private static void make() {
+        try (NativeImage blank = new NativeImage(SIDE, SIDE, true)) {
+            for (int i = 0; i < PAGES; i++) {
+                Page page = new Page(TaczSpray.id("page/" + i));
+                pages[i] = page;
+                made++;
+                Minecraft.getInstance().getTextureManager().register(page.id, page);
+                // what went wrong before is not the page's
+                for (int k = 0; k < 8 && GlStateManager._getError() != GL11.GL_NO_ERROR; k++) {
+                }
+                TextureUtil.prepareImage(page.getId(), SIDE, SIDE);
+                page.bind();
+                blank.upload(0, 0, 0, false);
+                int error = GlStateManager._getError();
+                if (error != GL11.GL_NO_ERROR) {
+                    throw new IllegalStateException("the graphics card did not take a texture of " + SIDE + " a side ("
+                            + error + ")");
+                }
+            }
+        }
     }
 
     private static void leave(Spot spot) {
@@ -305,7 +327,7 @@ public final class SharedPages {
         }
     }
 
-    /** Between frames: a texture is given back to the game, and its copy goes with it, and a page left empty. */
+    /** Between frames: a texture is given back to the game, and its copy goes with it. */
     static void forget(ResourceLocation texture) {
         Spot spot = spots.remove(texture);
         if (spot == null) {
@@ -314,33 +336,23 @@ public final class SharedPages {
         if (spot.waiting) {
             waiting.remove(texture);
         }
-        if (spot.page == null) {
-            return;
-        }
-        Page page = spot.page;
         leave(spot);
-        if (page.room.empty()) {
-            release(page);
-        }
     }
 
     private static void clear() {
         spots.clear();
         waiting.clear();
-        for (Page page : pages) {
-            if (page != null) {
-                release(page);
+        for (int i = 0; i < PAGES; i++) {
+            if (pages[i] != null) {
+                Minecraft.getInstance().getTextureManager().release(pages[i].id);
+                pages[i] = null;
             }
         }
     }
 
-    private static void release(Page page) {
-        for (int i = 0; i < PAGES; i++) {
-            if (pages[i] == page) {
-                pages[i] = null;
-            }
-        }
-        Minecraft.getInstance().getTextureManager().release(page.id);
+    /** Development: how many pages there are now, and how many were made so far. */
+    public static int[] held() {
+        return new int[]{(int) java.util.Arrays.stream(pages).filter(java.util.Objects::nonNull).count(), made};
     }
 
     /** Development: from now on, whether every gun is drawn with its own texture, whatever the pages hold. */
@@ -359,8 +371,8 @@ public final class SharedPages {
 
     /**
      * Development: what is not as it should be: a copy the graphics card does not hold as the gun's own texture is, or
-     * that is drawn from elsewhere than it lies, a copy of a texture that is gone, a page kept with nothing in it or
-     * registered and not kept. Null when nothing.
+     * that is drawn from elsewhere than it lies, a copy of a texture that is gone, room taken that no copy has, a page
+     * missing or not registered while they are used, or there or registered while they are not. Null when nothing.
      */
     @Nullable
     public static String wrong() {
@@ -368,14 +380,20 @@ public final class SharedPages {
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < PAGES; i++) {
             Page page = pages[i];
+            if (on != (page != null)) {
+                out.append("page ").append(i).append(on ? " missing; " : " kept though they are not used; ");
+            }
             if (page == null) {
                 if (textures.getTexture(TaczSpray.id("page/" + i), null) != null) {
                     out.append("page ").append(i).append(" registered and not kept; ");
                 }
                 continue;
             }
-            if (page.room.empty()) {
-                out.append("page ").append(i).append(" kept with nothing in it; ");
+            if (textures.getTexture(page.id, null) != page) {
+                out.append("page ").append(i).append(" is not what is registered as it; ");
+            }
+            if (!page.room.empty() && spots.values().stream().noneMatch(s -> s.page == page)) {
+                out.append("page ").append(i).append(" has room taken and no copy; ");
             }
             try (NativeImage held = new NativeImage(SIDE, SIDE, false)) {
                 page.bind();
@@ -446,6 +464,16 @@ public final class SharedPages {
 
     /** Where the texture coordinates are among the arguments of a whole vertex. */
     private static final int WHOLE_UV = 7;
+
+    /** Separate: whether TaCZ draws a gun's model into buffers it is handed (1.2.0 and later). */
+    private static final class Models {
+        private static final boolean HANDED = java.util.Arrays.stream(BedrockModel.class.getMethods())
+                .anyMatch(m -> java.util.Arrays.asList(m.getParameterTypes()).contains(MultiBufferSource.class));
+
+        static boolean handed() {
+            return HANDED;
+        }
+    }
 
     /** Separate: whether a mod is there that gathers what is drawn in a way of its own. */
     private static final class Others {
