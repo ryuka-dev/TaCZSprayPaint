@@ -232,7 +232,15 @@ public final class MultiplayerWatch {
                     ClientCatalog.lookName(MultiplayerCheck.LOOK).getString());
             // -Dtaczspray.mpwatch.look=<look>: a painted finish the server was given; say what picture of it arrived
             String painted = System.getProperty("taczspray.mpwatch.look", "");
-            if (!painted.isEmpty()) {
+            for (String one : painted.split(",")) {
+                CustomLook look = ClientCatalog.custom(one);
+                if (look != null && look.picture() != null) {
+                    // mp_under.py works the same out from the files
+                    TaczSpray.LOG.info("[mp] client: {} second layer {} far {}", one, second(look.picture()),
+                            second(look.far()));
+                }
+            }
+            if (!painted.isEmpty() && !painted.contains(",")) {
                 CustomLook look = ClientCatalog.custom(painted);
                 Picture picture = look == null ? null : look.picture();
                 if (look != null) {
@@ -284,6 +292,24 @@ public final class MultiplayerWatch {
             }
             quitAt = ticks + 20;
         }
+    }
+
+    /** How many pixels of a picture have a second layer, and a checksum of all of it, by row; "none" for none. */
+    private static String second(@javax.annotation.Nullable Picture picture) {
+        int[] under = picture == null ? null : picture.pixels().under();
+        if (under == null) {
+            return "none";
+        }
+        CRC32 crc = new CRC32();
+        int n = 0;
+        for (int c : under) {
+            n += c != 0 ? 1 : 0;
+            crc.update(c >>> 24);
+            crc.update(c >>> 16);
+            crc.update(c >>> 8);
+            crc.update(c);
+        }
+        return n + " crc " + Long.toHexString(crc.getValue());
     }
 
     /** Every frame, once it is drawn. */
@@ -355,7 +381,9 @@ public final class MultiplayerWatch {
             if (!now.equals(held.put(name, now))) {
                 TaczSpray.LOG.info("[mp] client {}: {} holds {}", me, name, now);
                 if (!name.equals(me) && !p.getMainHandItem().isEmpty()) {
-                    schedule(SHOT_DELAY, me + "-sees-" + name + "-" + (finish == null ? "unpainted" : "painted"));
+                    schedule(SHOT_DELAY, me + "-sees-" + name + "-" + (finish == null ? "unpainted"
+                            : finish.wear() > 0.8 && finish.look().startsWith(CustomLook.PREFIX) ? finish.look()
+                            : "painted"));
                 }
             }
         }

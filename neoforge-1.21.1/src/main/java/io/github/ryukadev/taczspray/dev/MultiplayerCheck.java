@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.dev;
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.Checks;
+import io.github.ryukadev.taczspray.FinishTable;
 import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.TenPull;
@@ -32,7 +33,9 @@ import java.util.stream.Stream;
  * sprays the gun in their off hand for real with a can of that finish (their client told to hold use down, the
  * server's roll, the reveal sent to them), then holds it, facing the second; later takes the paint off with the
  * remover, and tries a can that gives nothing. Then it says {@link #DONE} to
- * everyone (clients running {@link MultiplayerWatch} quit on it) and stops the server. Not part of the mod's behaviour.
+ * everyone (clients running {@link MultiplayerWatch} quit on it) and stops the server. With {@code
+ * -Dtaczspray.mpcheck.worn=<look>,...} the first player last holds a gun with each of those finishes, {@value #WORN}
+ * worn, for the other to photograph. Not part of the mod's behaviour.
  */
 public final class MultiplayerCheck {
     public static final String PROPERTY = "taczspray.mpcheck";
@@ -40,6 +43,9 @@ public final class MultiplayerCheck {
     /** Said to a player's client: hold use down for so many ticks. */
     static final String HOLD = "[taczspray] hold use for ";
     private static final int SETTLE = 200;
+    private static final double WORN = 0.9;
+    /** How long each of the worn guns is held: until it is composed and photographed ({@link MultiplayerWatch}). */
+    private static final int WORN_FOR = 100;
     static final String LOOK = "custom_example_copper";
 
     private int ticks = -1;
@@ -142,10 +148,35 @@ public final class MultiplayerCheck {
                         + " (expect true, true)", name(a), kept, gone);
                 checks.check("the client kept the second of the ten", kept && gone, kept + ", " + gone);
             }
-            case SETTLE + 780 -> finish(server);
             default -> {
+                int since = ticks - (SETTLE + 780);
+                if (since >= 0 && since % WORN_FOR == 0) {
+                    if (since / WORN_FOR < worn.size()) {
+                        holdWorn(a, b, worn.get(since / WORN_FOR));
+                    } else {
+                        finish(server);
+                    }
+                }
             }
         }
+    }
+
+    /** The first player holds up the gun of a finish, worn; its look is the finish's folder with the prefix. */
+    private void holdWorn(ServerPlayer a, ServerPlayer b, String look) {
+        FinishTable.Entry entry = null;
+        for (FinishTable.Entry e : FinishTables.current().entries()) {
+            entry = e.look().equals(look) ? e : entry;
+        }
+        checks.check("the finish " + look, entry != null, entry);
+        if (entry == null) {
+            return;
+        }
+        ItemStack gun = DevGuns.make(entry.gun());
+        FinishTag.write(new Finish(entry.id(), look, entry.grade(), 1, WORN, 1, 1), gun);
+        a.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        a.setItemInHand(InteractionHand.MAIN_HAND, gun);
+        face(a, b);
+        TaczSpray.LOG.info("[mp] server: {} holds {} worn", name(a), look);
     }
 
     /** The player's own client holds use down, as a hand would ({@link MultiplayerWatch}). */
@@ -153,6 +184,8 @@ public final class MultiplayerCheck {
         player.sendSystemMessage(Component.literal(HOLD + ticks));
     }
 
+    private final List<String> worn = Stream.of(System.getProperty("taczspray.mpcheck.worn", "").split(","))
+            .filter(s -> !s.isEmpty()).toList();
     private static TenPull tenPull;
     /** What the first spray gave, to check the gun held up and seen is that. */
     private Finish sprayed;
