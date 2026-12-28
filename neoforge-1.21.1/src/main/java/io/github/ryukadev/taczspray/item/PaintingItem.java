@@ -1,6 +1,7 @@
 package io.github.ryukadev.taczspray.item;
 
 import io.github.ryukadev.taczspray.FinishTables;
+import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.TenPull;
 import io.github.ryukadev.taczspray.client.SprayRing;
 import io.github.ryukadev.taczspray.net.Network;
@@ -101,7 +102,7 @@ public abstract class PaintingItem extends Item {
                 server.displayClientMessage(no, true);
                 if (told) {
                     // the client may have found nothing against it and begun
-                    Network.sendTo(server, new SprayMessage(false, server.getInventory().selected));
+                    tell(server, false);
                 }
             }
             return InteractionResultHolder.fail(self);
@@ -170,9 +171,21 @@ public abstract class PaintingItem extends Item {
                 stack.shrink(used);
             }
             // after whatever shows what came of it
-            Network.sendTo(player, new SprayMessage(used > 0, player.getInventory().selected));
+            tell(player, used > 0);
         }
         return stack;
+    }
+
+    /**
+     * Tells the player's client what came of it, for the ring. What was done is done, and used up, whether or not that
+     * can be sent: when it cannot, the ring goes by itself after a moment.
+     */
+    private static void tell(ServerPlayer player, boolean worked) {
+        try {
+            Network.sendTo(player, new SprayMessage(worked, player.getInventory().selected));
+        } catch (RuntimeException e) {
+            TaczSpray.LOG.error("What came of a use by {} could not be sent", player.getUUID(), e);
+        }
     }
 
     /** Server only, when the time is up: how many of this item it takes; 0 when nothing was done. */
