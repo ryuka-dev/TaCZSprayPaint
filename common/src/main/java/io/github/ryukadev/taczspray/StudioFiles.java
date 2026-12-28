@@ -43,6 +43,11 @@ public final class StudioFiles {
      */
     public static final String GLASS = "textures/entity/glass.png";
     /**
+     * A fourth, for what shows where the paint has come off: the gun's own texture again to start with, painted on as
+     * {@link #TEXTURE} is, so that what differs from the gun is the second layer.
+     */
+    public static final String UNDER = "textures/entity/under.png";
+    /**
      * The model TaCZ draws at a distance, which is another model with a texture of its own, and that texture to
      * paint on; a gun that has no such model has neither.
      */
@@ -50,6 +55,8 @@ public final class StudioFiles {
     public static final String FAR_TEXTURE = "textures/entity/far.png";
     /** Where the paint comes off the far model, marked as on {@link #WEAR}. */
     public static final String FAR_WEAR = "textures/entity/far_wear.png";
+    /** What shows where the paint has come off the far model, painted as on {@link #UNDER}. */
+    public static final String FAR_UNDER = "textures/entity/far_under.png";
     /** Which gun and layout a work folder is for. */
     public static final String ABOUT = "studio.json";
     private static final String IDENTIFIER = "geometry.gun";
@@ -386,6 +393,20 @@ public final class StudioFiles {
      * @throws IllegalArgumentException when the painted texture's size is none of those
      */
     public static int[] paint(int[] own, int ownWidth, int ownHeight, int[] painted, int width, int height) {
+        int[] out = changed(own, ownWidth, ownHeight, painted, width, height);
+        for (int i = 0; i < out.length; i++) {
+            if (out[i] != 0) {
+                out[i] |= 0xFF000000;
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The second layer on a texture it was painted on: read as {@link #paint} is, but as see-through as it was
+     * painted, since it may let the gun show through.
+     */
+    public static int[] changed(int[] own, int ownWidth, int ownHeight, int[] painted, int width, int height) {
         int times = Picture.times(width, height, ownWidth, ownHeight);
         int[] out = new int[width * height];
         for (int y = 0; y < height; y++) {
@@ -393,8 +414,37 @@ public final class StudioFiles {
                 int p = painted[y * width + x];
                 int o = own[(y / times) * ownWidth + x / times];
                 if (p >>> 24 != 0 && !same(o, p)) {
-                    out[y * width + x] = 0xFF000000 | p;
+                    out[y * width + x] = p;
                 }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * A texture to paint a second layer on that has one on it already: the gun's own texture under it, enlarged to
+     * the layer's size.
+     *
+     * @param layer the second layer, ARGB row by row, alpha 0 where there is none: the gun's texture's size, or 2 or 4
+     *              times it
+     * @return the texture; null when the layer would not read back from it as it is ({@link #changed}), which it does
+     *         when it differs from the gun wherever it lets the gun show through
+     */
+    @Nullable
+    public static int[] onGun(int[] own, int ownWidth, int ownHeight, int[] layer, int width, int height) {
+        int times = Picture.times(width, height, ownWidth, ownHeight);
+        int[] out = new int[layer.length];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int l = layer[y * width + x];
+                out[y * width + x] = l >>> 24 != 0 ? l : own[(y / times) * ownWidth + x / times];
+            }
+        }
+        int[] back = changed(own, ownWidth, ownHeight, out, width, height);
+        for (int i = 0; i < out.length; i++) {
+            // solid and the gun's own colour looks the same whether it is there or not
+            if (back[i] != layer[i] && layer[i] >>> 24 != 0 && layer[i] >>> 24 != 255) {
+                return null;
             }
         }
         return out;

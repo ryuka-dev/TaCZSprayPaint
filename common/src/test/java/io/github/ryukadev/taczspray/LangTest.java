@@ -35,6 +35,7 @@ class LangTest {
     private static final Path DIR = Path.of("src/main/resources/assets/taczspray/lang");
     /** The game's own argument syntax (TranslatableContents): %s, %1$s, %%. */
     private static final Pattern ARG = Pattern.compile("%(?:(\\d+)\\$)?([A-Za-z%]|$)");
+    private static final Pattern FILE = Pattern.compile("[a-z_]+\\.(?:png|json|toml|gif)");
     private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}_[a-z]{2,3}");
     /** The Java sources that ask for texts, under the repository's root. */
     private static final List<String> SOURCES = List.of("common", "forge-1.20.1", "neoforge-1.21.1");
@@ -107,6 +108,29 @@ class LangTest {
         }
         assertEquals(SPOKEN.keySet(), languages);
         assertEquals(List.of(), wrong);
+    }
+
+    /** A file's name is the same in every language: where English names one, so does each of them. */
+    @Test
+    void everyLanguageNamesTheSameFiles() throws IOException {
+        Map<String, String> english = read(DIR.resolve("en_us.json"));
+        List<String> wrong = new ArrayList<>();
+        Set<String> named = new TreeSet<>();
+        eachText((language, key, text) -> {
+            Set<String> here = filesNamed(text);
+            named.addAll(here);
+            if (!here.equals(filesNamed(english.get(key)))) {
+                wrong.add(language + ": " + key + " names " + here + ", English " + filesNamed(english.get(key)));
+            }
+        });
+        assertEquals(List.of(), wrong);
+        assertTrue(named.contains("far_under.png"), named.toString());
+    }
+
+    private static Set<String> filesNamed(String text) {
+        Set<String> out = new TreeSet<>();
+        FILE.matcher(text).results().forEach(m -> out.add(m.group()));
+        return out;
     }
 
     /** The game leaves a text with a percent sign of its own as it stands, arguments and all: it has to be {@code %%}. */

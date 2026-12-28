@@ -95,7 +95,7 @@ class FinishReportTest {
         CustomFinish finish = CustomFinish.parse("x", finishJson, CustomFinish.SWATCH,
                 new int[CustomFinish.SWATCH * CustomFinish.SWATCH], picture, null, null,
                 new Tiling.Folder(1, java.util.Arrays.asList(null, strip)));
-        String read = FinishReport.read(finish, paint, null, null, java.util.Arrays.copyOf(which, 256),
+        String read = FinishReport.read(finish, paint, null, null, java.util.Arrays.copyOf(which, 256), null, null,
                 texture -> texture.equals("minecraft:block/lava_still") ? 20 : -1);
         assertTrue(read.contains(". tiles: lava.png 2 px, minecraft:block/lava_still, 20 frames, scale 2; "
                 + "debris.png 1 px, own.png, still, 2 colours, scale 1"), read);
@@ -318,7 +318,24 @@ class FinishReportTest {
                         + "and no frame with \"lit\". No items inside, no on_inspect, no wear marks",
                 FinishReport.read(finish, paint, paint.clone(), null));
         assertEquals("grade 5, wear 0 to 1. lit.png changes 1 pixel, but nothing shows it: there is no \"lit\" and "
-                        + "no frame with \"lit\". Wear marks on 2 pixels. No items inside, no on_inspect",
+                        + "no frame with \"lit\". Wear marks on 2 pixels. No items inside, no on_inspect, "
+                        + "no second layer",
                 FinishReport.read(finish, paint, new int[]{0xFFFFFFFF, 0, 0, 0}, new byte[]{9, 0, 9, 9}));
+    }
+
+    @Test
+    void aSecondLayerIsSaidWithWhereItShows() {
+        CustomFinish finish = CustomFinish.parse("x", json("{\"v\": 1, \"grade\": 5}"), 16, tile(16));
+        int[] paint = {0xFF101010, 0xFF202020, 0xFF202020, 0xFF303030, 0};
+        int[] under = {0xFFFFFFFF, 0xFFFFFFFF, 0, 0xFFFFFFFF, 0xFFFFFFFF};
+        // under paint that wears, that does not, under none, and on glass
+        assertEquals("grade 5, wear 0 to 1. Wear marks on 3 pixels. Second layer on 4 pixels, showing on 1 of the 2 "
+                        + "marked to wear that are not glass. No items inside, no lit.png, no on_inspect",
+                FinishReport.read(finish, paint, null, new byte[]{9, 0, 9, 9, 0}, null, new byte[]{0, 0, 0, 90, 0},
+                        under, null));
+        // with nothing marked to wear it shows nowhere, and is not said to be missing
+        assertEquals("grade 5, wear 0 to 1. Second layer on 4 pixels, showing on 0 of the 0 marked to wear that are "
+                        + "not glass. No items inside, no lit.png, no on_inspect, no wear marks",
+                FinishReport.read(finish, paint, null, null, null, null, under, null));
     }
 }

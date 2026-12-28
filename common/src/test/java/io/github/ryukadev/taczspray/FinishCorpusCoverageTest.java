@@ -144,6 +144,31 @@ class FinishCorpusCoverageTest {
         assertEquals(Set.of(), missing(wanted, found.files()));
     }
 
+    /** Each way a second layer may be there is, once read: what a check of how it is drawn goes by. */
+    @Test
+    void theLayeredFinishesHaveTheirSecondLayer() throws IOException {
+        Layouts layouts = Layouts.load(TACZ);
+        Map<String, FinishCorpus.Case> layered = new TreeMap<>();
+        FinishCorpus.plan(SEED, layouts).layered().forEach(c -> layered.put(CustomLook.PREFIX + c.folder(), c));
+        Set<String> batches = new TreeSet<>();
+        made.stream().filter(m -> layered.containsKey(CustomLook.PREFIX + m.made().folder()))
+                .forEach(m -> batches.add(m.batch()));
+        assertEquals(1, batches.size(), "in a batch of their own");
+        Path batch = dir.resolve("corpus").resolve(batches.iterator().next());
+        assertEquals(layered.size(), list(batch).size());
+        for (CustomFinish finish : CustomFinish.readAll(batch, layouts, item -> true)) {
+            FinishCorpus.Case c = layered.remove(finish.look().look());
+            String under = c.get("under");
+            assertEquals(!under.equals("far"), finish.look().picture().pixels().under() != null, c.toString());
+            Picture far = finish.look().far();
+            assertEquals(!c.is("far", "none"), far != null, c.toString());
+            if (far != null) {
+                assertEquals(under.equals("far") || under.equals("both"), far.pixels().under() != null, c.toString());
+            }
+        }
+        assertEquals(Map.of(), layered);
+    }
+
     @Test
     void everyChannelEaseMomentAndEffectIsPlayed() {
         assertEquals(EnumSet.allOf(Timeline.Channel.class), found.channels());

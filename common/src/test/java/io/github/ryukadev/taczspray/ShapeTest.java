@@ -334,7 +334,7 @@ class ShapeTest {
         CustomFinish finish = CustomFinish.parse("xp", json, CustomFinish.SWATCH,
                 new int[CustomFinish.SWATCH * CustomFinish.SWATCH], Picture.of("ak47_full_12", 64, 64, paint), null,
                 null, null, new Shape.Folder(read(model(group("shape_xp", "Mag", CUBE, TURNED))), Map.of()));
-        String read = FinishReport.read(finish, paint, null, null, null,
+        String read = FinishReport.read(finish, paint, null, null, null, null, null,
                 texture -> texture.equals("minecraft:block/lava_still") ? 20 : -1);
         assertTrue(read.contains(". shapes: shape_xp 2 cubes on Mag, minecraft:block/lava_still, 20 frames, "
                 + "2 colours, scale 1, light 15"), read);

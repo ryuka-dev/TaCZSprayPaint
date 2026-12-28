@@ -1033,7 +1033,7 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
 
     private static Composer.Key keyOf(Finish finish, ResourceLocation original, boolean lod) {
         return new Composer.Key(finish.id(), finish.look(), original, lod, Double.doubleToLongBits(finish.wear()),
-                finish.patternNo(), finish.wearNo(), asPaint(lod), maps());
+                finish.patternNo(), finish.wearNo(), asPaint(lod), maps(), Studio.peeled(finish.id()));
     }
 
     private static boolean asPaint(boolean lod) {

@@ -165,15 +165,17 @@ public final class LookInbox {
             }
             coming.remove(look);
             int near = c.head().packed();
-            Picture picture = new Picture(c.head().layout(), c.head().width(), c.head().height(),
-                    Arrays.copyOf(whole, near), c.head().paper());
+            Picture picture = c.head().with(Arrays.copyOf(whole, near));
             // unpacked once, to exactly that size, or refused; what it is checked for below is checked on this
             Picture.Pixels pixels = picture.pixels();
+            // the far model's may go by the marks of this one; this one has none but its own to go by
+            if (pixels.under() != null && pixels.readiness() == null) {
+                throw new IllegalArgumentException("a second layer goes with marks of where the paint comes off");
+            }
             int at = near;
             Picture far = null;
             if (c.far() != null) {
-                far = new Picture(c.far().layout(), c.far().width(), c.far().height(),
-                        Arrays.copyOfRange(whole, at, at + c.far().packed()), c.far().paper());
+                far = c.far().with(Arrays.copyOfRange(whole, at, at + c.far().packed()));
                 at += c.far().packed();
                 Picture.Pixels farPixels = far.pixels();
                 // the far model is drawn solid, and from this picture alone

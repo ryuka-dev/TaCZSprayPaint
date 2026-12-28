@@ -647,14 +647,18 @@ public final class SkinAlgo {
     }
 
     /**
-     * What stays the same from frame to frame of one gun's skin: for each painted texel where it goes, the gun's own
-     * colour there, whether the paint is off, the shading taken from the gun, the grime, the pattern cell before any
+     * What stays the same from frame to frame of one gun's skin: for each painted texel where it goes, what is under
+     * the paint there (the gun's own colour, or a picture's second layer over it), whether the paint is off, the shading taken from the gun, the grime, the pattern cell before any
      * flow, and its height along the gun (for the sweep). A still skin is painted from it once; a moving one each
      * time it moves, without working out the wear again.
      */
     public static final class Prepared {
         final int n;
         final int[] at;
+        /**
+         * What shows where the paint is off, and through paint that is thin: the gun's own colour, with the picture's
+         * {@link #under second layer} laid over it where that shows. Its alpha is always the gun's own.
+         */
         final int[] base;
         final boolean[] hidden;
         final boolean[] chipped;
@@ -684,6 +688,12 @@ public final class SkinAlgo {
         byte[] tiling;
         byte[] tilingShade;
         int[] tilingAt;
+        /**
+         * With a picture, where its second layer shows: the paint is off, and there is one under it. Null when it does
+         * so nowhere.
+         */
+        @Nullable
+        boolean[] under;
 
         Prepared(int n, int turns) {
             this(n, turns, false);
@@ -712,6 +722,7 @@ public final class SkinAlgo {
             this.tiling = p.tiling;
             this.tilingShade = p.tilingShade;
             this.tilingAt = p.tilingAt;
+            this.under = p.under;
             this.n = p.n;
             this.at = p.at;
             this.base = p.base;
@@ -867,15 +878,22 @@ public final class SkinAlgo {
                                           int pictureWidth, byte[] readiness, @Nullable int[] lit,
                                           @Nullable byte[] tiling, @Nullable byte[] shade, int skin, double wear,
                                           int wearNo) {
-        return preparePicture(base, t, sampleSize, picture, pictureWidth, readiness, lit, tiling, shade, skin, wear,
-                wearNo, new Work());
+        return preparePicture(base, t, sampleSize, picture, pictureWidth, readiness, null, lit, tiling, shade, skin,
+                wear, wearNo, false, new Work());
     }
 
-    /** The same with the arrays it works in and drops taken from {@code work}. */
+    /**
+     * The same for a picture with a second layer, with the arrays it works in and drops taken from {@code work}.
+     * Where the paint is off, that layer is seen in place of the gun: it is laid over the gun's own colour, and is
+     * dirtied as that is. It is still: no effect, no light and no tile of the paint's reaches it.
+     *
+     * @param under  the second layer at each of the picture's pixels, ARGB, alpha 0 where the gun shows; or null
+     * @param peeled whether all paint that may come off is off, however little the gun is worn
+     */
     public static Prepared preparePicture(int[] base, SkinTexels.Samples t, double sampleSize, int[] picture,
-                                          int pictureWidth, byte[] readiness, @Nullable int[] lit,
-                                          @Nullable byte[] tiling, @Nullable byte[] shade, int skin, double wear,
-                                          int wearNo, Work work) {
+                                          int pictureWidth, @Nullable byte[] readiness, @Nullable int[] under,
+                                          @Nullable int[] lit, @Nullable byte[] tiling, @Nullable byte[] shade,
+                                          int skin, double wear, int wearNo, boolean peeled, Work work) {
         fits(t, picture, pictureWidth);
         if ((tiling == null) != (shade == null) || (tiling != null
                 && (tiling.length != picture.length || shade.length != picture.length))) {
@@ -886,6 +904,9 @@ public final class SkinAlgo {
         }
         if (readiness != null && readiness.length != picture.length) {
             throw new IllegalArgumentException("the picture's wear is not the picture's size");
+        }
+        if (under != null && under.length != picture.length) {
+            throw new IllegalArgumentException("the picture's second layer is not the picture's size");
         }
         wearRanks(t, sampleSize, skin, wearNo, work);
         int[] ranks = work.ranks();
@@ -913,9 +934,19 @@ public final class SkinAlgo {
             p.at[m] = t.at[k];
             p.hidden[m] = underPaint(t, picture, pictureWidth, k);
             p.base[m] = base[t.texel[k]];
-            // with no wear at all a picture is whole (a pattern loses its one last-ranked sample even then)
-            p.chipped[m] = readiness != null && pictureChipped(ranks[k], wear,
-                    readiness[pictureIndex(pictureWidth, t.width, p.hidden[m] ? t.from[k] : t.at[k])] & 0xFF);
+            if (readiness != null) {
+                int at = pictureIndex(pictureWidth, t.width, p.hidden[m] ? t.from[k] : t.at[k]);
+                int ready = readiness[at] & 0xFF;
+                // with no wear at all a picture is whole (a pattern loses its one last-ranked sample even then)
+                p.chipped[m] = peeled ? ready != HOLDS : pictureChipped(ranks[k], wear, ready);
+                if (p.chipped[m] && under != null && under[at] >>> 24 != 0) {
+                    p.base[m] = over(under[at], p.base[m]);
+                    if (p.under == null) {
+                        p.under = new boolean[n];
+                    }
+                    p.under[m] = true;
+                }
+            }
             p.shade[m] = 1.0;
             p.grime[m] = 1 - 0.25 * wear * (0.4 + 1.2 * dirt[k] / 255);
             p.colour[m] = colour;
@@ -934,6 +965,15 @@ public final class SkinAlgo {
             m++;
         }
         return new Prepared(p, zmin, zmax);
+    }
+
+    /** A colour laid over another as thickly as its alpha says; the alpha is the lower one's. */
+    private static int over(int colour, int base) {
+        int a = colour >>> 24;
+        int r = (((colour >> 16) & 0xFF) * a + ((base >> 16) & 0xFF) * (255 - a)) / 255;
+        int g = (((colour >> 8) & 0xFF) * a + ((base >> 8) & 0xFF) * (255 - a)) / 255;
+        int b = ((colour & 0xFF) * a + (base & 0xFF) * (255 - a)) / 255;
+        return (base & 0xFF000000) | r << 16 | g << 8 | b;
     }
 
     /**
@@ -958,8 +998,7 @@ public final class SkinAlgo {
         int count = 0;
         for (int i = 0; i < picture.length; i++) {
             int c = picture[i];
-            int a = c >>> 24;
-            if (a == 0) {
+            if (c >>> 24 == 0) {
                 continue;
             }
             int x0 = (i % pictureWidth) * step;
@@ -970,16 +1009,12 @@ public final class SkinAlgo {
                     if (known.get(at)) {
                         continue;
                     }
-                    int b = base[(y / n) * (width / n) + x / n];
-                    int r = (((c >> 16) & 0xFF) * a + ((b >> 16) & 0xFF) * (255 - a)) / 255;
-                    int g = (((c >> 8) & 0xFF) * a + ((b >> 8) & 0xFF) * (255 - a)) / 255;
-                    int bl = ((c & 0xFF) * a + (b & 0xFF) * (255 - a)) / 255;
                     if (count == places.length) {
                         places = Arrays.copyOf(places, count * 2);
                         colours = Arrays.copyOf(colours, count * 2);
                     }
                     places[count] = at;
-                    colours[count++] = (b & 0xFF000000) | r << 16 | g << 8 | bl;
+                    colours[count++] = over(c, base[(y / n) * (width / n) + x / n]);
                 }
             }
         }
@@ -1030,8 +1065,10 @@ public final class SkinAlgo {
      *
      * @param argb      for the far texture drawn up, row by row, alpha 0 where bare
      * @param readiness how readily the paint comes off, a byte for each of those pixels; null when nowhere
+     * @param under     what shows where it has, ARGB for each of those pixels, alpha 0 where the gun does: from the
+     *                  same place of the picture as {@code readiness}; null when the picture has no second layer
      */
-    public record Carried(int[] argb, byte[] readiness) {
+    public record Carried(int[] argb, @Nullable byte[] readiness, @Nullable int[] under) {
     }
 
     /**
@@ -1044,6 +1081,7 @@ public final class SkinAlgo {
      *
      * @param near          the full-detail model's samples, split as finely as {@code picture}'s texture is drawn up
      * @param readiness     how readily the paint comes off, a byte for each of the picture's pixels; or null
+     * @param under         the second layer at each of the picture's pixels, alpha 0 where there is none; or null
      * @param far           the low-detail model's samples
      * @param farSampleSize a far sample's side on the model
      * @param wanted        run again and again as it goes, some milliseconds apart at most: throws to have it given up,
@@ -1052,23 +1090,29 @@ public final class SkinAlgo {
      *         {@code farHeight} high
      * @throws TooThick when it takes more than {@link #FAR_MOST}
      */
-    public static Carried farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth, byte[] readiness,
-                                     SkinTexels.Samples far, int farHeight, double farSampleSize,
-                                     Runnable wanted) {
-        return farPicture(near, picture, pictureWidth, readiness, far, farHeight, farSampleSize, wanted, FAR_MOST);
+    public static Carried farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth,
+                                     @Nullable byte[] readiness, @Nullable int[] under, SkinTexels.Samples far,
+                                     int farHeight, double farSampleSize, Runnable wanted) {
+        return farPicture(near, picture, pictureWidth, readiness, under, far, farHeight, farSampleSize, wanted,
+                FAR_MOST);
     }
 
-    static Carried farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth, byte[] readiness,
-                              SkinTexels.Samples far, int farHeight, double farSampleSize, Runnable wanted,
-                              long most) {
+    static Carried farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth, @Nullable byte[] readiness,
+                              @Nullable int[] under, SkinTexels.Samples far, int farHeight, double farSampleSize,
+                              Runnable wanted, long most) {
         fits(near, picture, pictureWidth);
         if (readiness != null && readiness.length != picture.length) {
             throw new IllegalArgumentException("the picture's wear is not the picture's size");
         }
+        if (under != null && under.length != picture.length) {
+            throw new IllegalArgumentException("the picture's second layer is not the picture's size");
+        }
         int[] out = new int[far.width * farHeight];
         byte[] outReadiness = readiness == null ? null : new byte[out.length];
+        // without marks the paint comes off nowhere, and nothing is ever seen of what is under it
+        int[] outUnder = readiness == null || under == null ? null : new int[out.length];
         if (near.count == 0 || far.count == 0) {
-            return new Carried(out, outReadiness);
+            return new Carried(out, outReadiness, outUnder);
         }
         int[] colours = pictureColours(near, picture, pictureWidth, new Work());
         // the near samples by the cell they lie in
@@ -1157,38 +1201,63 @@ public final class SkinAlgo {
             }
             out[far.at[k]] = colours[best];
             if (outReadiness != null && colours[best] >>> 24 != 0) {
-                outReadiness[far.at[k]] = readiness[pictureIndex(pictureWidth, near.width,
-                        underPaint(near, picture, pictureWidth, best) ? near.from[best] : near.at[best])];
+                int at = pictureIndex(pictureWidth, near.width,
+                        underPaint(near, picture, pictureWidth, best) ? near.from[best] : near.at[best]);
+                outReadiness[far.at[k]] = readiness[at];
+                if (outUnder != null) {
+                    outUnder[far.at[k]] = under[at];
+                }
             }
         }
-        return new Carried(out, outReadiness);
+        return new Carried(out, outReadiness, outUnder);
+    }
+
+    /**
+     * Where a picture's paint comes off, and what shows there.
+     *
+     * @param readiness as {@link Carried#readiness}; null when nowhere
+     * @param under     as {@link Carried#under}; null when only the gun does
+     */
+    public record Worn(@Nullable byte[] readiness, @Nullable int[] under) {
     }
 
     /**
      * Marks made for a texture drawn up finely, for the same texture drawn up less: each coarser place takes the
-     * strongest mark of the finer ones in it.
+     * strongest mark of the finer ones in it, and what is under the paint from where that mark is. Of marks as strong
+     * the first with a second layer is taken, or the first.
      *
      * @param marks a byte for each place, {@code width} wide
+     * @param under the second layer at each place, alpha 0 where there is none; or null
      * @param step  how many times coarser, a whole number of times
-     * @return a byte for each coarser place, or null when {@code marks} is
+     * @return the same for each coarser place, without marks when there are none
      */
-    @Nullable
-    public static byte[] coarser(@Nullable byte[] marks, int width, int step) {
+    public static Worn coarser(@Nullable byte[] marks, @Nullable int[] under, int width, int step) {
         if (marks == null || step == 1) {
-            return marks;
+            return new Worn(marks, marks == null ? null : under);
+        }
+        if (under != null && under.length != marks.length) {
+            throw new IllegalArgumentException("a second layer and its marks are not of one size");
         }
         if (step < 1 || width % step != 0 || marks.length % width != 0 || (marks.length / width) % step != 0) {
             throw new IllegalArgumentException("marks " + width + " wide are not " + step + " times a texture");
         }
         int w = width / step;
         byte[] out = new byte[w * (marks.length / width / step)];
+        int[] outUnder = under == null ? null : new int[out.length];
         for (int i = 0; i < marks.length; i++) {
             int at = (i / width / step) * w + (i % width) / step;
-            if ((marks[i] & 0xFF) > (out[at] & 0xFF)) {
+            int mark = marks[i] & 0xFF;
+            int most = out[at] & 0xFF;
+            if (mark > most) {
                 out[at] = marks[i];
+                if (under != null) {
+                    outUnder[at] = under[i];
+                }
+            } else if (under != null && mark != 0 && mark == most && outUnder[at] >>> 24 == 0) {
+                outUnder[at] = under[i];
             }
         }
-        return out;
+        return new Worn(out, outUnder);
     }
 
     /**

@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ShippedPaintingsTest {
-    private static final Path SHIPPED = Path.of("src/main/resources/assets/taczspray/painted");
+    static final Path SHIPPED = Path.of("src/main/resources/assets/taczspray/painted");
     /** One TaCZ version of each release family a painting has to be there for. */
     private static final List<String> FROM_1_1_7 = List.of("1.1.7", "1.1.8", "1.2.0");
     private static final String TABLE = """

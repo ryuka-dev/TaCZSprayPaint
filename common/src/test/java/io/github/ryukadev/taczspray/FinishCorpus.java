@@ -87,9 +87,12 @@ final class FinishCorpus {
     /**
      * What the finishes are to be: the two tables of features and the finishes that cover them.
      *
+     * @param layered painted finishes with a second layer, in no table of pairs: added to it, they would have made all
+     *                the others anew, and what they are drawn as could not be compared with what it was
      * @param layouts the layouts painted finishes are made for, each with the gun it is the layout of
      */
-    record Plan(Pairwise patterns, Pairwise paintings, List<Case> cases, Map<String, String> layouts) {
+    record Plan(Pairwise patterns, Pairwise paintings, List<Case> cases, List<Case> layered,
+                Map<String, String> layouts) {
     }
 
     public static void main(String[] args) throws IOException {
@@ -123,12 +126,14 @@ final class FinishCorpus {
         int batch = 1;
         int inBatch = 0;
         long packed = 0;
-        for (Case c : plan.cases()) {
+        List<Case> all = new ArrayList<>(plan.cases());
+        all.addAll(plan.layered());
+        for (Case c : all) {
             Path dir = out.resolve(batchName(batch));
             Path folder = dir.resolve(c.folder());
             make(folder, c, plan.layouts(), layouts, seed);
             long size = packedSize(folder, layouts);
-            if (inBatch == CustomFinish.MAX || packed + size > CustomFinish.MAX_PICTURES) {
+            if (c == plan.layered().get(0) || inBatch == CustomFinish.MAX || packed + size > CustomFinish.MAX_PICTURES) {
                 batch++;
                 inBatch = 0;
                 packed = 0;
@@ -285,7 +290,33 @@ final class FinishCorpus {
         for (int i = 0; i < rows.size(); i++) {
             cases.add(new Case(String.format("painted_%03d", i), true, rows.get(i)));
         }
-        return new Plan(patterns, paintings, List.copyOf(cases), chosenGuns);
+        List<String> roomy = chosen.stream().filter(l -> farSizes.get(l) != null
+                && Math.max(sizes.get(l)[0], sizes.get(l)[1]) * 2 <= Picture.MAX_SIDE).toList();
+        return new Plan(patterns, paintings, List.copyOf(cases), layered(roomy), chosenGuns);
+    }
+
+    /** Where the marks and the second layer of the gun and of its far model come from, each way there is. */
+    private static List<Case> layered(List<String> layouts) {
+        String[][] made = {
+                {"wear_marks=same", "under=near", "glass=mixed", "tiles=own", "lit=full", "material=metal"},
+                {"wear_marks=coarse", "under=coarse", "scale=2", "shapes=one", "anim=three"},
+                {"wear_marks=same", "under=near", "far=far", "tiles=game", "material=matte"},
+                {"wear_marks=same", "under=both", "far=far", "scale=2", "material=metal"},
+                {"wear_marks=coarse", "under=both", "far=far_wear", "inside=one"},
+                {"wear_marks=same", "under=near", "far=far_wear", "glass=glass"},
+                {"wear_marks=same", "under=far", "far=far_wear"},
+                {"wear_marks=same", "under=far", "far=far", "wear=high"}};
+        List<Case> out = new ArrayList<>();
+        for (int i = 0; i < made.length; i++) {
+            Map<String, String> axes = new LinkedHashMap<>();
+            paintedAxes(layouts).forEach((axis, values) -> axes.put(axis, values.get(0)));
+            axes.put("layout", layouts.get(i % layouts.size()));
+            for (String one : made[i]) {
+                axes.put(one.substring(0, one.indexOf('=')), one.substring(one.indexOf('=') + 1));
+            }
+            out.add(new Case(String.format("under_%03d", i), true, axes));
+        }
+        return List.copyOf(out);
     }
 
     // ---- making a finish's folder ----
@@ -417,6 +448,11 @@ final class FinishCorpus {
         } else if (c.is("wear_marks", "coarse")) {
             marks(w / 2, h / 2, (x, y) -> 255 - y * 255 / (h / 2 - 1), folder.resolve(CustomFinish.WEAR));
         }
+        if (c.is("under", "near") || c.is("under", "both")) {
+            argbPng(w, h, under(w, h), folder.resolve(CustomFinish.UNDER));
+        } else if (c.is("under", "coarse")) {
+            argbPng(w / 2, h / 2, under(w / 2, h / 2), folder.resolve(CustomFinish.UNDER));
+        }
         if (!c.is("lit", "none")) {
             int[] lit = new int[w * h];
             for (int y = h / 8; y < h / 4; y++) {
@@ -460,6 +496,9 @@ final class FinishCorpus {
         int w = texture[0] * kf;
         int h = texture[1] * kf;
         argbPng(w, h, paint(w, h, noise), folder.resolve(CustomFinish.FAR));
+        if (c.is("under", "far") || c.is("under", "both")) {
+            argbPng(w, h, under(w, h), folder.resolve(CustomFinish.FAR_UNDER));
+        }
         if (c.is("far", "far_wear")) {
             int mw = w / 2 >= Picture.MIN_SIDE && h / 2 >= Picture.MIN_SIDE ? w / 2 : w;
             int mh = mw == w ? h : h / 2;
@@ -836,6 +875,21 @@ final class FinishCorpus {
     }
 
     /** A picture of marks: greys, black where nothing is marked. */
+    /** A second layer: blocks of two colours no paint has, every third left bare. */
+    private static int[] under(int w, int h) {
+        int[] argb = new int[w * h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                argb[y * w + x] = switch ((x / 12 + y / 12) % 3) {
+                    case 0 -> 0xFF10D0C0;
+                    case 1 -> 0xFFF07010;
+                    default -> 0;
+                };
+            }
+        }
+        return argb;
+    }
+
     private static void marks(int w, int h, IntBinaryOperator grey, Path file) throws IOException {
         int[] argb = new int[w * h];
         for (int y = 0; y < h; y++) {

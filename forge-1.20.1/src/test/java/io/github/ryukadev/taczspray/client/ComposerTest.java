@@ -94,7 +94,7 @@ class ComposerTest {
     private static Composer.Job job(Composer.Description d, RegionSource.Models models, double wear, boolean lod,
                                     boolean maps) {
         Composer.Key key = new Composer.Key("g_stripes", "stripes", GUN, lod, Double.doubleToLongBits(wear), 3, 7,
-                false, maps);
+                false, maps, false);
         return new Composer.Job(key, wear, d, models, 1, 0);
     }
 
@@ -238,7 +238,7 @@ class ComposerTest {
         SkinTexels near = gunTexels();
         SkinTexels far = flat(16, 8, 0, 0, 200);
         Composer.Description d = pattern(source(0));
-        SkinAlgo.Carried carried = new SkinAlgo.Carried(new int[0], new byte[0]);
+        SkinAlgo.Carried carried = new SkinAlgo.Carried(new int[0], new byte[0], null);
         assertNull(unpacked.carried(near, far, d, 2));
         unpacked.carry(near, far, d, 2, carried, null);
         assertSame(carried, unpacked.carried(near, far, d, 2));
@@ -260,7 +260,7 @@ class ComposerTest {
         assertSame(no, assertThrows(SkinAlgo.TooThick.class, () -> unpacked.carried(near, far, d, 1)));
         SkinTexels others = gunTexels();
         assertNull(unpacked.carried(others, far, d, 1), "other texels: tried");
-        SkinAlgo.Carried carried = new SkinAlgo.Carried(new int[0], null);
+        SkinAlgo.Carried carried = new SkinAlgo.Carried(new int[0], null, null);
         unpacked.carry(others, far, d, 1, carried, null);
         assertSame(carried, unpacked.carried(others, far, d, 1));
     }
@@ -296,6 +296,112 @@ class ComposerTest {
         }, picture, far.expand(1), 1, 8, far);
         assertEquals(0xFF804020, carried.argb()[0]);
         assertSame(carried, unpacked.carried(near, far, job.description(), 1));
+    }
+
+    // ---- the second layer: which one shows on which model
+
+    /** What the pictures below are painted in: each told from the others however dirty. */
+    private static final int RED = 0xFFFF0000;
+    private static final int GREEN = 0xFF00FF00;
+    private static final int BLUE = 0xFF0000FF;
+    private static final int YELLOW = 0xFFFFFF00;
+
+    /** Painted all over in one colour, twice as fine as the made-up gun. */
+    private static Picture all(int paint, boolean wears, int under) {
+        int[] argb = new int[32 * 16];
+        java.util.Arrays.fill(argb, paint);
+        byte[] readiness = wears ? new byte[argb.length] : null;
+        int[] second = under == 0 ? null : new int[argb.length];
+        for (int i = 0; i < argb.length; i++) {
+            if (wears) {
+                readiness[i] = (byte) 255;
+            }
+            if (under != 0) {
+                second[i] = under;
+            }
+        }
+        return Picture.of("g", 32, 16, argb, readiness, null, null, null, null, second);
+    }
+
+    /** The far model of {@link #gunTexels}: each of its texels where one of the gun's is. */
+    private static SkinTexels farTexels() throws IOException {
+        return flat(16, 8, 0, 0, 200, 1, 0, 200, 2, 1, 200, 1, 3, 200);
+    }
+
+    private static Composer.Composed painted(Picture near, Picture far, SkinTexels main, double wear, boolean lod,
+                                             boolean peeled) throws IOException {
+        Composer.Description d = new Composer.Description(new Composer.Head(source(1), "g_shell", null, null), null, 0,
+                0.25, 0.5, List.of(), false, FinishTexture.Material.PAINT, near, far, Layers.SOLID, List.of(),
+                Reactions.NONE, List.of(), null, List.of());
+        SkinTexels lodTexels = farTexels();
+        Composer.Key key = new Composer.Key("g_custom_x", "custom_x", GUN, lod, Double.doubleToLongBits(wear), 3, 7,
+                false, true, peeled);
+        Composer.Job job = new Composer.Job(key, wear, d, models(main, lodTexels), 1, 0);
+        int[] grey = new int[16 * 8];
+        java.util.Arrays.fill(grey, 0xFF606060);
+        ComposeCaches caches = new ComposeCaches();
+        caches.at(1);
+        return Composer.painted(job, lod ? far : null, caches, seg -> {
+        }, lod ? lodTexels : main, grey, 16, 8, new int[][]{{0xFF112233}, {1, 1}});
+    }
+
+    /**
+     * The one colour its painted texels show ({@link #RED} and so on, or 0 for the gun's grey), which are of the
+     * finish's material exactly when that is not the gun's.
+     */
+    private static int shown(Composer.Composed made) {
+        int[] map = new int[made.width() * made.height()];
+        made.specular((x, y, abgr) -> map[y * made.width() + x] = abgr);
+        Integer one = null;
+        for (int k = 0; k < made.prepared().n; k++) {
+            int at = made.prepared().at[k];
+            int c = made.argb()[at];
+            boolean grey = (c >> 16 & 0xFF) == (c & 0xFF) && (c >> 8 & 0xFF) == (c & 0xFF) && (c & 0xFF) != 0;
+            int colour = grey ? 0 : 0xFF000000 | ((c >> 16 & 0xFF) != 0 ? 0xFF0000 : 0)
+                    | ((c >> 8 & 0xFF) != 0 ? 0xFF00 : 0) | ((c & 0xFF) != 0 ? 0xFF : 0);
+            assertEquals(colour != 0, made.showing().get(at), "the paint and its second layer are what shows of it");
+            assertEquals(colour != 0 ? 0xFF000A59 : 0xFF332211, map[at], "its material under a shader pack");
+            if (one == null) {
+                one = colour;
+            }
+            assertEquals(one, colour, "one colour all over");
+        }
+        assertNotNull(one, "something is painted");
+        return one;
+    }
+
+    @Test
+    void theSecondLayerShowsOnAWornGunInTheFinishsMaterial() throws IOException {
+        SkinTexels gun = gunTexels();
+        Picture near = all(RED, true, GREEN);
+        assertEquals(RED, shown(painted(near, null, gun, 0, false, false)));
+        assertEquals(GREEN, shown(painted(near, null, gun, 1, false, false)));
+        assertEquals(0, shown(painted(all(RED, true, 0), null, gun, 1, false, false)), "without one, the gun as it is");
+        assertEquals(RED, shown(painted(all(RED, false, 0), null, gun, 1, false, false)), "nothing comes off");
+        assertEquals(GREEN, shown(painted(near, null, gun, 0, false, true)), "peeled, however little worn");
+    }
+
+    @Test
+    void theFarModelsSecondLayerIsOfThePictureItsMarksAreOf() throws IOException {
+        SkinTexels gun = gunTexels();
+        Picture near = all(RED, true, GREEN);
+        Picture plain = all(RED, true, 0);
+        // no picture of its own: marks and second layer are carried over
+        assertEquals(RED, shown(painted(near, null, gun, 0, true, false)));
+        assertEquals(GREEN, shown(painted(near, null, gun, 1, true, false)));
+        assertEquals(0, shown(painted(plain, null, gun, 1, true, false)));
+        // one without marks: they are carried over, and what is under the paint too unless it has its own
+        assertEquals(BLUE, shown(painted(near, all(BLUE, false, 0), gun, 0, true, false)));
+        assertEquals(GREEN, shown(painted(near, all(BLUE, false, 0), gun, 1, true, false)));
+        assertEquals(YELLOW, shown(painted(near, all(BLUE, false, YELLOW), gun, 1, true, false)));
+        assertEquals(YELLOW, shown(painted(plain, all(BLUE, false, YELLOW), gun, 1, true, false)));
+        assertEquals(0, shown(painted(plain, all(BLUE, false, 0), gun, 1, true, false)));
+        assertEquals(BLUE, shown(painted(all(RED, false, 0), all(BLUE, false, YELLOW), gun, 1, true, false)),
+                "neither is marked: nothing comes off");
+        // one with marks: its own second layer or none. Nothing is carried over: there is nothing here to carry from
+        assertEquals(YELLOW, shown(painted(near, all(BLUE, true, YELLOW), null, 1, true, false)));
+        assertEquals(0, shown(painted(near, all(BLUE, true, 0), null, 1, true, false)));
+        assertEquals(YELLOW, shown(painted(near, all(BLUE, true, YELLOW), null, 0, true, true)), "peeled");
     }
 
     @Test

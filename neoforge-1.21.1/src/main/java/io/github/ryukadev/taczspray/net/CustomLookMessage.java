@@ -393,6 +393,7 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
             if (head.paper() != null) {
                 buf.writeUtf(head.paper(), MAX_PAPER);
             }
+            buf.writeBoolean(head.under());
         }
     }
 
@@ -407,7 +408,7 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
         int packed = buf.readVarInt();
         // a paper that is not one is refused with the picture (Picture.Head), as a layout that is not one is
         String paper = buf.readBoolean() ? buf.readUtf(MAX_PAPER) : null;
-        return new Picture.Head(layout, width, height, packed, paper);
+        return new Picture.Head(layout, width, height, packed, paper, buf.readBoolean());
     }
 
     static CustomLookMessage decode(FriendlyByteBuf buf) {
