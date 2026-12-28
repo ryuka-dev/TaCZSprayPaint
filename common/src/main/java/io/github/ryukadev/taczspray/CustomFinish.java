@@ -235,7 +235,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         if (json.has("material")) {
             JsonObject m = json.getAsJsonObject("material");
             material = new CustomLook.Material(m.has("smoothness") ? m.get("smoothness").getAsDouble() : 0.35,
-                    m.has("metal") && m.get("metal").getAsBoolean());
+                    m.has("metal") && metal(m.get("metal")));
         }
         Reactions reactions = Reactions.parse(json);
         if (picture == null && reactions.usesLit()) {
@@ -254,6 +254,20 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         }
         return new CustomFinish(look, json.get("grade").getAsInt(), wearMin, wearMax, guns,
                 !json.has("plain_cans") || json.get("plain_cans").getAsBoolean());
+    }
+
+    /**
+     * {@code "metal"} of a {@code "material"}. The word in quotes was always taken for the word; anything else, such as
+     * the name of a metal, was taken for false without saying so.
+     */
+    private static boolean metal(JsonElement e) {
+        if (e.isJsonPrimitive()) {
+            String said = e.getAsString();
+            if (!e.getAsJsonPrimitive().isNumber() && (said.equalsIgnoreCase("true") || said.equalsIgnoreCase("false"))) {
+                return e.getAsBoolean();
+            }
+        }
+        throw new IllegalArgumentException("\"metal\" in \"material\" is true or false, not " + e);
     }
 
     /**

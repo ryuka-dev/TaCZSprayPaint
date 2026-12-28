@@ -109,7 +109,7 @@
 | `projection` | `"box"` | 图案怎么铺。`"side"` 从枪的侧面整张投上去，条纹、波浪的方向在整把枪上一致；`"box"` 每个面各铺各的。不论哪一种，每把喷出来的枪图案的位置都不一样，方向也是四个直角方向里的一个：同一个外观的两把枪不会一模一样，条纹朝哪边也没法指定 |
 | `pixel` | `0.25` | 图案的一个像素在枪上有多大，0.05 到 2。数字越大图案越粗。单位是模型单位，16 个模型单位是一个方块。写 0.25 时，边长 32 像素的图每 8 个模型单位重复一次，而 AK 大约长 43 |
 | `anim` | 无 | 动态效果，最多 8 个，见下表。只有持枪的人自己看得到，原因见[别的玩家看到什么](#别的玩家看到什么) |
-| `material` | 普通漆面 | 光影包下的材质：`smoothness` 是光滑度（0 到 1），`metal` 是不是金属。只在支持 LabPBR 的光影包下有区别 |
+| `material` | 普通漆面 | 光影包下的材质：`smoothness` 是光滑度（0 到 1），`metal` 是不是金属，写 `true` 或 `false`。光影包默认都不读，要玩家自己打开，见[光影包下的材质](#光影包下的材质) |
 | `plain_cans` | `true` | 写 `false` 时，没有指定系列或外观的喷漆罐和喷漆箱不会喷出它，只能从系列、指定外观的喷漆罐或指令得到。例外见[配置说明](server-owners.zh_cn.md#设置settingstoml)里的 `[plain_can] series` |
 | `glass` | `0` | 漆面有多透，0.05（只透一点）到 0.85（很透）；0 是不透。谁能看到见[别的玩家看到什么](#别的玩家看到什么) |
 | `on_inspect` | 无 | 检视这把枪时的动画，图案外观可以用其中的 `glow` 和 `sweep`，见[检视时的动画](#第八步检视时的动画) |
@@ -137,6 +137,19 @@
 ```
 
 外观在揭晓界面里用的小图可以自己指定：在它的文件夹里、`pattern.png` 旁边放一张 `icon.png` 或 `icon.gif`，要求见[预览图](#预览图)。
+
+#### 光影包下的材质
+
+`material` 写进枪的高光贴图，格式是 LabPBR。光影包读高光贴图时才看得出区别，而试过的几个光影包默认都不读，要玩家自己在光影包的设置里打开：
+
+| 光影包 | 设置 |
+|---|---|
+| BSL（10.1.9） | **Material** → **Advanced Materials** 打开；**Material Format** 保持 labPBR 1.3 |
+| Complementary Reimagined（r5.10） | **RP Support** 选 labPBR。它会取代光影包自带的材质，方块的样子也会变 |
+| Photon（1.4） | **材质** → **高光贴图** 打开 |
+| MakeUp Ultra Fast（9.6b） | 没有这个设置，它不读高光贴图 |
+
+[远处模型](#别的玩家看到什么)没有高光贴图，看不到 `material` 的效果。别的玩家手里的枪通常就是远处模型。
 
 ## 第二部分：手绘外观
 
@@ -847,6 +860,7 @@ TaCZ 给每把枪准备了两个模型：一个完整的，一个简单的（TaC
 | `"..." is not a field this version of the mod reads`（这是警告，外观照常加载） | 字段名拼错了，或者写进了不该在的括号里。有相近的字段时，后面会跟一句 `The closest name is ...` | 改对名字，或照这一行说的把字段挪到该在的地方 |
 | `"v" must be 1`、`no "grade" (1 to 5)` | 缺少必填项 | 补上 `"v": 1` 和 `"grade"` |
 | `no pattern.png (a pattern) and no paint.png (a painted finish)` | 文件夹里没有图 | 图案外观要有 `pattern.png`；手绘外观是 `paint.png`，由 mod 写出 |
+| `"metal" in "material" is true or false, not "gold"` | `metal` 写成了某种金属的名字，或者写成了数字 | 写 `true` 或 `false`，不加引号 |
 | `the folder's name: lower-case letters, digits and _ only, at most 40` | 文件夹名不合要求 | 改名 |
 | `"cover" is for a pattern (pattern.png) ...` | 手绘外观里写了只属于图案外观的字段 | 删掉那一项 |
 | `"lit" needs the picture lit.png, and this finish has none, or none with a pixel on the paint` | 写了 `"lit"` 或在检视动画里用了 `lit`，却没有 `lit.png`，或者 `lit.png` 上没有一个像素落在画过的地方 | 照[第七步](#第七步会亮的部位)做一张 `lit.png`，或删掉 `lit` |

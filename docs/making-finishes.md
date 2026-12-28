@@ -109,7 +109,7 @@ After that, run `/reload` each time you change `pattern.png` or `finish.json`. T
 | `projection` | `"box"` | How the pattern is laid on. `"side"` casts it onto the gun from the side in one piece, so stripes and waves run the same way all over the gun. `"box"` lays it on each face separately. Either way, each sprayed gun gets the pattern at a place of its own and in one of four quarter turns. Two guns with the same finish differ, and you cannot fix which way a stripe runs |
 | `pixel` | `0.25` | How large one pixel of the pattern is on the gun, 0.05 to 2. A larger number gives a coarser pattern. The unit is the model unit, and 16 of them make one block. At 0.25 a picture 32 pixels across repeats every 8 model units, on an AK about 43 long |
 | `anim` | none | Moving effects, 8 at most. See the table below. Only the player holding the gun sees them, as explained under [What other players see](#what-other-players-see) |
-| `material` | plain paint | The material under a shader pack: `smoothness` from 0 to 1, and `metal`, whether it is metal. It only shows with shader packs that support LabPBR |
+| `material` | plain paint | The material under a shader pack: `smoothness` from 0 to 1, and `metal`, which is `true` or `false`. Shader packs do not read it unless the player turns that on. See [The material under a shader pack](#the-material-under-a-shader-pack) |
 | `plain_cans` | `true` | With `false`, spray cans and cases that name no series and no finish never give this one. It only comes from a series, from a can for this finish, or from the command. The one exception is `[plain_can] series` in the [configuration guide](server-owners.md#settings-settingstoml) |
 | `glass` | `0` | How see-through the paint is, from 0.05 (barely) to 0.85 (very). 0 is solid. Who gets to see it is under [What other players see](#what-other-players-see) |
 | `on_inspect` | none | An animation for when the gun is inspected. A pattern finish can use `glow` and `sweep` from it. See [Step 8](#step-8-an-animation-for-the-inspection) |
@@ -137,6 +137,19 @@ One of each, as they are written:
 ```
 
 A finish can have a small picture of its own for the reveal. Put an `icon.png` or an `icon.gif` in its folder, next to `pattern.png`. The rules are under [The picture a finish is shown by](#the-picture-a-finish-is-shown-by).
+
+#### The material under a shader pack
+
+`material` is written into the gun's specular map, in the LabPBR format. It shows only under a shader pack that reads those maps, and no pack tried here reads them by default. Each player turns it on in the shader pack's own settings:
+
+| Shader pack | Setting |
+|---|---|
+| BSL (10.1.9) | **Material** → **Advanced Materials**: on. **Material Format** stays at labPBR 1.3 |
+| Complementary Reimagined (r5.10) | **RP Support**: labPBR. It replaces the pack's own materials, so blocks look different too |
+| Photon (1.4) | **Materials** → **Specular Mapping**: on |
+| MakeUp Ultra Fast (9.6b) | None. It does not read specular maps |
+
+The [far model](#what-other-players-see) has no specular map, so `material` does not show on it. Guns in other players' hands are usually far models.
 
 ## Part 2: a painted finish
 
@@ -847,6 +860,7 @@ When all is well the log has a line like `3 custom finishes loaded: [custom_my_a
 | `"..." is not a field this version of the mod reads` (a warning, and the finish still loads) | The field's name is misspelt, or it is in the wrong pair of brackets. When a known field is close the line adds `The closest name is ...` | Correct the name, or move the field where the line says |
 | `"v" must be 1`, `no "grade" (1 to 5)` | A required entry is missing | Add `"v": 1` and a `"grade"` |
 | `no pattern.png (a pattern) and no paint.png (a painted finish)` | The folder has no picture | A pattern finish needs a `pattern.png`. A painted finish has a `paint.png`, which the mod writes |
+| `"metal" in "material" is true or false, not "gold"` | `metal` has the name of a metal, or a number | Write `true` or `false`, without quotes |
 | `the folder's name: lower-case letters, digits and _ only, at most 40` | The folder's name breaks the rule | Rename it |
 | `"cover" is for a pattern (pattern.png) ...` | A painted finish has a field that belongs to pattern finishes | Take the entry out |
 | `"lit" needs the picture lit.png, and this finish has none, or none with a pixel on the paint` | The finish has `"lit"`, or its inspection animation uses `lit`, and there is no `lit.png`, or nothing in it is on a painted pixel | Make `lit.png` as in [Step 7](#step-7-parts-that-light-up), or take `lit` out |
