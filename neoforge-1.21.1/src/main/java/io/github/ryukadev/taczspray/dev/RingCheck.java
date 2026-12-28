@@ -764,6 +764,7 @@ public final class RingCheck extends ScreenScript {
         int top = (got.image().getHeight() / scale - 15) / 2 - (UseRing.SIDE - 15) / 2;
         int worst = 0;
         int inked = 0;
+        StringBuilder off = new StringBuilder();
         // one more all round: nothing is beside it either
         for (int y = -1; y <= UseRing.SIDE; y++) {
             for (int x = -1; x <= UseRing.SIDE; x++) {
@@ -776,10 +777,15 @@ public final class RingCheck extends ScreenScript {
                 inked += a > 0 ? 1 : 0;
                 int was = before.getPixelRGBA((left + x) * scale + 1, (top + y) * scale + 1);
                 int is = got.image().getPixelRGBA((left + x) * scale + 1, (top + y) * scale + 1);
+                int here = 0;
                 for (int c = 0; c < 24; c += 8) {
                     double due = (texel >> c & 0xFF) * a + (was >> c & 0xFF) * (1 - a);
                     due = (more >> c & 0xFF) * b + due * (1 - b);
-                    worst = Math.max(worst, (int) Math.round(Math.abs(due - (is >> c & 0xFF))));
+                    here = Math.max(here, (int) Math.round(Math.abs(due - (is >> c & 0xFF))));
+                }
+                worst = Math.max(worst, here);
+                if (here > 3) {
+                    off.append(' ').append(x).append(',').append(y).append(':').append(here);
                 }
             }
         }
@@ -797,7 +803,12 @@ public final class RingCheck extends ScreenScript {
                     d.word() == 1 ? white > 60 : white == 0, white + " white pixels");
         }
         checks.check(what + ": as it should look", worst <= 3 && inked > 60, "off by " + worst + " of 255 at most, "
-                + inked + " pixels");
+                + inked + " pixels" + off);
+        if (!off.isEmpty()) {
+            String name = "taczspray-ring-off-" + what.replaceAll("[^a-z0-9]+", "-");
+            got.image().writeToFile(pictures.resolve(name + ".png"));
+            before.writeToFile(pictures.resolve(name + "-before.png"));
+        }
         got.image().close();
     }
 
