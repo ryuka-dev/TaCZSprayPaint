@@ -11,7 +11,7 @@ There are two kinds of finish. Pick one first:
 | What it is | A small picture that tiles, laid over the gun like the built-in patterns | Painted straight onto one gun, the way a skin is |
 | Which guns | As many as you like | Only the gun it was painted on |
 | What you need | Any image editor | The [Blockbench](https://www.blockbench.net/) desktop app (free) |
-| What it can do | Colour, pattern, moving effects, see-through paint | You decide what goes on every part. It can also say where the paint wears off, turn parts into glass or hide them, put an item inside the gun, have lamps that light up, and lay a texture on parts, such as flowing lava |
+| What it can do | Colour, pattern, moving effects, see-through paint | You decide what goes on every part. It can also say where the paint wears off and what shows under it, turn parts into glass or hide them, put an item inside the gun, have lamps that light up, and lay a texture on parts, such as flowing lava |
 | Where to read | [Part 1](#part-1-a-pattern-finish) | [Part 2](#part-2-a-painted-finish) |
 
 ## Before you start
@@ -256,15 +256,16 @@ A painted finish has two folders. Know which is which before you change anything
 | The gun's model | Work folder, `models/gun.geo.json` | The file you open in Blockbench. `models/far.geo.json` beside it is the far model |
 | The painting | Work folder, `textures/entity/gun.png` | It becomes `paint.png` in the finish folder |
 | Where the paint comes off | Work folder, `textures/entity/wear.png` | See [Step 4](#step-4-where-the-paint-comes-off) |
+| What shows where the paint has come off | Work folder, `textures/entity/under.png` | See [A second layer under the paint](#a-second-layer-under-the-paint) |
 | Glass and hidden parts | Work folder, `textures/entity/glass.png` | See [Step 6](#step-6-glass-and-hidden-parts) |
-| The far model | Work folder, `textures/entity/far.png` and `far_wear.png` | See [What other players see](#what-other-players-see) |
+| The far model | Work folder, `textures/entity/far.png`, `far_wear.png` and `far_under.png` | See [What other players see](#what-other-players-see) |
 | `finish.json` | Finish folder | The mod writes it once and never changes it after that |
 | `lit.png` | Finish folder | You put it there and the mod leaves it alone. See [Step 7](#step-7-parts-that-light-up) |
 | `icon.png` or `icon.gif` | Finish folder | You put it there and the mod leaves it alone. See [The picture a finish is shown by](#the-picture-a-finish-is-shown-by) |
 | The pictures `tiles` names (`lava.png` and the like) | Finish folder | You put them there and the mod leaves them alone. See [Step 9](#step-9-textures-laid-on-parts) |
 | Shapes added to the gun | Work folder, the groups named `shape_...` in `models/gun.geo.json` | The mod writes them to `shapes.geo.json` in the finish folder. See [Step 10](#step-10-shapes-added-to-the-gun) |
 
-`paint.png`, `wear.png`, `glass.png`, `far.png` and `far_wear.png` in the finish folder are rewritten from the work folder every time, and deleted when the work folder has nothing for them. **Do not edit those five pictures in the finish folder.** Leave `original.png`, `far_original.png` and `studio.json` in the work folder as they are.
+`paint.png`, `wear.png`, `under.png`, `glass.png`, `far.png`, `far_wear.png` and `far_under.png` in the finish folder are rewritten from the work folder every time, and deleted when the work folder has nothing for them. **Do not edit those seven pictures in the finish folder.** Leave `original.png`, `far_original.png` and `studio.json` in the work folder as they are.
 
 ### Step 4: where the paint comes off
 
@@ -294,11 +295,29 @@ In the picture above the receiver cover is filled mid grey and the white stripes
 
 ![Wear 0.6, without marks and with them](media/guide/wear-marks.png)
 
-- Where paint comes off, the gun's own look shows through. Inside a marked area, edges and exposed places go first and recesses last, and every gun gets its own scratches.
+- Where paint comes off, the gun's own look shows through, unless you paint [a second layer](#a-second-layer-under-the-paint). Inside a marked area, edges and exposed places go first and recesses last, and every gun gets its own scratches.
 - A common way to use this: keep the main motif whole and let the base colour around it wear as usual. Fill the part mid grey with the Paint Bucket, then paint black over the motif. The motif does not show on `wear.png`, so go by the shape of the gun, look in the game with `/taczpaint wear 0.6`, and correct what you missed. For a mark only a few pixels across, the shape of the gun is not enough to go by. Either cover it with a black patch somewhat larger than the mark, and the paint right around it stays as well. Or open `gun.png` and `wear.png` from `textures/entity/` in an image editor that shows the cursor's position, such as Paint.NET or GIMP. When the two pictures are the same size, a pixel has the same position on both. After changing a picture outside Blockbench, drag it onto Blockbench again, or Blockbench's next save writes its old copy back.
 - Mark in white, grey and black, not in colour. To remove a mark, erase it or paint it black.
 - A mark only does something where there is paint.
 - With no marks at all, a worn gun still gets darker and dirtier. To keep a finish clean, limit its wear in `finish.json` with `"wear": [0, 0.4]`.
+
+#### A second layer under the paint
+
+A worn gun can show a second painting where the first has come off, in place of the gun's own surface: another colour of paint, or bright copper under a green crust. It has a picture of its own, `textures/entity/under.png` in the work folder.
+
+1. Mark on `wear.png` where the paint comes off, as above. The second layer shows only there.
+2. Drag `under.png` onto the Blockbench window, choose **Import Texture**, and click it in the **Textures** panel. It is the gun's original texture, so it looks the same as a `gun.png` with nothing painted on it. Check the name in the panel before you paint. Neither your painting nor your marks show on it.
+3. Paint what should show where the paint has come off. Filling the whole part is the simplest: which of it shows is decided by the wear. Where you leave it unpainted, the gun shows.
+4. Ctrl+S, then run `/taczpaint peel` in the game. It hides all the paint that can come off, so you see the whole second layer at once. `/taczpaint wear 0` brings the paint back, and `/taczpaint wear 0.6` shows the gun as it looks when worn.
+
+The grey line in the chat has a part like `Second layer on 5120 pixels, showing on 812 of the 850 marked to wear that are not glass`. In this example 38 marked pixels have no second layer, and the gun shows there.
+
+- Use a colour that is easy to tell from the paint. When nearly all of it is the paint's own colour, a yellow line says that nothing will be seen to change.
+- The second layer does not wear off itself. It gets darker and dirtier with the rest of the gun.
+- It stands still: `anim`, the inspection animation, `lit.png` and `tiles` change the paint over it and not the second layer. Under a shader pack it has the finish's `material`, as the paint does.
+- There is none under glass. Where glass loses its paint, the gun's own solid surface shows.
+- `under.png` is counted in the painting's 1 MB. When the two do not fit together, a red line says so, and the painting is shown and saved without its second layer.
+- An `under.png` that you put into the finish folder yourself is taken into the work folder when the painting is opened, unless something is painted there already.
 
 ### Step 5: stocks and extended magazines
 
@@ -693,7 +712,7 @@ A pixel can take only one texture. When two marks pictures mark the same pixel, 
 - The frames go by the clock, 20 ticks a second. Every gun with the finish moves in step. The same texture on a block in the world may not be.
 - Under a shader pack the texture is drawn as it is. Lava on the gun does not glow or light up its surroundings.
 - The texture is laid first, then `lit.png`, then the moving effects (`anim`, and `glow` and `sweep` of the inspection). Where `lit.png` has a colour of its own over a texture, it covers the texture while lit.
-- Name the pictures with lower-case letters, digits and `_`, then `.png`, such as `lava.png`. They cannot have a name the folder already uses (`paint.png`, `wear.png`, `glass.png`, `far.png`, `far_wear.png`, `lit.png`, `icon.png`, `pattern.png`), each item needs a marks picture of its own, and one picture cannot be both a marks picture and a frame picture.
+- Name the pictures with lower-case letters, digits and `_`, then `.png`, such as `lava.png`. They cannot have a name the folder already uses (`paint.png`, `wear.png`, `under.png`, `glass.png`, `far.png`, `far_wear.png`, `far_under.png`, `lit.png`, `icon.png`, `pattern.png`), each item needs a marks picture of its own, and one picture cannot be both a marks picture and a frame picture.
 - A marks picture or frame picture that is missing or cannot be read gets red text in the chat, and after `/reload` the finish is not loaded.
 - The marks are sent as part of the painting, so they count toward its 1 MB. The frame pictures count toward the 8 MB of all pictures (see [Putting it on a server](#putting-it-on-a-server)).
 - Only painted finishes can use `tiles`.
@@ -767,7 +786,7 @@ The picture shows one gun twice. On the left is the far model, which is what oth
 
 | | You, in first person | Other players (default settings) |
 |---|---|---|
-| The painting and its wear | Shown | Shown, carried over to the far model |
+| The painting, its wear and its second layer | Shown | Shown, carried over to the far model |
 | Normal brightness (`"lit"`) | Shown | Shown |
 | Glass | Shown | Drawn solid |
 | Hidden parts | Hidden | Drawn as usual where the far model has them. It has no cartridges |
@@ -791,10 +810,11 @@ The picture shows one gun twice. On the left is the far model, which is what oth
 - Once the far model has any paint of its own, it shows only that. Nothing is carried over from the gun any more, and what you left unpainted has the gun's original look. So **paint all of it or none of it**: whatever you painted on the gun has to be painted here too.
 - `far.png` can be enlarged in the same way as the gun's texture. It can be 2 or 4 times its own original size, whatever the gun's texture is. See [Finer detail](#finer-detail). How large one of its pixels is on the gun differs from gun to gun, so judge the result in an item frame.
 - Where its paint comes off is marked on `textures/entity/far_wear.png`, in the same way as `wear.png`: drag it onto this tab, choose **Import Texture**, click it, paint grey. With no marks of its own it wears by the marks on the gun.
+- What shows there is painted on `textures/entity/far_under.png`, in the same way as [`under.png`](#a-second-layer-under-the-paint). While `far_wear.png` has no marks, you can leave it out: the gun's second layer is carried over with the gun's marks. Once `far_wear.png` has marks, nothing is carried over, and without a `far_under.png` the far model's own surface shows. A yellow line reminds you.
 - If the finish uses `lit.png`, a far model you painted yourself does not get brighter with it. Paint `far.png` at the brightness it should normally have.
 - A painted far model alone is not a finish. The gun itself has to have paint or glass.
 - A gun without a far model has none of these files in its work folder.
-- `far.png` is drawn only on a far model laid out as the one you painted it on. Where a resource pack or gun pack lays the far model out otherwise, or another TaCZ release changed it, the painting is carried over to it as though there were no `far.png`, and the log says so once. When `/taczpaint open` finds the far model laid out otherwise, it says so in yellow and leaves the far model out of the work folder; `far.png` and `far_wear.png` in the finish folder stay as they are. Whenever the work folder has no far model, saving leaves those two files alone.
+- `far.png` is drawn only on a far model laid out as the one you painted it on. Where a resource pack or gun pack lays the far model out otherwise, or another TaCZ release changed it, the painting is carried over to it as though there were no `far.png`, and the log says so once. When `/taczpaint open` finds the far model laid out otherwise, it says so in yellow and leaves the far model out of the work folder; `far.png`, `far_wear.png` and `far_under.png` in the finish folder stay as they are. Whenever the work folder has no far model, saving leaves those three files alone.
 
 ### Finer detail
 
@@ -808,7 +828,7 @@ One pixel of the texture is fairly large on the gun. For finer detail, enlarge t
 
 - The longer side can be 1024 at most. A gun whose texture is 512 can only be doubled, and one at 256 can go to 4 times. Each gun's size is under [Gun ids](#gun-ids).
 - Enlarging keeps what is already painted, so it can be done at any time.
-- `wear.png` and `glass.png` do not have to follow. Each can be 1, 2 or 4 times the original size on its own. `lit.png` has to match the painting. All of these pictures cover the same texture, so one pixel of a `wear.png` left at the original size covers a block of 2 by 2 pixels on a painting enlarged to twice the size. For marks as fine as the painting, enlarge `wear.png` the same way.
+- `wear.png`, `under.png` and `glass.png` do not have to follow. Each can be 1, 2 or 4 times the original size on its own. `lit.png` has to match the painting. All of these pictures cover the same texture, so one pixel of a `wear.png` left at the original size covers a block of 2 by 2 pixels on a painting enlarged to twice the size. For marks as fine as the painting, enlarge `wear.png` the same way.
 - The marks pictures of `tiles` ([Step 9](#step-9-textures-laid-on-parts)) can stay as they are, as long as each is still the same size as the painting, or half or a quarter of it. A frame picture without `scale` goes pixel for pixel with the painting, so after enlarging it is smaller on the gun. Write a `scale` to keep its size.
 - After enlarging, the pixel counts above the hotbar are counted at the new size.
 - A picture can be 1 MB at most once compressed, or it cannot be sent to players. The game tells you when it is over. Large areas of noise or fine gradients on a big texture are what push it over. Use flatter colours or go down a size.
@@ -861,6 +881,11 @@ When all is well the log has a line like `3 custom finishes loaded: [custom_my_a
 | `"v" must be 1`, `no "grade" (1 to 5)` | A required entry is missing | Add `"v": 1` and a `"grade"` |
 | `no pattern.png (a pattern) and no paint.png (a painted finish)` | The folder has no picture | A pattern finish needs a `pattern.png`. A painted finish has a `paint.png`, which the mod writes |
 | `"metal" in "material" is true or false, not "gold"` | `metal` has the name of a metal, or a number | Write `true` or `false`, without quotes |
+| `under.png has no see-through pixels: it is to hold only the second layer ...` | The gun's whole texture was saved as the finish folder's `under.png` | Paint it on `under.png` in the work folder, as in [A second layer under the paint](#a-second-layer-under-the-paint). The mod writes the one in the finish folder |
+| `under.png: 40 pixels painted, and none of it shows ...` (yellow) | The second layer is painted where the paint never comes off, or on glass | Mark those places on `wear.png` |
+| `under.png: 40 pixels painted, and nothing is painted on gun.png ...` (yellow) | `under.png` and an unpainted `gun.png` look the same, and the wrong one was painted | Undo it there, and paint on `gun.png` first |
+| `under.png: the one in the finish's folder was put there by hand and could not be taken into the painting ...` | The `under.png` you put in the finish folder cannot be read back from the gun's texture. The rest of the line says why | Move it out of the folder, run `/taczpaint open` again, and paint the second layer in the work folder |
+| `far_under.png: nothing is painted on it, and far_wear.png marks where ...` (yellow) | The far model has marks of its own and no second layer, and the gun has one | Paint `far_under.png`, or take the marks off `far_wear.png` |
 | `the folder's name: lower-case letters, digits and _ only, at most 40` | The folder's name breaks the rule | Rename it |
 | `"cover" is for a pattern (pattern.png) ...` | A painted finish has a field that belongs to pattern finishes | Take the entry out |
 | `"lit" needs the picture lit.png, and this finish has none, or none with a pixel on the paint` | The finish has `"lit"`, or its inspection animation uses `lit`, and there is no `lit.png`, or nothing in it is on a painted pixel | Make `lit.png` as in [Step 7](#step-7-parts-that-light-up), or take `lit` out |
