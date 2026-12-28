@@ -8,7 +8,8 @@ package io.github.ryukadev.taczspray.client;
  * twice within {@link #SOON}. Kept in memory only.
  *
  * <p>Times are the game's ticks, with the part of one a frame is at. That the time is up is not that it worked: the
- * server says so ({@link #answered}), and until it does the ring waits, full and still, for {@link #WAIT} at most.
+ * server says so ({@link #answered}), and until it does the ring waits, still and all but full ({@link #OPEN}), for {@link #WAIT}
+ * at most.
  *
  * <p>Asked every frame, it makes no objects: {@link #look} leaves what is to be drawn in the fields beside it.
  */

@@ -504,6 +504,11 @@ public final class RingCheck extends ScreenScript {
             mouse.up(USE);
             mc.player.stopUsingItem();
         });
+        // the client did not tell the server, which would see it through
+        server(p -> {
+            p.stopUsingItem();
+            return null;
+        });
         ticks(20);
         film = cut();
         checks.check("ended for the client as it is let go of: the word all the same", word(film) == 1 && gaps(film) == 0
@@ -522,13 +527,17 @@ public final class RingCheck extends ScreenScript {
         lag.set(LAG_MS);
         press();
         ticks(3);
+        release();
+        ticks(1);
         act(() -> keys.press(GLFW.GLFW_KEY_2));
-        boolean another = until(() -> SprayRing.drawn() == null, 5) && until(() -> SprayRing.drawn() != null, 10);
+        ticks(1);
+        press();
+        ticks(1);
         film();
         done = until(() -> mc.screen instanceof RevealScreen, 120);
         film = cut();
-        checks.check("far away, what is told of another slot leaves this one's ring", another && done && gaps(film) == 0
-                && most(film) >= 54, gaps(film) + ", " + most(film));
+        checks.check("far away, what is told of another slot leaves this one's ring", done && gaps(film) == 0
+                && most(film) >= 54, done + ", " + gaps(film) + ", " + most(film));
         release();
         quiet();
 
@@ -548,6 +557,51 @@ public final class RingCheck extends ScreenScript {
             quiet();
         }
 
+        // held again while it was not known, on a key of the keyboard: those still down the game takes up again as the
+        // screen closes
+        give(can(16), false, true);
+        lag.set(LAG_MS);
+        press();
+        ticks(LONG + 2);
+        release();
+        ticks(2);
+        press();
+        done = until(() -> mc.screen instanceof RevealScreen, 80);
+        ticks(2);
+        act(() -> {
+            mc.setScreen(null);
+            mc.options.keyUse.setDown(true);
+        });
+        ticks(LONG + 20);
+        checks.check("far away, held again and over the screen: no other is begun", done && left() == 15
+                && on(() -> mc.screen == null && !mc.player.isUsingItem()), done + ", " + left());
+        act(() -> mc.options.keyUse.setDown(false));
+        ticks(2);
+        lag.set(0);
+        ticks(8);
+        press();
+        ticks(3);
+        checks.check("... let go of, one is", on(() -> mc.player.isUsingItem()), left());
+        release();
+        quiet();
+
+        // let go of a little early, but that gets there late: it was seen through, and the next was begun before that
+        // was known
+        give(can(16), false, true);
+        press();
+        ticks(LONG / 2);
+        lag.set(LAG_MS);
+        ticks(LONG - LONG / 2 - 2);
+        release();
+        ticks(1);
+        press();
+        done = until(() -> mc.screen instanceof RevealScreen, 80);
+        ticks(LONG + 20);
+        checks.check("far away, begun again before the end was known: only the one sprayed", done && left() == 15,
+                done + ", " + left());
+        release();
+        quiet();
+
         give(new ItemStack(ModItems.PAINT_REMOVER.get(), 16), true, true);
         lag.loseAnswers(true);
         film();
@@ -566,6 +620,8 @@ public final class RingCheck extends ScreenScript {
     private void death() throws Exception {
         server(p -> {
             p.serverLevel().getGameRules().getRule(GameRules.RULE_DO_IMMEDIATE_RESPAWN).set(true, p.server);
+            // or it goes for want of what is in hand
+            p.serverLevel().getGameRules().getRule(GameRules.RULE_KEEPINVENTORY).set(true, p.server);
             return null;
         });
         give(can(16), false, true);
@@ -577,8 +633,15 @@ public final class RingCheck extends ScreenScript {
             p.kill();
             return null;
         });
+        // held until there is another player, who is told nothing of it
+        boolean another = until(() -> {
+            boolean is = mc.player != null && mc.player != before;
+            if (is) {
+                mouse.up(USE);
+            }
+            return is;
+        }, 100);
         release();
-        boolean another = until(() -> mc.player != null && mc.player != before, 100);
         ticks(2);
         checks.check("dead while holding: the ring is gone", was && another && on(SprayRing::drawn) == null,
                 on(SprayRing::drawn));

@@ -50,6 +50,8 @@ public final class SprayRing {
     private static int slot;
     private static Item item = Items.AIR;
     private static boolean locked;
+    /** A use has begun that nobody holds. */
+    private static boolean unheld;
 
     private SprayRing() {
     }
@@ -67,6 +69,10 @@ public final class SprayRing {
         if (!RING.holding()) {
             slot = mc.player.getInventory().selected;
             item = mc.player.getMainHandItem().getItem();
+        }
+        if (done == 0) {
+            // under a screen only the server can have begun it: pressed again before what came of the last had arrived
+            unheld = mc.screen != null;
         }
         RING.used(mc.gui.getGuiTicks(), done, of, mc.screen == null);
     }
@@ -102,7 +108,7 @@ public final class SprayRing {
         Minecraft mc = Minecraft.getInstance();
         boolean same = of == slot;
         // let go of and pressed again before it was known: that was meant for this one
-        locked |= worked && same && mc.options.keyUse.isDown();
+        locked |= worked && same && (mc.screen != null || mc.options.keyUse.isDown());
         RING.answered(mc.gui.getGuiTicks(), worked, same);
     }
 
@@ -152,15 +158,22 @@ public final class SprayRing {
 
     /**
      * Whether use was let go of, before the game looks at its keys. Not while a screen is open: one opening lets go of
-     * every key, and closing takes up again those of the keyboard still down.
+     * every key, and closing takes up again those of the keyboard still down. And lets go of a use nobody holds, which
+     * the game does not under a screen: it would run its time.
      */
     @SubscribeEvent
     public static void tick(ClientTickEvent.Pre event) {
-        if (!locked) {
+        if (!locked && !unheld) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen == null && mc.getOverlay() == null && !mc.options.keyUse.isDown()) {
+        if (unheld) {
+            unheld = false;
+            if (mc.player != null && mc.player.getUseItem().getItem() instanceof PaintingItem) {
+                mc.gameMode.releaseUsingItem(mc.player);
+            }
+        }
+        if (locked && mc.screen == null && mc.getOverlay() == null && !mc.options.keyUse.isDown()) {
             locked = false;
         }
     }
