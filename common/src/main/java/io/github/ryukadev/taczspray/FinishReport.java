@@ -451,6 +451,19 @@ public final class FinishReport {
             s.append(". Second layer on ").append(all).append(all == 1 ? " pixel" : " pixels").append(", showing on ")
                     .append(shows).append(" of the ").append(solid).append(" marked to wear that are not glass");
         }
+        Picture far = paint == null ? null : look.far();
+        if (far != null && (under != null || far.under())) {
+            Picture.Pixels pixels = far.pixels();
+            int own = 0;
+            for (int i = 0; pixels.under() != null && i < pixels.under().length; i++) {
+                own += pixels.under()[i] >>> 24 != 0 ? 1 : 0;
+            }
+            s.append(". Far model: ").append(own > 0
+                    ? "a second layer of its own on " + own + (own == 1 ? " pixel" : " pixels")
+                    // with marks of its own nothing is carried over to it
+                    : pixels.readiness() == null && wearMarks > 0 ? "the gun's second layer carried over"
+                    : "no second layer");
+        }
         if (!none.isEmpty()) {
             String all = String.join(", ", none);
             s.append(". ").append(Character.toUpperCase(all.charAt(0))).append(all.substring(1));

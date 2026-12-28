@@ -648,9 +648,9 @@ public final class SkinAlgo {
 
     /**
      * What stays the same from frame to frame of one gun's skin: for each painted texel where it goes, what is under
-     * the paint there (the gun's own colour, or a picture's second layer over it), whether the paint is off, the shading taken from the gun, the grime, the pattern cell before any
-     * flow, and its height along the gun (for the sweep). A still skin is painted from it once; a moving one each
-     * time it moves, without working out the wear again.
+     * the paint there (the gun's own colour, or a picture's second layer over it), whether the paint is off, the
+     * shading taken from the gun, the grime, the pattern cell before any flow, and its height along the gun (for the
+     * sweep). A still skin is painted from it once; a moving one each time it moves, without working out the wear again.
      */
     public static final class Prepared {
         final int n;

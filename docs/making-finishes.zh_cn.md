@@ -265,7 +265,7 @@
 | `tiles` 里写到的图（`lava.png` 之类） | 外观文件夹 | 自己放进去，mod 不会动它们，见[第九步](#第九步铺在部件上的贴图) |
 | 另加的形状 | 工作文件夹，`models/gun.geo.json` 里名字是 `shape_...` 的组 | mod 把它们写进外观文件夹里的 `shapes.geo.json`，见[第十步](#第十步另加的形状) |
 
-外观文件夹里的 `paint.png`、`wear.png`、`under.png`、`glass.png`、`far.png`、`far_wear.png`、`far_under.png` 每次都按工作文件夹重写，工作文件夹里没有对应内容时会被删除，所以**不要直接改外观文件夹里的这七张图**。工作文件夹里的 `original.png`、`far_original.png`、`studio.json` 不要改。
+外观文件夹里的 `paint.png`、`wear.png`、`under.png`、`glass.png`、`far.png`、`far_wear.png`、`far_under.png` 每次都按工作文件夹重写，工作文件夹里没有对应内容时会被删除，所以**不要直接改外观文件夹里的这七张图**。工作文件夹里的 `original.png`、`far_original.png`、`studio.json`、`written.json` 不要改。
 
 ### 第四步：哪里掉漆
 
@@ -310,14 +310,16 @@
 3. 画上掉漆后要露出的内容。最省事的是把整个部件填满：露出哪些由磨损决定。没画的位置照旧露出枪原来的样子。
 4. Ctrl+S，在游戏里执行 `/taczpaint peel`。它把所有会磨掉的漆都隐去，第二层一次全部看得到。`/taczpaint wear 0` 恢复，`/taczpaint wear 0.6` 看实际磨损时的样子。
 
-聊天栏的灰字里会有一段 `Second layer on 5120 pixels, showing on 812 of the 850 marked to wear that are not glass`：第二层画了 5120 个像素；标了掉漆、又不是玻璃的 850 个像素里，812 个会露出第二层，其余 38 个露出枪原来的样子。
+聊天栏的灰字里会有一段 `Second layer on 5120 pixels, showing on 812 of the 850 marked to wear that are not glass`：第二层画了 5120 个像素；标了掉漆、又不是玻璃的 850 个像素里，812 个会露出第二层，其余 38 个露出枪原来的样子。画了 `far.png` 以后，这一行还会写明远处模型上露出什么：`the gun's second layer carried over`（沿用枪上的第二层）、`a second layer of its own on 96 pixels`（用它自己的，96 个像素）或 `no second layer`（没有第二层）。
 
+- 露出多少由枪的磨损决定，磨损低的枪几乎看不到。标记涂中灰时，磨损 0.3 大约掉 5% 的漆，0.6 大约掉 22%。想让每把枪都露出一些，在 `finish.json` 里给外观定一个最小磨损，例如 `"wear": [0.4, 1]`。
+- 服务器可以关闭磨损显示（`settings.toml` 的 `[wear] show`）。关闭后每把枪都按外观的最小磨损显示，没写 `"wear"` 时就是 0，这时看不到第二层。
 - 颜色要和漆容易区分。露出来的部分几乎都和漆同色时，会出一行黄字，说明磨损后看不出变化。
 - 第二层自己不会再被磨掉，只会和枪的其他部分一起变暗、变脏。
 - 第二层是静止的：`anim`、检视动画、`lit.png`、`tiles` 只改变它上面的漆。开光影时，它和漆一样使用外观的 `material`。
 - 玻璃下面没有第二层。玻璃上掉了漆的位置露出枪原来的实心表面。
-- `under.png` 算在画的 1 MB 里。两样加起来放不下时会出一行红字，显示和保存的画都不带第二层。
-- 自己放进外观文件夹的 `under.png`，在打开手绘时会并入工作文件夹；工作文件夹里已经画了第二层时除外。
+- `under.png` 算在画的 1 MB 里。两样加起来放不下时会出一行红字，显示和保存的画都不带第二层：外观文件夹里的 `under.png` 会先拿掉，等放得下了再写回去。
+- 自己放进外观文件夹的 `under.png`，在打开手绘时会并入工作文件夹。工作文件夹里已经画了第二层时不并入，外观文件夹里的那一张原样留着，不会被覆盖，这时会出一行红字，由你决定留哪一张。`far_under.png` 也一样。
 
 ### 第五步：枪托和加长弹匣
 
@@ -885,6 +887,9 @@ TaCZ 给每把枪准备了两个模型：一个完整的，一个简单的（TaC
 | `under.png: 40 pixels painted, and none of it shows ...`（黄字） | 第二层画在不会掉漆的位置，或者画在玻璃上 | 在 `wear.png` 上把这些位置标成会掉漆 |
 | `under.png: 40 pixels painted, and nothing is painted on gun.png ...`（黄字） | `under.png` 和还没画过的 `gun.png` 看起来一样，画错了图 | 在 `under.png` 上撤销，先画 `gun.png` |
 | `under.png: the one in the finish's folder was put there by hand and could not be taken into the painting ...` | 自己放进外观文件夹的 `under.png` 无法对应到枪的贴图上，原因写在同一行后面 | 把它移出外观文件夹，重新执行 `/taczpaint open`，在工作文件夹里画第二层 |
+| `under.png: the one in the finish's folder was put there by hand, and is not the one painted here ...` | 外观文件夹里的 `under.png` 不是从工作文件夹写出来的，而工作文件夹里也画了第二层 | 留工作文件夹里的：把另一张移出外观文件夹，再保存一次。留外观文件夹里的：删掉工作文件夹的 `textures/entity/under.png`，重新执行 `/taczpaint open` |
+| `under.png: 40 of the 42 pixels that show are the paint's own colour ...`（黄字） | 第二层和盖在上面的漆颜色一样 | 换一种和漆容易区分的颜色 |
+| `far_under.png: 40 pixels painted, and nothing is painted on far.png ...`（黄字） | 远处模型画了第二层，却没有画 `far.png` | 画 `far.png`；或者不画 `far_under.png`，枪上的第二层会随画一起搬过去 |
 | `far_under.png: nothing is painted on it, and far_wear.png marks where ...`（黄字） | 远处模型有自己的掉漆标记，没有第二层，而枪上有第二层 | 画 `far_under.png`，或者去掉 `far_wear.png` 上的标记 |
 | `the folder's name: lower-case letters, digits and _ only, at most 40` | 文件夹名不合要求 | 改名 |
 | `"cover" is for a pattern (pattern.png) ...` | 手绘外观里写了只属于图案外观的字段 | 删掉那一项 |

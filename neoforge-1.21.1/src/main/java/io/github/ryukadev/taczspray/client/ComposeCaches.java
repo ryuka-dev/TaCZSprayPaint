@@ -38,7 +38,10 @@ final class ComposeCaches {
     static final int SPECULARS = 8;
     /** One of more pixels than this is read again each time: nothing else bounds how large a gun pack makes them. */
     static final int SPECULAR_PIXELS = 2048 * 2048;
-    /** How many painted pictures are kept unpacked: one is up to 4 MB, and a server may have 64 of them. */
+    /**
+     * How many painted pictures are kept unpacked: one is up to about 12 MB, 16 with a second layer, and a
+     * server may have 64 of them.
+     */
     static final int UNPACKED = 2;
 
     /** The generation of what is kept. */

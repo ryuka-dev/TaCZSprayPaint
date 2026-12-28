@@ -57,6 +57,8 @@ public final class StudioFiles {
     public static final String FAR_WEAR = "textures/entity/far_wear.png";
     /** What shows where the paint has come off the far model, painted as on {@link #UNDER}. */
     public static final String FAR_UNDER = "textures/entity/far_under.png";
+    /** Which of the finish's second layers were written from a work folder, by the digest of each. */
+    public static final String WRITTEN = "written.json";
     /** Which gun and layout a work folder is for. */
     public static final String ABOUT = "studio.json";
     private static final String IDENTIFIER = "geometry.gun";

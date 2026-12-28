@@ -145,11 +145,15 @@ public final class StudioCheck {
                 checks.check("at wear 0 none of it shows", second(mc) == 0, second(mc));
                 checks.check("under.png is written", Files.exists(finish(CustomFinish.UNDER)), "");
                 shot(mc, "4b-second-layer-new");
+                // worn first: peeled, the second layer is in its own colours all the same
+                say(() -> Studio.wear(0.6));
                 say(Studio::peel);
             }
             case 100 -> {
                 secondFound = second(mc);
                 checks.check("peeled, it shows", secondFound > 1000, secondFound);
+                int clean = painted(mc, UNDER);
+                checks.check("and as it is painted, not dirtied", clean == secondFound, clean + " of " + secondFound);
                 shot(mc, "4c-peeled");
                 say(() -> Studio.wear(0.4));
             }
@@ -183,18 +187,36 @@ public final class StudioCheck {
         }
     }
 
-    /** How many pixels of the texture the gun in hand is drawn with are the second layer's; -1 while there is none. */
-    private static int second(Minecraft mc) {
+    /** The texture the gun in hand is drawn with, its width and height first; null while there is none. */
+    private static int[] drawn(Minecraft mc) {
         var gun = mc.player.getMainHandItem();
         GunDisplayInstance display = TimelessAPI.getGunDisplay(gun).orElse(null);
         int[][] drawn = display == null ? null
                 : FinishTextures.instance().snapshot(gun, Holder.NONE, display.getModelTexture(), false, 0);
+        return drawn == null ? null : drawn[0];
+    }
+
+    /** How many of its pixels are this colour exactly. */
+    private static int painted(Minecraft mc, int argb) {
+        int[] drawn = drawn(mc);
+        int n = 0;
+        for (int i = 2; drawn != null && i < drawn.length; i++) {
+            if (drawn[i] == argb) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** How many of its pixels are the second layer's; -1 while there is none. */
+    private static int second(Minecraft mc) {
+        int[] drawn = drawn(mc);
         if (drawn == null) {
             return -1;
         }
         int n = 0;
-        for (int i = 2; i < drawn[0].length; i++) {
-            int c = drawn[0][i];
+        for (int i = 2; i < drawn.length; i++) {
+            int c = drawn[i];
             int r = c >> 16 & 0xFF;
             int g = c >> 8 & 0xFF;
             int b = c & 0xFF;

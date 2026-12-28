@@ -183,7 +183,8 @@ public final class Studio {
 
     /**
      * Shows the open painting with all the paint off that wear may take off, as no gun ever is, for its painter to see
-     * what is under it: through every save, until the wear to show it at is given again.
+     * what is under it: through every save, until the wear to show it at is given again. The gun is as new otherwise,
+     * so that the second layer is in the colours it is painted in.
      */
     public static Component peel() throws Problem {
         StudioWork open = opened();
@@ -195,6 +196,7 @@ public final class Studio {
             throw new Problem(Component.translatable("taczspray.studio.peel_none"));
         }
         peeled = true;
+        wear = 0;
         shown = null;
         FinishTextures.instance().forget(CustomLook.PREFIX + open.name());
         return Component.translatable("taczspray.studio.peel", peelable.marked(), peelable.second());

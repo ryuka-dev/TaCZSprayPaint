@@ -181,6 +181,31 @@ class PictureComposeTest {
         }
     }
 
+    /** Thin paint that is still on shows the gun through it, not what is painted for where it has come off. */
+    @Test
+    void theSecondLayerIsNotSeenThroughThinPaint() {
+        int[] thin = solid(1, RED & 0xFFFFFF | 0x80000000);
+        int[][] out = new int[2][];
+        SkinAlgo.Prepared p = null;
+        for (int i = 0; i < 2; i++) {
+            p = SkinAlgo.preparePicture(base, texels.expand(texels.scale), texels.texelSize / texels.scale, thin, width,
+                    everywhere(thin, SkinAlgo.AS_A_PATTERN), i == 0 ? null : secondLayer(0xFF1020A0), null, null, null,
+                    7, 0.8, 3, false, new SkinAlgo.Work());
+            out[i] = painted(p);
+        }
+        int on = 0;
+        int off = 0;
+        for (int k = 0; k < p.n; k++) {
+            if (!p.hidden[k] && !p.chipped[k]) {
+                assertEquals(out[0][p.at[k]], out[1][p.at[k]], "sample " + k);
+                on++;
+            } else if (!p.hidden[k]) {
+                off += out[0][p.at[k]] != out[1][p.at[k]] ? 1 : 0;
+            }
+        }
+        assertTrue(on > 0 && off > 0, on + " on, " + off + " of the second layer");
+    }
+
     @Test
     void anUnwornGunShowsNoneOfItsSecondLayer() {
         int[] under = secondLayer(0xFF1020A0);

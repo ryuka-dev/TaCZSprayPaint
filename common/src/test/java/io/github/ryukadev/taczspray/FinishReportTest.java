@@ -338,4 +338,32 @@ class FinishReportTest {
                         + "not glass. No items inside, no lit.png, no on_inspect, no wear marks",
                 FinishReport.read(finish, paint, null, null, null, null, under, null));
     }
+
+    /** Whether the far model shows one, and whose, is said once either has one. */
+    @Test
+    void theFarModelsSecondLayerIsSaidWithWhereItIsFrom() {
+        int[] paint = new int[64 * 64];
+        java.util.Arrays.fill(paint, 0xFF101010);
+        int[] under = new int[paint.length];
+        java.util.Arrays.fill(under, 0, 7, 0xFFFFFFFF);
+        byte[] marks = new byte[paint.length];
+        java.util.Arrays.fill(marks, 0, 7, (byte) 9);
+        String[][] all = {{"the gun's second layer carried over", null, null},
+                {"no second layer", "marks", null},
+                {"a second layer of its own on 7 pixels", "marks", "under"},
+                {"a second layer of its own on 7 pixels", null, "under"}};
+        for (String[] one : all) {
+            Picture far = Picture.of("ak47_full_12", 64, 64, paint, one[1] == null ? null : marks, null, null, null,
+                    null, one[2] == null ? null : under);
+            CustomFinish finish = CustomFinish.parse("x", json("""
+                    {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "ak47_full_12"}"""), 16, tile(16),
+                    Picture.of("ak47_full_12", 64, 64, paint, marks, null, null, null, null, under), far);
+            assertTrue(FinishReport.read(finish).contains("not glass. Far model: " + one[0] + ". No items"),
+                    FinishReport.read(finish));
+            CustomFinish plain = CustomFinish.parse("x", json("""
+                    {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "ak47_full_12"}"""), 16, tile(16),
+                    Picture.of("ak47_full_12", 64, 64, paint, marks), far);
+            assertEquals(one[2] != null, FinishReport.read(plain).contains(". Far model: "), FinishReport.read(plain));
+        }
+    }
 }

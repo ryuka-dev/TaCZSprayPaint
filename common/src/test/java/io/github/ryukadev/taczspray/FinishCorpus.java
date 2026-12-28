@@ -874,7 +874,6 @@ final class FinishCorpus {
         return argb;
     }
 
-    /** A picture of marks: greys, black where nothing is marked. */
     /** A second layer: blocks of two colours no paint has, every third left bare. */
     private static int[] under(int w, int h) {
         int[] argb = new int[w * h];
@@ -890,6 +889,7 @@ final class FinishCorpus {
         return argb;
     }
 
+    /** A picture of marks: greys, black where nothing is marked. */
     private static void marks(int w, int h, IntBinaryOperator grey, Path file) throws IOException {
         int[] argb = new int[w * h];
         for (int y = 0; y < h; y++) {
