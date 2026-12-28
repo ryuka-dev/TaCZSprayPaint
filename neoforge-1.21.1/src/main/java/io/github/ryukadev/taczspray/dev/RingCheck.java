@@ -19,6 +19,7 @@ import io.github.ryukadev.taczspray.item.ModItems;
 import io.github.ryukadev.taczspray.item.PaintingItem;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.player.RemotePlayer;
@@ -717,7 +718,13 @@ public final class RingCheck extends ScreenScript {
 
     /** The ring laid over what was there: lit in part, and as it goes, clear and faint. */
     private void pixels(int width, int height) throws Exception {
-        act(() -> DevWindow.size(width, height, 2));
+        // what is behind the ring has to stay as it is, and the mist drifts
+        ParticleStatus particles = on(() -> mc.options.particles().get());
+        act(() -> {
+            DevWindow.size(width, height, 2);
+            mc.options.particles().set(ParticleStatus.MINIMAL);
+        });
+        ticks(40);
         // a use seen through, so that letting go early only has it go
         give(new ItemStack(ModItems.PAINT_REMOVER.get(), 16), true, true);
         press();
@@ -738,6 +745,7 @@ public final class RingCheck extends ScreenScript {
         laid(at + ", going", before, d -> d.strong() == 0 && d.alpha() > 0.25 && d.alpha() < 0.75, 12, 10);
         laid(at + ", coming to say so", before, d -> d.strong() > 0.2 && d.strong() < 0.8 && d.word() < 1, 2, OVER);
         before.close();
+        act(() -> mc.options.particles().set(particles));
     }
 
     private void laid(String what, NativeImage before, Predicate<SprayRing.Drawn> when, int hold, int after)
