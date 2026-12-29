@@ -988,19 +988,24 @@ The fields of each item in `shapes` are in the table of [Step 10](#step-10-shape
 
 ### The painted finishes that come with the mod
 
-The mod has nine painted finishes of its own. Look at them in the game to see what these features look like (`/taczspray give @s look amethyst`):
+The mod has fourteen painted finishes of its own. Look at them in the game to see what these features look like (`/taczspray give @s look amethyst`):
 
 | Pattern name | Gun | What it uses |
 |---|---|---|
-| `amethyst` (Amethyst) | AK (`tacz:ak47`) | A glass handguard, a hidden stretch of barrel, a floating shard that spins during the inspection |
+| `amethyst` (Amethyst) | AK (`tacz:ak47`) | A glass handguard, a hidden stretch of barrel, a floating shard that spins during the inspection, a second layer (paler crystal) |
 | `diamond` (Diamond) | M4A1 (`tacz:m4a1`) | Paint and wear marks only |
 | `emerald` (Emerald) | AWM (`tacz:ai_awp`) | Items in place of cartridges, `seated` |
-| `gilded` (Gilded Blackstone) | Desert Eagle (`tacz:deagle`, called Deagle 50 in TaCZ) | An item in place of a cartridge |
+| `gilded` (Gilded Blackstone) | Desert Eagle (`tacz:deagle`, called Deagle 50 in TaCZ) | An item in place of a cartridge, a second layer (gold under the blackstone) |
 | `redstone` (Redstone) | Vector (`tacz:vector45`) | Lamps that are lit, and go out for a moment during the inspection |
 | `ancient_debris` (Ancient Debris) | RPG-7 (`tacz:rpg7`) | Two `tiles`: the ancient debris block's texture over the tube, and lava from the game in a ring |
 | `lapis_lazuli` (Lapis Lazuli) | P90 (`tacz:p90`) | A glass magazine, a `shapes` box in it, and frames drawn for the finish (`tiles`) as a glowing experience liquid that flows |
 | `quartz` (Quartz) | M107 (`tacz:m107`) | Two items, one on each side of the magazine, on the bone all its magazines share |
-| `copper` (Copper) | M870 (`tacz:m870`) | Paint and wear marks only |
+| `copper` (Copper) | M870 (`tacz:m870`) | A second layer: new copper under the weathered |
+| `creme_caramel` (Crème Caramel) | AA12 (`tacz:aa12`) | Two `shapes`, a cherry and its stem, with pictures of their own, and a second layer |
+| `sweet_berries` (Sweet Berries) | DB-2 Durin (`tacz:db_short`) | Shells painted as berries, which show on a reload, and a second layer |
+| `mint_chocolate` (Mint Chocolate) | UMP45 (`tacz:ump45`) | A see-through receiver, a list of three items in it that turn during the inspection, and a second layer |
+| `honey` (Honey) | M249 (`tacz:m249`) | A glass ammo box, a `shapes` box in it with the game's honey block texture, and a second layer |
+| `blueberry_cheesecake` (Blueberry Cheesecake) | M1911 (`tacz:m1911`) | Paint, wear marks and a second layer |
 
 ### Gun ids
 

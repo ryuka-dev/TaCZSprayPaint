@@ -75,7 +75,7 @@ A spray first draws a grade by weight, then picks evenly among the patterns this
 | 4 | Collector's | 0.64 |
 | 5 | Unique | 0.26 |
 
-**Only grades the gun has a pattern in take part in the draw.** When a gun has no pattern in some grade, that grade's share is split among the others in proportion, and the spray never comes up empty. Among the built-in finishes, for example, only nine guns have one of the Unique grade (the finishes painted by hand, below), so on every other gun plain spray cans never give that grade.
+**Only grades the gun has a pattern in take part in the draw.** When a gun has no pattern in some grade, that grade's share is split among the others in proportion, and the spray never comes up empty. Among the built-in finishes, for example, only fourteen guns have one of the Unique grade (the finishes painted by hand, below), so on every other gun plain spray cans never give that grade.
 
 Wear is divided into five levels. A spray draws a level by weight, then takes a number inside it:
 
@@ -547,7 +547,7 @@ Each gun has some of them:
 
 A custom finish's pattern name is `custom_<folder>`.
 
-The mod also has nine finishes painted by hand, each for one gun: `amethyst` (AKM), `diamond` (M4A1), `emerald` (AWM), `gilded` (Desert Eagle), `redstone` (Vector), `ancient_debris` (RPG-7), `lapis_lazuli` (P90), `quartz` (M107) and `copper` (M870). They are of the Unique grade, and nothing else built in is, so a plain can gives one about once in four hundred sprays on that gun. A fifth weight of 0 in `[odds] grades` keeps them out of plain cans. In a series and with `/taczspray give` they work like any pattern, on their own gun only. They need TaCZ 1.1.7 or later.
+The mod also has fourteen finishes painted by hand, each for one gun. Nine are minerals: `amethyst` (AKM), `diamond` (M4A1), `emerald` (AWM), `gilded` (Desert Eagle), `redstone` (Vector), `ancient_debris` (RPG-7), `lapis_lazuli` (P90), `quartz` (M107) and `copper` (M870). Five are desserts: `creme_caramel` (AA12), `sweet_berries` (DB-2 Durin), `mint_chocolate` (UMP45), `honey` (M249) and `blueberry_cheesecake` (M1911). They are of the Unique grade, and nothing else built in is, so a plain can gives one about once in four hundred sprays on that gun. A fifth weight of 0 in `[odds] grades` keeps them out of plain cans. In a series and with `/taczspray give` they work like any pattern, on their own gun only. They need TaCZ 1.1.7 or later.
 
 ## Series (`series/<id>.json`)
 

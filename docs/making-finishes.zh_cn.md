@@ -988,19 +988,24 @@ TaCZ 给每把枪准备了两个模型：一个完整的，一个简单的（TaC
 
 ### 内置的手绘外观
 
-mod 自带九张手绘外观，可以在游戏里对照着看这些功能做出来的样子（`/taczspray give @s look amethyst`）：
+mod 自带十四张手绘外观，可以在游戏里对照着看这些功能做出来的样子（`/taczspray give @s look amethyst`）：
 
 | 图案名 | 枪 | 用到的功能 |
 |---|---|---|
-| `amethyst`（紫水晶） | AK（`tacz:ak47`） | 玻璃护木、隐藏的枪管、漂浮的碎片、检视时碎片旋转 |
+| `amethyst`（紫水晶） | AK（`tacz:ak47`） | 玻璃护木、隐藏的枪管、漂浮的碎片、检视时碎片旋转、第二层（更浅的晶体） |
 | `diamond`（钻石） | M4A1（`tacz:m4a1`） | 只有画和掉漆位置 |
 | `emerald`（绿宝石） | AWM（`tacz:ai_awp`） | 物品顶替子弹、`seated` |
-| `gilded`（镶金黑石） | 沙漠之鹰（`tacz:deagle`） | 物品顶替子弹 |
+| `gilded`（镶金黑石） | 沙漠之鹰（`tacz:deagle`） | 物品顶替子弹、第二层（黑石下面的金） |
 | `redstone`（红石） | Vector（`tacz:vector45`） | 会亮的灯、检视时灯灭一下 |
 | `ancient_debris`（远古残骸） | RPG-7（`tacz:rpg7`） | 两项 `tiles`：筒身铺远古残骸方块的贴图，一圈铺游戏自带的熔岩 |
 | `lapis_lazuli`（青金石） | P90（`tacz:p90`） | 玻璃弹匣、里面另加的 `shapes` 方块、为这张外观画的几帧（`tiles`）做成会流动的发光经验液体 |
 | `quartz`（石英） | M107（`tacz:m107`） | 两个物品，弹匣两侧各一个，挂在所有弹匣共用的骨骼上 |
-| `copper`（铜） | M870（`tacz:m870`） | 只有画和掉漆位置 |
+| `copper`（铜） | M870（`tacz:m870`） | 第二层：氧化层下面的新铜 |
+| `creme_caramel`（焦糖布丁） | AA12（`tacz:aa12`） | 两项 `shapes`：一颗樱桃和它的梗，各用自己画的图；第二层 |
+| `sweet_berries`（甜浆果） | DB-2 杜林人（`tacz:db_short`） | 霰弹画成浆果，换弹时可见；第二层 |
+| `mint_chocolate`（薄荷巧克力） | UMP45（`tacz:ump45`） | 半透明的机匣、里面三个物品（列表）检视时旋转、第二层 |
+| `honey`（蜂蜜） | M249（`tacz:m249`） | 玻璃弹药盒、里面一项铺游戏自带蜂蜜块贴图的 `shapes`、第二层 |
+| `blueberry_cheesecake`（蓝莓芝士蛋糕） | M1911（`tacz:m1911`） | 画、掉漆位置和第二层 |
 
 ### 枪的编号
 

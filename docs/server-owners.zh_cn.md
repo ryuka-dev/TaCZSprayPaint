@@ -75,7 +75,7 @@ config/taczspray/
 | 4 | 珍藏 | 0.64 |
 | 5 | 孤品 | 0.26 |
 
-**只有这把枪有图案的等级才参加抽取。** 某个等级在这把枪上一个图案都没有时，它的机会按比例分给其余等级，不会喷空。例如内置外观里，只有九把枪有孤品级的外观（下面说的手绘外观），别的枪上普通喷漆罐不会喷出孤品级。
+**只有这把枪有图案的等级才参加抽取。** 某个等级在这把枪上一个图案都没有时，它的机会按比例分给其余等级，不会喷空。例如内置外观里，只有十四把枪有孤品级的外观（下面说的手绘外观），别的枪上普通喷漆罐不会喷出孤品级。
 
 磨损按“成色”分成五档，喷漆罐先按权重抽一档，再在这一档里取一个数：
 
@@ -541,7 +541,7 @@ TaCZ、枪包或本 mod 更新之后，用 `check` 查看是否需要重新烘�
 
 自定义外观的图案名是 `custom_<文件夹名>`。
 
-mod 还自带九张手绘外观，每张只对应一把枪：`amethyst`（AKM）、`diamond`（M4A1）、`emerald`（AWM）、`gilded`（沙漠之鹰）、`redstone`（Vector）、`ancient_debris`（RPG-7）、`lapis_lazuli`（P90）、`quartz`（M107）、`copper`（M870）。它们是孤品级，也是仅有的孤品级内置外观，普通喷漆罐在那把枪上大约四百次出一次；
+mod 还自带十四张手绘外观，每张只对应一把枪。九张是矿物：`amethyst`（AKM）、`diamond`（M4A1）、`emerald`（AWM）、`gilded`（沙漠之鹰）、`redstone`（Vector）、`ancient_debris`（RPG-7）、`lapis_lazuli`（P90）、`quartz`（M107）、`copper`（M870）；五张是甜点：`creme_caramel`（AA12）、`sweet_berries`（DB-2 杜林人）、`mint_chocolate`（UMP45）、`honey`（M249）、`blueberry_cheesecake`（M1911）。它们是孤品级，也是仅有的孤品级内置外观，普通喷漆罐在那把枪上大约四百次出一次；
 把 `[odds] grades` 的第五个权重写成 0，普通喷漆罐就不会喷出它们。在系列里和 `/taczspray give` 里，它们和别的图案一样用，
 只是只能喷在各自那把枪上。需要 TaCZ 1.1.7 或更高版本。
 
