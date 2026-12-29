@@ -9,6 +9,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -130,6 +131,18 @@ class TilingTest {
         assertTrue(e.getMessage().contains("0.5, 1, 2, 3 or 4"), e.getMessage());
         assertThrows(IllegalArgumentException.class, () -> one(LAVA + ", \"scale\": 0.5}").read(null, 1));
         assertThrows(IllegalArgumentException.class, () -> new Tiling("a.png", "x:a", null, null, 3));
+    }
+
+    @Test
+    void interpolateIsTrueOrFalseAndAnythingElseIsRefused() {
+        String with = "{\"marks\": \"a.png\", \"texture\": \"flow.png\", \"animation\": {\"interpolate\": %s}}";
+        assertTrue(one(with.formatted("true")).animation().interpolate());
+        assertTrue(one(with.formatted("\"true\"")).animation().interpolate());
+        assertFalse(one(with.formatted("false")).animation().interpolate());
+        for (String other : List.of("\"yes\"", "1", "null", "[]")) {
+            String said = refused("[" + with.formatted(other) + "]");
+            assertTrue(said.endsWith("\"interpolate\" is true or false, not " + other), said);
+        }
     }
 
     @Test

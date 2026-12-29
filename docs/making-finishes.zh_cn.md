@@ -886,7 +886,7 @@ TaCZ 给每把枪准备了两个模型：一个完整的，一个简单的（TaC
 | `"..." is not a field this version of the mod reads`（这是警告，外观照常加载） | 字段名拼错了，或者写进了不该在的括号里。有相近的字段时，后面会跟一句 `The closest name is ...` | 改对名字，或照这一行说的把字段挪到该在的地方 |
 | `"v" must be 1`、`no "grade" (1 to 5)` | 缺少必填项 | 补上 `"v": 1` 和 `"grade"` |
 | `no pattern.png (a pattern) and no paint.png (a painted finish)` | 文件夹里没有图 | 图案外观要有 `pattern.png`；手绘外观是 `paint.png`，由 mod 写出 |
-| `"metal" in "material" is true or false, not "gold"` | `metal` 写成了某种金属的名字，或者写成了数字 | 写 `true` 或 `false`，不加引号 |
+| `"metal" in "material" is true or false, not "gold"`，`"plain_cans"`、`"interpolate"` 也有同样的一句 | 这一项写成了别的词（例如某种金属的名字）或者数字 | 写 `true` 或 `false`，不加引号 |
 | `under.png has no see-through pixels: it is to hold only the second layer ...` | 把枪的整张贴图存成了外观文件夹里的 `under.png` | 在工作文件夹的 `under.png` 上画，见[漆下面的第二层](#漆下面的第二层)；外观文件夹里的那一张由 mod 写 |
 | `under.png: 40 pixels painted, and none of it shows ...`（黄字） | 第二层画在不会掉漆的位置，或者画在玻璃上 | 在 `wear.png` 上把这些位置标成会掉漆 |
 | `under.png: 40 pixels painted, and nothing is painted on gun.png ...`（黄字） | `under.png` 和还没画过的 `gun.png` 看起来一样，画错了图 | 在 `under.png` 上撤销，先画 `gun.png` |
