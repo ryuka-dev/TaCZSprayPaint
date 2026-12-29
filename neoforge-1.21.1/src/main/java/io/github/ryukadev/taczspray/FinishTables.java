@@ -148,19 +148,17 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         event.addListener(new FinishTables());
     }
 
-    /**
-     * A player joining, or everyone after {@code /reload}: tell the clients the series' names and which finishes of
-     * the owner's there are, then send each of those (its pattern, names, effects) in a message of its own, a
-     * painted one's picture after it in parts. The list goes at once; the finishes, which can be megabytes, go a
-     * measured amount a tick ({@link Outbox}), in place of whatever of an earlier telling had not gone yet.
-     */
     /** The table and offer last reported as too large: told once a table is built, not once a player joins. */
     private static Object reportedTable;
     private static Object reportedOffer;
 
     private static void tooLarge(List<String> problems) {
+        if (problems.isEmpty()) {
+            // before the table is asked for: asking works it out, which a world in spray mode has no use for
+            return;
+        }
         Object table = UnlockSync.table();
-        if (problems.isEmpty() || table == reportedTable && offer == reportedOffer) {
+        if (table == reportedTable && offer == reportedOffer) {
             return;
         }
         reportedTable = table;
@@ -177,6 +175,12 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         return rulesBytes;
     }
 
+    /**
+     * A player joining, or everyone after {@code /reload}: tell the clients the series' names and which finishes of
+     * the owner's there are, then send each of those (its pattern, names, effects) in a message of its own, a
+     * painted one's picture after it in parts. The list goes at once; the finishes, which can be megabytes, go a
+     * measured amount a tick ({@link Outbox}), in place of whatever of an earlier telling had not gone yet.
+     */
     @SubscribeEvent
     public static void sync(OnDatapackSyncEvent event) {
         FinishOffer now = offer;
