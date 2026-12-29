@@ -13,8 +13,9 @@ logoFile = "logo.png"
 # pixel art: scale the logo without smoothing
 logoBlur = false
 description = '''
-Spray paint for Timeless and Classics Zero guns. A spray can gives the gun in your off hand a random finish:
-pattern, grade and wear are rolled every time. Paint remover takes it off again.
+Spray paint for Timeless and Classics Zero guns. In spray mode a spray can gives the gun in the off hand a random
+finish: pattern, grade and wear are rolled every time, and paint remover takes it off again. In unlock mode spray cans
+and draws unlock patterns for the player, who sets them on guns, types of gun or all guns.
 '''
 
 [[mixins]]

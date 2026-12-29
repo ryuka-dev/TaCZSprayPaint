@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "Jokalariek ezin dituzte beren zozketak kontsultatu zerbitzari honetan",
   "taczspray.log.history_wait": "Hurrengo kontsulta %s segundo barru egin daiteke",
   "taczspray.log.history_none": "Ez dago zozketarik azken %s egunetan",
-  "taczspray.log.history_head": "Azken %s egunetako zozketak (berrienak amaieran):",
+  "taczspray.log.history_head": "Azken %1$s egunetako zozketarik berrienak (gehienez %2$s), berrienak amaieran:",
   "taczspray.log.stats.head": "Zozketen erregistroa %s egunetik (%s egun), desegindako sarrerak kanpo:",
   "taczspray.log.stats.payments": "Ordainketak: %s (%s)",
   "taczspray.log.stats.free": "Kontsumitu gabeko sprayak eta kutxak (sortzaile modua): %s",

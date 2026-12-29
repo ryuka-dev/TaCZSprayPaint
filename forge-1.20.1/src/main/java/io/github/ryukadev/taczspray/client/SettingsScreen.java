@@ -188,9 +188,10 @@ public final class SettingsScreen extends Screen {
         boolean owners = Settings.write(form);
         if (PlayerSettings.write(form) && owners) {
             onClose();
-        } else if (!failed) {
+        } else {
             failed = true;
             rebuildWidgets();
+            // to the line that says so, also the second time
             rows.setScrollAmount(0);
         }
     }

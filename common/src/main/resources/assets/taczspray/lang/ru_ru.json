@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "Просмотр собственных розыгрышей игроками на этом сервере отключён",
   "taczspray.log.history_wait": "Следующий запрос возможен через %s с",
   "taczspray.log.history_none": "Розыгрышей за последние дни (%s) нет",
-  "taczspray.log.history_head": "Розыгрыши за последние дни (%s), новые записи внизу:",
+  "taczspray.log.history_head": "Последние розыгрыши (не более %2$s) за последние дни (%1$s), новые записи внизу:",
   "taczspray.log.stats.head": "Журнал розыгрышей с %s (дней: %s), без откаченных записей:",
   "taczspray.log.stats.payments": "Оплат: %s (%s)",
   "taczspray.log.stats.free": "Неизрасходованные баллончики и коробки (творческий режим): %s",

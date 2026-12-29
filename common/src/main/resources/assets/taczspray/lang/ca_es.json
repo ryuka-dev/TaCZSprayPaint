@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "Els jugadors no poden consultar les seves tirades en aquest servidor",
   "taczspray.log.history_wait": "La pròxima consulta serà possible d'aquí a %s segons",
   "taczspray.log.history_none": "No hi ha tirades en els últims %s dies",
-  "taczspray.log.history_head": "Tirades dels últims %s dies (les més recents al final):",
+  "taczspray.log.history_head": "Tirades més recents (%2$s com a màxim) dels últims %1$s dies, les més noves al final:",
   "taczspray.log.stats.head": "Registre de tirades des del %s (%s dies), sense les entrades revertides:",
   "taczspray.log.stats.payments": "Pagaments: %s (%s)",
   "taczspray.log.stats.free": "Esprais i caixes no consumits (mode creatiu): %s",

@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "I giocatori non possono consultare le proprie estrazioni su questo server",
   "taczspray.log.history_wait": "La prossima consultazione sarà possibile tra %s secondi",
   "taczspray.log.history_none": "Nessuna estrazione negli ultimi %s giorni",
-  "taczspray.log.history_head": "Estrazioni degli ultimi %s giorni (le più recenti in fondo):",
+  "taczspray.log.history_head": "Estrazioni più recenti (al massimo %2$s) degli ultimi %1$s giorni, le più nuove in fondo:",
   "taczspray.log.stats.head": "Registro delle estrazioni dal %s (%s giorni), escluse le voci annullate:",
   "taczspray.log.stats.payments": "Pagamenti: %s (%s)",
   "taczspray.log.stats.free": "Bombolette e scatole non consumate (modalità Creativa): %s",

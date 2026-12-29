@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "Spieler können ihre eigenen Ziehungen auf diesem Server nicht einsehen",
   "taczspray.log.history_wait": "Die nächste Abfrage ist in %s Sekunden möglich",
   "taczspray.log.history_none": "Keine Ziehungen in den letzten %s Tagen",
-  "taczspray.log.history_head": "Ziehungen der letzten %s Tage (neueste zuletzt):",
+  "taczspray.log.history_head": "Die neuesten Ziehungen (höchstens %2$s) der letzten %1$s Tage, neueste zuletzt:",
   "taczspray.log.stats.head": "Ziehungsprotokoll seit %s (%s Tage), ohne rückgängig gemachte Einträge:",
   "taczspray.log.stats.payments": "Zahlungen: %s (%s)",
   "taczspray.log.stats.free": "Nicht verbrauchte Dosen und Kartons (Kreativmodus): %s",

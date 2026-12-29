@@ -339,7 +339,7 @@ public final class PickScreen extends Screen implements DrawsGuns {
         g.fill(cx - sw / 2, stageY, cx + sw / 2, stageY + STAGE_H, 0xFF000000 | BACKGROUND);
         int textY = stageY + STAGE_H + 6;
         Component line = sure.asking() ? Component.translatable(Texts.KEEP_NONE).withStyle(Style.EMPTY.withColor(Tone.WARN))
-                : shown >= 0 ? RevealScreen.summary(finishes.get(shown)) : Component.empty();
+                : shown >= 0 ? RevealScreen.summary(finishes.get(shown), font, width - 12) : Component.empty();
         // a darker backing, so the chat behind the screen does not show through the text
         int back = Math.min(width - 4, Math.max(sw + 4, font.width(line) + 12));
         boolean wear = ClientCatalog.wear().shown();

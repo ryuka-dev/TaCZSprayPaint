@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "Pemain tidak dapat melihat undiannya sendiri di server ini",
   "taczspray.log.history_wait": "Pencarian berikutnya dapat dilakukan dalam %s detik",
   "taczspray.log.history_none": "Tidak ada undian dalam %s hari terakhir",
-  "taczspray.log.history_head": "Undian dalam %s hari terakhir (terbaru di akhir):",
+  "taczspray.log.history_head": "Undian terbaru (maksimal %2$s) dalam %1$s hari terakhir, terbaru di akhir:",
   "taczspray.log.stats.head": "Catatan undian sejak %s (%s hari), tidak termasuk entri yang di-rollback:",
   "taczspray.log.stats.payments": "Pembayaran: %s (%s)",
   "taczspray.log.stats.free": "Cat dan kotak yang tidak terpakai (Mode Kreatif): %s",

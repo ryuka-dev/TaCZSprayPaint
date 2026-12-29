@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "Players cannot view their own draw history on this server",
   "taczspray.log.history_wait": "The next lookup is possible in %s seconds",
   "taczspray.log.history_none": "No draws in the last %s days",
-  "taczspray.log.history_head": "Draws of the last %s days (newest last):",
+  "taczspray.log.history_head": "The latest draws (at most %2$s) of the last %1$s days, newest last:",
   "taczspray.log.stats.head": "Draw log since %s (%s days), excluding rolled-back entries:",
   "taczspray.log.stats.payments": "Payments: %s (%s)",
   "taczspray.log.stats.free": "Cans and cases not consumed (creative mode): %s",

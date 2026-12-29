@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "Spillere kan ikke se deres egne trækninger på denne server",
   "taczspray.log.history_wait": "Næste opslag er muligt om %s sekunder",
   "taczspray.log.history_none": "Ingen trækninger i de seneste %s dage",
-  "taczspray.log.history_head": "Trækninger i de seneste %s dage (nyeste sidst):",
+  "taczspray.log.history_head": "De nyeste trækninger (højst %2$s) fra de seneste %1$s dage, nyeste sidst:",
   "taczspray.log.stats.head": "Trækningslog siden %s (%s dage), uden tilbagerullede poster:",
   "taczspray.log.stats.payments": "Betalinger: %s (%s)",
   "taczspray.log.stats.free": "Ikke-forbrugte dåser og kasser (Kreativ): %s",

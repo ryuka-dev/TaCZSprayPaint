@@ -143,7 +143,7 @@ public final class Settings {
                 "scoreboard commands; either is the UUID when the name would not work there), {uuid}, and {credits}",
                 "and {pigment} (the balances after the change).",
                 "Write each in single quotes, as above; a command with a ' in it goes in triple single quotes:",
-                "'''give {player} paper[custom_name='\"Ticket\"']'''");
+                "'''say {name}'s new finish: {look}'''");
         UNLOCK.put("commands.on_unlock", b.comment("When a player unlocks a pattern: {look} {grade} {pool} {source} (how:",
                 "can, draw, exchange or command). An admin unlocking several at once runs none.")
                 .<Object>defineList("on_unlock", List.of(), Settings::anything));
@@ -162,8 +162,8 @@ public final class Settings {
                 "as the day changes. 0 keeps every day.").define("keep_days", (Object) 180, Settings::present);
         DRAW_LOG_MB = b.comment("All the files together at most, in MB: past it the oldest are deleted (never the one",
                 "being written). 0: no limit.").define("max_total_mb", (Object) 1024, Settings::present);
-        DRAW_LOG_HISTORY = b.comment("Whether players can look at their own draws of the last 3 days with",
-                "/taczspray history (at most once every 30 seconds).")
+        DRAW_LOG_HISTORY = b.comment("Whether players can look at their own draws with /taczspray history: the latest 10",
+                "of the last 3 days, at most once every 30 seconds.")
                 .define("player_history", (Object) true, Settings::present);
         b.pop();
         SPEC = b.build();

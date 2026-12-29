@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "このサーバーでは、プレイヤーは自身の抽選記録を閲覧できません",
   "taczspray.log.history_wait": "%s 秒後に再度照会できます",
   "taczspray.log.history_none": "直近 %s 日間の抽選はありません",
-  "taczspray.log.history_head": "直近 %s 日間の抽選（新しいものが末尾）：",
+  "taczspray.log.history_head": "直近 %1$s 日間の最新の抽選（最大 %2$s 件、新しいものが末尾）：",
   "taczspray.log.stats.head": "%s 以降の抽選記録（%s 日間、ロールバック済みを除く）：",
   "taczspray.log.stats.payments": "支払い：%s 回（%s）",
   "taczspray.log.stats.free": "消費されなかった缶とケース（クリエイティブモード）：%s",
