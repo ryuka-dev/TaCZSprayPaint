@@ -144,6 +144,8 @@ Minecraft 1.21.1 上染料标签是 `c:dyes`，产物写作 `"result": {"id": "t
 
 本节的内容只在解锁模式的世界中生效，喷漆模式忽略 `[unlock]` 的全部设置（`default_mode` 除外）。
 
+解锁模式解锁的是图案，不是一件一件的皮肤：没有磨损、编号和好坏的差别，也不能在玩家之间交易。需要这些差别时使用喷漆模式。
+
 ### 玩家得到的是什么
 
 - 解锁的是图案。解锁的外观不抽取磨损，一律按该外观的最小磨损显示，一般为 0，即全新。同一个图案没有好坏之分。磨损后才露出的内容，例如「镶金黑石」漆下的金，在解锁的外观上看不到。
@@ -186,7 +188,7 @@ Minecraft 1.21.1 上染料标签是 `c:dyes`，产物写作 `"result": {"id": "t
 | 设置 | 默认值 | 说明 |
 |---|---|---|
 | `[unlock] default_mode` | `"spray"` | 世界第一次启动时的模式，`"spray"` 或 `"unlock"`。世界有了自己的 `mode.toml` 之后不再看这一项 |
-| `[unlock] craft_cans` | `false` | 解锁模式下是否允许合成喷漆罐和喷漆箱。默认关闭，因为合成的罐子相当于不花漆券的抽取。`[crafting]` 里的 `spray_can`、`spray_case` 只管喷漆模式，`paint_remover` 两种模式都管 |
+| `[unlock] craft_cans` | `false` | 解锁模式下是否允许合成喷漆罐和喷漆箱。默认关闭，因为合成的罐子相当于不花漆券的抽取，喷漆箱还会用 8 个罐子（8 次抽取）换来 10 次。`[crafting]` 里的 `spray_can`、`spray_case` 只管喷漆模式，`paint_remover` 两种模式都管 |
 | `[unlock] duplicates` | `true` | 抽取是否会抽到已经解锁的图案。关闭后只抽没有解锁的；剩下的新图案不够这一次抽取的数量时，拒绝抽取并且不扣除 |
 | `[unlock] price`、`ten_price` | `100`、`1000` | 从默认池抽 1 次、抽 10 次的漆券价格 |
 | `[unlock.pity] enabled` | `true` | 是否启用保底 |
@@ -255,6 +257,40 @@ schedule function my_pack:pay 60s
 
 指令会显示存入的结果；有目标被跳过时，第二行按原因列出数量，例如点数不足或名称对应多名玩家。每次存入都有批次号，记在记分项 `taczspray.batch` 中，用来避免回档之后重复发放，不要重置它。
 
+服务器崩溃后，世界会回到上一次保存时的状态，而解锁记录可能比它新。这时最先的几次存入会从记分项中扣分而不发放漆券，因为同一批分数在崩溃之前已经发放过。日志对每名玩家写一行，说明扣了多少。崩溃之后新得到的分数如果落在这几次里，也会被扣除，可以按日志用 `/taczspray credits add` 补发。
+
+#### 不能直接存入的记分项
+
+有些 mod 自己保存总分，记分项只是它写出来的副本。从这样的记分项存入，扣掉的分数会在玩家下一次得分时被整个写回来，同一批分数就会反复换成漆券。GD656Killicon（GD656 击杀图标）的 `gd656killicon.score` 就是这样：它在玩家每次得分后写成这名玩家的总分。
+
+判断的办法：执行 `/scoreboard players set <自己> <记分项> 0`，再得一次分。记分项回到原来的总数，就是副本。
+
+这样的来源要经过另一个记分项：每次只把比上次多出来的分数加进去，再从那个记分项存入。下面是 GD656Killicon 的完整数据包，每 60 秒存入一次，10 分换 1 漆券（Minecraft 1.21.1 的文件夹名是 `function`，1.20.1 是 `functions`）：
+
+```
+# data/my_pack/functions/load.mcfunction，写进 minecraft:load 标签
+scoreboard objectives add score_seen dummy
+scoreboard objectives add score_new dummy
+scoreboard objectives add score_in dummy
+schedule function my_pack:pay 60s
+```
+
+```
+# data/my_pack/functions/pay.mcfunction
+# 第一次见到的玩家：以前的总分不计。去掉这一行时，以前的总分会在第一次全部存入
+execute as @a unless score @s score_seen = @s score_seen run scoreboard players operation @s score_seen = @s gd656killicon.score
+# 比上次多出来的分数
+execute as @a run scoreboard players operation @s score_new = @s gd656killicon.score
+execute as @a run scoreboard players operation @s score_new -= @s score_seen
+execute as @a[scores={score_new=1..}] run scoreboard players operation @s score_in += @s score_new
+execute as @a run scoreboard players operation @s score_seen = @s gd656killicon.score
+# 只从 score_in 存入。GD656Killicon 自己的总分和排行不受影响
+taczspray deposit * score_in 10:1
+schedule function my_pack:pay 60s
+```
+
+`score_in` 由存入来扣除，不需要另外清零。不要对它执行 `/scoreboard players reset`。
+
 ### 事件发生时执行指令
 
 `[unlock.commands]` 有三项，每项是一个指令列表，最多 16 条：
@@ -277,6 +313,8 @@ on_unlock = ['tellraw @a ["{name}: ", {"translate": "taczspray.pattern.{look}", 
 
 指令以权限等级 2 执行；玩家在线时以该玩家的身份执行，`@s` 就是他。整条指令写在单引号里，指令本身含有单引号时使用三个单引号。执行失败的指令写进日志，每分钟最多一次。管理员一次解锁多个图案时不执行 `on_unlock`。
 
+`on_duplicate` 对喷漆罐抽到的重复也会执行。在这里发放固定数量的漆券、颜料或其他货币，就等于让罐子可以换成货币；罐子能合成或能大量得到时，玩家可以无限获得。只给漆券抽取的重复发奖励时，按 `{refund}` 的数量发放，罐子的 `{refund}` 是 0。
+
 ### 记分板和其他模组
 
 - 余额会同步到记分项 `taczspray.credits` 和 `taczspray.pigment`，供数据包读取。它们只是副本：直接修改分数不会改变余额，下次余额变化时会被覆盖。增减余额使用 `/taczspray credits` 和 `/taczspray pigment`。两个记分项的标题取自 `[unlock.names]`；标题是所有玩家共用的，所以取 `*` 的名称，没有 `*` 时取写在第一个的。用 `/scoreboard objectives modify ... displayname` 改过的标题不会被覆盖。
@@ -288,6 +326,10 @@ on_unlock = ['tellraw @a ["{name}: ", {"translate": "taczspray.pattern.{look}", 
 
 - 换到解锁模式：枪上已有的漆保留。玩家囤下的喷漆罐每罐抽 1 款，喷漆箱每箱抽 10 款，不经过漆券，保底照常计数。换之前囤积的数量较多时，玩家会在短时间内解锁大量图案。
 - 换回喷漆模式：解锁记录和余额保留，恢复解锁模式后继续有效。期间枪只显示枪上的漆。
+
+### 公示概率
+
+`/taczspray odds [池]` 对所有玩家显示各等级的概率、保底和自己的进度，`/taczspray odds export` 把完整的概率表写成文件，可以贴到网站或公告里。有些地区要求公示随机抽取的概率，是否适用由服主按当地法规判断。
 
 ### 备份和多个服务器
 
@@ -559,6 +601,7 @@ mod 还自带十四张手绘外观，每张只对应一把枪。九张是矿物�
 }
 ```
 
+- 编号不能是 `plain`、`ten`、`admin`、`export`、`all`，这几个词在指令里另有用途。
 - `v`：固定写 `1`，不写这个文件不会加载。
 - `name`：系列名，显示在喷漆罐的悬停说明中。可以只写一个名字，也可以按语言分别写。语言使用游戏的语言代码（`en_us`、`zh_cn`、`de_de` 等）。没有写玩家所用语言时，先使用同一语言的其他变体（例如繁体中文玩家看到 `zh_cn` 的名字），再使用英文
 - `looks`：系列包含的图案。每把枪只会喷出其中这把枪有的图案。不存在的图案会被跳过，日志中会说明
@@ -592,7 +635,7 @@ mod 还自带十四张手绘外观，每张只对应一把枪。九张是矿物�
 /taczspray log <玩家> [行数]     某名玩家最近的记录
 /taczspray log recent [行数]     全部玩家最近的记录
 /taczspray log stats [天数]      一段时间内的合计
-/taczspray history               玩家查询自己最近 3 天的记录
+/taczspray history               玩家查询自己最近 3 天的记录，最多 10 条
 ```
 
 `log` 需要权限等级 2。`history` 所有玩家都可以使用，每 30 秒一次。
@@ -613,3 +656,4 @@ mod 还自带十四张手绘外观，每张只对应一把枪。九张是矿物�
 - 喷漆罐、喷漆箱和去漆剂每次使用消耗一个，同一把枪可以反复喷涂。创造模式下不消耗
 - 外观只改变枪显示出来的样子，不改动模型文件、动画、枪声和属性。卸载本 mod 后，所有枪恢复原样
 - 服务端和所有客户端都需要安装本 mod，且版本一致
+- 退回 1.3 或更早的版本之前，先备份 `config/taczspray/settings.toml`。旧版本会从中删除它不认识的设置，包括 `[unlock]`、`[wear]`、`[ten_pull]` 和 `[draw_log]`。解锁记录不受影响
