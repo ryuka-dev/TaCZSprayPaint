@@ -101,6 +101,13 @@ public final class ComposeLife {
     private static final int TRIES = 40;
     /** How long each file is held while a finish being read is waited for ({@link Stage#READ}). */
     private static final int HELD_MS = 60;
+    /**
+     * How long each part of composing is held while a texture being composed is waited for: more than a frame. Small
+     * textures are done within one otherwise, and whether one is ever seen under way hangs on how the frames fall.
+     */
+    private static final int COMPOSING_HELD_MS = 25;
+    /** The same where one is waited for until it is done ({@link #comesTo}): all its parts in well under that wait. */
+    private static final int COMPOSED_HELD_MS = 10;
     /** All of it takes three minutes, with a shader pack somewhat more. */
     private static final long LIMIT_NANOS = 480_000_000_000L;
     private static final long AT = 1_234;
@@ -664,8 +671,11 @@ public final class ComposeLife {
             return;
         }
         phase(Phase.SET_UP);
-        // a finish is read in less time than looking for it takes
-        textures.holdReads(steps.get(step).stage() == Stage.READ ? HELD_MS : 0);
+        // a finish is read, and a small texture composed, in less time than looking for it takes
+        Stage stage = steps.get(step).stage();
+        textures.holdReads(stage == Stage.READ ? HELD_MS : 0);
+        textures.holdComposing(stage == Stage.COMPOSE ? COMPOSING_HELD_MS
+                : stage == Stage.UPLOAD && !BANDS ? COMPOSED_HELD_MS : 0);
         steps.get(step).again().run();
     }
 
@@ -681,6 +691,7 @@ public final class ComposeLife {
         phase(Phase.SETTLE);
         s.act().run();
         textures.holdReads(0);
+        textures.holdComposing(0);
         log("{}: taken with {} under way", s.name(), brief(under));
         if (!s.reload() && later == null) {
             // what it is of is given up there and then: had it gone on as it was, nothing seen later need tell
