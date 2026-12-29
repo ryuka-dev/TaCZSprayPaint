@@ -587,6 +587,7 @@ public final class ComposeLife {
                         }
                     }, j -> j.look.equals(KEPT), false));
         }
+        // all of the owner's finishes are sent again, and those that are as they were stay
         s.add(new Step("one finish changed by the server, /reload", Stage.UPLOAD, j -> j.look.equals(KEPT),
                 () -> textures.forget(KEPT), () -> {
                     changeKept();
@@ -594,7 +595,7 @@ public final class ComposeLife {
                     sentBy = ticks + 600;
                     later = this::whenSent;
                     laterIn = 5;
-                }, j -> CustomLook.isCustom(j.look), false));
+                }, j -> j.look.equals(KEPT), false));
         // known once every gun has been composed the first time
         Runnable region = () -> textures.forgetRegion(regions.get("ak47_sakura"));
         Predicate<Job> ofRegion = j -> regions.get("ak47_sakura").equals(regions.get(j.finish));
