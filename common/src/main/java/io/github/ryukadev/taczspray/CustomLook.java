@@ -1,8 +1,10 @@
 package io.github.ryukadev.taczspray;
 
 import javax.annotation.Nullable;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -144,6 +146,23 @@ public record CustomLook(String look, Map<String, String> names, boolean full, b
                       Reactions reactions, @Nullable Icon icon) {
         this(look, names, full, side, pixel, anim, material, size, rgb, picture, far, inside, glass, reactions, icon,
                 List.of());
+    }
+
+    /**
+     * Whether {@code o} is this finish to the last pixel and entry. A server sends every finish of its own again after
+     * a reload, changed or not; what was made of one that did not change need not be made again.
+     */
+    public boolean sameAs(@Nullable CustomLook o) {
+        return o != null && look.equals(o.look) && names.equals(o.names) && full == o.full && side == o.side
+                && pixel == o.pixel && anim.equals(o.anim) && Objects.equals(material, o.material) && size == o.size
+                && Arrays.equals(rgb, o.rgb) && same(picture, o.picture) && same(far, o.far)
+                && inside.equals(o.inside) && glass == o.glass && reactions.equals(o.reactions)
+                && (icon == null ? o.icon == null : icon.sameAs(o.icon)) && tilings.equals(o.tilings)
+                && shapes.equals(o.shapes);
+    }
+
+    private static boolean same(@Nullable Picture a, @Nullable Picture b) {
+        return a == null ? b == null : a.sameAs(b);
     }
 
     /**

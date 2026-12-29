@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 
@@ -71,6 +72,19 @@ public record Icon(int size, List<int[]> frames, int[] millis) {
                         + " milliseconds");
             }
         }
+    }
+
+    /** Whether {@code o} is this icon: the same frames, each for as long. */
+    boolean sameAs(@Nullable Icon o) {
+        if (o == null || size != o.size || !Arrays.equals(millis, o.millis) || frames.size() != o.frames.size()) {
+            return false;
+        }
+        for (int i = 0; i < frames.size(); i++) {
+            if (!Arrays.equals(frames.get(i), o.frames.get(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** A still picture. */

@@ -2,6 +2,8 @@ package io.github.ryukadev.taczspray;
 
 import javax.annotation.Nullable;
 import java.io.ByteArrayOutputStream;
+import java.util.Arrays;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
@@ -49,6 +51,12 @@ public record Picture(String layout, int width, int height, byte[] packed, @Null
      * thinner than this would be drawn nowhere: it is {@link #GONE}, and is kept as that.
      */
     public static final int THINNEST = 229;
+
+    /** Whether {@code o} is this picture, byte for byte. */
+    boolean sameAs(@Nullable Picture o) {
+        return o != null && layout.equals(o.layout) && width == o.width && height == o.height && under == o.under
+                && Objects.equals(paper, o.paper) && Arrays.equals(packed, o.packed);
+    }
 
     /**
      * A picture unpacked.

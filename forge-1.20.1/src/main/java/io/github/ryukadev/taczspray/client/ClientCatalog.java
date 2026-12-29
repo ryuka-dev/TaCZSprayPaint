@@ -130,6 +130,10 @@ public final class ClientCatalog {
     }
 
     private static void take(CustomLook look) {
+        if (look.sameAs(custom.get(look.look()))) {
+            // sent again after a reload and not changed: guns painted with it go on showing it
+            return;
+        }
         custom.put(look.look(), look);
         patterns.put(look.look(), swatch(TaczSpray.id("custom_pattern/" + look.look()), look));
         // the icon it had may have had more frames than the one it has now
