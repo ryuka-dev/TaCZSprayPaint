@@ -38,7 +38,7 @@ The game maintains all of these except `mode.toml`. They do not need to be edite
 | Mode | For | Finishes |
 |---|---|---|
 | Spray mode, `spray` (default) | Survival, single player and small multiplayer worlds | Spray cans paint the gun in hand. The finish has wear and stays with the gun. |
-| Unlock mode, `unlock` | Servers and modpacks | Spray cans and Paint Credits unlock patterns for the player. They have no wear and stay with the player. |
+| Unlock mode, `unlock` | Servers and modpacks | Spray cans and Paint Credits unlock patterns for the player. No wear is rolled for them, and they stay with the player. |
 
 Each world has its own mode, in `<world>/taczspray/mode.toml`. A change takes effect after a restart of the server (in single player, on entering the world again); `/reload` does not apply it. The quotes around the word can be left out. When the file has a mistake, the world does not start, and the log and the crash report give the reason, so that it never runs in the wrong mode.
 
@@ -99,9 +99,9 @@ The file is created on the first start, with a comment on each setting.
 | `[crafting] spray_case` | `true` | Whether spray can cases can be crafted in spray mode (eight spray cans and a diamond). A case gives ten finishes at once and the player picks one. |
 | `[crafting] paint_remover` | `true` | Whether paint remover can be crafted. |
 | `[odds] grades` | `[]` | Weights for the five grades, Standard to Unique. Empty uses the default, `[79.92, 15.98, 3.2, 0.64, 0.26]`. A weight can be 0, and the weights need not add up to 100. A grade weighted 0 never comes from plain spray cans, or from series without their own `grades`. Cans for one specific finish are not affected. |
-| `[odds] wear_bands` | `[]` | Weights for the five wear levels, Factory New to Battle-Scarred. Empty uses the default, `[3, 24, 33, 24, 16]`. For example, `[3, 24, 33, 0, 0]` never gives the two most worn. A custom finish with a `wear` range only comes out within that range, by these weights. If the whole range falls in levels weighted 0, the range takes precedence. |
+| `[odds] wear_bands` | `[]` | Weights for the five wear levels, Factory New to Battle-Scarred. Empty uses the default, `[3, 24, 33, 24, 16]`. For example, `[3, 24, 33, 0, 0]` never gives the two most worn. A finish with a `wear` range only comes out within that range, by these weights. If the whole range falls in levels weighted 0, the range takes precedence. |
 | `[plain_can] series` | `""` | The series plain spray cans and plain cases draw from. "Plain" means crafted, or given without a series or a finish. Empty draws from every finish, except custom finishes with `"plain_cans": false`. With a series set, only the patterns that series lists count, the series' own `grades` (if it has any) are used in place of `[odds] grades`, and `plain_cans` no longer has any effect. If the series does not exist, plain cans cannot be used and show the reason. |
-| `[wear] show` | `true` | Whether painted guns show how worn they are. When off, every player sees every painted gun at the least wear of its finish: normally 0, and for a custom finish with a `wear` range the lowest value of that range. The wear level, the number and the wear bar are not shown either, in tooltips, when a finish is revealed or when picking from a case. The guns keep their wear, and spraying still gives them one, so turning it on again restores everything. Players cannot change it for themselves. Applies in spray mode and in unlock mode alike. |
+| `[wear] show` | `true` | Whether painted guns show how worn they are. When off, every player sees every painted gun at the least wear of its finish: normally 0, and for a finish with a `wear` range the lowest value of that range. The wear level, the number and the wear bar are not shown either, in tooltips, when a finish is revealed or when picking from a case. The guns keep their wear, and spraying still gives them one, so turning it on again restores everything. Players cannot change it for themselves. Applies in spray mode and in unlock mode alike. |
 | `[ten_pull] keep_original` | `false` | In spray mode, whether the pick screen of a spray can case offers to keep the current finish. The gun then stays as it was before the case, all ten finishes are given up, and the case is used up all the same. When off, one of the ten has to be picked. |
 | `[unlock]` | | See [Unlock mode](#unlock-mode). |
 | `[draw_log]` | | See [Draw log](#draw-log). |
@@ -152,7 +152,7 @@ This section applies only to worlds in unlock mode. Spray mode ignores everythin
 
 ### What players get
 
-- Players unlock patterns. An unlocked finish is always factory new: it has no wear, and no copy of a pattern is better than another.
+- Players unlock patterns. No wear is rolled for an unlocked finish: it is always shown at its least wear, normally 0 (new), and no copy of a pattern is better than another. What only shows on a more worn gun, such as the gold under the paint of Gilded Blackstone, is not seen on an unlocked finish.
 - Unlocks are kept for each player, not on the guns. In "My Finishes" a player sets a finish for one gun, a gun type or all guns, and a gun shows the settings of whoever holds it. Handed to someone else it shows that player's settings. On the ground, in an item frame or on a pegboard it is shown unpainted.
 - A gun sprayed in spray mode keeps the paint on it. After Paint Remover is used it follows the player's settings.
 - Finishes come from four places: spray cans and cases, draws paid with Paint Credits, exchanges for Pigment, and admin commands.
