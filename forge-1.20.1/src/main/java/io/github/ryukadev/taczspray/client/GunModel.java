@@ -9,6 +9,8 @@ import com.mojang.math.Axis;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import io.github.ryukadev.taczspray.FinishTables;
+import io.github.ryukadev.taczspray.ReleaseFamily;
+import io.github.ryukadev.taczspray.TaczRelease;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.mixin.RenderBuffersAccess;
 import net.minecraft.Util;
@@ -32,7 +34,7 @@ import java.util.Map;
  * out on a thread of its own ({@link GunExtents}), and the gun is not drawn before that is known: a few frames.
  */
 final class GunModel {
-    /** By the gun's id; on a stage by {@link #mounted}, which is always longer. */
+    /** By {@link #mounted}; off a stage by {@link #flat}, as it may be another model there, of another size. */
     private static final GunExtents EXTENTS = new GunExtents();
     /** How far a gun is tipped towards the player, in degrees: a little of its top is seen. */
     private static final float TIP = 12;
@@ -44,6 +46,8 @@ final class GunModel {
     private static int drawing;
     /** The gun being drawn, or measured, is on a stage: drawn with the model it has in the hand. */
     private static boolean near;
+    /** Whether TaCZ draws its full model in screens: from 1.2 on. */
+    private static final boolean FULL_IN_SCREENS = ReleaseFamily.compare(TaczRelease.version(), "1.2") >= 0;
 
     private GunModel() {
     }
@@ -69,7 +73,7 @@ final class GunModel {
      * @return false for a gun of no size; true too while that is still being worked out, with nothing drawn
      */
     static boolean draw(GuiGraphics g, ItemStack gun, float x, float y, float w, float h, float yaw, float lean) {
-        return draw(g, gun, FinishTables.gunId(gun), x, y, w, h, yaw, lean);
+        return draw(g, gun, flat(gun), x, y, w, h, yaw, lean);
     }
 
     /**
@@ -153,7 +157,7 @@ final class GunModel {
      * draws a gun it may set things up, which can spoil that one frame.
      */
     static void prepare(ItemStack gun) {
-        String key = FinishTables.gunId(gun);
+        String key = flat(gun);
         if (key != null) {
             measure(gun, key);
         }
@@ -179,7 +183,8 @@ final class GunModel {
     /**
      * Whether it is known how large the gun is, or that it has no size: until then {@link #draw} draws nothing of it.
      *
-     * @param key the gun's id, or for {@link #drawNear} its {@link #mounted}; null for a gun that is none of TaCZ's
+     * @param key what it is measured by, for {@link #drawNear} its {@link #mounted}; null for a gun that is none of
+     *            TaCZ's
      */
     static boolean measured(@Nullable String key) {
         return key == null || EXTENTS.known(key);
@@ -212,6 +217,18 @@ final class GunModel {
         return near;
     }
 
+    /**
+     * Whether a gun being drawn, or measured, for one of this mod's screens is TaCZ's full model, and not its
+     * low-detail one; null for a gun in none of them. TaCZ's own answer would be another for the same gun while a
+     * screen is being drawn, before that and under the loading overlay, and by where on the screen it is; the two need
+     * not be the same size (the DB-2's low-detail one has no long stock), so it would be fitted by one and drawn as
+     * the other.
+     */
+    @Nullable
+    static Boolean full() {
+        return near ? Boolean.TRUE : inScreen() ? (Boolean) FULL_IN_SCREENS : null;
+    }
+
     /** The gun with what is mounted on it, by which it is measured for a stage; null when it is none of TaCZ's. */
     @Nullable
     static String mounted(ItemStack gun) {
@@ -227,6 +244,13 @@ final class GunModel {
             }
         }
         return key.toString();
+    }
+
+    /** By which a gun is measured that is on no stage; null when it is none of TaCZ's. */
+    @Nullable
+    private static String flat(ItemStack gun) {
+        String mounted = mounted(gun);
+        return mounted == null ? null : "flat " + mounted;
     }
 
     /**
