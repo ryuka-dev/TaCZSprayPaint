@@ -85,7 +85,7 @@ class CustomLookTest {
     /** A component added to one of these has to be compared as well: then these numbers go up. */
     @Test
     void everyComponentIsCompared() {
-        assertEquals(18, CustomLook.class.getRecordComponents().length);
+        assertEquals(17, CustomLook.class.getRecordComponents().length);
         assertEquals(6, Picture.class.getRecordComponents().length);
         assertEquals(3, Icon.class.getRecordComponents().length);
     }
