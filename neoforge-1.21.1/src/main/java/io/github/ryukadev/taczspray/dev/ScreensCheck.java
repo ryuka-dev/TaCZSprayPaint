@@ -276,6 +276,8 @@ public final class ScreensCheck extends ScreenScript {
                 DevWindow.language(s.language());
             }
             DevWindow.size(window[0] * TIMES, window[1] * TIMES, SCALE * TIMES);
+            // the larger ones are to be shown to people: nothing of the chat and the hotbar behind the screen
+            mc.options.hideGui = TIMES > 1;
         });
         switch (s.of().page()) {
             case "reveal", "ten" -> {
