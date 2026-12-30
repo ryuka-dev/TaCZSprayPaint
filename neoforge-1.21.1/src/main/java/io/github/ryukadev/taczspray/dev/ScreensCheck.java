@@ -62,6 +62,8 @@ public final class ScreensCheck extends ScreenScript {
     /** Where the photographs go. */
     private static final String OUT = "taczspray.dev.screens.out";
     private static final int SCALE = 2;
+    /** How many times as large the window and the GUI scale are than the pictures compared with: the same page, sharper. */
+    private static final int TIMES = Math.max(1, Math.min(4, Integer.getInteger("taczspray.dev.screens.times", 1)));
     private static final Map<Integer, int[]> WINDOWS = Map.of(480, new int[]{960, 540}, 427, new int[]{854, 480},
             320, new int[]{640, 480});
 
@@ -246,7 +248,7 @@ public final class ScreensCheck extends ScreenScript {
             if (!DevWindow.language().equals("zh_cn")) {
                 DevWindow.language("zh_cn");
             }
-            DevWindow.size(960, 540, SCALE);
+            DevWindow.size(960 * TIMES, 540 * TIMES, SCALE * TIMES);
         });
         forgetSeries();
         player(r -> of.before(uuid), of.carried(), Map.of());
@@ -273,7 +275,7 @@ public final class ScreensCheck extends ScreenScript {
             if (!DevWindow.language().equals(s.language())) {
                 DevWindow.language(s.language());
             }
-            DevWindow.size(window[0], window[1], SCALE);
+            DevWindow.size(window[0] * TIMES, window[1] * TIMES, SCALE * TIMES);
         });
         switch (s.of().page()) {
             case "reveal", "ten" -> {
