@@ -50,6 +50,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -79,6 +80,8 @@ public final class KeysCheck extends ScreenScript {
     private volatile int mouseEvents;
     /** Screens that opened or closed, as the game says. */
     private volatile int screens;
+    /** How often each screen opened, by its class: another mod's screens can be on the same key. */
+    private final Map<String, Integer> opened = new TreeMap<>();
     /** What the focus was on after the last press, or was led to: it may stay there, whatever that spends. */
     private String left;
 
@@ -99,7 +102,10 @@ public final class KeysCheck extends ScreenScript {
     private void listen() {
         NeoForge.EVENT_BUS.addListener((InputEvent.MouseButton.Pre e) -> mouseEvents++);
         NeoForge.EVENT_BUS.addListener((InputEvent.MouseScrollingEvent e) -> mouseEvents++);
-        NeoForge.EVENT_BUS.addListener((ScreenEvent.Opening e) -> screens++);
+        NeoForge.EVENT_BUS.addListener((ScreenEvent.Opening e) -> {
+            screens++;
+            opened.merge(e.getNewScreen().getClass().getName(), 1, Integer::sum);
+        });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Closing e) -> screens++);
     }
 
@@ -524,13 +530,15 @@ public final class KeysCheck extends ScreenScript {
     /** A key held down is one press. */
     private void held() throws Exception {
         int before = screens;
+        act(opened::clear);
         hold(GLFW.GLFW_KEY_U, HELD);
         checks.check("the key held down changes the screen once", screens == before + 1 && there(),
-                screens - before + " changes, open is " + on(() -> mc.screen));
+                screens - before + " changes, open is " + on(() -> mc.screen) + ", opened " + on(opened::toString));
         before = screens;
+        act(opened::clear);
         hold(GLFW.GLFW_KEY_U, HELD);
         checks.check("and once again", screens == before + 1 && closed(),
-                screens - before + " changes, open is " + on(() -> mc.screen));
+                screens - before + " changes, open is " + on(() -> mc.screen) + ", opened " + on(opened::toString));
         key(GLFW.GLFW_KEY_U);
         press("tab:draw");
         go("draw:one");

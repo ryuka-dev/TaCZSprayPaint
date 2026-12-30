@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray.dev;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.tacz.guns.api.TimelessAPI;
+import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.client.model.bedrock.BedrockModel;
 import com.tacz.guns.client.resource.GunDisplayInstance;
 import io.github.ryukadev.taczspray.Checks;
@@ -74,7 +75,8 @@ import java.util.function.Consumer;
  * each, then in third person (TaCZ's far model, unless its LOD distance is raised), as {@code
  * taczspray-thirdparty-<n>-<gun>-<shot>.png}. A gun TaCZ draws nothing of, its files being missing, is known not to be
  * painted all the same. {@code -Dtaczspray.dev.thirdParty.part=1/2} takes the first of every two guns, in their order,
- * for two games to share them ({@code minipack} is never shared: its guns are judged together).
+ * for two games to share them ({@code minipack} is never shared: its guns are judged together); {@code
+ * -Dtaczspray.dev.thirdParty.from=<gun>} starts at that one, to go on where a gun pack's own script ended the game.
  *
  * <p>Each region found is laid on the gun as TaCZ has loaded it ({@link DrawnFaces}): every pixel painted must be where
  * TaCZ draws it, near and far. At least {@code -Dtaczspray.dev.thirdParty.least=<n>} guns (1) must be painted at all.
@@ -266,7 +268,11 @@ public final class PackGunCheck {
         if (part != null) {
             log("part {}: {} of {} guns", part, taken.size(), all.size());
         }
+        String from = System.getProperty(PROPERTY + ".from", "");
         for (String gun : taken) {
+            if (!MINIPACK.equals(which) && gun.compareTo(from) < 0) {
+                continue;
+            }
             if (!DevGuns.exists(gun)) {
                 checks.check(name(gun + " is a gun here"), false, "not in TaCZ's index");
                 continue;
@@ -290,6 +296,8 @@ public final class PackGunCheck {
                 UnlockStore.change(player.getUUID(), r -> r.unlock(s.look()).withGun(s.gun(),
                         new UnlockRecord.Look(s.look())));
                 player.setItemInHand(InteractionHand.MAIN_HAND, DevGuns.make(s.gun()));
+                // as drawing it would: what the gun before left for its script breaks some packs' scripts
+                IGunOperator.fromLivingEntity(player).initialData();
             });
         }
         in++;
