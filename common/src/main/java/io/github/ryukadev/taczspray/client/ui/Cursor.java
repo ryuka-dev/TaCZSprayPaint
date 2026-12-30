@@ -46,9 +46,13 @@ final class Cursor {
         return scroll;
     }
 
-    /** The scene is another now. */
+    /**
+     * The scene is another now. What the keys have the focus on stays where it was on the screen when what is above it
+     * comes or goes, as when a gun carried is lost: it could be out of view otherwise.
+     */
     void show(Scene now) {
         Scene before = scene;
+        Node was = keys ? focused() : null;
         scene = now;
         if (now.focus() != null && before.focus() == null) {
             under = focus;
@@ -64,6 +68,10 @@ final class Cursor {
         } else {
             Node again = Sweep.again(before, now, focus);
             focus = again == null ? now.focus() : again.key();
+        }
+        Node is = focused();
+        if (was != null && is != null && is.key().equals(was.key()) && is.moving() && before.seen(was, scroll)) {
+            scroll += Math.round(is.y() - was.y());
         }
         scroll = now.clamp(scroll);
     }

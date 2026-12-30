@@ -951,6 +951,28 @@ class ScreenStateTest {
         assertEquals(Tab.GUNS, s.ui().tab());
     }
 
+    /** Guns come and go behind the screen: the row the keys are on stays where it is, not out of view. */
+    @Test
+    void theRowWithTheFocusStaysWhenGunsCarriedGo() {
+        PlayServer server = player();
+        server.carried = List.of(GUN, "tacz:m870", "tacz:m4a1", "tacz:m1911", "tacz:p90", "tacz:aug");
+        ScreenState s = open(server);
+        s.tab(1, now);
+        assertEquals(Tab.GUNS, s.ui().tab());
+        List<Node> rows = s.scene().nodes().stream().filter(n -> n.key().startsWith(GunsPage.GUN)).toList();
+        for (Node row : rows.subList(rows.size() / 2, rows.size() / 2 + 12)) {
+            server.carried = List.of(GUN, "tacz:m870", "tacz:m4a1", "tacz:m1911", "tacz:p90", "tacz:aug");
+            s.update(now);
+            s.focus(row.key(), now);
+            float at = s.focused().y() - s.scroll();
+            server.carried = List.of(GUN);
+            s.update(now);
+            assertEquals(row.key(), s.focused().key());
+            assertEquals(at, s.focused().y() - s.scroll(), 0.5);
+            assertTrue(s.scene().seen(s.focused(), s.scroll()));
+        }
+    }
+
     // --- work
 
     /** While nothing changes nothing is laid out, and no gun's look is asked for. */
