@@ -65,9 +65,22 @@ public final class FinishesKey {
         }
         if (ClientCatalog.mode() == Mode.UNLOCK) {
             FinishesScreen.open();
-        } else {
+        } else if (!shared(mc)) {
             sprayMode(mc);
         }
+    }
+
+    /**
+     * Whether something else is on the key as well, as a minimap's list of waypoints may be: in spray mode, where the
+     * key has nothing to open, the press was most likely for that, and nothing is said.
+     */
+    private static boolean shared(Minecraft mc) {
+        for (KeyMapping other : mc.options.keyMappings) {
+            if (other != KEY && KEY.same(other)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void sprayMode(Minecraft mc) {

@@ -429,6 +429,25 @@ public final class KeysCheck extends ScreenScript {
                         && g.content().getString().contains("mode.toml")))), "");
         photograph(Path.of(System.getProperty("taczspray.dev.screens.out", "screenshots/taczspray-screens"))
                 .resolve("35-zh_cn-427.png"));
+        KeyMapping other = on(() -> mc.options.keySocialInteractions);
+        InputConstants.Key was = on(other::getKey);
+        bind(other, InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_U));
+        try {
+            act(() -> {
+                mc.gui.setOverlayMessage(Component.empty(), false);
+                mc.gui.getChat().clearMessages(true);
+                keys.press(GLFW.GLFW_KEY_U);
+            });
+            ticks(2);
+            checks.check("the key says nothing in spray mode when something else is on it too",
+                    !on(() -> holds(mc.gui, Gui.class, c -> c instanceof Component t && t.getString().equals(why)))
+                            && !on(() -> holds(mc.gui.getChat(), ChatComponent.class,
+                            l -> l instanceof List<?> all && all.stream().anyMatch(m -> m instanceof GuiMessage g
+                                    && g.content().getString().contains("mode.toml")))), "");
+        } finally {
+            bind(other, was);
+            act(() -> mc.setScreen(null));
+        }
         String before = SettingsEdit.set("ten_pull", "keep_original", "true");
         try {
             checks.check("[ten_pull] keep_original is read", until(Settings::keepOriginal, 600), "not in time");
