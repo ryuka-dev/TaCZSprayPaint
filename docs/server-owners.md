@@ -50,7 +50,12 @@ Switching deletes nothing: see [Switching modes](#switching-modes).
 
 Run `/reload` or restart after a change. A world's `mode.toml` and `[draw_log] enabled` need a restart. A player's `client.toml` and `guns/` are described separately: see [Player settings](#player-settings-clienttoml) and [Guns of other gun packs](#guns-of-other-gun-packs-experimental). A series, custom finish or `guns/` file with an error is skipped, and the log gives the file and the reason. The others load as normal. A mistake in `mode.toml` keeps the world from starting (see above).
 
-A mistake in the format of `settings.toml`, such as a missing bracket or quotation mark, affects the whole file. At `/reload`, the settings from before stay in effect and the log says so. At a start, it depends on the loader: with Forge the server or game does not start, and the crash report names the file and the mistake; with NeoForge the server or game starts with every setting at its default: the file is kept as `settings-1.toml.bak`, a new `settings.toml` takes its place, and the log has a warning. To get the settings back, stop the server or game, correct the mistake in `settings-1.toml.bak`, delete the new `settings.toml`, give the corrected file that name, and start again.
+A mistake in the format of `settings.toml`, such as a missing bracket or quotation mark, affects the whole file. What happens depends on the loader:
+
+- **Forge**: while the server runs, the settings from before stay in effect and the log says so. At a start, the server or game does not start, and the crash report names the file and the mistake. Correct it and start again.
+- **NeoForge**: whether such a file is saved while the server runs or is there when it starts, the loader keeps it as `settings-1.toml.bak`, puts a new `settings.toml` with every setting at its default in its place, and writes a warning to the log. When it happens on a running server, the defaults take effect at once or at the next `/reload`. The draw log is then also cleaned up by the defaults, 180 days and 1024 MB, so a server that keeps more should put its settings back soon.
+
+To get the settings back on NeoForge, stop the server or game, correct the mistake in `settings-1.toml.bak`, delete the new `settings.toml`, give the corrected file that name, and start again.
 
 ## Examples
 
@@ -64,9 +69,11 @@ Once `examples/` is deleted, it is not written again. On an installation updated
 ## Updating from version 1.3.1 or earlier
 
 - Update the server and every client together. Versions before 1.4 and version 1.4 cannot join each other.
-- Settings, series and custom finishes stay as they are. New settings are added to `settings.toml` with their defaults.
+- Settings, series and custom finishes stay as they are. New settings are added to `settings.toml` with their defaults. There are two exceptions for custom finishes. `metal`, `plain_cans` and `interpolate` in `finish.json` take only `true` or `false`, and a finish with anything else there no longer loads. A picture named `under.png` or `far_under.png` in a finish's folder is now its second layer, which shows where the paint has worn off. The log gives the reason in each case.
 - Worlds stay in spray mode, unless `[unlock] default_mode` is changed before a world's first start with this version.
 - Guns that are already painted keep their finish, its wear and the place of its pattern. Worn guns with Amethyst, Gilded Blackstone or Copper look different where the paint has come off: a second painted layer shows there instead of the gun.
+- The AA12, DB-2 Durin, UMP45, M249 and M1911 now have a finish of the Unique grade (the desserts), so plain cans can give one on these five guns too. A fifth weight of 0 in `[odds] grades` keeps every Unique finish out of plain cans, the minerals included. To leave out the desserts only, list the other patterns in a series and set it as `[plain_can] series`.
+- A data pack's recipe named `spray_can.json`, `spray_case.json` or `paint_remover.json` now follows the crafting switches: while the switch is off, the recipe does not exist. Before, it could be crafted all the same. [Changing recipes](#changing-recipes) has the way to write one that does not follow them.
 - The mod no longer carries data on TaCZ's guns. Each player's game works out once, for each gun, which parts a finish covers, so a gun may be unpainted for a moment the first time (see `prewarm` under [Player settings](#player-settings-clienttoml)).
 - The server now keeps a [draw log](#draw-log) in the world's folder, up to 1024 MB by default. `[draw_log]` changes the limit or turns it off.
 - On other players, mobs and armor stands, each player's game draws the nearest 38 guns with their finishes and the rest unpainted. Every player can change the number (`painted_held_guns` under [Player settings](#player-settings-clienttoml)).
@@ -235,10 +242,10 @@ With the default settings players have no way to earn credits or spray cans by t
 | `[unlock] default_mode` | `"spray"` | The mode a world starts in the first time, `"spray"` or `"unlock"`. Once a world has its own `mode.toml`, this no longer applies to it. |
 | `[unlock] craft_cans` | `false` | Whether spray cans and cases can be crafted in unlock mode. Off by default, because crafted cans are draws that cost no credits, and a case turns 8 cans (8 draws) into 10. `spray_can` and `spray_case` under `[crafting]` are for spray mode only; `paint_remover` applies in both modes. |
 | `[unlock] duplicates` | `true` | Whether a draw can give a pattern the player already has. When off, only patterns not yet unlocked are drawn, and a draw that asks for more new patterns than are left is refused and costs nothing. |
-| `[unlock] price`, `ten_price` | `100`, `1000` | Credits for 1 draw and for 10 draws from the default pool. |
+| `[unlock] price`, `ten_price` | `100`, `1000` | Credits for 1 draw and for 10 draws from the default pool. Neither follows the other: when only the price of one draw is changed, ten still cost the same. |
 | `[unlock.pity] enabled` | `true` | Whether draws have a guarantee (a pity). |
 | `[unlock.pity] grade`, `draws` | `4`, `90` | Within how many draws which grade or higher is guaranteed (1 Standard to 5 Unique). By default, Collector's or higher within 90 draws. |
-| `[unlock.pigment] per_grade` | `[1, 3, 10, 40, 100]` | Pigment refunded when a draw paid with credits gives a duplicate, Standard to Unique. |
+| `[unlock.pigment] per_grade` | `[1, 3, 10, 40, 100]` | Pigment refunded when a draw paid with credits gives a duplicate, Standard to Unique. Each is a whole number and can be `0`. If one is not a whole number, the default list is used. |
 | `[unlock.exchange] credits` | `true` | Whether pigment can be exchanged for credits. |
 | `[unlock.exchange] credits_percent` | `10` | What 1 pigment is worth, in percent of the price of one draw from the default pool. By default 1 pigment gives 10 credits. |
 | `[unlock.exchange] patterns` | `true` | Whether pigment can unlock a chosen pattern. A pattern can be chosen when the default pool has it, or a series that credits can draw from. A custom finish with `"plain_cans": false` therefore has to be in such a series. |
@@ -256,7 +263,7 @@ How the rules work:
 
 ### Prices and refunds
 
-Once a player has every pattern of a pool, every draw is a duplicate. If the pigment refunded then bought back nearly the price of the draw, credits would grow by drawing. So when the average refund of a pool is worth 80% of its price or more, refunds are turned off for that pool. The price of one draw and the price of ten are checked separately, and both have to pass. Other pools are not affected, and the log gives the reason and the lowest price needed. With `exchange.credits` off there is no such limit.
+Once a player has every pattern of a pool, every draw is a duplicate. If the pigment refunded then bought back nearly the price of the draw, credits would grow by drawing. So when the average refund of a pool is worth 80% of its price or more, refunds are turned off for that pool. The price of one draw and the price of ten are checked separately, and both have to pass. Other pools are not affected, and the log gives the reason and the lowest price needed. The default pool is different: what pigment is worth is counted from its price for one draw, so when that price does not pass, a higher one does not help. `credits_percent` or `per_grade` has to be lower, and the log says so. With `exchange.credits` off there is no such limit.
 
 `/taczspray odds admin [pool]` shows how much pigment a draw from the pool refunds on average, and how many credits one pigment may be worth at most for the refund to stay within that limit. When refunds are off, it also shows the lowest price needed. For any other exchange of pigment, such as a shop that buys it, these are the numbers to set prices by.
 
@@ -440,7 +447,7 @@ In unlock mode, guns the mod has no finishes of its own for show finishes too: t
 There is nothing to set up. The first time a gun is needed, each player's own game works out from the gun pack's files which parts to paint, and keeps the result. Until it is done, which can take a few seconds, the gun is shown unpainted. For each gun it uses the first of these that it can:
 
 1. **What a file in `config/taczspray/guns/` says**, if there is one for the gun (below).
-2. **The names of the model's parts.** Some patterns paint only the shell: the body of the gun with its stock and grip. The game leaves out the parts named as a barrel, a magazine, a sight, a rail, a bolt, a trigger and so on, and takes the rest as the shell. The built-in patterns that paint the whole gun instead are `anodized`, `chrome`, `damascus`, `flames`, `gold`, `hazard`, `lava`, `neon`, `sunset`, `titanium`, `violetscale` and `waves`; The other built-in patterns paint the shell only. For a custom finish, `cover` in its `finish.json` says which of the two it is.
+2. **The names of the model's parts.** Some patterns paint only the shell: the body of the gun with its stock and grip. The game leaves out the parts named as a barrel, a magazine, a sight, a rail, a bolt, a trigger and so on, and takes the rest as the shell. The built-in patterns that paint the whole gun instead are `anodized`, `chrome`, `damascus`, `flames`, `gold`, `hazard`, `lava`, `neon`, `sunset`, `titanium`, `violetscale` and `waves`. The other built-in patterns paint the shell only. For a custom finish, `cover` in its `finish.json` says which of the two it is.
 3. **The whole gun**, when the names tell nothing.
 
 Some guns cannot be painted, and are shown unpainted with every finish: those with a model in a format other than Bedrock's 1.12 geometry or later, those that take all their colours from a few pixels of their texture (unless a file has an entry for the gun), those whose texture is not of the proportions the model file gives, and pairs held one in each hand whose whole model hangs from the hands. The player's log says which gun it is and why, once. If only the far model cannot be painted, the gun shows its finish up close and is unpainted at a distance, and the log says so as well.
@@ -485,7 +492,7 @@ The author of a modpack can work out all of its guns once and include the result
 
 1. Start the game as players will have it: the same gun packs, versions of TaCZ and this mod, resource packs, and files in `config/taczspray/guns/`. Enter any world; its mode does not matter.
 2. Run `/taczspray regions bake`. This is a command of the player's own game: it needs no rights, and the server's console does not have it. It works in the background and says in the chat how far it is. With many gun packs it takes some minutes. `/taczspray regions stop` ends it, and the same command later goes on from there.
-3. Include `config/taczspray/baked-regions.bin` with the client, together with `config/taczspray/guns/` if there is one. A player's game reads the file when it starts. The game that baked it uses it from then on, without a restart.
+3. Include `config/taczspray/baked-regions.bin` with the client, together with `config/taczspray/guns/` if there is one. Guns that are not in the file are worked out on the player's computer. If nothing at all should be worked out there, also include a `config/taczspray/client.toml` with `[regions] generate_regions = false`; guns that are not in the file then always show unpainted. A player's game reads the file when it starts. The game that baked it uses it from then on, without a restart.
 4. Read `taczspray-cache/baked-regions.txt` in the game folder. It lists the guns that are left out, cannot be painted, have no display file or are not in this version of TaCZ, with the reasons, and what to include. The `taczspray-cache` folder itself does not belong in the modpack, and can be deleted afterwards.
 
 The command's messages and the report are in English only. These forms of the command exist:
@@ -665,7 +672,7 @@ Each gun has some of them:
 
 A custom finish's pattern name is `custom_<folder>`.
 
-The mod also has fourteen finishes painted by hand, each for one gun. Nine are minerals: `amethyst` (AKM, which TaCZ calls `tacz:ak47`), `diamond` (M4A1), `emerald` (AWM, `tacz:ai_awp`), `gilded` (Desert Eagle), `redstone` (Vector), `ancient_debris` (RPG-7), `lapis_lazuli` (P90), `quartz` (M107) and `copper` (M870). Five are desserts: `creme_caramel` (AA12), `sweet_berries` (DB-2 Durin), `mint_chocolate` (UMP45), `honey` (M249) and `blueberry_cheesecake` (M1911). They are of the Unique grade, and nothing else built in is, so a plain can gives one about once in four hundred sprays on that gun. A fifth weight of 0 in `[odds] grades` keeps them out of plain cans. In a series and with `/taczspray give` they work like any pattern, on their own gun only. They need TaCZ 1.1.7 or later.
+The mod also has fourteen finishes painted by hand, each for one gun. Nine are minerals: `amethyst` (AKM, which TaCZ calls `tacz:ak47`), `diamond` (M4A1), `emerald` (AWM, `tacz:ai_awp`), `gilded` (Desert Eagle), `redstone` (Vector), `ancient_debris` (RPG-7), `lapis_lazuli` (P90), `quartz` (M107) and `copper` (M870). Five are desserts: `creme_caramel` (AA12), `sweet_berries` (DB-2 Durin, `tacz:db_short`), `mint_chocolate` (UMP45), `honey` (M249) and `blueberry_cheesecake` (M1911). They are of the Unique grade, and nothing else built in is, so a plain can gives one about once in four hundred sprays on that gun. A fifth weight of 0 in `[odds] grades` keeps them out of plain cans. In a series and with `/taczspray give` they work like any pattern, on their own gun only. They need TaCZ 1.1.7 or later.
 
 ## Series (`series/<id>.json`)
 
@@ -718,7 +725,9 @@ The server logs every draw, exchange, deposit and admin change, in both modes. A
 /taczspray history               a player's own entries, the latest 10 of the last 3 days
 ```
 
-`log` requires permission level 2. Every player can use `history`, once every 30 seconds.
+`log` requires permission level 2. It shows 10 rows unless told otherwise, and 100 at most; `stats` covers 30 days, and 366 at most. Every player can use `history`, once every 30 seconds.
+
+The commands cannot look up a date. For a certain day, open that day's file, `draws-<year-month-day>.tsv`, with the date by the server's time zone. The columns needed most are `time`, `name` (the player), `kind` (`draw` for a draw), `look` (the pattern), `grade` (1 to 5), `pay` (what it was paid with) and `gun`. In spray mode a spray can case writes ten `draw` rows, one for each finish offered, and the one the player picked is the row whose `kind` is `pick`. After a crash of the server, draws that were not saved with the world are still in the file. The `log` command marks them, the file does not.
 
 In the files, a row whose `kind` is `pick` and whose `look` is empty means that none of the ten finishes of a spray can case was picked and the gun stayed as it was.
 
