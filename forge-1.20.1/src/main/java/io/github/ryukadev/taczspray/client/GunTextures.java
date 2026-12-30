@@ -267,6 +267,15 @@ public final class GunTextures {
         return GunModel.near();
     }
 
+    /**
+     * Whether a gun being drawn now for one of this mod's screens is TaCZ's full model, or its low-detail one; null for
+     * one that is in none of them, for TaCZ to choose.
+     */
+    @Nullable
+    public static Boolean fullModel() {
+        return GunModel.full();
+    }
+
     /** Whether a gun is being drawn now: one that begins now is drawn inside it. */
     public static boolean drawingAny() {
         return !drawing.isEmpty();

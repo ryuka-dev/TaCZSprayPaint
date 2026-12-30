@@ -83,7 +83,7 @@ class UnlockEconomyTest {
         // grades 1-4 are the patterns, the same on every gun; grade 5 the painted finishes, each bound to its gun
         assertEquals(29, plain.looks().entrySet().stream().filter(e -> e.getKey() < 5).mapToInt(e -> e.getValue().size())
                 .sum());
-        assertEquals(9, plain.looks().get(5).size());
+        assertEquals(14, plain.looks().get(5).size());
         for (String look : plain.looks().getOrDefault(5, List.of())) {
             assertTrue(plain.boundGuns().containsKey(look), look);
         }

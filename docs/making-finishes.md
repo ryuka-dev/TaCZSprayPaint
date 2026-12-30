@@ -104,7 +104,7 @@ After that, run `/reload` each time you change `pattern.png` or `finish.json`. T
 | `name` | the folder's name | The finish's name. Write one name (`"name": "My Copper"`) or one per language. Languages use the game's codes (`en_us`, `zh_cn`, `de_de` and so on). A player whose language is not listed gets another variant of the same language if there is one, then English |
 | `grade` | (required) | The grade, 1 to 5: 1 Standard, 2 Modified, 3 Custom, 4 Collector's, 5 Unique. A higher number is rarer. With the default settings the five grades come out about 80%, 16%, 3.2%, 0.64% and 0.26% of the time on a gun that has finishes of all five. The details are under [Grades, wear and odds](server-owners.md#grades-wear-and-odds). The grade also sets the colour of the name |
 | `cover` | `"shell"` | How much of the gun is sprayed. `"shell"` sprays only the gun's shell, and the grip, the magazine and such keep their own look. `"full"` sprays the whole gun |
-| `wear` | `[0, 1]` | The least and the most wear. 0 is new and 1 is the most worn. `[0, 0.5]` means this finish never comes out more worn than 0.5. On a server with wear display turned off (`[wear] show`), the finish is always shown at the least wear. The wear also gives the gun its wear level: below 0.07 it is Factory New. The levels are listed under [Grades, wear and odds](server-owners.md#grades-wear-and-odds) |
+| `wear` | `[0, 1]` | The least and the most wear. 0 is new and 1 is the most worn. `[0, 0.5]` means this finish never comes out more worn than 0.5. When unlocked in unlock mode, or on a server with wear display turned off (`[wear] show`), the finish is always shown at the least wear. The wear also gives the gun its wear level: below 0.07 it is Factory New. The levels are listed under [Grades, wear and odds](server-owners.md#grades-wear-and-odds) |
 | `guns` | every gun | The only guns it goes on, by [gun id](#gun-ids). Guns the mod has no finishes for are skipped, and the log says so. In unlock mode a pattern without `guns` also goes on guns of other gun packs, as told under [Guns of other gun packs](server-owners.md#guns-of-other-gun-packs-experimental) |
 | `projection` | `"box"` | How the pattern is laid on. `"side"` casts it onto the gun from the side in one piece, so stripes and waves run the same way all over the gun. `"box"` lays it on each face separately. Either way, each sprayed gun gets the pattern at a place of its own and in one of four quarter turns. Two guns with the same finish differ, and you cannot fix which way a stripe runs |
 | `pixel` | `0.25` | How large one pixel of the pattern is on the gun, 0.05 to 2. A larger number gives a coarser pattern. The unit is the model unit, and 16 of them make one block. At 0.25 a picture 32 pixels across repeats every 8 model units, on an AK about 43 long |
@@ -317,7 +317,7 @@ The same gun at wear 0.6, without a second layer (left) and with one (right). Th
 The grey line in the chat has a part like `Second layer on 5120 pixels, showing on 812 of the 850 marked to wear that are not glass`. In this example 38 marked pixels have no second layer, and the gun shows there. Once `far.png` is painted, the line also says what the far model shows: `the gun's second layer carried over`, `a second layer of its own on 96 pixels` or `no second layer`.
 
 - How much of it shows is the gun's wear. A gun sprayed with little wear shows next to none: with marks of mid grey, about 5% of the marked paint has come off at wear 0.3 and about 22% at 0.6. To have it show on every gun, give the finish a least wear in `finish.json`, such as `"wear": [0.4, 1]`.
-- A server can turn off showing wear (`[wear] show` in `settings.toml`). Every gun is then drawn at the least wear of its finish. That is 0 unless `"wear"` says otherwise, and at 0 the second layer is not seen.
+- Finishes unlocked in unlock mode, and all finishes on a server that does not show wear (`[wear] show` in `settings.toml`), are drawn at their least wear. That is 0 unless `"wear"` says otherwise, and at 0 the second layer is not seen. A finish should therefore be complete at its least wear. If it is not, add to the paint first, and raise the least wear only when that is not enough.
 - Use a colour that is easy to tell from the paint. When nearly all of it is the paint's own colour, a yellow line says that nothing will be seen to change.
 - The second layer does not wear off itself. It gets darker and dirtier with the rest of the gun.
 - It stands still: `anim`, the inspection animation, `lit.png` and `tiles` change the paint over it and not the second layer. Under a shader pack it has the finish's `material`, as the paint does.
@@ -988,19 +988,24 @@ The fields of each item in `shapes` are in the table of [Step 10](#step-10-shape
 
 ### The painted finishes that come with the mod
 
-The mod has nine painted finishes of its own. Look at them in the game to see what these features look like (`/taczspray give @s look amethyst`):
+The mod has fourteen painted finishes of its own. Look at them in the game to see what these features look like (`/taczspray give @s look amethyst`):
 
 | Pattern name | Gun | What it uses |
 |---|---|---|
-| `amethyst` (Amethyst) | AK (`tacz:ak47`) | A glass handguard, a hidden stretch of barrel, a floating shard that spins during the inspection |
+| `amethyst` (Amethyst) | AK (`tacz:ak47`) | A glass handguard, a hidden stretch of barrel, a floating shard that spins during the inspection, a second layer (paler crystal) |
 | `diamond` (Diamond) | M4A1 (`tacz:m4a1`) | Paint and wear marks only |
 | `emerald` (Emerald) | AWM (`tacz:ai_awp`) | Items in place of cartridges, `seated` |
-| `gilded` (Gilded Blackstone) | Desert Eagle (`tacz:deagle`, called Deagle 50 in TaCZ) | An item in place of a cartridge |
+| `gilded` (Gilded Blackstone) | Desert Eagle (`tacz:deagle`, called Deagle 50 in TaCZ) | An item in place of a cartridge, a second layer (gold under the blackstone) |
 | `redstone` (Redstone) | Vector (`tacz:vector45`) | Lamps that are lit, and go out for a moment during the inspection |
 | `ancient_debris` (Ancient Debris) | RPG-7 (`tacz:rpg7`) | Two `tiles`: the ancient debris block's texture over the tube, and lava from the game in a ring |
 | `lapis_lazuli` (Lapis Lazuli) | P90 (`tacz:p90`) | A glass magazine, a `shapes` box in it, and frames drawn for the finish (`tiles`) as a glowing experience liquid that flows |
 | `quartz` (Quartz) | M107 (`tacz:m107`) | Two items, one on each side of the magazine, on the bone all its magazines share |
-| `copper` (Copper) | M870 (`tacz:m870`) | Paint and wear marks only |
+| `copper` (Copper) | M870 (`tacz:m870`) | A second layer: new copper under the weathered |
+| `creme_caramel` (Crème Caramel) | AA12 (`tacz:aa12`) | Two `shapes`, a cherry and its stem, with pictures of their own, and a second layer |
+| `sweet_berries` (Sweet Berries) | DB-2 Durin (`tacz:db_short`) | Shells painted as berries, which show on a reload, and a second layer |
+| `mint_chocolate` (Mint Chocolate) | UMP45 (`tacz:ump45`) | A see-through receiver, a list of three items in it that turn during the inspection, and a second layer |
+| `honey` (Honey) | M249 (`tacz:m249`) | A glass ammo box, a `shapes` box in it with the game's honey block texture, and a second layer |
+| `blueberry_cheesecake` (Blueberry Cheesecake) | M1911 (`tacz:m1911`) | Paint, wear marks and a second layer |
 
 ### Gun ids
 

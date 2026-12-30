@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Crème Caramel",
+    "zh_cn": "焦糖布丁"
+  },
+  "gun": "tacz:aa12",
+  "layout": "aa12_full",
+  "grade": 5,
+  "shapes": {
+    "shape_cherry": {
+      "texture": "cherry.png",
+      "scale": 0.5
+    },
+    "shape_stem": {
+      "texture": "stem.png",
+      "scale": 0.5
+    }
+  },
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "material": {
+    "smoothness": 0.7,
+    "metal": false
+  }
+}

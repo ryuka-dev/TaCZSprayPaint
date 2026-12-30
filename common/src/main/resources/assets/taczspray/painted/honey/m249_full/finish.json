@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Honey",
+    "zh_cn": "蜂蜜"
+  },
+  "gun": "tacz:m249",
+  "layout": "m249_full",
+  "grade": 5,
+  "shapes": {
+    "shape_honey": {
+      "texture": "minecraft:block/honey_block_side",
+      "scale": 0.5
+    }
+  },
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "material": {
+    "smoothness": 0.8,
+    "metal": false
+  }
+}
