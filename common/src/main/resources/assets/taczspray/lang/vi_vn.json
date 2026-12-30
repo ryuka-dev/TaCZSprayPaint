@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "Máy chủ này không cho phép người chơi xem nhật ký rút của chính mình",
   "taczspray.log.history_wait": "Có thể tra cứu lại sau %s giây",
   "taczspray.log.history_none": "Không có lần rút nào trong %s ngày qua",
-  "taczspray.log.history_head": "Các lần rút trong %s ngày qua (mới nhất ở cuối):",
+  "taczspray.log.history_head": "Các lần rút mới nhất (tối đa %2$s) trong %1$s ngày qua, mới nhất ở cuối:",
   "taczspray.log.stats.head": "Nhật ký rút từ %s (%s ngày), không tính các mục đã bị hoàn tác:",
   "taczspray.log.stats.payments": "Thanh toán: %s lần (%s)",
   "taczspray.log.stats.free": "Bình và thùng không bị tiêu hao (Chế độ sáng tạo): %s",

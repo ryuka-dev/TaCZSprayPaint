@@ -886,7 +886,7 @@ When all is well the log has a line like `3 custom finishes loaded: [custom_my_a
 | `"..." is not a field this version of the mod reads` (a warning, and the finish still loads) | The field's name is misspelt, or it is in the wrong pair of brackets. When a known field is close the line adds `The closest name is ...` | Correct the name, or move the field where the line says |
 | `"v" must be 1`, `no "grade" (1 to 5)` | A required entry is missing | Add `"v": 1` and a `"grade"` |
 | `no pattern.png (a pattern) and no paint.png (a painted finish)` | The folder has no picture | A pattern finish needs a `pattern.png`. A painted finish has a `paint.png`, which the mod writes |
-| `"metal" in "material" is true or false, not "gold"` | `metal` has the name of a metal, or a number | Write `true` or `false`, without quotes |
+| `"metal" in "material" is true or false, not "gold"`, and the same for `"plain_cans"` and `"interpolate"` | The entry has a word such as the name of a metal, or a number | Write `true` or `false`, without quotes |
 | `under.png has no see-through pixels: it is to hold only the second layer ...` | The gun's whole texture was saved as the finish folder's `under.png` | Paint it on `under.png` in the work folder, as in [A second layer under the paint](#a-second-layer-under-the-paint). The mod writes the one in the finish folder |
 | `under.png: 40 pixels painted, and none of it shows ...` (yellow) | The second layer is painted where the paint never comes off, or on glass | Mark those places on `wear.png` |
 | `under.png: 40 pixels painted, and nothing is painted on gun.png ...` (yellow) | `under.png` and an unpainted `gun.png` look the same, and the wrong one was painted | Undo it there, and paint on `gun.png` first |

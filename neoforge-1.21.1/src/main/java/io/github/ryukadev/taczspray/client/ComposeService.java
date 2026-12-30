@@ -29,6 +29,8 @@ final class ComposeService {
      * line, and for the composing stub.
      */
     static final boolean INLINE = Boolean.getBoolean("taczspray.dev.composeInline") || FinishTextures.COMPOSE_STUB;
+    /** Development: how long composing is held after each of its parts, for a check to come in the middle of it. */
+    static volatile int heldMs;
     /** How long a checkpoint waits between looks while the resources are being reloaded. */
     private static final long RELOAD_POLL_NANOS = 20_000_000L;
     /** How long the thread rests between looks when it has nothing to do. */
@@ -364,6 +366,10 @@ final class ComposeService {
             long now = System.nanoTime();
             task.parts[seg.ordinal()] += now - at;
             task.timed[seg.ordinal()] = true;
+            for (long until = now + heldMs * 1_000_000L; heldMs > 0 && System.nanoTime() < until; ) {
+                LockSupport.parkNanos(1_000_000L);
+                wanted();
+            }
             // with the paint on, little is left to do: given up then, all of it would be done again for nothing
             checkpoint(seg != Meter.Seg.PAINT && seg != Meter.Seg.IMAGE && seg != Meter.Seg.SPECULAR
                     && seg != Meter.Seg.EXTRAS);

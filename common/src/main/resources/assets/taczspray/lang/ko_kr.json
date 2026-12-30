@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "이 서버에서는 플레이어가 자신의 뽑기 기록을 조회할 수 없습니다",
   "taczspray.log.history_wait": "다음 조회는 %s초 후에 가능합니다",
   "taczspray.log.history_none": "최근 %s일간 뽑기 기록이 없습니다",
-  "taczspray.log.history_head": "최근 %s일간의 뽑기 (최신 항목이 마지막):",
+  "taczspray.log.history_head": "최근 %1$s일간의 최신 뽑기 (최대 %2$s건, 최신 항목이 마지막):",
   "taczspray.log.stats.head": "%s부터의 뽑기 기록 (%s일, 롤백된 항목 제외):",
   "taczspray.log.stats.payments": "결제: %s회 (%s)",
   "taczspray.log.stats.free": "소모되지 않은 캔과 상자 (크리에이티브 모드): %s",

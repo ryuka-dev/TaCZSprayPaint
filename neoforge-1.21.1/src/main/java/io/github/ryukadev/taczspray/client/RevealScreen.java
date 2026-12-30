@@ -163,10 +163,24 @@ public final class RevealScreen extends Screen implements DrawsGuns {
 
     /** The same without the chat line's lead-in, for a screen: name · grade · band wear, or without the last two. */
     public static Component summary(Finish finish) {
+        return summary(finish, ClientCatalog.lookName(finish.look()).getString());
+    }
+
+    /** {@link #summary(Finish)} in at most {@code width}: a name too long for it is cut, the grade and wear are not. */
+    static Component summary(Finish finish, Font font, int width) {
+        Component whole = summary(finish);
+        if (font.width(whole) <= width) {
+            return whole;
+        }
+        String name = ClientCatalog.lookName(finish.look()).getString();
+        return summary(finish, RevealShow.fit(font, name, width - font.width(whole) + font.width(name)));
+    }
+
+    private static Component summary(Finish finish, String name) {
         Style colour = Style.EMPTY.withColor(TextColor.fromRgb(gradeColour(finish.grade())));
         Component dot = Component.literal(" · ").withStyle(ChatFormatting.DARK_GRAY);
         MutableComponent line = Component.empty()
-                .append(ClientCatalog.lookName(finish.look()).copy().withStyle(colour)).append(dot)
+                .append(Component.literal(name).withStyle(colour)).append(dot)
                 .append(FinishText.grade(finish.grade()).copy().withStyle(colour));
         String worn = worn(finish);
         return worn.isEmpty() ? line : line.append(dot).append(worn);

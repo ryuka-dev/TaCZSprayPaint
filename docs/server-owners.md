@@ -150,6 +150,8 @@ change recipes.
 
 This section applies only to worlds in unlock mode. Spray mode ignores everything under `[unlock]` except `default_mode`.
 
+What is unlocked is a pattern, not a single skin: there is no wear, no number and no better or worse copy, and nothing to trade between players. For those differences, use spray mode.
+
 ### What players get
 
 - Players unlock patterns. No wear is rolled for an unlocked finish: it is always shown at its least wear, normally 0 (new), and no copy of a pattern is better than another. What only shows on a more worn gun, such as the gold under the paint of Gilded Blackstone, is not seen on an unlocked finish.
@@ -192,7 +194,7 @@ With the default settings players have no way to earn credits or spray cans by t
 | Setting | Default | Description |
 |---|---|---|
 | `[unlock] default_mode` | `"spray"` | The mode a world starts in the first time, `"spray"` or `"unlock"`. Once a world has its own `mode.toml`, this no longer applies to it. |
-| `[unlock] craft_cans` | `false` | Whether spray cans and cases can be crafted in unlock mode. Off by default, because crafted cans are draws that cost no credits. `spray_can` and `spray_case` under `[crafting]` are for spray mode only; `paint_remover` applies in both modes. |
+| `[unlock] craft_cans` | `false` | Whether spray cans and cases can be crafted in unlock mode. Off by default, because crafted cans are draws that cost no credits, and a case turns 8 cans (8 draws) into 10. `spray_can` and `spray_case` under `[crafting]` are for spray mode only; `paint_remover` applies in both modes. |
 | `[unlock] duplicates` | `true` | Whether a draw can give a pattern the player already has. When off, only patterns not yet unlocked are drawn, and a draw that asks for more new patterns than are left is refused and costs nothing. |
 | `[unlock] price`, `ten_price` | `100`, `1000` | Credits for 1 draw and for 10 draws from the default pool. |
 | `[unlock.pity] enabled` | `true` | Whether draws have a guarantee (a pity). |
@@ -261,6 +263,40 @@ schedule function my_pack:pay 60s
 
 The command reports the result. When targets were skipped, a second line counts them by reason, such as too few points or a name that matches several players. Each deposit has a batch number, kept in the objective `taczspray.batch`, which prevents the same points from being paid out twice after a rollback. That objective must not be reset.
 
+After a crash the world is back at its last save, while the record of unlocks can be newer. The first deposits after that take points from the objective without giving credits, because the same points were paid out before the crash. The log has a line for each player with the points taken. Points earned after the crash are taken too when they fall into those deposits; `/taczspray credits add` can make up for them, going by the log.
+
+#### Objectives that cannot be deposited from directly
+
+Some mods keep a player's total themselves, and the objective is only a copy they write. When a deposit takes points from such an objective, the mod writes the whole total back the next time the player scores, and the same points are turned into credits again and again. `gd656killicon.score` of GD656Killicon is one: after every score it is set to the player's total.
+
+To find out: run `/scoreboard players set <yourself> <objective> 0`, then score once. If the objective is back at the old total, it is a copy.
+
+Such a source goes through a second objective: only what has been added since the last time is put into it, and the deposit is made from there. This is a whole data pack for GD656Killicon. It deposits every 60 seconds, at 1 credit for 10 points (the folder is `function` on Minecraft 1.21.1 and `functions` on 1.20.1):
+
+```
+# data/my_pack/functions/load.mcfunction, listed in the minecraft:load tag
+scoreboard objectives add score_seen dummy
+scoreboard objectives add score_new dummy
+scoreboard objectives add score_in dummy
+schedule function my_pack:pay 60s
+```
+
+```
+# data/my_pack/functions/pay.mcfunction
+# a player seen for the first time: earlier points do not count. Without this line they are all deposited at first
+execute as @a unless score @s score_seen = @s score_seen run scoreboard players operation @s score_seen = @s gd656killicon.score
+# the points added since the last time
+execute as @a run scoreboard players operation @s score_new = @s gd656killicon.score
+execute as @a run scoreboard players operation @s score_new -= @s score_seen
+execute as @a[scores={score_new=1..}] run scoreboard players operation @s score_in += @s score_new
+execute as @a run scoreboard players operation @s score_seen = @s gd656killicon.score
+# deposit from score_in only. GD656Killicon's own totals and rankings are not affected
+taczspray deposit * score_in 10:1
+schedule function my_pack:pay 60s
+```
+
+The deposits take the points out of `score_in`; it does not have to be cleared. Do not run `/scoreboard players reset` on it.
+
 ### Running commands on events
 
 `[unlock.commands]` has three entries, each a list of up to 16 commands:
@@ -283,6 +319,8 @@ Built-in patterns then show under their name in each player's own language. The 
 
 Commands run at permission level 2, as the player when they are online, so `@s` is that player. Each command is written in single quotes; one that contains a single quote goes in triple single quotes. A command that fails is written to the log, at most once a minute. `on_unlock` does not run when an admin unlocks several patterns at once.
 
+`on_duplicate` also runs for a duplicate from a spray can. A fixed amount of credits, pigment or another currency given here means that cans can be turned into currency, without limit where cans can be crafted or come easily. To reward only the duplicates of draws paid with credits, give an amount based on `{refund}`, which is 0 for a can.
+
 ### Scoreboard and other mods
 
 - Balances are copied to the objectives `taczspray.credits` and `taczspray.pigment` for data packs to read. They are copies only: changing a score does not change the balance, and the next change of the balance overwrites it. `/taczspray credits` and `/taczspray pigment` change balances. The titles of the two objectives come from `[unlock.names]`; a scoreboard has one title for all players, so the name for `*` is used, or the first one listed. A title set with `/scoreboard objectives modify ... displayname` is left alone.
@@ -294,6 +332,10 @@ Switching modes deletes nothing:
 
 - To unlock mode: paint already on guns stays. Spray cans players have saved up draw 1 finish each and cases 10 each, without credits, and count towards the guarantee. With large stocks, players unlock many patterns in a short time.
 - Back to spray mode: unlocks and balances are kept and apply again once unlock mode is restored. Until then guns show only the paint on them.
+
+### Publishing the odds
+
+`/taczspray odds [pool]` shows every player the odds of each grade, the guarantee and their own progress. `/taczspray odds export` writes the full table of odds to a file, which can go on a website or in an announcement. Some places require the odds of random draws to be published; whether that applies is for the server owner to judge by local law.
 
 ### Backups and several servers
 
@@ -563,6 +605,7 @@ A series is a set of patterns with its own odds, like a weapon case. The file na
 }
 ```
 
+- The id cannot be `plain`, `ten`, `admin`, `export` or `all`, which have another meaning in the commands.
 - `v`: always `1`. A file without it is not loaded.
 - `name`: the series name, shown in the spray can's tooltip. Either one name, or one per language, using the game's language codes (`en_us`, `zh_cn`, `de_de` and so on). If the player's language is missing, another variety of the same language is used (a `zh_tw` player sees the `zh_cn` name), then English.
 - `looks`: the patterns in the series. A gun only gets the patterns it has. A pattern that does not exist is skipped, and the log says so.
@@ -596,7 +639,7 @@ The server logs every draw, exchange and admin change, in both modes. The files 
 /taczspray log <player> [rows]   latest entries of one player
 /taczspray log recent [rows]     latest entries of everyone
 /taczspray log stats [days]      totals over a period
-/taczspray history               a player's own entries of the last 3 days
+/taczspray history               a player's own entries, the latest 10 of the last 3 days
 ```
 
 `log` requires permission level 2. Every player can use `history`, once every 30 seconds.
@@ -617,3 +660,4 @@ The draw log is in the world's folder, so restoring a backup takes it back too. 
 - Each use of a spray can, case or paint remover uses up one. A gun can be sprayed any number of times. Nothing is used up in creative mode.
 - Finishes change how a gun is drawn, not its model files, animations, sounds or stats. With the mod removed, every gun is back to normal.
 - The server and every client need the mod, at the same version.
+- Before going back to version 1.3 or older, back up `config/taczspray/settings.toml`. The older version deletes the settings it does not know from it, among them `[unlock]`, `[wear]`, `[ten_pull]` and `[draw_log]`. The record of unlocks is not affected.

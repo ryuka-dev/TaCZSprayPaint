@@ -300,7 +300,8 @@ public record Tiling(String marks, String texture, @Nullable Strip strip, @Nulla
             }
             int frameTime = json.has("frametime") ? whole(json.get("frametime"), where + ": \"frametime\"", 1,
                     Strip.MAX_TICKS) : 1;
-            boolean interpolate = json.has("interpolate") && json.get("interpolate").getAsBoolean();
+            boolean interpolate = json.has("interpolate")
+                    && CustomFinish.yesNo(json.get("interpolate"), where + ": \"interpolate\"");
             int width = json.has("width") ? whole(json.get("width"), where + ": \"width\"", 1, Strip.MAX_SIDE) : 0;
             int height = json.has("height") ? whole(json.get("height"), where + ": \"height\"", 1, Strip.MAX_SIDE)
                     : 0;

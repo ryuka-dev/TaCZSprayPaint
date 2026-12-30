@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "Les joueurs ne peuvent pas consulter leurs propres tirages sur ce serveur",
   "taczspray.log.history_wait": "Prochaine consultation possible dans %s secondes",
   "taczspray.log.history_none": "Aucun tirage au cours des %s derniers jours",
-  "taczspray.log.history_head": "Tirages des %s derniers jours (les plus récents en dernier) :",
+  "taczspray.log.history_head": "Tirages les plus récents (%2$s au maximum) des %1$s derniers jours, les plus récents en dernier :",
   "taczspray.log.stats.head": "Journal des tirages depuis le %s (%s jours), hors entrées annulées :",
   "taczspray.log.stats.payments": "Paiements : %s (%s)",
   "taczspray.log.stats.free": "Bombes de peinture et cartons non consommés (mode Créatif) : %s",

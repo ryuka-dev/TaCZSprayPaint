@@ -75,6 +75,9 @@ tasks.named('processResources', ProcessResources).configure {
         include 'server-owners*.md', 'making-finishes*.md', 'media/guide/*.png'
         into 'taczspray-examples'
     }
+    from(rootProject.file('LICENSE')) {
+        into 'META-INF'
+    }
 }
 
 tasks.named('jar', Jar).configure {

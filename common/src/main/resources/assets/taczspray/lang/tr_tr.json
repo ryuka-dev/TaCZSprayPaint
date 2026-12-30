@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "Bu sunucuda oyuncular kendi çekilişlerini görüntüleyemez",
   "taczspray.log.history_wait": "Sonraki sorgu %s saniye sonra yapılabilir",
   "taczspray.log.history_none": "Son %s günde çekiliş yok",
-  "taczspray.log.history_head": "Son %s günün çekilişleri (en yeniler sonda):",
+  "taczspray.log.history_head": "Son %1$s günün en yeni çekilişleri (en fazla %2$s), en yeniler sonda:",
   "taczspray.log.stats.head": "%s tarihinden itibaren çekiliş günlüğü (%s gün), geri alınan kayıtlar hariç:",
   "taczspray.log.stats.payments": "Ödemeler: %s (%s)",
   "taczspray.log.stats.free": "Tüketilmeyen sprey boyalar ve koliler (Yaratıcı Mod): %s",

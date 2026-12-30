@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "Os jogadores não podem consultar os próprios sorteios neste servidor",
   "taczspray.log.history_wait": "A próxima consulta será possível em %s segundos",
   "taczspray.log.history_none": "Nenhum sorteio nos últimos %s dias",
-  "taczspray.log.history_head": "Sorteios dos últimos %s dias (mais recentes no final):",
+  "taczspray.log.history_head": "Sorteios mais recentes (no máximo %2$s) dos últimos %1$s dias, os mais novos no final:",
   "taczspray.log.stats.head": "Registro de sorteios desde %s (%s dias), sem as entradas revertidas:",
   "taczspray.log.stats.payments": "Pagamentos: %s (%s)",
   "taczspray.log.stats.free": "Latas e caixas não consumidas (Modo Criativo): %s",

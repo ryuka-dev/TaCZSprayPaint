@@ -14,8 +14,11 @@ spray paint finishes for guns.
 - **Spray Can Case**: gives ten finishes at once; the player picks one of them for the gun.
 - **Paint Remover**: removes the finish from a gun.
 
-To use one, hold it in the main hand and a gun in the off hand, then press and hold right-click. Each use consumes one
-item. After spraying, a screen shows the painted gun and its wear; any key skips it, and the result is posted in chat.
+To use one, hold it in the main hand and a gun in the off hand, then press and hold right-click; a ring around the
+crosshair shows how much longer to hold. Each use consumes one item. After spraying, a screen shows the painted gun and
+its wear; any key skips it, and the result is posted in chat.
+
+This is spray mode, the default.
 
 ![A spray landing on Gold](docs/media/reveal_gold.gif)
 
@@ -25,6 +28,19 @@ item. After spraying, a screen shows the painted gun and its wear; any key skips
 
 Finishes change how a gun is drawn: its colours, and for a hand-painted finish also which parts are see-through or
 hidden. The gun pack's model files, animations, sounds and stats are unchanged.
+
+## On a server in unlock mode
+
+Servers and modpacks can use unlock mode instead. Spray cans and cases then unlock finishes for the player rather than
+painting one gun, and no gun has to be held to use them. "My Finishes" (`U`) sets an unlocked finish for one gun, a gun
+type or all guns. A gun shows the settings of whoever holds it, so handed to someone else it shows theirs.
+
+- No wear is rolled for unlocked finishes. They are shown at their newest, and no copy of a pattern is better than
+  another.
+- Besides spray cans, finishes can be drawn with Paint Credits. A duplicate from such a draw gives back Pigment, which
+  can be exchanged for credits or for a chosen pattern.
+- Where credits come from, the prices, the guarantee and the exchanges are up to the server owner. `/taczspray odds`
+  shows the odds, the guarantee and the player's own progress.
 
 ## Configuration
 
@@ -37,11 +53,18 @@ installed: the server sends custom finishes to players when they join.
   item inside the gun; the player holding the gun sees these in first person, and other players see the gun solid.
 - **Series**: groups of finishes with their own odds, like weapon cases.
 - **Cans for one specific finish**, and the `/taczspray give` command for shops, crates and rewards.
-- **Settings**: crafting switches, grade and wear odds, and what plain spray cans draw from.
+- **Settings**: crafting switches, grade and wear odds, what plain spray cans draw from, and whether wear is shown.
+- **Unlock mode**: prices, the guarantee, refunds, exchanges and the names of the two currencies; credits from a
+  scoreboard objective; commands that run when a player unlocks something. Each world has its own mode, and switching
+  deletes nothing.
+- **A log of every draw**, kept by the server and read with `/taczspray log`.
+- **Guns of other gun packs** can show pattern finishes. This is experimental: the mod guesses from the names of the
+  model's parts what to paint, and a file can say it instead.
 - **Each player's own settings**, in `config/taczspray/client.toml` in that player's game folder: if glass on a
   painted gun shows as a hole, black, or flickers with a shader pack, set `see_through_glass = false`; and
   `painted_display_guns` sets how many painted guns on TaCZ's pegboards and display cases show their finishes (the
-  32 nearest by default).
+  32 nearest by default), and `painted_held_guns` how many on other players, mobs and armor stands do (the 38 nearest
+  by default). The common ones are also on the mod's settings page in the game's list of mods.
 
 Making a finish of your own is covered step by step in [Making your own finishes](docs/making-finishes.md)
 ([中文](docs/making-finishes.zh_cn.md)). Settings, series and commands are in the

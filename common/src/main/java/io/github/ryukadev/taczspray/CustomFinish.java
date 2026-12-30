@@ -241,7 +241,7 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
         if (json.has("material")) {
             JsonObject m = json.getAsJsonObject("material");
             material = new CustomLook.Material(m.has("smoothness") ? m.get("smoothness").getAsDouble() : 0.35,
-                    m.has("metal") && metal(m.get("metal")));
+                    m.has("metal") && yesNo(m.get("metal"), "\"metal\" in \"material\""));
         }
         Reactions reactions = Reactions.parse(json);
         if (picture == null && reactions.usesLit()) {
@@ -259,21 +259,23 @@ public record CustomFinish(CustomLook look, int grade, double wearMin, double we
             guns = Set.of(json.get("gun").getAsString());
         }
         return new CustomFinish(look, json.get("grade").getAsInt(), wearMin, wearMax, guns,
-                !json.has("plain_cans") || json.get("plain_cans").getAsBoolean());
+                !json.has("plain_cans") || yesNo(json.get("plain_cans"), "\"plain_cans\""));
     }
 
     /**
-     * {@code "metal"} of a {@code "material"}. The word in quotes was always taken for the word; anything else, such as
-     * the name of a metal, was taken for false without saying so.
+     * An entry that is true or false. The word in quotes was always taken for the word; anything else, such as the name
+     * of a metal or {@code "no"}, was taken for false without saying so.
+     *
+     * @param what the entry as the message names it
      */
-    private static boolean metal(JsonElement e) {
+    static boolean yesNo(JsonElement e, String what) {
         if (e.isJsonPrimitive()) {
             String said = e.getAsString();
             if (!e.getAsJsonPrimitive().isNumber() && (said.equalsIgnoreCase("true") || said.equalsIgnoreCase("false"))) {
                 return e.getAsBoolean();
             }
         }
-        throw new IllegalArgumentException("\"metal\" in \"material\" is true or false, not " + e);
+        throw new IllegalArgumentException(what + " is true or false, not " + e);
     }
 
     /**

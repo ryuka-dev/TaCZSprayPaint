@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "Los jugadores no pueden consultar sus propias tiradas en este servidor",
   "taczspray.log.history_wait": "La próxima consulta será posible en %s segundos",
   "taczspray.log.history_none": "No hay tiradas en los últimos %s días",
-  "taczspray.log.history_head": "Tiradas de los últimos %s días (las más recientes al final):",
+  "taczspray.log.history_head": "Tiradas más recientes (%2$s como máximo) de los últimos %1$s días, las más nuevas al final:",
   "taczspray.log.stats.head": "Registro de tiradas desde el %s (%s días), sin incluir las entradas revertidas:",
   "taczspray.log.stats.payments": "Pagos: %s (%s)",
   "taczspray.log.stats.free": "Espráis y cajas no consumidos (modo creativo): %s",

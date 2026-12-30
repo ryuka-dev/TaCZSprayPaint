@@ -2618,6 +2618,11 @@ public final class FinishTextures implements GunTextures.Source, ResourceManager
         ComposeFiles.heldMs = ms;
     }
 
+    /** The same for composing: from now on each part of it is held that long, or until it is given up. */
+    public void holdComposing(int ms) {
+        ComposeService.heldMs = ms;
+    }
+
     /** Development: every texture let go of was given back. */
     public boolean settled() {
         return LaterReleases.waiting(id -> id.getNamespace().equals(TaczSpray.MOD_ID)) == 0;

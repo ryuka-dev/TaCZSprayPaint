@@ -155,7 +155,7 @@ final class LogCommands {
                 source.sendSystemMessage(Component.translatable("taczspray.log.history_none", HISTORY_DAYS));
                 return;
             }
-            source.sendSystemMessage(Component.translatable("taczspray.log.history_head", HISTORY_DAYS));
+            source.sendSystemMessage(Component.translatable("taczspray.log.history_head", HISTORY_DAYS, DEFAULT_ROWS));
             rows(source, r, false, false);
         }))) {
             throw BUSY.create();

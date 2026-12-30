@@ -269,7 +269,7 @@
   "taczspray.log.history_off": "เซิร์ฟเวอร์นี้ไม่เปิดให้ผู้เล่นดูบันทึกการสุ่มของตนเอง",
   "taczspray.log.history_wait": "ค้นหาครั้งถัดไปได้ในอีก %s วินาที",
   "taczspray.log.history_none": "ไม่มีการสุ่มใน %s วันที่ผ่านมา",
-  "taczspray.log.history_head": "การสุ่มใน %s วันที่ผ่านมา (ล่าสุดอยู่ท้ายสุด):",
+  "taczspray.log.history_head": "การสุ่มล่าสุด (สูงสุด %2$s รายการ) ใน %1$s วันที่ผ่านมา ล่าสุดอยู่ท้ายสุด:",
   "taczspray.log.stats.head": "บันทึกการสุ่มตั้งแต่ %s (%s วัน) ไม่รวมรายการที่ถูกย้อนกลับ:",
   "taczspray.log.stats.payments": "การชำระ: %s ครั้ง (%s)",
   "taczspray.log.stats.free": "กระป๋องและลังที่ไม่ถูกใช้ไป (โหมดสร้างสรรค์): %s",
