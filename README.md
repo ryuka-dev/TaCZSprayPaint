@@ -7,18 +7,35 @@ spray paint finishes for guns.
 
 ![Four painted guns being inspected](docs/media/grid_inspect.gif)
 
-## Items
+The mod has two modes, and each world is in one of them:
 
-- **Spray Can**: gives a gun a random finish. Each finish has a pattern, a grade and an amount of wear, all rolled
-  separately, so no two guns come out the same. A gun can be sprayed again any number of times.
-- **Spray Can Case**: gives ten finishes at once; the player picks one of them for the gun.
-- **Paint Remover**: removes the finish from a gun.
+- **Spray mode** (the default): a finish is sprayed onto one gun and stays with that gun.
+- **Unlock mode**: players unlock finishes and set them for their guns. See [Unlock mode](#unlock-mode).
+
+## Spray mode
+
+- **Spray Can**: gives a gun a random finish. Finishes come in five grades, the rarer the harder to get. The grade is
+  drawn first, by its odds, then one of the patterns this gun has in that grade. The wear is drawn separately, so no
+  two guns come out the same. A gun can be sprayed again any number of times.
+- **Spray Can Case**: rolls ten finishes at once. The player picks one of them for the gun, and the other nine are
+  gone. Closing the screen before picking loses nothing: `/taczspray choose` opens it again.
+- **Paint Remover**: removes the finish from a gun. The spray can is not given back.
 
 To use one, hold it in the main hand and a gun in the off hand, then press and hold right-click; a ring around the
-crosshair shows how much longer to hold. Each use consumes one item. After spraying, a screen shows the painted gun and
-its wear; any key skips it, and the result is posted in chat.
+crosshair shows how much longer to hold. Letting go early uses nothing up, and a finished use consumes one item. After
+spraying, a screen shows the painted gun and its wear; any key skips it, and the result is posted in chat.
 
-This is spray mode, the default.
+The default recipes:
+
+| Item | Made from |
+|---|---|
+| Spray Can | an iron nugget, three iron ingots and any dye (nugget on top, dye in the middle, ingots left, right and below) |
+| Spray Can Case | eight spray cans around a diamond |
+| Paint Remover | a glass bottle, gunpowder and sugar, in any place |
+
+With the default odds the rarest grade, Unique, comes up about once in four hundred sprays, and only 14 guns have a
+finish of it. The odds of every grade are under
+[Grades, wear and odds](docs/server-owners.md#grades-wear-and-odds).
 
 ![A spray landing on Gold](docs/media/reveal_gold.gif)
 
@@ -29,40 +46,52 @@ This is spray mode, the default.
 Finishes change how a gun is drawn: its colours, and for a hand-painted finish also which parts are see-through or
 hidden. The gun pack's model files, animations, sounds and stats are unchanged.
 
-## On a server in unlock mode
+## Unlock mode
 
-Servers and modpacks can use unlock mode instead. Spray cans and cases then unlock finishes for the player rather than
-painting one gun, and no gun has to be held to use them. "My Finishes" (`U`) sets an unlocked finish for one gun, a gun
-type or all guns. A gun shows the settings of whoever holds it, so handed to someone else it shows theirs.
+Unlock mode is meant for servers and modpacks, and works in single player too. Spray cans and cases then unlock finishes
+for the player rather than painting one gun, and no gun has to be held to use them. A case unlocks everything its ten
+draws give, with nothing to pick. A duplicate from a can gives nothing back.
+
+Press the `U` key to open "My Finishes": click an unlocked finish on the right, then, on the left, what it is for: this
+model, its type or all guns. A gun shows the settings of whoever holds it, so handed to someone else it shows theirs. On the ground,
+in item frames and on pegboards it is shown unpainted.
 
 - No wear is rolled for unlocked finishes. They are shown at their newest, and no copy of a pattern is better than
   another.
-- Besides spray cans, finishes can be drawn with Paint Credits. A duplicate from such a draw gives back Pigment, which
-  can be exchanged for credits or for a chosen pattern.
-- Where credits come from, the prices, the guarantee and the exchanges are up to the server owner. `/taczspray odds`
-  shows the odds, the guarantee and the player's own progress.
+- Besides spray cans, finishes can be drawn with Paint Credits. A duplicate drawn with credits gives back Pigment, which
+  can be exchanged for credits or for a chosen pattern. The draw the guarantee decides gives none back.
+- Where credits come from, the prices, the guarantee (a high grade for certain after so many draws without one) and the
+  exchanges are up to the server owner. `/taczspray odds` shows the odds, the guarantee and the player's own progress.
+- Guns of other gun packs can show pattern finishes too (experimental).
+
+To switch a world to unlock mode, set the mode in `taczspray/mode.toml` in the world's folder to `unlock` and enter the
+world again. The mode of new worlds is chosen on the mod's settings page in the game's list of mods. Spray cans cannot
+be crafted in this mode by default; for single player, turning that on, on the same page, is recommended. See the
+[configuration guide](docs/server-owners.md#unlock-mode).
 
 ## Configuration
 
-The mod is configured through files in `config/taczspray/`. No code is needed, and clients do not need anything else
-installed: the server sends custom finishes to players when they join.
+The mod is configured through files in `config/taczspray/`. No code is needed. Besides this mod
+and TaCZ, players need no files: the server sends custom finishes to them when they join.
 
-- **Custom finishes**: a folder with a tiling `pattern.png` and a short `finish.json`.
+- **Custom finishes**: a folder with a tiling `pattern.png` and a short `finish.json`. To share one, give someone the
+  folder; it goes into `config/taczspray/finishes/` on their side.
 - **Finishes painted by hand**: run `/taczpaint new <name>` holding a gun, paint on it in Blockbench, and the gun in
   the game changes each time you save. A painted finish can also make parts of the gun glass, hide them, or put an
   item inside the gun; the player holding the gun sees these in first person, and other players see the gun solid.
-- **Series**: groups of finishes with their own odds, like weapon cases.
+- **Series**: groups of finishes with their own odds, drawn with spray cans of the series or with credits.
 - **Cans for one specific finish**, and the `/taczspray give` command for shops, crates and rewards.
 - **Settings**: crafting switches, grade and wear odds, what plain spray cans draw from, and whether wear is shown.
 - **Unlock mode**: prices, the guarantee, refunds, exchanges and the names of the two currencies; credits from a
   scoreboard objective; commands that run when a player unlocks something. Each world has its own mode, and switching
   deletes nothing.
 - **A log of every draw**, kept by the server and read with `/taczspray log`.
-- **Guns of other gun packs** can show pattern finishes. This is experimental: the mod guesses from the names of the
-  model's parts what to paint, and a file can say it instead.
+- **Guns of other gun packs** can show pattern finishes in unlock mode; spray cans do not work on them. This is
+  experimental: the mod guesses from the names of the model's parts what to paint. Where it guesses wrong, a modpack's
+  author can say it in a file.
 - **Each player's own settings**, in `config/taczspray/client.toml` in that player's game folder: if glass on a
-  painted gun shows as a hole, black, or flickers with a shader pack, set `see_through_glass = false`; and
-  `painted_display_guns` sets how many painted guns on TaCZ's pegboards and display cases show their finishes (the
+  painted gun shows as a hole, black, or flickers with a shader pack, set `see_through_glass = false`. Where
+  many painted guns make the game stutter, lower the other two: `painted_display_guns` sets how many painted guns on TaCZ's pegboards and display cases show their finishes (the
   32 nearest by default), and `painted_held_guns` how many on other players, mobs and armor stands do (the 38 nearest
   by default). The common ones are also on the mod's settings page in the game's list of mods.
 
@@ -91,7 +120,8 @@ game. Lines missing from a file are shown in English.
   1.1.8-hotfix, 1.1.8-hotfix2, 1.2.0-hotfix or 1.2.0-hotfix2
 - Minecraft 1.21.1 with NeoForge 21.1.172 or newer: Timeless and Classics Zero 1.2.0-hotfix or 1.2.0-hotfix2
 - The unmodified releases of Timeless and Classics Zero
-- Install on both the server and the clients
+- The built-in finishes painted by hand need Timeless and Classics Zero 1.1.7-hotfix or newer
+- Install on both the server and the clients, at the same version
 
 ## License
 

@@ -18,8 +18,8 @@ There are two kinds of finish. Pick one first:
 
 - **The configuration folder** is `config/taczspray/` in the game folder. The game folder is the one that holds `mods`, `saves` and `logs`, and most launchers have a button that opens it. The folder appears once the mod has been installed and the game started. Its `examples/` subfolder holds a few examples.
 - **A text editor.** Notepad is enough to edit `finish.json`.
-- **Cheats.** Trying a finish out takes `/reload` and `/taczspray give`. In single player the world has to allow cheats (set when the world is created, or under Open to LAN). On a server you need operator rights. `/taczpaint`, the command for painted finishes, needs no rights.
-- **Using a spray can.** Hold the can in your main hand and a gun in your off hand, then press and hold right-click.
+- **Cheats.** Trying a finish out takes `/reload` and `/taczspray give`. In single player the world has to allow cheats (set when the world is created, or under Open to LAN). On a server you need operator rights, and the finish has to be on the server first (see [Putting it on a server](#putting-it-on-a-server)). It is easiest to make a finish in a single-player world and copy it to the server when it is done. `/taczpaint`, the command for painted finishes, needs no rights.
+- **Using a spray can.** Hold the can in your main hand and a gun in your off hand, then press and hold right-click. This is how it works in spray mode, the mode a world has unless it was changed. In a world in unlock mode a can is used without a gun and unlocks the finish, which you then set in "My Finishes" (see the [configuration guide](server-owners.md#the-two-modes)).
 - Finishes can be made for the 70 guns in TaCZ's own gun pack. Their ids are under [Gun ids](#gun-ids).
 
 ### Words this guide uses
@@ -42,7 +42,7 @@ Every finish has a folder with a `finish.json` in it, which holds its name, its 
 
 1. Each entry is written `"name": value`. Entries are separated by commas, and **there is no comma after the last one**. When you add an entry at the end, put a comma after the line that used to be last.
 2. Text goes in double quotes, as in `"tacz:ak47"`. Numbers, `true` and `false` do not.
-3. Every `{` needs its `}` and every `[` its `]`. Square brackets hold a list, with commas between its entries. An entry of a list can be a group in `{ }` of its own, as in `"anim": [{"type": "pulse", "period": 2.5, "amount": 0.4}]`.
+3. Every `{` needs its `}` and every `[` its `]`. Square brackets hold a list, with commas between its entries. All of these signs are the ordinary half-width ones. An entry of a list can be a group in `{ }` of its own, as in `"anim": [{"type": "pulse", "period": 2.5, "amount": 0.4}]`.
 
 A mistake does not crash the game. That one finish is left out and the game says why. See [When something does not work](#part-3-when-something-does-not-work). A field the mod does not know is skipped, and the game says which one: in yellow in the chat while a painting is open, and in the log after a start or `/reload`. That covers a misspelt field name and a field written inside the wrong pair of brackets. A field whose name starts with `_` is a note of your own and is skipped without a word. Save the file as UTF-8, which is what Notepad does by default.
 
@@ -66,7 +66,7 @@ A mistake does not crash the game. That one finish is left out and the game says
 5. Run `/taczspray give @s look custom_my_copper`. A finish's pattern name is `custom_` followed by its folder's name.
 6. Hold the can in your main hand and a gun in your off hand, then press and hold right-click.
 
-**It worked if** step 5 answers "Spray cans given to" with your name and `1`, the can's tooltip has the line "Finish: My Copper", the gun changes once it is sprayed, and the chat says "New finish: My Copper · Custom · ...".
+**It worked if** step 5 answers "Spray cans given to" with your name and `1`, the can's tooltip has the line "Finish: My Copper", the gun changes once it is sprayed, and the chat says "New finish: My Copper · Custom · ...". Custom is the name of grade 3.
 
 **If it did not**, step 5 answers `No finish called "custom_my_copper"`, which means the finish was not loaded. Open `logs/latest.log` in the game folder and search for `my_copper`. The line you find gives the reason. The common ones are listed under [When something does not work](#part-3-when-something-does-not-work).
 
@@ -104,9 +104,9 @@ After that, run `/reload` each time you change `pattern.png` or `finish.json`. T
 | `name` | the folder's name | The finish's name. Write one name (`"name": "My Copper"`) or one per language. Languages use the game's codes (`en_us`, `zh_cn`, `de_de` and so on). A player whose language is not listed gets another variant of the same language if there is one, then English |
 | `grade` | (required) | The grade, 1 to 5: 1 Standard, 2 Modified, 3 Custom, 4 Collector's, 5 Unique. A higher number is rarer. With the default settings the five grades come out about 80%, 16%, 3.2%, 0.64% and 0.26% of the time on a gun that has finishes of all five. The details are under [Grades, wear and odds](server-owners.md#grades-wear-and-odds). The grade also sets the colour of the name |
 | `cover` | `"shell"` | How much of the gun is sprayed. `"shell"` sprays only the gun's shell, and the grip, the magazine and such keep their own look. `"full"` sprays the whole gun |
-| `wear` | `[0, 1]` | The least and the most wear. 0 is new and 1 is the most worn. `[0, 0.5]` means this finish never comes out more worn than 0.5. When unlocked in unlock mode, or on a server with wear display turned off (`[wear] show`), the finish is always shown at the least wear. The wear also gives the gun its wear level: below 0.07 it is Factory New. The levels are listed under [Grades, wear and odds](server-owners.md#grades-wear-and-odds) |
+| `wear` | `[0, 1]` | The least and the most wear. 0 is new and 1 is the most worn. `[0, 0.5]` means this finish never comes out more worn than 0.5. When unlocked in unlock mode, or on a server with wear display turned off (`[wear] show`), the finish is always shown at the least wear. To see it worn, write `[0.9, 1]` for a while, run `/reload` and spray again. The wear also gives the gun its wear level: below 0.07 it is Factory New. The levels are listed under [Grades, wear and odds](server-owners.md#grades-wear-and-odds) |
 | `guns` | every gun | The only guns it goes on, by [gun id](#gun-ids). Guns the mod has no finishes for are skipped, and the log says so. In unlock mode a pattern without `guns` also goes on guns of other gun packs, as told under [Guns of other gun packs](server-owners.md#guns-of-other-gun-packs-experimental) |
-| `projection` | `"box"` | How the pattern is laid on. `"side"` casts it onto the gun from the side in one piece, so stripes and waves run the same way all over the gun. `"box"` lays it on each face separately. Either way, each sprayed gun gets the pattern at a place of its own and in one of four quarter turns. Two guns with the same finish differ, and you cannot fix which way a stripe runs |
+| `projection` | `"box"` | How the pattern is laid on. `"side"` casts it onto the gun from the side in one piece, so all the stripes or waves on one gun run the same way. `"box"` lays it on each face separately. Either way, each spray starts the pattern at another place and turns it by one of four quarter turns. Two guns with the same finish therefore differ, and you cannot fix whether stripes run along the gun or across it |
 | `pixel` | `0.25` | How large one pixel of the pattern is on the gun, 0.05 to 2. A larger number gives a coarser pattern. The unit is the model unit, and 16 of them make one block. At 0.25 a picture 32 pixels across repeats every 8 model units, on an AK about 43 long |
 | `anim` | none | Moving effects, 8 at most. See the table below. Only the player holding the gun sees them, as explained under [What other players see](#what-other-players-see) |
 | `material` | plain paint | The material under a shader pack: `smoothness` from 0 to 1, and `metal`, which is `true` or `false`. Shader packs do not read it unless the player turns that on. See [The material under a shader pack](#the-material-under-a-shader-pack) |
@@ -178,15 +178,17 @@ A few rules:
 
 - Only what you paint becomes the finish. The rest of the gun keeps its own look.
 - To give a spot its own look back, rub it out with the **Eraser** (4).
-- To start over, copy `original.png` in the work folder over `textures/entity/gun.png`.
+- To start over, close the model in Blockbench, copy `original.png` in the work folder over `textures/entity/gun.png`, and open the model again. If it stays open, Blockbench's next save writes the old painting back.
 - If one pixel is too large for what you want to paint, the texture can be made finer at any time, and what is painted stays. See [Finer detail](#finer-detail).
-- `/taczpaint stop` closes the painting and the gun looks as it did. Leaving the world closes it too. Nothing is lost, and `/taczpaint open my_ak` picks it up again.
+- `/taczpaint stop` closes the painting and the gun looks as it did. Leaving the world closes it too. Nothing is lost. To go on with it, see [Going on another day](#going-on-another-day).
 
 ### Step 2: fill a whole part
 
 Covering a part stroke by stroke is slow. It can be filled in one go. For that you need the **Outliner** at the lower right (6 in the picture above). It lists every part of the gun. A folder is a part, and folders open to show what is inside.
 
-**Finding a part's name.** Switch to **Edit** mode and click the part on the gun. The Outliner jumps to the cube you hit, inside the folder it belongs to. A part is often several folders deep, so that folder may be only a piece of what you want. Click a folder in the Outliner and everything in it is outlined on the gun, the folders inside it included. Go outward one folder at a time until what is outlined is the whole part. Click the AK's wooden handguard and you land in `wood4`. One folder out is `handguard2`, which holds `wood4` and `steel4`: the whole handguard. The AK's receiver cover is `cover2`.
+**Finding a part's name.** Switch to **Edit** mode and click the part on the gun. The Outliner jumps to the cube you hit, inside the folder it belongs to. A part is often several folders deep, so that folder may be only a piece of what you want. Click a folder in the Outliner and everything in it is outlined on the gun, the folders inside it included. Go outward one folder at a time until what is outlined is the whole part. Click the AK's wooden handguard and you land in `wood4`. One folder out is `handguard2`, which holds `wood4` and `steel4`: the whole handguard. The AK's receiver cover is `cover2`. It is inside `upper2`, the upper half of the receiver, and the lower half is `lower2`.
+
+Moving a cube by accident in **Edit** mode does not change the gun in the game, but it puts the model in Blockbench out of shape. Undo it with Ctrl+Z before you save.
 
 A folder can also hold more than its name says. The AUG's `receiver` has the barrel and the gas tube in it. Look at what is outlined before you fill. If it is too much, fill the folders inside it one at a time. When the cubes you want lie loose in a folder and the ones you do not want are in the folders inside it, select only the loose ones. In **Edit** mode click the first of them in the Outliner, hold Shift and click the last. Then go back to **Paint** mode and fill. The selection stays.
 
@@ -232,14 +234,21 @@ Each time you save, the mod also writes the finish into `config/taczspray/finish
 - Change `name` to the name you want. It is written the same way as for a pattern finish.
 - `grade` is the grade, as in [the table above](#every-field-of-finishjson). It starts at 5 (Unique), the rarest. A plain spray can gives a Unique finish about once in four hundred sprays, and the Unique finishes of a gun share that chance (the AK already has one, Amethyst). Lower it to make the finish more common.
 - `gun` and `layout` are filled in by the mod and say which gun the picture was painted for. **Do not change them.**
-- `paper` is filled in by the mod too. Its two codes stand for how the gun's texture, and its far model's, were laid out on the model you painted on (see [Putting it on a server](#putting-it-on-a-server)). **Do not change it either.** The examples further down leave it out to stay short; keep yours.
+- `paper` is filled in by the mod too. Its two codes stand for how the gun's texture, and its far model's, were laid out on the model you painted on (see [Putting it on a server](#putting-it-on-a-server)). **Do not change it either.** The examples further down have the codes of the AK and the P90 of TaCZ 1.2.0. Keep the ones in your own file.
 - You can add `wear`, `anim`, `material` and `plain_cans`, which work as they do for a pattern finish. `cover`, `projection`, `pixel`, `guns`, `glass` and the `flow` effect belong to pattern finishes only, and a painted finish that has one of them is refused.
 
 While the painting is open, a change to `finish.json` takes effect in the game as soon as you save the file. If the file has a mistake, the chat says what it is in red. When the file reads, the chat says in grey what it was read as, in a line that starts `Read finish.json:`. The line comes when what was read differs from the last time, and once more after a mistake is put right. You see the name and the grade on the can in the next paragraph.
 
-**Getting the finish.** Close the painting with `/taczpaint stop`, run `/reload`, then run `/taczspray give @s look custom_my_ak` and spray the can on an AK. `@s` means yourself. A finish's pattern name is `custom_` followed by its folder's name.
+**Getting the finish.** This works in single player. For a server, copy the finish folder there first (see [Putting it on a server](#putting-it-on-a-server)). Close the painting with `/taczpaint stop`, run `/reload`, then run `/taczspray give @s look custom_my_ak` and spray the can on an AK. `@s` means yourself. A finish's pattern name is `custom_` followed by its folder's name.
 
 **It worked if** the can's tooltip reads "Finish:" and the name you gave, and the sprayed gun looks like your painting.
+
+#### Going on another day
+
+1. In the game, run `/taczpaint open my_ak`. You do not have to hold the gun for this, only to see the painting on it. Pictures you saved while the painting was closed are read now.
+2. In Blockbench, open `models/gun.geo.json` from the work folder again (the chat has the **[Open folder]** link). `gun.png` comes with it. If you use the other pictures of the steps below, such as `wear.png` and `glass.png`, drag them onto Blockbench again: the model file does not remember them.
+
+`/taczpaint new` with a name you have used before is refused. To start a painting from nothing, use another name, or first move both of its folders, `studio/my_ak/` and `finishes/my_ak/`, somewhere else.
 
 #### The two folders
 
@@ -265,7 +274,7 @@ A painted finish has two folders. Know which is which before you change anything
 | The pictures `tiles` names (`lava.png` and the like) | Finish folder | You put them there and the mod leaves them alone. See [Step 9](#step-9-textures-laid-on-parts) |
 | Shapes added to the gun | Work folder, the groups named `shape_...` in `models/gun.geo.json` | The mod writes them to `shapes.geo.json` in the finish folder. See [Step 10](#step-10-shapes-added-to-the-gun) |
 
-`paint.png`, `wear.png`, `under.png`, `glass.png`, `far.png`, `far_wear.png` and `far_under.png` in the finish folder are rewritten from the work folder every time, and deleted when the work folder has nothing for them. **Do not edit those seven pictures in the finish folder.** Leave `original.png`, `far_original.png`, `studio.json` and `written.json` in the work folder as they are.
+`paint.png`, `wear.png`, `under.png`, `glass.png`, `far.png`, `far_wear.png` and `far_under.png` in the finish folder are rewritten from the work folder every time, and deleted when the work folder has nothing for them. The two of the second layer, `under.png` and `far_under.png`, are the exception: when the one in the work folder is missing or cannot be read, the one in the finish folder stays, and the chat says so. And while the work folder has no far model, `far.png`, `far_wear.png` and `far_under.png` stay as they are. **Do not edit those seven pictures in the finish folder.** Leave `original.png`, `far_original.png`, `studio.json` and `written.json` in the work folder as they are.
 
 ### Step 4: where the paint comes off
 
@@ -296,7 +305,7 @@ In the picture above the receiver cover is filled mid grey and the white stripes
 ![Wear 0.6, without marks and with them](media/guide/wear-marks.png)
 
 - Where paint comes off, the gun's own look shows through, unless you paint [a second layer](#a-second-layer-under-the-paint). Inside a marked area, edges and exposed places go first and recesses last, and every gun gets its own scratches.
-- A common way to use this: keep the main motif whole and let the base colour around it wear as usual. Fill the part mid grey with the Paint Bucket, then paint black over the motif. The motif does not show on `wear.png`, so go by the shape of the gun, look in the game with `/taczpaint wear 0.6`, and correct what you missed. For a mark only a few pixels across, the shape of the gun is not enough to go by. Either cover it with a black patch somewhat larger than the mark, and the paint right around it stays as well. Or open `gun.png` and `wear.png` from `textures/entity/` in an image editor that shows the cursor's position, such as Paint.NET or GIMP. When the two pictures are the same size, a pixel has the same position on both. After changing a picture outside Blockbench, drag it onto Blockbench again, or Blockbench's next save writes its old copy back.
+- A common way to use this: keep the main motif whole and let the base colour around it wear as usual. Fill the part mid grey with the Paint Bucket, then paint black over the motif. The motif does not show on `wear.png`, so go by the shape of the gun, look in the game with `/taczpaint wear 0.6`, and correct what you missed. For a mark only a few pixels across, the shape of the gun is not enough to go by. Either cover it with a black patch somewhat larger than the mark, and the paint right around it stays as well. Or open `gun.png` and `wear.png` from `textures/entity/` in an image editor that shows the cursor's position, such as Paint.NET or GIMP. When the two pictures are the same size, a pixel has the same position on both. After changing a picture outside Blockbench, drag it onto Blockbench again, or Blockbench's next save writes its old copy back. If the Textures panel then lists it twice, right-click the older one and choose **Delete**. The file stays.
 - Mark in white, grey and black, not in colour. To remove a mark, erase it or paint it black.
 - A mark only does something where there is paint.
 - With no marks at all, a worn gun still gets darker and dirtier. To keep a finish clean, limit its wear in `finish.json` with `"wear": [0, 0.4]`.
@@ -334,11 +343,12 @@ The model has every part of the gun, including the ones that need an attachment:
 - To see them in the game, fit the attachment to the gun.
 - What you do to the standard magazine reaches an extended one only when the two are drawn in the same place. Otherwise paint and mark each of them.
 - A magazine marked as glass shows the cartridges in it. The game draws them, although the model here has none. To hide or replace them, see [An item in place of a cartridge](#an-item-in-place-of-a-cartridge).
-- Attachments that are items of their own (sights, muzzles, grips, most stocks) have their own model and texture. They are not part of this gun and cannot be painted.
+- The AK's stock is inside `attachment_adapter`. TaCZ 1.2.0 has three: `oem_stock_tactical`, which a new AK has fitted, `oem_stock_heavy` and `oem_stock_light`. What you paint on one shows while that one is fitted. Earlier versions of TaCZ have other names, such as `stock_default`.
+- Attachments that are items of their own (sights, muzzles, foregrips, most stocks) have their own model and texture. They are not part of this gun and cannot be painted. The gun's own grip can.
 
 ### Step 6: glass and hidden parts
 
-Parts of the gun can be made see-through like glass, or not drawn at all. This is marked on a third picture, `textures/entity/glass.png` in the work folder, in the same way as `wear.png`: drag it onto Blockbench, choose **Import Texture**, click it in the Textures panel (it is a dark, reddish copy), and paint. For glass in a colour of your choice, first paint the part in that colour on `gun.png`, then mark it here.
+Parts of the gun can be made see-through like glass, or not drawn at all. This is marked on another picture, `textures/entity/glass.png` in the work folder, in the same way as `wear.png`: drag it onto Blockbench, choose **Import Texture**, click it in the Textures panel (it is a dark, reddish copy), and paint. For glass in a colour of your choice, first paint the part in that colour on `gun.png`, then mark it here.
 
 | Colour | Code | In the game |
 |---|---|---|
@@ -352,17 +362,17 @@ After you save, the line above the hotbar becomes `Painting updated: N pixels pa
 
 - Glass takes the colour of what is there. Where you painted, it is glass of that colour. Where you did not, it is glass of the gun's own colour. A finish can have glass marks and no paint at all.
 - Any grey between the ones in the table works too: the lighter it is, the clearer the glass. `#e6e6e6` and any lighter grey count as white.
-- A magazine made of glass shows the cartridges in it, as Step 5 says. An item put in that magazine shares the space with them.
+- A magazine made of glass shows the cartridges in it, as Step 5 says. An item put in that magazine shares the space with them. To hide them, mark them white on `glass.png` as in [An item in place of a cartridge](#an-item-in-place-of-a-cartridge).
 - A face lying right under a glass face is not drawn either, so what you see through the glass is the inside of the gun.
 - Parts that use the same place on the texture turn to glass together, or disappear together.
-- On a worn gun, glass whose paint has come off shows the gun's own solid surface.
-- **Only the player holding the gun sees these effects, in first person.** Other players see a solid gun. The reason and the exceptions are under [What other players see](#what-other-players-see).
+- On a worn gun, glass whose paint has come off shows the gun's own solid surface. To avoid that, leave the glass black on `wear.png`.
+- **Only the player holding the gun sees these effects**, in first person, during the inspection too, and in the reveal on TaCZ 1.2.0. Other players see a solid gun. The reason and the exceptions are under [What other players see](#what-other-players-see).
 - With a shader pack on, glass is drawn as it is without one. Some packs draw it opaque instead: Photon 1.4 does, in testing. A player who sees a hole, black, or flickering where the glass should be can turn see-through glass off in their own `client.toml` (see [Player settings](server-owners.md#player-settings-clienttoml)); glass is then drawn solid under a shader pack. Hidden parts stay hidden either way.
 - With Accelerated Rendering installed, guns with glass or items are drawn without its speed-up.
 
 #### An item inside the gun
 
-An `inside` entry in `finish.json` puts an item in the gun, from vanilla or from another mod. Here is the whole `finish.json` of `my_ak` with one. The receiver cover is marked mid grey on `glass.png` and an emerald lies flat inside it. The new line is `inside`. Note the comma added at the end of the `"layout"` line above it.
+An `inside` entry in `finish.json` puts an item in the gun, from vanilla or from another mod. Here is the whole `finish.json` of `my_ak` with one. The receiver cover is marked mid grey on `glass.png` and an emerald lies flat inside it. The new line is `inside`. The file the mod wrote ends with `paper`: put a comma after the `}` that closes `paper`, and add the new line below it.
 
 ```json
 {
@@ -371,6 +381,10 @@ An `inside` entry in `finish.json` puts an item in the gun, from vanilla or from
   "grade": 5,
   "gun": "tacz:ak47",
   "layout": "ak47_full_12",
+  "paper": {
+    "near": "16a93a281c0461a3eba5f4daa2ff5d2469b92dd623984c26bd630e38cc0f6e30",
+    "far": "c95b8965fc295028eeddf73b1d5930f380a665a0bd9c96b0ae8c869920ac7c24"
+  },
   "inside": {"item": "minecraft:emerald", "at": [0, 9.6, 4.2], "size": 2.6, "roll": -90}
 }
 ```
@@ -421,7 +435,13 @@ With different lengths for `bob` and `sway`, the item looks like it is floating:
 "inside": {"item": "minecraft:amethyst_shard", "at": [0, 8.7, -6.6], "size": 3.2, "tilt": -45, "bob": [0.18, 4.3], "sway": [6, 6.7]}
 ```
 
-**`bone`: the part the item moves with.** Left out, the item moves with the whole gun. Give it the name of a folder in the Outliner and the item moves with that part. Name the folder the magazine is in, for example, and the item leaves the gun with the magazine during a reload. The AK's magazine is `mag_standard`. The `magazine` folder around it holds the standard magazine and the three extended ones, so with `"bone": "magazine"` the item goes along whichever magazine is fitted. It keeps the same `at` in all of them, and an extended magazine has another shape, so check in the game that the item still sits inside each. When TaCZ does not draw the part (an item on `mag_extended_1` while no level 1 extended magazine is fitted, say), the item is not drawn either. A gun without these folders works the same way: name any folder the magazine's cubes are inside, such as the P90's `p90_mag_standard`. Names like `root` and `camera` and the ones ending in `view` belong to TaCZ and are not parts of the gun.
+**`bone`: the part the item moves with.** Left out, the item moves with the whole gun. Give it the name of a folder in the Outliner and the item moves with that part. Name the folder the magazine is in, for example, and the item leaves the gun with the magazine during a reload. The AK's magazine is `mag_standard`. The `magazine` folder around it holds the standard magazine and the three extended ones, so with `"bone": "magazine"` the item goes along whichever magazine is fitted. It keeps the same `at` in all of them, and an extended magazine has another shape, so check in the game that the item still sits inside each. When TaCZ does not draw the part (an item on `mag_extended_1` while no level 1 extended magazine is fitted, say), the item is not drawn either. A gun without these folders works the same way: name any folder the magazine's cubes are inside, such as the P90's `p90_mag_standard` or the folder `Mag` inside it. Names like `root` and `camera` and the ones ending in `view` belong to TaCZ and are not parts of the gun.
+
+The middle of the AK's standard magazine is about `[0, 3.8, 0]`, so an item in it can start from this, with the magazine marked as glass:
+
+```json
+"inside": {"item": "minecraft:emerald", "at": [0, 3.8, 0], "size": 3, "bone": "magazine"}
+```
 
 **More than one item.** `inside` can be a list in square brackets, 4 items at most:
 
@@ -442,7 +462,7 @@ This takes more work than anything above, because the model `/taczpaint` writes 
 
 1. In the game folder, go to `tacz/tacz_default_gun/assets/tacz/geo_models/gun/`. It has the model of every gun, named after the gun's id: the model of `tacz:ai_awp` is `ai_awp_geo.json`. **Copy the file somewhere else**, to the desktop for example, and open only the copy. Blockbench rewrites a model file when it saves, and the original in the gun pack should stay as it is.
 2. Drag the copy onto Blockbench. It has no texture and shows in a few flat colours.
-3. Drag `glass.png` from the work folder onto it, choose **Import Texture**, and click it in the Textures panel.
+3. Drag `glass.png` from the work folder onto it, choose **Import Texture**, and click it in the Textures panel. If `glass.png` is already open in the tab where you paint the gun, save it there and take it out of that Textures panel first (right-click it and choose **Delete**; the file stays), and drag it back in when you are done here. With both open, the one saved last overwrites the other.
 4. Find the cartridge parts in the Outliner. They are the folders whose names start with `bullet`. Their names and their number differ from gun to gun. The AWM has four: `bullet_in_mag` is the top round in the magazine, `bullet_in_barrel` is the round in the chamber, and `bullet` and `bullet_in_bolt` show at certain moments of the animations. A folder with no cubes in it needs nothing. A cartridge folder inside the magazine's folder moves with the magazine. When you cannot tell what a cartridge is for, hide it like the others and watch a reload and an inspection in the game.
 5. The cartridges lie on top of each other, and the magazine or the bolt is in the way. Hide what is in the way and the other cartridges with the eye. When a cartridge's folder is inside the part that covers it, click the eye of the outer folder to hide all of it, then the eye of the cartridge's folder to show the cartridge again. Fill every cartridge white with the Paint Bucket as in [Step 2](#step-2-fill-a-whole-part), the ones you put no item on as well, or brass shows up in some animation.
 6. Ctrl+S. In the game, the "hidden" number in the line above the hotbar goes up. A gun's cartridges are usually all drawn in the same place on the texture, so the number goes up once and not once for each cartridge. On a gun whose cartridges each have a place of their own, it goes up every time.
@@ -491,12 +511,13 @@ A painted finish can have parts with two looks, lit and unlit. A lamp is the usu
 1. Finish painting the unlit look and save. If you mean to make the texture finer ([Finer detail](#finer-detail)), do that first.
 2. Copy `paint.png` in the finish folder, keep the copy in the same folder and name it `lit.png`.
 3. Drag `lit.png` onto Blockbench, choose **Import Texture**, and click it in the Textures panel. The gun shows only its painted parts, and the rest is black.
-4. Repaint the lamp in the colour it has when lit. If you may change the painting later, erase everything but the lamp to transparent as well (see the third note below). Ctrl+S.
+4. Repaint the lamp in the colour it has when lit. If you may change the painting later, erase everything but the lamp to transparent as well (see the note "If you change the painting later" below), with the **Eraser**, or in another image editor by selecting the lamp, inverting the selection and deleting. Ctrl+S.
 5. If the lamp is normally on, add `"lit": 1` to `finish.json` in the finish folder and save it. If it is normally off, leave `"lit"` out and switch the lamp on in [Step 8](#step-8-an-animation-for-the-inspection).
 
 `"lit"` is how much of the lit look shows normally. 0 is the unlit look, 1 is `lit.png`, and a number in between mixes the two. Left out it is 0, and then the lamp only lights up when [the inspection animation](#step-8-an-animation-for-the-inspection) sets `lit`. To look at a lamp that is normally off, write `"lit": 1` for a moment and take it out again. The grey line in the chat says how many pixels `lit.png` changes and whether anything shows them. With `"lit"` written and no `lit.png` in the folder, the chat says so in red.
 
 - The game reads `lit.png` when you save it, as it reads the files in the work folder. A pixel of `lit.png` in the same colour as the paint changes nothing, so the grey line counts only the pixels that differ. This is so that a texture laid on a part ([Step 9](#step-9-textures-laid-on-parts)) keeps moving while the lamp is lit: a copy of `paint.png` left whole would otherwise cover it with the paint's still colour.
+- A lamp can be on a part marked as glass. `lit.png` changes its colour, and the glass stays as see-through as it was.
 - `lit.png` has to be the same size as `paint.png`. If you enlarge the painting's texture later (see [Finer detail](#finer-detail)), make `lit.png` again.
 - If you change the painting later, the rest of `lit.png` still holds the old look. So make `lit.png` last, and after changing the painting copy it again and repaint the lamp. You can also erase everything but the lamp to transparent in an image editor, and then later changes do not matter: a transparent pixel means "no different when lit".
 - `lit.png` does nothing where there is no paint.
@@ -552,6 +573,10 @@ Where `on_inspect` goes in a whole `finish.json`, here after a list of two items
   "grade": 5,
   "gun": "tacz:ak47",
   "layout": "ak47_full_12",
+  "paper": {
+    "near": "16a93a281c0461a3eba5f4daa2ff5d2469b92dd623984c26bd630e38cc0f6e30",
+    "far": "c95b8965fc295028eeddf73b1d5930f380a665a0bd9c96b0ae8c869920ac7c24"
+  },
   "inside": [
     {"item": "minecraft:emerald", "at": [0, 9.6, 4.2], "size": 2.6, "roll": -90},
     {"item": "minecraft:gold_nugget", "at": [0, 9.6, 7.5], "size": 1.5, "roll": -90}
@@ -572,7 +597,7 @@ The values a frame can set:
 | `tilt` | 0 | Leans the item further within its own plane, in degrees | -360 to 360 |
 | `lift` | 0 | Raises the item, in model units | -4 to 4 |
 | `size` | 1 | Makes the item this many times its size | 0.25 to 4 |
-| `glow` | 0 | Brightens the paint, light colours more than dark ones. Parts with no paint do not change | 0 to 1 |
+| `glow` | 0 | Brightens the paint, light colours more than dark ones. Parts with no paint do not change, and neither do items in the gun | 0 to 1 |
 | `sweep` | none | Where a band of light is on the gun: 0 is the muzzle end of the painted part and 1 is its other end. The band is about 6 model units wide and is only there between its first frame and its last. It shows on painted places only: with nothing but the stock painted, 0 and 1 are the two ends of the stock and the band crosses the stock alone | -0.2 to 1.2 |
 | `lit` | the finish's own `"lit"` | How much of `lit.png` shows | 0 to 1 |
 
@@ -597,7 +622,7 @@ This makes a ring of the game's own lava round the AK's handguard:
 
 1. Paint the ring on the gun first, in a colour close to lava's, such as orange, and save. The texture only goes where there is paint, and that colour is what shows wherever the texture cannot be read (see [The texture's name](#the-textures-name) below).
 2. Make the marks picture. It has to be the same size as `paint.png` in the finish folder, so start from that: open `paint.png` in an image editor (Paint.NET or GIMP, for example), select all of it, fill it with black, and save it in the **finish folder** (not the work folder) as `lava.png`. Black means "no texture here".
-3. Add `tiles` to `finish.json` in the finish folder and save it. Note the comma added at the end of the `"layout"` line:
+3. Add `tiles` to `finish.json` in the finish folder and save it. The file the mod wrote ends with `paper`: put a comma after the `}` that closes `paper`, and add `tiles` below it:
 
    ```json
    {
@@ -606,6 +631,10 @@ This makes a ring of the game's own lava round the AK's handguard:
      "grade": 5,
      "gun": "tacz:ak47",
      "layout": "ak47_full_12",
+     "paper": {
+       "near": "16a93a281c0461a3eba5f4daa2ff5d2469b92dd623984c26bd630e38cc0f6e30",
+       "far": "c95b8965fc295028eeddf73b1d5930f380a665a0bd9c96b0ae8c869920ac7c24"
+     },
      "tiles": [
        {"marks": "lava.png", "texture": "minecraft:block/lava_still"}
      ]
@@ -729,15 +758,15 @@ A finish can add plain boxes of its own to the gun, covered with a texture: liqu
 
 This fills a P90's magazine with glowing experience liquid. The magazine is marked as glass first, so the liquid can be seen:
 
-1. Mark the magazine light grey (`#c0c0c0`) on `glass.png`, as in [Step 6](#step-6-glass-and-hidden-parts). On `gun.png`, paint the magazine the liquid's green. Wherever the glass is drawn solid, the shape cannot be seen, and the magazine shows as a solid green bar: on the far model, under a shader pack that draws glass opaque, and for a player who turned see-through glass off. On `wear.png`, leave the glass black. Glass cannot wear through the way paint does.
-2. In Blockbench, switch to **Edit** mode and click, in the Outliner, the folder of the part the shape goes with. For the P90's magazine that is `Mag`. Click **Add Group** at the top of the Outliner and name the new group `shape_xp`: `shape_`, then lower-case letters, digits and `_`. If the group does not land inside `Mag`, drag it there. The shape moves with that part, so during a reload the liquid leaves the gun with the magazine.
+1. Mark the magazine light grey (`#c0c0c0`) on `glass.png`, as in [Step 6](#step-6-glass-and-hidden-parts). On `gun.png`, paint the magazine the liquid's green. Wherever the glass is drawn solid, the shape cannot be seen, and the magazine shows as a solid green bar: on the far model, under a shader pack that draws glass opaque, and for a player who turned see-through glass off. On `wear.png`, leave the glass black: where paint comes off glass, the gun's own solid surface shows.
+2. In Blockbench, switch to **Edit** mode and click, in the Outliner, the folder of the part the shape goes with. For the P90's magazine that is `Mag`, which is inside `p90_mag_standard`. Click **Add Group** at the top of the Outliner and name the new group `shape_xp`: `shape_`, then lower-case letters, digits and `_`. If the group does not land inside `Mag`, drag it there. The shape moves with that part, so during a reload the liquid leaves the gun with the magazine.
 3. With `shape_xp` selected, click **Add Cube**. The cube goes into the group.
 4. Give the cube its place and size. The P90's magazine has many cubes, but its body is two long ones that cross: a wider one (Size about `2, 0.75, 10.56`) and a taller one (about `1.75, 1, 10.56`). Click the wider one in `Mag` and read its **Position** and **Size** in the **Transform** panel (see [An item inside the gun](#an-item-inside-the-gun)). Click your cube and type those numbers in, rounded to two decimals. Then set **Inflate**, the fourth box of **Size**, to `-0.05`: the cube gets that much smaller on each side, and a thin wall of glass is left around the liquid. Add a second cube to `shape_xp` for the taller one in the same way.
    - The thin strips along the edges and the small cubes at the ends do not need a cube of their own: the liquid fills the body, and they are glass around it.
    - Where you do make a cube for one that is turned (it has a **Rotation**), copy its **Pivot Point** and **Rotation** as well, or yours will lie elsewhere.
    - Type the numbers in yourself. Do not copy the gun's cubes into the group: the copies would bring the gun's own mapping on `gun.png` with them.
 5. Ctrl+S. In the chat a yellow line says `shapes.geo.json: the model has the group shape_xp, and "shapes" in finish.json does not list it, so it is not drawn`. The mod has found the group.
-6. Add `shapes` to `finish.json` in the finish folder and save it:
+6. Add `shapes` to `finish.json` in the finish folder, after a comma behind the last entry, and save it:
 
    ```json
    {
@@ -746,6 +775,10 @@ This fills a P90's magazine with glowing experience liquid. The magazine is mark
      "grade": 5,
      "gun": "tacz:p90",
      "layout": "p90_full",
+     "paper": {
+       "near": "64151e96e30f497835d92d4ad21761d6b12edd7abb5e0f473bdf69fe367fd973",
+       "far": "d19b029ac6a30fa63a8e9d21857b3fe9572cf576fe68fdccd1cba545c9b70cc2"
+     },
      "shapes": {
        "shape_xp": {"texture": "minecraft:block/lava_still",
                     "colours": ["#1f4a0c", "#3f8a19", "#7acb2e", "#c2f266", "#f2ffc0"],
@@ -784,7 +817,7 @@ The fields of each shape:
 
 ### What other players see
 
-TaCZ has two models for each gun, a full one and a simple one. TaCZ calls the simple one the LOD model, and this guide calls it the **far model**. With TaCZ's default settings the full model is only used in your own first-person view. Everywhere else it is the far model: guns in other players' hands, third person, item frames, guns lying on the ground, however close.
+TaCZ has two models for each gun, a full one and a simple one. TaCZ calls the simple one the LOD model, and this guide calls it the **far model**. With TaCZ's default settings the full model is only used in your own first-person view. Almost everywhere else it is the far model, however close: guns in other players' hands, third person, item frames, TaCZ's gun pegboards and display cases, guns lying on the ground. The exceptions are the reveal and the screen where you pick from a case, which draw the full model on TaCZ 1.2.0.
 
 The picture shows one gun twice. On the left is the far model, which is what other players see. On the right is the full model.
 
@@ -802,7 +835,7 @@ The picture shows one gun twice. On the left is the far model, which is what oth
 | Textures laid on parts (`tiles`) | Shown, moving | The first frame, carried over. None on a far model you painted yourself |
 | Shapes (`shapes`) | Shown | Not there |
 
-- A player who raises `GunLodRenderDistance` in `config/tacz-client.toml` (0 by default) sees the full model within that many blocks, with everything in the table except the inspection animation. What moves (`anim` effects, moving `tiles`) is not moved on for guns in other players' and mobs' hands: it moves on your own guns, in the reveal, in item frames and on the ground. A gun in someone else's hand with the same finish as one moving there moves along with it.
+- A player who raises `GunLodRenderDistance` in `config/tacz-client.toml` (0 by default) sees the full model within that many blocks, with everything in the table except the inspection animation. On guns in other players' and mobs' hands, though, what moves (`anim` effects, moving `tiles`) stands still: it moves on your own guns, in the reveal, in item frames and on the ground. A gun in someone else's hand with the same finish as one moving there moves along with it.
 - With a shader pack on, items inside are still drawn, and glass is drawn as without one. Under a pack that draws glass opaque, or for a player who turned see-through glass off, an item behind glass is out of sight.
 - In the reveal and in the screen where you pick from a case, TaCZ 1.2.0 draws the full model and TaCZ 1.1.6 to 1.1.8 draw the far model.
 - The far model is a separate, simpler model. It often has parts the full model lacks (the stock on the left in the picture). It only ever has the standard magazine, and it has no cartridges. What you paint on an extended magazine does not reach it: its magazine follows the standard one.
@@ -811,7 +844,7 @@ The picture shows one gun twice. On the left is the far model, which is what oth
 
 1. In Blockbench, open `models/far.geo.json` from the work folder (the same folder as `gun.geo.json`). It opens in a tab of its own, with `far.png` as its texture.
 2. Paint it as you painted the gun. Ctrl+S. The far model is usually a single part, `lod`, so the Outliner cannot pick out a piece of it for the Paint Bucket. Set **Fill Mode** to **Element** and the bucket fills the one cube you click. `far.png` starts as the far model's own texture, and what the mod would carry over does not show on it. To find the cubes that stand for a part, turn the model and compare it with the gun in the other tab. The far model is cruder and need not match the gun cube for cube. It can have a whole part where the gun has only a piece of it under that name. Paint the cubes that stand where your painted part is, by eye.
-3. In the game, put the gun in an item frame or switch to third person to look at it.
+3. In the game, put the gun in an item frame or switch to third person to look at it. While the painting is open, every gun of this kind shows it in your own game, the one in the frame too.
 
 - Once the far model has any paint of its own, it shows only that. Nothing is carried over from the gun any more, and what you left unpainted has the gun's original look. So **paint all of it or none of it**: whatever you painted on the gun has to be painted here too.
 - `far.png` can be enlarged in the same way as the gun's texture. It can be 2 or 4 times its own original size, whatever the gun's texture is. See [Finer detail](#finer-detail). How large one of its pixels is on the gun differs from gun to gun, so judge the result in an item frame.
@@ -837,7 +870,7 @@ One pixel of the texture is fairly large on the gun. For finer detail, enlarge t
 - `wear.png`, `under.png` and `glass.png` do not have to follow. Each can be 1, 2 or 4 times the original size on its own. `lit.png` has to match the painting. All of these pictures cover the same texture, so one pixel of a `wear.png` left at the original size covers a block of 2 by 2 pixels on a painting enlarged to twice the size. For marks as fine as the painting, enlarge `wear.png` the same way.
 - The marks pictures of `tiles` ([Step 9](#step-9-textures-laid-on-parts)) can stay as they are, as long as each is still the same size as the painting, or half or a quarter of it. A frame picture without `scale` goes pixel for pixel with the painting, so after enlarging it is smaller on the gun. Write a `scale` to keep its size.
 - After enlarging, the pixel counts above the hotbar are counted at the new size.
-- A picture can be 1 MB at most once compressed, or it cannot be sent to players. The game tells you when it is over. Large areas of noise or fine gradients on a big texture are what push it over. Use flatter colours or go down a size.
+- The gun's painting can be 1 MB at most once compressed, with its marks, its second layer and the marks of `tiles` counted in. The far model's painting has 1 MB of its own. What is larger cannot be sent to players, and the game tells you so. Large areas of noise or fine gradients on a big texture are what push it over. Use flatter colours or go down a size.
 
 ### The picture a finish is shown by
 
@@ -851,8 +884,8 @@ On the reel of the reveal and in the ten cells of a case, each finish is shown b
 
 ### Putting it on a server
 
-- In single player the finish folder is already in the right place. After `/reload`, or the next time the world is opened, the finish comes out of spray cans like any other.
-- For a server, copy the **finish folder** `config/taczspray/finishes/my_ak/` (not the work folder) into the server's `config/taczspray/finishes/` and run `/reload`. Players need no files. The server sends the pictures to their clients, `lit.png`, the icon and the pictures `tiles` and `shapes` name included, and the shapes from `shapes.geo.json`. The server's `config/taczspray/` appears once the mod is installed there and the server has been started.
+- In single player the finish folder is already in the right place. After `/reload`, or the next time the world is opened, the finish comes out of spray cans like any other. If `[plain_can] series` in `settings.toml` names a series, plain cans give only what that series lists, so add `custom_my_ak` to it.
+- For a server, copy the **finish folder** `config/taczspray/finishes/my_ak/` (not the work folder) into the server's `config/taczspray/finishes/` and run `/reload`. Players need the mod and none of these files. The server sends the pictures to their clients, `lit.png`, the icon and the pictures `tiles` and `shapes` name included, and the shapes from `shapes.geo.json`. The server's `config/taczspray/` appears once the mod is installed there and the server has been started.
 - A finish with `"plain_cans": false` reaches players through `/taczspray give <players> look custom_my_ak` or through a series. Both are in the [configuration guide](server-owners.md).
 - The pictures are sent in batches. On a server with many large painted finishes, the last ones show up a few seconds after a player joins.
 - When a finish uses another mod's item and the server does not have that item, the server only notes it in its log and loads the finish anyway. Players whose client has the item see it, and the others see the finish without it.
@@ -861,9 +894,9 @@ Limits:
 
 - 64 custom finishes at most, pattern and painted finishes counted together.
 - A picture file over 4 MB is not read. Once compressed, the gun's picture and the far model's picture can each be 1 MB at most, and the pictures of all painted finishes and all icons together 8 MB. The marks of `tiles` are part of the gun's picture, and the frame pictures of `tiles` and `shapes` count toward the 8 MB.
-- A painted finish belongs to one gun, laid out as it was where you painted it: which pixel of the texture lands where on the model. TaCZ releases sometimes rearrange a gun's texture, and so can a resource pack or gun pack that changes the gun's model. A server leaves the finish out on a TaCZ release where the gun is laid out differently, and the log says so. A player's game does not draw it on a gun laid out differently from the one it was painted on, and its log says so; that player sees the gun's own texture. Paint on the TaCZ release the server runs.
+- A painted finish belongs to one gun, laid out as it was where you painted it: which pixel of the texture lands where on the model. TaCZ releases sometimes rearrange a gun's texture, and so can a resource pack or gun pack that changes the gun's model. A server leaves the finish out on a TaCZ release where the gun is laid out differently, and the log says so. A player's game does not draw it on a gun laid out differently from the one it was painted on, and its log says so; that player sees the gun's own texture. Paint on the TaCZ release the server runs. Guns are laid out the same in 1.2.0-hotfix and 1.2.0-hotfix2.
 - A finish painted on a gun whose model a pack of yours has changed is painted for that model: the workbench says so in yellow when you start. It shows only for players whose gun is laid out the same way, such as players with the same pack. Players without the pack see the gun's own texture, not your painting in the wrong places. If only the far model is changed, they see the painting up close and the far model takes its colours from it.
-- A finish painted with such a pack in version 1.3 or earlier of this mod does not say which model it was painted on, and is drawn only where the gun is laid out as TaCZ's own gun pack lays it out: not for players with the pack. Start it again with `/taczpaint new` on this version to have it shown there.
+- A finish painted with such a pack in version 1.3 or earlier of this mod does not say which model it was painted on, and is drawn only where the gun is laid out as TaCZ's own gun pack lays it out: not for players with the pack. Start it again with `/taczpaint new`, under another name, on this version to have it shown there.
 
 ## Part 3: when something does not work
 
@@ -879,7 +912,7 @@ When all is well the log has a line like `3 custom finishes loaded: [custom_my_a
 | What the log or the chat says | What it means | What to do |
 |---|---|---|
 | `there is no finish.json in the folder` | The folder has no `finish.json` | Add one |
-| `finish.json is not valid JSON: a comma, quote or bracket is missing, extra or typed full-width. Unterminated object at line 4 column 4 path $.name` | A comma is missing. `line` is the line number, usually the line **after** the mistake. The name after `path` is the entry just before it (here the comma after `name` is missing) | Check it against the [three rules](#three-rules-for-finishjson) |
+| `finish.json is not valid JSON: a comma, quote or bracket is missing, extra or typed full-width. Unterminated object at line 4 column 4 path $.name` | A comma is missing, or a comma, quote or bracket was typed full-width, as a Chinese or Japanese keyboard does. `line` is the line number, usually the line **after** the mistake. The name after `path` is the entry just before it (here the comma after `name` is missing) | Check it against the [three rules](#three-rules-for-finishjson) |
 | The same, ending `Expected name at line 4 column 2 path $.grade` | There is a comma after the last entry (here on the `grade` line) | Take the comma out |
 | `a value in finish.json is the wrong kind, such as text where a number goes or one value where a list in [ ] goes` | A number is in quotes, or a field that takes a list has a single value, or the other way round. The words in brackets at the end are the parser's and often quote the value | Find that value and compare its field with [the table of fields](#every-field-of-a-painted-finishs-finishjson) |
 | `finish.json is not saved as UTF-8` | The file was saved in another encoding | Save it again as UTF-8 |
@@ -926,11 +959,11 @@ When all is well the log has a line like `3 custom finishes loaded: [custom_my_a
 | `... is drawn with the gun's own texture: the gun packs here lay out the texture of ... otherwise than the gun it was painted on ...` (in a player's log) | In this player's game a resource pack or gun pack changes the gun's model, or TaCZ's own gun pack in `tacz/` was left from another TaCZ release | If no pack changes the gun: close the game, delete `tacz/tacz_default_gun` and start the game again, and TaCZ unpacks it afresh. It does so only while `DefaultPackDebug` in TaCZ's `tacz-pre.toml` is off, as it is unless you turned it on. That file is in `tacz/` on Forge and in `config/` on NeoForge |
 | `... it was painted on a model a resource pack or gun pack changed ...` (in a player's log) | The finish was painted with a pack that changes the gun's model, and this player does not have that pack, or the pack has changed the model since | Install the pack. If the pack changed the model since, paint the finish again |
 | `Custom finish ...: TaCZ ... lays out the far model's texture of ... otherwise than the TaCZ release it was painted for ...` (in a player's log) | The finish was painted on another TaCZ release, whose far model of this gun is laid out otherwise: `far.png` is not drawn, and the painting is carried over to the far model | Paint the far model again on this release, or take `far.png` out |
-| `Custom finish ...: the gun packs here lay out the far model's texture of ... otherwise ...` (in a player's log) | As two rows up, for the far model only: `far.png` is not drawn, and the painting is carried over to the far model | As two rows up |
+| `Custom finish ...: the gun packs here lay out the far model's texture of ... otherwise ...` (in a player's log) | The same causes as for `... is drawn with the gun's own texture ...` and `... it was painted on a model ...` above, for the far model only: `far.png` is not drawn, and the painting is carried over to the far model | As in those two rows |
 | `... the picture is ...x... and the texture here is ...x..., which it was not painted for ...` (in a player's log) | `paper` in `finish.json` was changed by hand, and no longer belongs to the picture | Put back the `paper` the mod wrote, or take it out |
-| While painting: `"..." was painted on ... laid out otherwise than here` | The painting was started with a pack that changes the gun's model and that pack is off now; or it was started without and such a pack is on now; or the pack has changed the model since; or TaCZ's own gun pack in `tacz/` is another release's | Turn on the pack it was painted with, or turn off the one it was painted without. If the pack changed the model since, start the painting again. Otherwise have TaCZ unpack its gun pack afresh as above. A painting started with such a pack in version 1.3 or earlier cannot be opened with the pack on: start it again |
+| While painting: `"..." was painted on ... laid out otherwise than here` | The painting was started with a pack that changes the gun's model and that pack is off now; or it was started without and such a pack is on now; or the pack has changed the model since; or TaCZ's own gun pack in `tacz/` is another release's | Turn on the pack it was painted with, or turn off the one it was painted without. If the pack changed the model since, start the painting again under another name. Otherwise have TaCZ unpack its gun pack afresh as above. A painting started with such a pack in version 1.3 or earlier cannot be opened with the pack on: start it again |
 | While painting (yellow): `The gun packs here lay out the texture of ..., or of its far model, differently from TaCZ's own gun pack` | A pack of yours changes this gun's model. You can paint, but the finish is for that model | Nothing, if that is what you want. Otherwise as above |
-| While painting (yellow): `The gun packs here lay out the texture of the far model of ...` | The painting is opened again where the far model is laid out otherwise than it was painted on. It is left out of the work folder, and `far.png` in the finish folder is kept | As two rows up |
+| While painting (yellow): `The gun packs here lay out the texture of the far model of ...` | The painting is opened again where the far model is laid out otherwise than it was painted on. It is left out of the work folder, and `far.png` in the finish folder is kept | As for `"..." was painted on ... laid out otherwise than here` above |
 | While painting (yellow): `This version of TaCZ lays out the texture of the far model of ...` | The painting is opened on another TaCZ release, whose far model of this gun is laid out otherwise. It is left out of the work folder, and `far.png` in the finish folder is kept | To paint the far model for this release, start a new painting on it |
 | While painting: `finish.json has a mistake, so the painting is shown without it: ...` | `finish.json` has a mistake, given after the colon | Fix it and save. The message goes away |
 
@@ -942,7 +975,29 @@ A few things that are not errors:
 - Lava or frames laid on a part do not move in an item frame or in someone else's hand. See [Good to know](#good-to-know).
 - A field does nothing. The mod skips fields it does not know and names each one. In the chat it is a yellow line, which comes once, together with the grey line or with the red line of a file that was refused. Press T to scroll back. In the log, search for the folder's name followed by `: finish.json:`. A field whose name starts with `_` is skipped without a word.
 
+### You see the finish and another player does not
+
+Go through these in order:
+
+1. Close the painting with `/taczpaint stop`. An open painting is drawn in the painter's own game only.
+2. The finish folder has to be in the server's `config/taczspray/finishes/`, and `/reload` has to have been run there. With a single-player world opened to LAN, the server is the computer of the player who opened it.
+3. Search the server's log for the folder's name. `left out` means the server refused the finish, and the reason follows.
+4. The gun has to have been sprayed with a can from the server, after step 2.
+5. Both players need the same TaCZ release and the same gun packs. Where a gun is laid out differently, its finish is not drawn, and that player's log says so.
+6. In the other player's own [`client.toml`](server-owners.md#player-settings-clienttoml), `painted_held_guns` and `painted_display_guns` limit how many guns show their finishes, and `generate_regions = false` can keep finishes from showing.
+7. Glass, items in the gun, shapes and `anim` effects are not shown to others with TaCZ's default settings. See [What other players see](#what-other-players-see).
+
 ## Part 4: reference
+
+### The `/taczpaint` commands
+
+| Command | What it does |
+|---|---|
+| `/taczpaint new <name>` | Starts a painting for the gun in your hand |
+| `/taczpaint open <name>` | Goes on with a painting |
+| `/taczpaint wear <0 to 1>` | Shows the open painting at that much wear |
+| `/taczpaint peel` | Hides all the paint that can come off, to show the second layer |
+| `/taczpaint stop` | Closes the painting |
 
 ### Every field of a painted finish's `finish.json`
 
@@ -969,7 +1024,7 @@ The fields of each item in `inside`:
 | `spin` | `0` (no turning) | 0.5 to 3600, or negative |
 | `bob` | none | `[distance, seconds]`: distance 4 at most, seconds 0.5 to 3600 |
 | `sway` | none | `[degrees, seconds]`: degrees 45 at most, seconds 0.5 to 3600, or negative |
-| `bone` | `"root"` (the whole gun) | The name of a folder in the Outliner |
+| `bone` | moves with the whole gun | The name of a folder in the Outliner |
 | `seated` | none | `{"bone": ..., "twist": ...}` with `twist` from -180 to 180. See [An item in place of a cartridge](#an-item-in-place-of-a-cartridge) |
 
 The fields of each item in `tiles`:
