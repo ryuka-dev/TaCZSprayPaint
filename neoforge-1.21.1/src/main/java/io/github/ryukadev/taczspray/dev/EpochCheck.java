@@ -34,7 +34,11 @@ public final class EpochCheck {
     /** The next swap of the game's packs throws, as a pack that would not open does (the check's last step). */
     private static volatile boolean failSwap;
     private static final int PACK_FORMAT = 34;
+    /** How many ticks more /reload may take before the guns arrive. */
+    private static final int LATE = 800;
+
     private int ticks;
+    private int late;
     private int step;
     private int wait;
     private CompletableFuture<?> pending;
@@ -110,6 +114,9 @@ public final class EpochCheck {
         }
         if (ClientRegions.EPOCH.reloading() || mc.getOverlay() != null) {
             return;
+        }
+        if ("/reload".equals(what) && ClientRegions.index() == index && ++late < LATE) {
+            return;   // with many mods the server takes longer over it than any fixed wait
         }
         if (what != null) {
             report(mc);

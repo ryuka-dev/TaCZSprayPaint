@@ -41,12 +41,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
@@ -215,6 +217,7 @@ public final class ComposeLife {
     private int keptAs;
     private long live;
     private int numbers;
+    private BitSet had = new BitSet();
     private int notAsUploaded;
     /** Textures seen anew whose specular map the shader mod has. */
     private int maps;
@@ -305,7 +308,8 @@ public final class ComposeLife {
                 // half made (the frame's part), then the same again
                 if (cycles == 0 && !asking && quiet >= 5) {
                     live = NativeImages.live();
-                    numbers = numbers();
+                    had = inUse();
+                    numbers = had.cardinality();
                     log("nothing asked for: {} images open, {} textures of the game's", live, numbers);
                     asking = true;
                 } else if (cycles >= CYCLES) {
@@ -324,7 +328,7 @@ public final class ComposeLife {
             }
             case EMPTY -> {
                 if (quiet >= 5) {
-                    int now = numbers();
+                    int now = inUse().cardinality();
                     log("{} textures dropped half made: {} images open (expect {}), {} textures of the game's (expect "
                             + "at most {})", cycles, NativeImages.live(), live, now, numbers + SPARE_CYCLED);
                     if (NativeImages.live() != live || now > numbers + SPARE_CYCLED) {
@@ -382,7 +386,7 @@ public final class ComposeLife {
             }
             case LAST_EMPTY -> {
                 if (quiet >= 5) {
-                    int now = numbers();
+                    int now = inUse().cardinality();
                     log("nothing asked for again: {} images open (expect {}), {} textures of the game's (expect at most "
                             + "{})", NativeImages.live(), live, now, numbers + SPARE_NUMBERS);
                     if (NativeImages.live() != live) {
@@ -391,6 +395,7 @@ public final class ComposeLife {
                     // under a shader pack its own come and go
                     if (!Shaders.inUse() && now > numbers + SPARE_NUMBERS) {
                         bad("textures of the game's lost");
+                        log("those not there before, by size: {}", sizes());
                     }
                     asking = true;
                     tries = 0;
@@ -892,15 +897,28 @@ public final class ComposeLife {
         log("kept: {}", textures.textures());
     }
 
-    /** How many texture numbers the graphics card has in use. */
-    private static int numbers() {
-        int n = 0;
+    /** The texture numbers the graphics card has in use. */
+    private static BitSet inUse() {
+        BitSet use = new BitSet();
         for (int id = 1; id < 1 << 16; id++) {
-            if (GL11.glIsTexture(id)) {
-                n++;
-            }
+            use.set(id, GL11.glIsTexture(id));
         }
-        return n;
+        return use;
+    }
+
+    /** How large the textures are that the game has now and had not at the start: whose they are can be told by it. */
+    private Map<String, Integer> sizes() {
+        Map<String, Integer> sizes = new TreeMap<>();
+        BitSet now = inUse();
+        now.andNot(had);
+        int bound = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        now.stream().forEach(id -> {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, id);
+            sizes.merge(GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH) + "x"
+                    + GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT), 1, Integer::sum);
+        });
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, bound);
+        return sizes;
     }
 
     /** Closes the game once textures are under way, or whatever is under way; what is open at the very end is written down by the JVM's last act. */

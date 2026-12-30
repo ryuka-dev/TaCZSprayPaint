@@ -303,8 +303,13 @@ abstract class ScreenScript extends Script {
             throw new IllegalStateException("the keys " + way + " lead to " + now + ", not to " + node);
         }
         // the game's own focus too, which the narrator and a controller go by: on what cannot be pressed as well
-        String game = on(() -> shown().getFocused() instanceof AbstractWidget w ? w.isActive() && w.isFocused() ? null
-                : "not active or not focused" : "on " + shown().getFocused());
+        String game = on(() -> {
+            if (!(shown().getFocused() instanceof AbstractWidget w)) {
+                return "on " + shown().getFocused();
+            }
+            return !w.isFocused() ? "not told so" : w.isActive() ? null : "out of view: at " + w.getY() + ", "
+                    + shown().state().scroll() + " down of " + shown().scene().scroll();
+        });
         if (game != null) {
             throw new IllegalStateException("the focus is on " + node + ", the game's is " + game);
         }
