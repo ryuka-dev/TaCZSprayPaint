@@ -87,7 +87,14 @@ public final class SelfTest {
         MinecraftForge.EVENT_BUS.addListener(new SelfTest()::tick);
     }
 
+    /**
+     * Loads every class a mixin is for, of every mod there is. {@code -Dtaczspray.selftest.audit=false} leaves that out
+     * in a modpack, where another mod's class may not be loaded this early.
+     */
     public static void audit() {
+        if (!Boolean.parseBoolean(System.getProperty(PROPERTY + ".audit", "true"))) {
+            return;
+        }
         try {
             MixinEnvironment.getCurrentEnvironment().audit();
             TaczSpray.LOG.info("[selftest] mixin audit passed");
