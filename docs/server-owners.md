@@ -436,6 +436,17 @@ TaCZ draws unpainted guns on pegboards and in display cases in a way that costs 
 
 `painted_held_guns` does the same for guns on others. A player whose game stutters in a crowd of players with painted guns lowers it, to half of the default at first. The default comes from measurements on a mid-range laptop with TaCZ 1.2.0's default settings: that many painted guns make a frame up to about 3 ms longer than unpainted ones, and the slowest frames (1 in 100) up to about 6 ms. With TaCZ 1.2.0, a painted gun on someone, on the ground or in an item frame is shown unpainted until its finish is ready, and the first time TaCZ draws a gun of that kind this way it may be missing for a few frames, as TaCZ's own unpainted guns are.
 
+How this version compares with 1.3.1 was tested with up to 32 players around, all switching painted guns the whole time, in runs of four and a half minutes. The table has the frames that took longer than 50 ms, which is about where a hitch can be felt, and the longest frame of all runs:
+
+| TaCZ and settings | 1.3.1, frames in each run | This version | Longest frame, 1.3.1 | This version |
+|---|---|---|---|---|
+| 1.2.0, default settings | 21, 25, 25 | 0, 0, 0 | 93.7 ms | 26.6 ms |
+| 1.1.8, default settings | 59, 21, 54 | 0, 0, 0 | 96.5 ms | 31.3 ms |
+| 1.2.0, `GunLodRenderDistance` 64 | 442, 422, 451 | 0, 0, 0 | 152.3 ms | 40.5 ms |
+| 1.2.0, Complementary Reimagined | 157, 141, 155 | 0, 0, 1 | 126.4 ms | 54.0 ms |
+
+The computer was a laptop with a Ryzen 7 5800H, an RTX 3050 Laptop and 16 GB of memory, the game had 2 GB, and the window was 1600x900. Guns nobody has painted took as long to draw as without the mod.
+
 Which parts of a gun a finish covers is worked out from the gun pack's files, once for each gun. It takes from a fraction of a second to some seconds of one processor core, away from the part of the game that draws, and the result is kept in `taczspray-cache` in the game folder. A gun that has not been worked out shows without its finish until it is. With `prewarm`, most guns are ready before they are seen. It runs at low priority, on one thread unless `title_threads` says otherwise, and stops when the screen is closed or a world is opened. A computer with one or two processors has none to spare in a world, so there it is done on the title screen only. A player whose computer should do no such work on the title screen sets `in_game` or `off`. The folder can be deleted at any time; the guns are then worked out again.
 
 ## Guns of other gun packs (experimental)
