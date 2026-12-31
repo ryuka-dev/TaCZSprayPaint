@@ -18,6 +18,9 @@ Update the server and every client together: versions before 1.4 and version 1.4
   a single one in all three runs together. The longest frame went from 93.7 to 26.6 ms, and with the shader pack from
   126.4 to 54.0 ms. Tested on Forge 1.20.1 and TaCZ 1.2.0 with its default settings, a Ryzen 7 5800H and an RTX 3050
   Laptop, at 1600x900, three runs for each version.
+- The same computer also ran the game by itself for four hours, in and out of a world 22 times and with 8,357 changes
+  of the gun in hand. It did not crash. The Java heap, read on the title screen, was 598 MB after 11 minutes, 624 MB
+  after two hours and 625 MB after four.
 - Long frames remain where a shader pack uses the guns' specular maps and TaCZ's `GunLodRenderDistance` is raised: 100
   to 145 per run, against 787 to 821 in 1.3.1.
 - On other players, mobs and armor stands, the 38 nearest painted guns show their finishes and the rest are drawn

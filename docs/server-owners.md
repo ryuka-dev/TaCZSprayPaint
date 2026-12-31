@@ -447,6 +447,17 @@ How this version compares with 1.3.1 was tested in runs of four and a half minut
 
 The computer was a laptop with a Ryzen 7 5800H, an RTX 3050 Laptop and 16 GB of memory, the game had 2 GB, and the window was 1600x900. Guns nobody has painted took as long to draw as without the mod.
 
+A long session was tested on the same computer, with TaCZ 1.2.0 on Forge. The game ran by itself for four hours: in and out of a world 22 times, 8,357 changes of the gun in hand and 660 uses of a spray can or a case, with 16 armor stands holding painted guns in view. It did not crash, and the log had no unexpected errors. Memory in use was read on the title screen after each world was left:
+
+| | After 11 minutes | After 2 hours | After 4 hours |
+|---|---|---|---|
+| Java heap | 598 MB | 624 MB | 625 MB |
+| Textures on the graphics card | 110 MB | 162 MB | 161 MB |
+
+The game's commit size, a column on the Details page of the Windows task manager, goes up by about 480 MB each time a world is entered. It does the same without this mod.
+
+With Accelerated Rendering 1.0.13 installed, painted guns take about 200 MB more of the graphics card's memory. In an hour of the same test this went up for the first 40 minutes and then stayed level.
+
 Which parts of a gun a finish covers is worked out from the gun pack's files, once for each gun. It takes from a fraction of a second to some seconds of one processor core, away from the part of the game that draws, and the result is kept in `taczspray-cache` in the game folder. A gun that has not been worked out shows without its finish until it is. With `prewarm`, most guns are ready before they are seen. It runs at low priority, on one thread unless `title_threads` says otherwise, and stops when the screen is closed or a world is opened. A computer with one or two processors has none to spare in a world, so there it is done on the title screen only. A player whose computer should do no such work on the title screen sets `in_game` or `off`. The folder can be deleted at any time; the guns are then worked out again.
 
 ## Guns of other gun packs (experimental)
