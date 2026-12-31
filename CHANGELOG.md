@@ -11,14 +11,14 @@ Server and clients must both be updated: older versions of the mod cannot join.
 - A ring around the crosshair shows how much longer to hold right-click while a spray can, a case or paint remover is
   used. When it is let go of too early, the line "Hold to use" appears under it.
 - Painted guns make the game stutter far less. Finishes are now made in the background, and are being made ready as
-  soon as a gun is picked up, taken in hand or in the inventory on joining. In testing, with up to 32 players around
-  switching painted guns all the time, 1.3.1 had 21 to 25 frames that took longer than 50 ms (about where a hitch can
-  be felt) in four and a half minutes with TaCZ's default settings, and 141 to 157 with a shader pack. This version had
-  none with the default settings, and one in three runs with a shader pack. The longest frame went from 93.7 to 26.6 ms,
-  and from 126.4 to 54.0 ms with a shader pack. Tested on TaCZ 1.2.0 with a Ryzen 7 5800H and an RTX 3050 Laptop at
-  1600x900, three runs for each version. A gun may show unpainted for its first few frames. Long frames remain where a
-  shader pack uses the guns' specular maps and TaCZ's `GunLodRenderDistance` is raised: 26 to 33 with 32 players
-  switching for 25 seconds, against 171 to 184 in 1.3.1.
+  soon as a gun is picked up, taken in hand or in the inventory on joining. In a test of four and a half minutes, with
+  up to 32 players around switching guns, painted ones about half of the time, 1.3.1 had 21 to 25 frames that took
+  longer than 50 ms (about where a hitch can be felt) with TaCZ's default settings, and 141 to 157 with a shader pack.
+  This version had none with the default settings, and one in three runs with a shader pack. The longest frame went
+  from 93.7 to 26.6 ms, and from 126.4 to 54.0 ms with a shader pack. Tested on TaCZ 1.2.0 with a Ryzen 7 5800H and an
+  RTX 3050 Laptop at 1600x900, three runs for each version. A gun may show unpainted for its first few frames. Long
+  frames remain where a shader pack uses the guns' specular maps and TaCZ's `GunLodRenderDistance` is raised: 26 to 33
+  with 32 players switching for 25 seconds, against 171 to 184 in 1.3.1.
 - On other players, mobs and armor stands, the 38 nearest painted guns show their finishes and the rest are drawn
   unpainted. A player's own guns always show theirs. `painted_held_guns` in `config/taczspray/client.toml` sets how
   many. A moving finish does not move in other players' hands.
