@@ -436,7 +436,7 @@ TaCZ draws unpainted guns on pegboards and in display cases in a way that costs 
 
 `painted_held_guns` does the same for guns on others. A player whose game stutters in a crowd of players with painted guns lowers it, to half of the default at first. The default comes from measurements on a mid-range laptop with TaCZ 1.2.0's default settings: that many painted guns make a frame up to about 3 ms longer than unpainted ones, and the slowest frames (1 in 100) up to about 6 ms. With TaCZ 1.2.0, a painted gun on someone, on the ground or in an item frame is shown unpainted until its finish is ready, and the first time TaCZ draws a gun of that kind this way it may be missing for a few frames, as TaCZ's own unpainted guns are.
 
-How this version compares with 1.3.1 was tested in runs of four and a half minutes, with 8, 16 and then 32 players around switching guns, painted ones for about half of the time and unpainted ones for the rest. The table has the frames that took longer than 50 ms, which is about where a hitch can be felt, and the longest frame of all runs:
+How this version compares with 1.3.1 was tested in runs of four and a half minutes, with 8, 16 and then 32 simulated players around switching guns, painted ones for about half of the time and unpainted ones for the rest. The table has the frames that took longer than 50 ms, which is about where a hitch can be felt, and the longest frame of all runs:
 
 | TaCZ and settings | 1.3.1, frames in each run | This version | Longest frame, 1.3.1 | This version |
 |---|---|---|---|---|
