@@ -65,8 +65,6 @@ public final class Texts {
     public static final String NOTE_MISS_UNLOCKED = S + "note.miss_unlocked";
     /** look */
     public static final String NOTE_BOUGHT = S + "note.bought";
-    /** look */
-    public static final String NOTE_BOUGHT_IDLE = S + "note.bought_idle";
     public static final String NOTE_PAINTED = S + "note.painted";
     public static final String NOTE_NO_GUN = S + "note.no_gun";
     public static final String NOTE_PRICE = S + "note.price_changed";
@@ -180,8 +178,8 @@ public final class Texts {
     // --- what a draw gave
     public static final String NEW = S + "result.new";
     public static final String ON_EVERY_GUN = S + "result.every_gun";
-    /** gun */
-    public static final String ON_ITS_GUN = S + "result.its_gun";
+    /** look */
+    public static final String STILL = S + "result.still";
     /** pigment's name */
     public static final String AGAIN_PITY = S + "result.pity";
     /** pigment's name */
@@ -190,6 +188,8 @@ public final class Texts {
     public static final String AGAIN_POOL = S + "result.pool";
     /** gun */
     public static final String PUT_ON = S + "put_on";
+    public static final String PUT_ON_ALL = S + "put_on_all";
+    public static final String TAKE_BACK = S + "take_back";
     public static final String GO_ON = S + "go_on";
     public static final String DONE = S + "done";
     public static final String TEN = S + "ten.title";

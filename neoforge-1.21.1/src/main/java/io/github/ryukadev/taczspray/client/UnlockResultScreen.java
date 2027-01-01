@@ -89,11 +89,8 @@ public final class UnlockResultScreen extends SceneScreen implements Endings.Scr
         this.pulls = List.copyOf(pulls);
         this.back = back;
         lastGun = back instanceof FinishesScreen from ? from.state().last().gun() : FinishesScreen.lastGun();
-        got = pulls.stream().map(p -> new Got(p.look(), p.grade(), p.fresh(), p.pity(), switch (p.applied()) {
-            case NONE -> Got.Placed.NONE;
-            case EVERY_GUN -> Got.Placed.EVERY_GUN;
-            case ITS_GUN -> Got.Placed.ITS_GUN;
-        }, p.pigment(), can)).toList();
+        got = pulls.stream().map(p -> new Got(p.look(), p.grade(), p.fresh(), p.pity(), p.pigment(), can))
+                .toList();
         show = got.size() == 1 ? reel(pool, got.get(0)) : null;
         Facts facts = ScreenFacts.host().facts();
         for (Got g : got) {

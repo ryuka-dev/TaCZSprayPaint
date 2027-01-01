@@ -12,13 +12,18 @@ import java.util.List;
  */
 public final class ResultScenes {
     public static final String PUT_ON = "result:put_on";
+    /** Its button takes back what it did once it is pressed. */
+    public static final String PUT_ON_ALL = "result:put_on_all";
     public static final String GO_ON = "result:go_on";
     static final String PULL = "pull:";
     static final String TEXT = "result:text";
     /** The reveal's reel, above what is laid out here. */
     public static final int REEL = 72;
-    private static final int BASE = 340;
-    private static final int BUTTON = 148;
+    private static final int BASE = 400;
+    /** What lies between two buttons. */
+    private static final int BETWEEN = 6;
+    /** The least a name is cut to. */
+    private static final int NAME = 36;
     /** How wide the place of the gun under ten pulls is, and how narrow a long name may make it. */
     private static final int GUN = 180;
     private static final int LEAST_GUN = 110;
@@ -34,16 +39,19 @@ public final class ResultScenes {
     /**
      * What stands under the reel once it has stopped.
      *
-     * @param gun the gun it is shown on ({@link Facts#firstGun(String, String)}); null when there is none it goes on
+     * @param gun       the gun it is shown on ({@link Facts#firstGun(String, String)}); null when there is none it goes on
+     * @param takesBack whether the look was put on every gun here, and that can be taken back
      */
-    public static Scene reveal(Facts facts, Wrap wrap, Got got, @Nullable String gun) {
+    public static Scene reveal(Facts facts, Wrap wrap, Got got, @Nullable String gun, boolean takesBack) {
         Pen pen = new Pen(facts, wrap);
         int middle = Math.floorDiv(pen.width, 2);
         int top = reelTop(pen.height) + 90;
-        String placed = placed(pen, got);
-        int more = placed == null ? 0 : 10;
+        // its line stays free while there is nothing to say, or the buttons would move as one is pressed
+        String its = facts.boundTo(got.look());
         float wide = Math.min(pen.width - 8, BASE);
-        pen.fill(middle - wide / 2, top, middle + wide / 2, top + 80 + more, 0xB0000000);
+        OnEvery every = onEvery(pen, got, gun, (int) wide - 8);
+        String where = its != null ? pen.say(Texts.BOUND, pen.words.gun(its)) : every != null ? every.line() : null;
+        pen.fill(middle - wide / 2, top, middle + wide / 2, top + 90, 0xB0000000);
         String name = pen.look(got.look());
         if (pen.width(name) * 2 <= wide - 8) {
             pen.centred(List.of(Pen.run(name, Tone.WHITE)), middle, top + 7, 2);
@@ -65,12 +73,12 @@ public final class ResultScenes {
             line.addAll(again);
             pen.centred(join(line), middle, y, 1);
         }
-        if (placed != null) {
-            pen.centred(pen.wrap.fit(placed, (int) wide - 8), middle, y + 12, Tone.SUB);
+        if (where != null) {
+            pen.centred(pen.wrap.fit(where, (int) wide - 8), middle, y + 12, Tone.SUB);
         }
-        pen.node(TEXT, Node.Group.BOX, Node.Role.LINE, middle - wide / 2, top, wide, 45 + more)
-                .says(name, grade.text(), said, placed == null ? "" : placed).add(Act.READ);
-        buttons(pen, got, gun, middle, top + 49 + more, pen.say(Texts.GO_ON));
+        pen.node(TEXT, Node.Group.BOX, Node.Role.LINE, middle - wide / 2, top, wide, 55)
+                .says(name, grade.text(), said, where == null ? "" : where).add(Act.READ);
+        buttons(pen, got, gun, every, takesBack, middle, top + 59, wide - 8, pen.say(Texts.GO_ON));
         return pen.scene();
     }
 
@@ -79,9 +87,11 @@ public final class ResultScenes {
      *
      * @param picked which one is on the gun below
      * @param gun    the gun that one is shown on; null when there is none it goes on
+     * @param takesBack whether that one was put on every gun here, and that can be taken back
      */
-    public static Scene ten(Facts facts, Wrap wrap, List<Got> got, int picked, @Nullable String gun) {
-        return ten(facts, wrap, got, got.size(), picked, gun);
+    public static Scene ten(Facts facts, Wrap wrap, List<Got> got, int picked, @Nullable String gun,
+                            boolean takesBack) {
+        return ten(facts, wrap, got, got.size(), picked, gun, takesBack);
     }
 
     /**
@@ -89,10 +99,11 @@ public final class ResultScenes {
      * nothing says what the others are, how many of them are new or what they gave back. Nothing in it can be pressed.
      */
     public static Scene turning(Facts facts, Wrap wrap, List<Got> got, int turned) {
-        return ten(facts, wrap, got, Math.min(turned, got.size() - 1), 0, null);
+        return ten(facts, wrap, got, Math.min(turned, got.size() - 1), 0, null, false);
     }
 
-    private static Scene ten(Facts facts, Wrap wrap, List<Got> got, int turned, int picked, @Nullable String gun) {
+    private static Scene ten(Facts facts, Wrap wrap, List<Got> got, int turned, int picked, @Nullable String gun,
+                             boolean takesBack) {
         boolean all = turned == got.size();
         Pen pen = new Pen(facts, wrap);
         int middle = Math.floorDiv(pen.width, 2);
@@ -154,10 +165,17 @@ public final class ResultScenes {
         }
         pen.text(name, from, y + 6, Tone.WHITE);
         pen.text(grade, from, y + 16, Tone.gradeText(on.grade()));
-        if (gun != null) {
-            pen.right(pen.wrap.fit(pen.words.gun(gun), inside), middle + half - 5, y + 53, Tone.HINT);
+        int left = inside;
+        OnEvery every = onEvery(pen, on, gun, inside);
+        if (every != null) {
+            pen.text(every.line(), from, y + 53, Tone.SUB);
+            left -= pen.width(every.line()) + 6;
         }
-        buttons(pen, on, gun, middle, y + 74, pen.say(Texts.DONE));
+        // the button below has its name too
+        if (gun != null && left >= NAME) {
+            pen.right(pen.wrap.fit(pen.words.gun(gun), left), middle + half - 5, y + 53, Tone.HINT);
+        }
+        buttons(pen, on, gun, every, takesBack, middle, y + 74, across, pen.say(Texts.DONE));
         return pen.scene();
     }
 
@@ -180,16 +198,12 @@ public final class ResultScenes {
                     : List.of(Pen.run(pen.wrap.fit(got.pigment() > 0 ? "+" + pen.amount(got.pigment()) : nothing, wide),
                     got.pigment() > 0 ? Tone.GOLD : Tone.HINT)), x, y + high + 12);
         }
-        String placed = placed(pen, got);
         Pen.Making node = pen.node(PULL + i, Node.Group.BOX, Node.Role.CELL, x, y, wide, high)
-                .says(name, pen.gradeName(got.grade()), got.fresh() ? pen.say(Texts.NEW) : text(again), placed,
+                .says(name, pen.gradeName(got.grade()), got.fresh() ? pen.say(Texts.NEW) : text(again),
                         pen.say(Texts.TEN_AT, i + 1, of));
         pen.about(got.look()).forEach(node::tip);
         if (!got.fresh()) {
             node.tip(again);
-        }
-        if (placed != null) {
-            node.tip(placed, Tone.SUB);
         }
         node.picked(picked).over(plate).add(new Act(Act.Kind.PULL, "", i));
     }
@@ -225,41 +239,91 @@ public final class ResultScenes {
         return out;
     }
 
-    @Nullable
-    private static String placed(Pen pen, Got got) {
-        return switch (got.placed()) {
-            case NONE -> null;
-            case EVERY_GUN -> pen.say(Texts.ON_EVERY_GUN);
-            case ITS_GUN -> {
-                String gun = pen.facts.boundTo(got.look());
-                yield pen.say(Texts.ON_ITS_GUN, gun == null ? "" : pen.words.gun(gun));
-            }
-        };
+    /** Whether every gun has the look for its choice. */
+    private static boolean onAll(Facts facts, Got got) {
+        return Chosen.look(got.look()).equals(Chosen.of(facts.config().fallback()));
     }
 
-    private static void buttons(Pen pen, Got got, @Nullable String gun, int middle, float y, String goOn) {
+    /**
+     * What is said of a look that every gun has for its choice.
+     *
+     * @param line that, or what the gun shown has all the same
+     * @param why  why it has that, which is too long for the page; null when it has the look
+     */
+    private record OnEvery(String line, @Nullable String why) {
+    }
+
+    /** @param room for the line. @return null when the look is not on every gun */
+    @Nullable
+    private static OnEvery onEvery(Pen pen, Got got, @Nullable String gun, int room) {
+        if (!onAll(pen.facts, got)) {
+            return null;
+        }
+        Explained explained = new Explained(pen.facts);
+        String sprayed = gun == null ? null : pen.facts.painted().get(gun);
+        String shows = gun == null ? got.look() : sprayed != null ? sprayed : explained.of(gun).look();
+        if (got.look().equals(shows)) {
+            return new OnEvery(pen.say(Texts.ON_EVERY_GUN), null);
+        }
+        String name = shows == null ? pen.say(Texts.PLAIN) : pen.look(shows);
+        return new OnEvery(pen.say(Texts.STILL, pen.wrap.fit(name, room - pen.width(pen.say(Texts.STILL, "")))),
+                sprayed != null ? pen.say(Texts.NOTE_PAINTED)
+                        : Notes.kept(pen, explained, gun, Chosen.look(got.look())));
+    }
+
+    /** Put on one gun, put on all of them, and on. Where a button has nothing to do it stays, so that none moves. */
+    private static void buttons(Pen pen, Got got, @Nullable String gun, @Nullable OnEvery every, boolean takesBack,
+                                int middle, float y, float room, String goOn) {
+        int wide = (int) (room - 2 * BETWEEN) / 3;
+        float x = middle - (3 * wide + 2 * BETWEEN) / 2f;
+        int inside = wide - 8;
         if (gun != null) {
             String name = pen.words.gun(gun);
             String whole = pen.say(Texts.PUT_ON, name);
-            int room = BUTTON - 8;
-            String label = pen.width(whole) <= room ? whole
-                    : pen.say(Texts.PUT_ON, pen.wrap.fit(name, room - pen.width(pen.say(Texts.PUT_ON, ""))));
-            String why = placed(pen, got);
-            if (why == null && Chosen.look(got.look()).equals(Chosen.of(pen.facts.config().guns().get(gun)))) {
+            int left = inside - pen.width(pen.say(Texts.PUT_ON, ""));
+            String label = pen.width(whole) <= inside ? whole
+                    : left >= NAME ? pen.say(Texts.PUT_ON, pen.wrap.fit(name, left)) : pen.wrap.fit(name, inside);
+            String why = null;
+            if (Chosen.look(got.look()).equals(Chosen.of(pen.facts.config().guns().get(gun)))) {
                 // put on just now, or before: of ten this is all that tells it was done
                 why = pen.say(Texts.IN_USE);
-                label = pen.wrap.fit(why, room);
+                label = pen.wrap.fit(why, inside);
             }
-            pen.button(label, middle - 152, y, BUTTON, 20, why == null, PUT_ON);
-            Pen.Making node = pen.node(PUT_ON, Node.Group.BOX, Node.Role.BUTTON, middle - 152, y, BUTTON, 20).says(whole);
-            if (!label.equals(whole)) {
-                node.tip(whole, Tone.WHITE);
-            }
-            node.off(why).add(Act.of(Act.Kind.PUT_ON, got.look()));
+            button(pen, PUT_ON, label, whole, why, x, y, wide).add(Act.of(Act.Kind.PUT_ON, got.look()));
         }
-        pen.button(goOn, middle + 4, y, BUTTON, 20, true, GO_ON);
-        pen.node(GO_ON, Node.Group.BOX, Node.Role.BUTTON, middle + 4, y, BUTTON, 20).says(goOn)
-                .add(Act.of(Act.Kind.CLOSE));
+        String all = pen.say(Texts.PUT_ON_ALL);
+        // "all guns" says enough beside the other, and is short in every language
+        String label = pen.width(all) <= inside ? all : pen.wrap.fit(pen.say(Texts.layer(LookPick.Layer.DEFAULT)), inside);
+        String its = pen.facts.boundTo(got.look());
+        String why = its != null ? pen.say(Texts.BOUND, pen.words.gun(its)) : null;
+        Act act = Act.of(Act.Kind.PUT_ON_ALL, got.look());
+        if (takesBack) {
+            all = pen.say(Texts.TAKE_BACK);
+            label = pen.wrap.fit(all, inside);
+            act = Act.of(Act.Kind.TAKE_BACK, got.look());
+        } else if (every != null) {
+            why = pen.say(Texts.IN_USE);
+            label = pen.wrap.fit(why, inside);
+        }
+        Pen.Making node = button(pen, PUT_ON_ALL, label, all, why, x + wide + BETWEEN, y, wide);
+        if (every != null && every.why() != null) {
+            node.says(every.why()).tip(every.why(), Tone.WHITE);
+        }
+        node.add(act);
+        x += 2 * (wide + BETWEEN);
+        pen.button(goOn, x, y, wide, 20, true, GO_ON);
+        pen.node(GO_ON, Node.Group.BOX, Node.Role.BUTTON, x, y, wide, 20).says(goOn).add(Act.of(Act.Kind.CLOSE));
         pen.focus(GO_ON);
+    }
+
+    /** @param whole what it says when there is room @param why it cannot be pressed; null when it can */
+    private static Pen.Making button(Pen pen, String key, String label, String whole, @Nullable String why, float x,
+                                     float y, int wide) {
+        pen.button(label, x, y, wide, 20, why == null, key);
+        Pen.Making node = pen.node(key, Node.Group.BOX, Node.Role.BUTTON, x, y, wide, 20).says(whole);
+        if (!label.equals(whole)) {
+            node.tip(whole, Tone.WHITE);
+        }
+        return node.off(why);
     }
 }

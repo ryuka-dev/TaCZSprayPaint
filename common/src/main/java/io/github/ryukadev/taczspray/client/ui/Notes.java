@@ -41,12 +41,7 @@ final class Notes {
             }
         }
         if (ui.note() instanceof Ui.Note.Unlocked u && pen.facts.has(u.look())) {
-            boolean onAll = Chosen.look(u.look()).equals(explained.choice(Layer.DEFAULT, gun));
-            String its = pen.facts.boundTo(u.look());
-            if (its != null && Chosen.look(u.look()).equals(explained.choice(Layer.GUN, its))) {
-                return new Said(pen.say(Texts.ON_ITS_GUN, pen.words.gun(its)), null);
-            }
-            return new Said(pen.say(onAll ? Texts.NOTE_BOUGHT : Texts.NOTE_BOUGHT_IDLE, pen.look(u.look())), null);
+            return new Said(pen.say(Texts.NOTE_BOUGHT, pen.look(u.look())), null);
         }
         if (pen.facts.painted().containsKey(gun)) {
             return new Said(pen.say(Texts.NOTE_PAINTED), null);
@@ -81,6 +76,13 @@ final class Notes {
             return pen.say(Texts.NOTE_LATE);
         }
         return ui.note() instanceof Ui.Note.Told t ? pen.words.told(t.key(), t.args()) : null;
+    }
+
+    /** Why the gun does not show what was just put on every gun; null when it does. */
+    @Nullable
+    static String kept(Pen pen, Explained explained, String gun, Chosen choice) {
+        Said said = applied(pen, explained, explained.of(gun), gun, new Ui.Note.Applied(Layer.DEFAULT, choice));
+        return said == null ? null : said.text();
     }
 
     @Nullable

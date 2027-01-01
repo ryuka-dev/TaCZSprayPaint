@@ -3,8 +3,6 @@ package io.github.ryukadev.taczspray;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.DoubleSupplier;
 
@@ -50,34 +48,17 @@ public final class UnlockDraw {
         FULL
     }
 
-    /** What a look just unlocked was put on, by {@link #place}. */
-    public enum Applied {
-        /** On nothing: the choices the player has stay. */
-        NONE,
-        /** On every gun. */
-        EVERY_GUN,
-        /** On the one gun it is for. */
-        ITS_GUN
-    }
-
     /**
      * One pattern a draw gave.
      *
      * @param fresh   whether the player did not have it before this draw
      * @param pigment what the duplicate gave (0 for a new pattern)
      * @param forced  whether the pity forced its grade
-     * @param applied what unlocking it put it on (nothing for one the player had)
      */
-    public record Pull(String look, int grade, boolean fresh, long pigment, boolean forced, Applied applied) {
-        public Pull {
-            if (applied != Applied.NONE && !fresh) {
-                throw new IllegalArgumentException("a look the player had is put on nothing");
-            }
-        }
-
+    public record Pull(String look, int grade, boolean fresh, long pigment, boolean forced) {
         /** The same with other pigment, for a duplicate other mods had their say on. */
         public Pull withPigment(long pigment) {
-            return new Pull(look, grade, fresh, pigment, forced, applied);
+            return new Pull(look, grade, fresh, pigment, forced);
         }
     }
 
@@ -102,16 +83,15 @@ public final class UnlockDraw {
     }
 
     /**
-     * @param pools   the server's: what is bound to a gun is the whole table's to say ({@link #place})
      * @param count   1 or 10 (any count from 1 works; the price is {@code price} for 1, {@code ten_price} for 10, and
      *                {@code price} each otherwise)
      * @param refunds whether the pool's duplicates give pigment at all ({@link FarmCheck})
      * @param random  two numbers per pattern drawn, each from 0 to 1 (1 left out): the grade, then the pattern
      *                within it; one outside is taken as the nearest end
      */
-    public static Result draw(UnlockRecord record, UnlockPool pool, UnlockPools pools, UnlockRules rules,
+    public static Result draw(UnlockRecord record, UnlockPool pool, UnlockRules rules,
                               int count, Payment payment, boolean refunds, DoubleSupplier random) {
-        return draw(record, pool, pools, rules, rules.price(), rules.tenPrice(), count, UNSEEN, payment, refunds, true,
+        return draw(record, pool, rules, rules.price(), rules.tenPrice(), count, UNSEEN, payment, refunds, true,
                 random);
     }
 
@@ -123,7 +103,7 @@ public final class UnlockDraw {
      * @param seen what the player was shown it costs, or {@link #UNSEEN}: prices change with a reload, and nobody pays
      *             one they were not shown
      */
-    public static Result draw(UnlockRecord record, UnlockPool pool, UnlockPools pools, UnlockRules rules,
+    public static Result draw(UnlockRecord record, UnlockPool pool, UnlockRules rules,
                               long price, long tenPrice, int count, long seen, Payment payment, boolean refunds,
                               boolean payPigment, DoubleSupplier random) {
         if (count < 1) {
@@ -189,13 +169,10 @@ public final class UnlockDraw {
             boolean fresh = had.add(look);
             long pigment = !fresh && !forced && payment == Payment.CREDITS && refunds
                     ? rules.pigment().get(grade - 1) : 0;
-            Applied applied = Applied.NONE;
             if (fresh) {
-                UnlockRecord unlocked = r.unlock(look);
-                r = place(unlocked, look, pools);
-                applied = applied(unlocked, r);
+                r = r.unlock(look);
             }
-            pulls.add(new Pull(look, grade, fresh, pigment, forced, applied));
+            pulls.add(new Pull(look, grade, fresh, pigment, forced));
             counter = grade >= rules.pity().grade() ? 0 : counter + 1;
             if (pigment > 0 && payPigment) {
                 r = r.withBalance("pigment", Math.min(UnlockRecord.MOST, r.balance("pigment") + pigment));
@@ -207,34 +184,6 @@ public final class UnlockDraw {
             r = r.withPity(pool.key(), counter);
         }
         return new Done(r, pulls, cost);
-    }
-
-    /**
-     * A pattern just unlocked ({@code r} has it) is put where it shows, so the first unlock is seen at once: one bound to
-     * a gun in that gun's choice when the gun has none; the player's first one that is not bound as the choice for
-     * every gun (the first unlock, or the first after unlocks that were each bound to a gun). A player who chose to see
-     * the guns as they are later is not overruled. A player whose guns' choices are full gets none for this gun.
-     *
-     * @param pools for the looks bound to one gun, of the whole table: a pool knows only its own, and would take a
-     *              bound look another pool gave for the player's first one for every gun
-     */
-    public static UnlockRecord place(UnlockRecord r, String look, UnlockPools pools) {
-        Map<String, String> bound = pools.bound();
-        String gun = bound.get(look);
-        if (gun != null) {
-            return r.guns().containsKey(gun) || r.guns().size() >= UnlockRecord.MAX_GUNS ? r
-                    : r.withGun(gun, new UnlockRecord.Look(look));
-        }
-        boolean first = r.unlocked().stream().allMatch(l -> l.equals(look) || bound.containsKey(l));
-        return r.fallback() != null || !first ? r : r.withFallback(new UnlockRecord.Look(look));
-    }
-
-    /** What {@link #place} did, from the record it was given and the one it gave. */
-    static Applied applied(UnlockRecord before, UnlockRecord after) {
-        if (!Objects.equals(before.fallback(), after.fallback())) {
-            return Applied.EVERY_GUN;
-        }
-        return before.guns().size() == after.guns().size() ? Applied.NONE : Applied.ITS_GUN;
     }
 
     /** A random number as a draw takes it: from 0 to just under 1 (NaN as 0). */

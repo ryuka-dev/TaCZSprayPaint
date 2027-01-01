@@ -56,11 +56,9 @@ public final class UnlockWire {
     public static final Pattern ARG = Pattern.compile("[ -~]{0,96}");
     private static final Pattern CURRENCY = Pattern.compile("[a-z_]{1,32}");
     private static final Pattern POOL_OR_NONE = Pattern.compile(UnlockRecord.KEY.pattern() + "|");
-    /** What a pull is, as bits. A look is put on every gun or on its own, never both, and only one that is new. */
+    /** What a pull is, as bits. */
     private static final int FRESH = 1;
     private static final int PITY = 2;
-    private static final int ON_EVERY_GUN = 4;
-    private static final int ON_ITS_GUN = 8;
     private static final int LONGEST_ID = 200;
 
     private UnlockWire() {
@@ -191,19 +189,14 @@ public final class UnlockWire {
     /**
      * What a pull gave, for the client to show.
      *
-     * @param fresh   the player did not have it
-     * @param pity    the pity gave it
-     * @param applied what unlocking it put it on, as the server's record then had it; what a gun shows is the view's
-     *                to say, not this
+     * @param fresh the player did not have it
+     * @param pity  the pity gave it
      */
-    public record Pull(String look, int grade, boolean fresh, boolean pity, UnlockDraw.Applied applied, long pigment) {
+    public record Pull(String look, int grade, boolean fresh, boolean pity, long pigment) {
         public Pull {
             UnlockRecord.check(UnlockRecord.LOOK, look, "look");
             if (grade < 1 || grade > Finish.GRADES) {
                 throw new IllegalArgumentException("grade " + grade);
-            }
-            if (applied != UnlockDraw.Applied.NONE && !fresh) {
-                throw new IllegalArgumentException("a look the player had is put on nothing");
             }
             if (pigment < 0 || pigment > UnlockRecord.MOST) {
                 throw new IllegalArgumentException("pigment " + pigment);
@@ -780,11 +773,7 @@ public final class UnlockWire {
             for (Pull p : pulls) {
                 text(p.look());
                 raw(p.grade());
-                raw((p.fresh() ? FRESH : 0) | (p.pity() ? PITY : 0) | switch (p.applied()) {
-                    case NONE -> 0;
-                    case EVERY_GUN -> ON_EVERY_GUN;
-                    case ITS_GUN -> ON_ITS_GUN;
-                });
+                raw((p.fresh() ? FRESH : 0) | (p.pity() ? PITY : 0));
                 varLong(p.pigment());
             }
         }
@@ -941,18 +930,12 @@ public final class UnlockWire {
                 String look = text(UnlockRecord.LOOK);
                 int grade = raw();
                 int flags = raw();
-                if ((flags & ~(FRESH | PITY | ON_EVERY_GUN | ON_ITS_GUN)) != 0) {
+                if ((flags & ~(FRESH | PITY)) != 0) {
                     throw new Bad("unknown flags");
                 }
-                UnlockDraw.Applied applied = switch (flags & (ON_EVERY_GUN | ON_ITS_GUN)) {
-                    case 0 -> UnlockDraw.Applied.NONE;
-                    case ON_EVERY_GUN -> UnlockDraw.Applied.EVERY_GUN;
-                    case ON_ITS_GUN -> UnlockDraw.Applied.ITS_GUN;
-                    default -> throw new Bad("put on every gun and on its own");
-                };
                 long pigment = varLong(0, UnlockRecord.MOST);
                 try {
-                    pulls.add(new Pull(look, grade, (flags & FRESH) != 0, (flags & PITY) != 0, applied, pigment));
+                    pulls.add(new Pull(look, grade, (flags & FRESH) != 0, (flags & PITY) != 0, pigment));
                 } catch (IllegalArgumentException e) {
                     throw new Bad(e.getMessage());
                 }

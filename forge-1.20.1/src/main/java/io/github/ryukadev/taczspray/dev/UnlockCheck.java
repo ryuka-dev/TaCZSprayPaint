@@ -134,9 +134,8 @@ public final class UnlockCheck {
         // a plain can, nothing in the off hand
         ItemStack can = use(player, ModItems.SPRAY_CAN.get(), null, null);
         UnlockRecord r = UnlockStore.get(player.getUUID());
-        // shown at once: as every gun's choice, or (a finish painted for one gun) that gun's
-        checks.check("a plain can unlocks one", can.isEmpty() && r.unlocked().size() == 1
-                && (r.fallback() instanceof UnlockRecord.Look || r.guns().size() == 1), r);
+        checks.check("a plain can unlocks one", can.isEmpty() && r.unlocked().size() == 1, r);
+        checks.check("and puts it on no gun", r.fallback() == null && r.guns().isEmpty() && r.types().isEmpty(), r);
 
         // a case: ten at once, all kept
         int before = r.unlocked().size();

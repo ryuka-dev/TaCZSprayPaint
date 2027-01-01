@@ -3,6 +3,8 @@ package io.github.ryukadev.taczspray.client.ui;
 import io.github.ryukadev.taczspray.UnlockWire;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 
 /**
@@ -25,6 +27,17 @@ public final class ResultState {
     private boolean closed;
     @Nullable
     private String said;
+    /** What was put on every gun here, each with what they had before: the last is the one that can be taken back. */
+    private final Deque<PutOn> onAll = new ArrayDeque<>();
+    /** What was taken back last. */
+    @Nullable
+    private PutOn taken;
+    /** When that was last pressed, or taken back. */
+    private long turnedAt;
+
+    /** @param before as the server told it: it tells nothing of a look it no longer has, and that is put back as no choice */
+    private record PutOn(String look, @Nullable Chosen before) {
+    }
 
     private ResultState(Host host, Metrics font, List<Got> got, boolean ten, @Nullable String lastGun, long now) {
         if (got.isEmpty()) {
@@ -37,6 +50,7 @@ public final class ResultState {
         this.lastGun = lastGun;
         this.facts = host.facts();
         this.from = now;
+        this.turnedAt = now;
         this.cursor = new Cursor(layout());
         Node text = scene().node(ten ? ResultScenes.PULL + 0 : ResultScenes.TEXT);
         said = text == null ? null : text.speech();
@@ -116,6 +130,11 @@ public final class ResultState {
             wrap.forget();
         }
         facts = next;
+        // the server may refuse what the game showed as taken back: then it still can be
+        if (taken != null && everyGunHas(taken)) {
+            onAll.addLast(taken);
+            taken = null;
+        }
         cursor.show(layout());
     }
 
@@ -167,6 +186,7 @@ public final class ResultState {
         switch (n.act().kind()) {
             case PULL -> {
                 picked = n.act().n();
+                turnedAt = from;
                 cursor.show(layout());
                 said = n.speech();
             }
@@ -177,6 +197,24 @@ public final class ResultState {
                 closed = !ten;
                 update();
             }
+            case PUT_ON_ALL, TAKE_BACK -> {
+                // the button is both: the second click of a double one is not meant for what the first made of it
+                if (now - turnedAt < ScreenState.GUARD) {
+                    return false;
+                }
+                turnedAt = now;
+                if (takesBack()) {
+                    taken = onAll.removeLast();
+                    host.choose(UnlockWire.Layer.DEFAULT, null, taken.before());
+                } else {
+                    taken = null;
+                    onAll.addLast(new PutOn(shown().look(), Chosen.of(facts.config().fallback())));
+                    host.choose(UnlockWire.Layer.DEFAULT, null, Chosen.look(shown().look()));
+                }
+                update();
+                Node button = scene().node(ResultScenes.PUT_ON_ALL);
+                said = button == null ? null : button.speech();
+            }
             case CLOSE -> closed = true;
             default -> {
                 return false;
@@ -185,9 +223,20 @@ public final class ResultState {
         return true;
     }
 
+    /** Whether the look shown was the last put on every gun here, and they have it: else it was changed elsewhere since. */
+    private boolean takesBack() {
+        PutOn last = onAll.peekLast();
+        return last != null && last.look().equals(shown().look()) && everyGunHas(last);
+    }
+
+    private boolean everyGunHas(PutOn what) {
+        return Chosen.look(what.look()).equals(Chosen.of(facts.config().fallback()));
+    }
+
     private Scene layout() {
         ScreenCounts.layOut();
         gun = facts.firstGun(shown().look(), lastGun);
-        return ten ? ResultScenes.ten(facts, wrap, got, picked, gun) : ResultScenes.reveal(facts, wrap, shown(), gun);
+        return ten ? ResultScenes.ten(facts, wrap, got, picked, gun, takesBack())
+                : ResultScenes.reveal(facts, wrap, shown(), gun, takesBack());
     }
 }

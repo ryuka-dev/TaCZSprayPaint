@@ -1,10 +1,12 @@
 package io.github.ryukadev.taczspray.client.ui;
 
 import io.github.ryukadev.taczspray.LookPick;
+import io.github.ryukadev.taczspray.UnlockRecord;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -12,6 +14,7 @@ import java.util.TreeSet;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * In every language and window: nothing lies outside, no text on another or less than a space from it, only names are
@@ -103,8 +106,39 @@ class SceneWidthTest {
                         ? says.apply((Object[]) args[1]) : method.invoke(names, args));
     }
 
+    /** What the pictures do not show: a look put on every gun, where the gun in hand keeps another. */
+    @Test
+    void whatWasPutOnEveryGunFitsInEveryLanguage() {
+        Widths.FONT.unknown.clear();
+        for (String number : List.of("09", "11")) {
+            Fixture f = Fixture.read(number);
+            for (Map.Entry<String, Words> words : Languages.words(f).entrySet()) {
+                for (int[] size : SIZES) {
+                    for (UnlockRecord.Choice own : Arrays.asList(null, UnlockRecord.Plain.PLAIN,
+                            new UnlockRecord.Look("damascus"))) {
+                        Fixture as = f.as(words.getValue(), size[0], size[1]);
+                        PlayServer server = PlayServer.rich(as);
+                        server.record = server.record.withFallback(null).withType("rifle", null)
+                                .withGun("tacz:ak47", own);
+                        Got got = new Got("waves", 3, true, false, 0, false);
+                        ResultState s = number.equals("09") ? ResultState.reveal(server, Widths.FONT, got, "tacz:ak47", 0)
+                                : ResultState.ten(server, Widths.FONT, List.of(got), "tacz:ak47", 0);
+                        Node all = s.scene().node(ResultScenes.PUT_ON_ALL);
+                        assertTrue(s.click(all.x() + 5, all.y() + 5, 10_000));
+                        check(as, s.scene(), words.getKey() + " " + number + " " + size[0] + " on all, its own " + own);
+                    }
+                }
+            }
+        }
+        assertEquals(Set.of(), Widths.FONT.unknown, "how wide the game's font draws these is not in ui/widths.json");
+        assertEquals("", String.join("\n", problems));
+    }
+
     private void check(Fixture f, String where) {
-        Scene s = f.scene();
+        check(f, f.scene(), where);
+    }
+
+    private void check(Fixture f, Scene s, String where) {
         Fits.problems(s, f.facts, f.wrap).forEach(p -> problems.add(where + ": " + p));
         List<List<Op>> parts = List.of(s.under(), s.moving(), s.over());
         for (List<Op> part : parts) {

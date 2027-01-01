@@ -162,7 +162,7 @@ final class PlayServer implements Host {
         spend(request(0, key), "draw " + key + " " + (ten ? 10 : 1) + " " + seen, () -> {
             assertEquals(ten ? pool.prices().tenPrice() : pool.prices().price(), seen);
             UnlockDraw.Done d = assertInstanceOf(UnlockDraw.Done.class, UnlockDraw.draw(record, pool.pool(),
-                    rules.pools(), rules.rules(), pool.prices().price(), pool.prices().tenPrice(), ten ? 10 : 1,
+                    rules.rules(), pool.prices().price(), pool.prices().tenPrice(), ten ? 10 : 1,
                     seen, UnlockDraw.Payment.CREDITS, pool.refunds(), true, random::nextDouble));
             record = d.record();
             pulls = d.pulls();

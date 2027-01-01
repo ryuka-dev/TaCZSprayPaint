@@ -47,7 +47,7 @@ class WordsTest {
                             "plain", "", false, false)));
         }
         scenes.add(ResultScenes.reveal(coloured.facts, coloured.wrap,
-                new Got(look, 5, true, false, Got.Placed.NONE, 0, false), "tacz:ak47"));
+                new Got(look, 5, true, false, 0, false), "tacz:ak47", false));
         for (Scene s : scenes) {
             StringBuilder all = new StringBuilder();
             for (List<Op> of : List.of(s.under(), s.moving(), s.over())) {

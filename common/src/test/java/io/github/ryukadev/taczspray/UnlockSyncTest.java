@@ -104,12 +104,12 @@ class UnlockSyncTest {
         UnlockWire.Reply reply = new UnlockWire.Reply(5, UnlockWire.Status.DONE, "taczspray.x", List.of(
                 new UnlockOutcome.Num(12), new UnlockOutcome.Num(-3), new UnlockOutcome.Text("a b"),
                 new UnlockOutcome.Currency("credits")),
-                List.of(new UnlockWire.Pull(pattern, 3, true, false, UnlockDraw.Applied.EVERY_GUN, 0),
-                        new UnlockWire.Pull(painted, 5, false, true, UnlockDraw.Applied.NONE, 100)));
+                List.of(new UnlockWire.Pull(pattern, 3, true, false, 0),
+                        new UnlockWire.Pull(painted, 5, false, true, 100)));
         assertEquals(reply, UnlockWire.decodeReply(UnlockWire.encode(reply)));
         for (String pool : List.of("", "plain", UnlockPool.seriesKey("s".repeat(64)))) {
             UnlockWire.CanResult can = new UnlockWire.CanResult(pool, List.of(
-                    new UnlockWire.Pull(painted, 5, true, true, UnlockDraw.Applied.ITS_GUN, 0)));
+                    new UnlockWire.Pull(painted, 5, true, true, 0)));
             assertEquals(can, UnlockWire.decodeCanResult(UnlockWire.encode(can)));
         }
         assertEquals(facts.table(), UnlockWire.decodeTable(UnlockWire.encodeTable(facts.table())));
@@ -150,9 +150,9 @@ class UnlockSyncTest {
 
     /** Only what cannot be is refused: a result the client cannot read is one whose credits are spent all the same. */
     @Test
-    void aPullIsNewOrNotAndPutOnOneThingAtMost() {
+    void aPullIsNewOrNotAndFromThePityOrNot() {
         UnlockWire.CanResult can = new UnlockWire.CanResult("", List.of(
-                new UnlockWire.Pull("walnut", 3, true, false, UnlockDraw.Applied.NONE, 0)));
+                new UnlockWire.Pull("walnut", 3, true, false, 0)));
         byte[] bytes = UnlockWire.encode(can);
         // the flags are the last byte but the pigment's
         int flags = bytes.length - 2;
@@ -160,13 +160,11 @@ class UnlockSyncTest {
         for (int f = 0; f < 256; f++) {
             byte[] b = bytes.clone();
             b[flags] = (byte) f;
-            boolean stands = f < 16 && (f & 12) != 12 && ((f & 12) == 0 || (f & 1) != 0);
+            boolean stands = f < 4;
             if (stands) {
                 UnlockWire.Pull p = UnlockWire.decodeCanResult(b).pulls().get(0);
                 assertEquals((f & 1) != 0, p.fresh());
                 assertEquals((f & 2) != 0, p.pity());
-                assertEquals((f & 4) != 0 ? UnlockDraw.Applied.EVERY_GUN : (f & 8) != 0 ? UnlockDraw.Applied.ITS_GUN
-                        : UnlockDraw.Applied.NONE, p.applied());
             } else {
                 assertThrows(UnlockWire.Bad.class, () -> UnlockWire.decodeCanResult(b), "flags " + f);
             }
@@ -312,9 +310,9 @@ class UnlockSyncTest {
                 UnlockWire.encode(new UnlockWire.Draw(9, false, "series.minerals", 100)),
                 UnlockWire.encode(new UnlockWire.Reply(5, UnlockWire.Status.REFUSED, "taczspray.x", List.of(new UnlockOutcome.Num(1),
                         new UnlockOutcome.Look(pattern)),
-                        List.of(new UnlockWire.Pull(pattern, 3, true, false, UnlockDraw.Applied.NONE, 0)))),
+                        List.of(new UnlockWire.Pull(pattern, 3, true, false, 0)))),
                 UnlockWire.encode(new UnlockWire.CanResult("plain", List.of(
-                        new UnlockWire.Pull(pattern, 3, true, false, UnlockDraw.Applied.EVERY_GUN, 0)))),
+                        new UnlockWire.Pull(pattern, 3, true, false, 0)))),
                 UnlockWire.encodeTable(facts.table()));
         for (int i = 0; i < 100_000; i++) {
             byte[] b;

@@ -67,10 +67,8 @@ public final class UnlockCan {
             if (record.unlocked().size() >= UnlockRecord.MAX_UNLOCKED) {
                 return new Refused(Refusal.FULL, look);
             }
-            UnlockRecord unlocked = record.unlock(look);
-            UnlockRecord r = UnlockDraw.place(unlocked, look, pools);
-            return new Done(r, List.of(new UnlockDraw.Pull(look, one.gradeOf(look), true, 0, false,
-                    UnlockDraw.applied(unlocked, r))));
+            return new Done(record.unlock(look),
+                    List.of(new UnlockDraw.Pull(look, one.gradeOf(look), true, 0, false)));
         }
         UnlockPools.Entry entry = series != null ? pools.series(series) : pools.plain();
         if (entry == null) {
@@ -80,7 +78,7 @@ public final class UnlockCan {
             }
             return new Refused(pools.empty(UnlockPool.seriesKey(series)) ? Refusal.EMPTY : Refusal.NO_SERIES, series);
         }
-        UnlockDraw.Result drawn = UnlockDraw.draw(record, entry.pool(), pools, rules, rolls,
+        UnlockDraw.Result drawn = UnlockDraw.draw(record, entry.pool(), rules, rolls,
                 UnlockDraw.Payment.ITEM, entry.refunds(), random);
         if (drawn instanceof UnlockDraw.Done d) {
             return new Done(d.record(), d.pulls());

@@ -126,40 +126,7 @@ public final class Approved {
 
         public Approved picture(String number) {
             JsonObject json = read(number + ".json");
-            if (!instead.isEmpty()) {
-                firstOnAll(json);
-            }
             return new Approved(this, number, json);
-        }
-
-        /**
-         * Where the look just unlocked went on every gun, it was the first that can: one standing in for a look of one
-         * gun alone would have been that before, so the player has none of those.
-         */
-        private void firstOnAll(JsonObject json) {
-            JsonObject note = json.has("note") && json.get("note").isJsonObject() ? json.getAsJsonObject("note") : null;
-            if (note == null || !note.get("kind").getAsString().equals("unlocked")) {
-                return;
-            }
-            JsonObject player = json.getAsJsonObject("player");
-            JsonElement all = player.get("fallback");
-            if (all == null || !all.equals(note.get("look"))) {
-                return;
-            }
-            Predicate<JsonElement> before = look -> look.isJsonPrimitive() && !look.equals(all)
-                    && looks.looks().containsKey(look.getAsString()) && !looks.looks().get(look.getAsString()).bound();
-            for (String list : List.of("unlocked", "favorites")) {
-                JsonArray left = new JsonArray();
-                player.getAsJsonArray(list).forEach(look -> {
-                    if (!before.test(look)) {
-                        left.add(look);
-                    }
-                });
-                player.add(list, left);
-            }
-            for (String layer : List.of("guns", "types")) {
-                player.getAsJsonObject(layer).entrySet().removeIf(e -> before.test(e.getValue()));
-            }
         }
 
         /**
@@ -358,9 +325,7 @@ public final class Approved {
         r = r.withBalance(Wallet.CREDITS, p.get("credits").getAsLong()).withBalance(Wallet.PIGMENT, pigment)
                 .withPity("plain", p.get("pity").getAsInt());
         UnlockWire.Config config = config();
-        // one that was the first at all went on every gun as it was unlocked
-        boolean first = config.fallback() instanceof UnlockRecord.Look l && l.look().equals(bought);
-        r = r.withFavorites(config.favorites()).withFallback(first ? null : config.fallback());
+        r = r.withFavorites(config.favorites()).withFallback(config.fallback());
         for (Map.Entry<String, UnlockRecord.Choice> e : config.guns().entrySet()) {
             r = r.withGun(e.getKey(), e.getValue());
         }
@@ -574,11 +539,11 @@ public final class Approved {
         Facts facts = in(s.facts());
         Wrap wrap = new Wrap(font);
         if (!page().equals("ten")) {
-            return differences(ResultScenes.reveal(facts, wrap, got().get(0), gun()), s.scene());
+            return differences(ResultScenes.reveal(facts, wrap, got().get(0), gun(), false), s.scene());
         }
         List<String> out = new ArrayList<>();
         String gun = facts.table().on(s.shown().look(), gun()) ? gun() : s.gun();
-        differences(out, "button", places(ResultScenes.ten(facts, wrap, got(), picked(), gun)), places(s.scene()));
+        differences(out, "button", places(ResultScenes.ten(facts, wrap, got(), picked(), gun, false)), places(s.scene()));
         differ(out, "gun", gun, s.gun());
         differ(out, "on the gun", s.shown().look(), s.scene().stage() == null || s.scene().stage().pick() == null ? null
                 : s.scene().stage().pick().look());
@@ -661,8 +626,8 @@ public final class Approved {
         return switch (page()) {
             case "looks", "guns", "draw" -> Pages.scene(facts, wrap, new Explained(facts), GunIndex.of(null, facts),
                     ui(facts.firstGun(null)));
-            case "reveal" -> ResultScenes.reveal(facts, wrap, got().get(0), gun());
-            case "ten" -> ResultScenes.ten(facts, wrap, got(), picked(), gun());
+            case "reveal" -> ResultScenes.reveal(facts, wrap, got().get(0), gun(), false);
+            case "ten" -> ResultScenes.ten(facts, wrap, got(), picked(), gun(), false);
             default -> null;
         };
     }
@@ -694,13 +659,13 @@ public final class Approved {
         if (page().equals("reveal")) {
             String look = json.get("look").getAsString();
             String result = json.get("result").getAsString();
-            out.add(new Got(look, server.looks.grade(look), result.equals("new"), result.equals("pity"), Got.Placed.NONE, 0,
+            out.add(new Got(look, server.looks.grade(look), result.equals("new"), result.equals("pity"), 0,
                     result.equals("can")));
         } else {
             for (JsonElement e : json.getAsJsonArray("pulls")) {
                 JsonObject o = e.getAsJsonObject();
                 String look = o.get("look").getAsString();
-                out.add(new Got(look, server.looks.grade(look), o.get("fresh").getAsBoolean(), false, Got.Placed.NONE,
+                out.add(new Got(look, server.looks.grade(look), o.get("fresh").getAsBoolean(), false, 
                         o.get("pigment").getAsLong(), false));
             }
         }

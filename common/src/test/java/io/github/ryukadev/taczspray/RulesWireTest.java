@@ -56,7 +56,7 @@ class RulesWireTest {
     @Test
     void theClientSaysWhatTheServerDoes() {
         UnlockPools pools = pools(RULES, null);
-        RulesWire.Rules back = RulesWire.decode(RulesWire.encode(RULES, pools), pools.bound());
+        RulesWire.Rules back = RulesWire.decode(RulesWire.encode(RULES, pools), pools.plain().pool().boundGuns());
         UnlockRules r = back.rules();
         assertFalse(r.craftCans(), "not told: the client's own recipes say");
         assertEquals(RULES, new UnlockRules(true, r.duplicates(), r.price(), r.tenPrice(), r.pity(), r.pigment(),
@@ -80,7 +80,6 @@ class RulesWireTest {
             assertEquals(is.personal(), told.personal());
         });
         assertTrue(pools.all().get("plain").pool().boundGuns().containsKey("look5"));
-        assertEquals(pools.bound(), back.pools().bound());
         for (int l = 0; l < 13; l++) {
             UnlockPools.Choosable is = pools.choosableFrom("look" + l);
             UnlockPools.Choosable told = back.pools().choosableFrom("look" + l);
@@ -203,7 +202,7 @@ class RulesWireTest {
     private static UnlockPools one(String key, Map<Integer, List<String>> looks, double[] weights,
                                    @Nullable Series.Prices prices) {
         return UnlockPools.received(Map.of(key, new UnlockPools.Entry(new UnlockPool(key, looks, weights, Map.of()),
-                true, prices)), false, false, Map.of());
+                true, prices)), false, false);
     }
 
     /** Whatever the bytes, the client has rules it can show whole, or none. */
@@ -280,7 +279,7 @@ class RulesWireTest {
         UnlockPools pools = pools(RULES, null);
         byte[] rules = RulesWire.encode(RULES, pools);
         Map<String, Set<String>> guns = Map.of("look5", Set.of("tacz:ak47"), "look1", Set.of("tacz:ak47", "tacz:m4a1"));
-        byte[] table = UnlockWire.encodeTable(TestTables.of(guns, pools.bound(), Map.of("tacz:ak47", "rifle",
+        byte[] table = UnlockWire.encodeTable(TestTables.of(guns, pools.plain().pool().boundGuns(), Map.of("tacz:ak47", "rifle",
                 "tacz:m4a1", "rifle")));
         UnlockProjection client = new UnlockProjection();
         List<String> refused = new ArrayList<>();

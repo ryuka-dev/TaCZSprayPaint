@@ -172,7 +172,7 @@ public final class Rehearsal {
         for (int i = 0; i < 10; i++) {
             int grade = i % LOOKS.size() + 1;
             got.add(new Got(i == 9 ? BOUND : LOOKS.get(grade - 1), grade, i % 2 == 0, i == 3,
-                    Got.Placed.values()[i % Got.Placed.values().length], i % 2 == 0 ? 0 : 10, i == 5));
+                    i % 2 == 0 ? 0 : 10, i == 5));
         }
         layers.of(ResultScenes.turning(player.facts(), new Wrap(font), got, 5).drawn(0));
         // the first moments they are pressed in do nothing

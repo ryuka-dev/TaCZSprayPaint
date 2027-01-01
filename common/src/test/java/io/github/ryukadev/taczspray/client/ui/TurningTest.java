@@ -17,7 +17,7 @@ class TurningTest {
     void eachTurnsOverWhereItStays() {
         Fixture f = Fixture.read("11");
         List<Got> got = f.pulls();
-        List<Op.Swatch> all = swatches(ResultScenes.ten(f.facts, f.wrap, got, 0, null));
+        List<Op.Swatch> all = swatches(ResultScenes.ten(f.facts, f.wrap, got, 0, null, false));
         assertEquals(10, all.size());
         for (int turned = 0; turned < 10; turned++) {
             Scene s = ResultScenes.turning(f.facts, f.wrap, got, turned);

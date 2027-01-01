@@ -19,7 +19,7 @@ import java.util.function.Consumer;
 public final class UnlockPools {
     /** Words the commands use where a pool's name goes. */
     public static final Set<String> RESERVED = Set.of("plain", "ten", "admin", "export", "all");
-    public static final UnlockPools NONE = new UnlockPools(Map.of(), Set.of(), null, Map.of());
+    public static final UnlockPools NONE = new UnlockPools(Map.of(), Set.of(), null);
 
     /**
      * A pool, whether its duplicates may give pigment, and what drawing from it costs in credits.
@@ -33,7 +33,6 @@ public final class UnlockPools {
     private final Set<String> empty;
     @Nullable
     private final String missingPlainSeries;
-    private final Map<String, String> bound;
     private final Map<String, Choosable> choosable;
     /** Every look of a pool, to whether credits draw from one that has it. */
     private final Map<String, Boolean> given;
@@ -42,12 +41,10 @@ public final class UnlockPools {
     public record Choosable(UnlockPool pool, int grade) {
     }
 
-    private UnlockPools(Map<String, Entry> pools, Set<String> empty, @Nullable String missingPlainSeries,
-                        Map<String, String> bound) {
+    private UnlockPools(Map<String, Entry> pools, Set<String> empty, @Nullable String missingPlainSeries) {
         this.pools = Collections.unmodifiableMap(new LinkedHashMap<>(pools));
         this.empty = Set.copyOf(empty);
         this.missingPlainSeries = missingPlainSeries;
-        this.bound = Map.copyOf(bound);
         // once over the pools: asked for each look of a page, on pools a server may have sent
         Map<String, Choosable> from = new HashMap<>();
         Entry plain = this.pools.get(UnlockPool.PLAIN);
@@ -83,10 +80,8 @@ public final class UnlockPools {
      * @param plainEmpty    the plain pool is there and has nothing to draw
      * @param noPlainSeries the plain pool is to be a series the server does not have
      */
-    static UnlockPools received(Map<String, Entry> pools, boolean plainEmpty, boolean noPlainSeries,
-                                Map<String, String> bound) {
-        return new UnlockPools(pools, plainEmpty ? Set.of(UnlockPool.PLAIN) : Set.of(), noPlainSeries ? "" : null,
-                bound);
+    static UnlockPools received(Map<String, Entry> pools, boolean plainEmpty, boolean noPlainSeries) {
+        return new UnlockPools(pools, plainEmpty ? Set.of(UnlockPool.PLAIN) : Set.of(), noPlainSeries ? "" : null);
     }
 
     /** Problems are told to {@code problems}, one sentence each: a pool that could be farmed, a pity that never acts. */
@@ -126,7 +121,7 @@ public final class UnlockPools {
                 }
             });
         }
-        return new UnlockPools(pools, empty, offer.plain().missingSeries(), UnlockPool.bound(table));
+        return new UnlockPools(pools, empty, offer.plain().missingSeries());
     }
 
     /** Pigment per credit once everything is had, at the pool's own prices (the cheaper of one and a tenth of ten). */
@@ -192,10 +187,5 @@ public final class UnlockPools {
     @Nullable
     public Choosable choosableFrom(String look) {
         return choosable.get(look);
-    }
-
-    /** The looks of the whole finish table that are on one gun only, to that gun, in a pool here or not. */
-    public Map<String, String> bound() {
-        return bound;
     }
 }
