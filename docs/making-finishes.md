@@ -367,7 +367,7 @@ After you save, the line above the hotbar becomes `Painting updated: N pixels pa
 - Parts that use the same place on the texture turn to glass together, or disappear together.
 - On a worn gun, glass whose paint has come off shows the gun's own solid surface. To avoid that, leave the glass black on `wear.png`.
 - **Only the player holding the gun sees these effects**, in first person, during the inspection too, and in the reveal on TaCZ 1.2.0. Other players see a solid gun. The reason and the exceptions are under [What other players see](#what-other-players-see).
-- With a shader pack on, glass is drawn as it is without one. Some packs draw it opaque instead: Photon 1.4 does, in testing. A player who sees a hole, black, or flickering where the glass should be can turn see-through glass off in their own `client.toml` (see [Player settings](server-owners.md#player-settings-clienttoml)); glass is then drawn solid under a shader pack. Hidden parts stay hidden either way.
+- With a shader pack on, glass is drawn as it is without one. Some packs draw it opaque instead: in testing, Photon 1.4, Bliss 2.1.2 and Nostalgia 5.1 do. A player who sees a hole, black, or flickering where the glass should be can turn see-through glass off in their own `client.toml` (see [Player settings](server-owners.md#player-settings-clienttoml)); glass is then drawn solid under a shader pack. Hidden parts stay hidden either way.
 - With Accelerated Rendering installed, guns with glass or items are drawn without its speed-up.
 
 #### An item inside the gun

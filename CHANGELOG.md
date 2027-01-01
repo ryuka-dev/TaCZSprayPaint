@@ -6,6 +6,10 @@ English | [中文](CHANGELOG.zh_cn.md)
 
 Update the server and every client together: versions before 1.4 and version 1.4 cannot join each other.
 
+Guns, cans, settings, series and custom finishes from 1.3.1 carry over. This was tested on both loaders with a world of
+142 painted guns, cans and cases. Custom finishes written in one of the ways listed under "For people who paint
+finishes" have to be changed.
+
 ### For everyone
 
 - A ring around the crosshair shows how much longer to hold right-click while a spray can, a case or paint remover is
@@ -20,7 +24,9 @@ Update the server and every client together: versions before 1.4 and version 1.4
   Laptop, at 1600x900, three runs for each version.
 - The same computer also ran the game by itself for four hours, in and out of a world 22 times and with 8,357 changes
   of the gun in hand. It did not crash. The Java heap, read on the title screen, was 598 MB after 11 minutes, 624 MB
-  after two hours and 625 MB after four.
+  after two hours and 625 MB after four. On NeoForge 1.21.1 it ran for two hours and ten minutes, in and out of a world
+  12 times, and did not crash either; each world entered left about 13 MB more in the heap there, and about 11 MB
+  without this mod.
 - Long frames remain where a shader pack uses the guns' specular maps and TaCZ's `GunLodRenderDistance` is raised: 100
   to 145 per run, against 787 to 821 in 1.3.1.
 - On other players, mobs and armor stands, the 38 nearest painted guns show their finishes and the rest are drawn

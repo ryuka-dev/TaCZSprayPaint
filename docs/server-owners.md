@@ -68,7 +68,8 @@ Once `examples/` is deleted, it is not written again. On an installation updated
 
 ## Updating from version 1.3.1 or earlier
 
-- Update the server and every client together. Versions before 1.4 and version 1.4 cannot join each other.
+- Update the server and every client together. Versions before 1.4 and version 1.4 cannot join each other. On Forge the player who is turned away sees both version numbers. NeoForge shows none: it says `Channel of mod "TaCZ Spray Paint" failed to connect: This channel is missing on the client side, but required on the server!` (or missing on the server side), which here means that the two versions differ.
+- Tested on Forge 1.20.1 and NeoForge 1.21.1 with TaCZ 1.2.0: a world played with 1.3.1 was opened with 1.4.0 in spray mode, then in unlock mode, then in spray mode again. It had 142 painted guns, spray cans, cases and paint removers in an inventory, in a chest, in item frames, on pegboards and on armor stands, edited settings, two series and custom finishes. Every item kept its data, finish and name, and every kind of can and case still worked in both modes.
 - Settings, series and custom finishes stay as they are. New settings are added to `settings.toml` with their defaults. There are two exceptions for custom finishes. `metal`, `plain_cans` and `interpolate` in `finish.json` take only `true` or `false`, and a finish with anything else there no longer loads. A picture named `under.png` or `far_under.png` in a finish's folder is now its second layer, which shows where the paint has worn off. The log gives the reason in each case.
 - Worlds stay in spray mode, unless `[unlock] default_mode` is changed before a world's first start with this version.
 - Guns that are already painted keep their finish, its wear and the place of its pattern. Worn guns with Amethyst, Gilded Blackstone or Copper look different where the paint has come off: a second painted layer shows there instead of the gun.
@@ -430,7 +431,7 @@ The game reads the file again when it changes. If the guns do not change, restar
 | `[regions] title_threads` | `1` | With `prewarm = "all_guns"`, how many guns are worked out at once on the title screen, from 1 to 4. More take less time and use more of the processor and the memory. With the other values, and in a world, it is always one. |
 | `[regions] generate_regions` | `true` | Whether guns are worked out on this computer at all. `false`: only what is on disk already, or came with a modpack, is used, and other guns show without their finishes. |
 
-In testing, Complementary Reimagined, BSL and MakeUp draw the glass correctly, and Photon 1.4 draws it opaque, which looks much like `false`. Other packs have not been tried. If the glass on a gun shows as a hole, comes out black, or flickers with a player's shader pack, that player sets `see_through_glass = false`.
+In testing, Complementary Reimagined, BSL, MakeUp, Solas 3.10, Sildur's Vibrant 2.03 Extreme and Super Duper Vanilla 1.3.9 draw the glass correctly. Photon 1.4, Bliss 2.1.2 and Nostalgia 5.1 draw it opaque, which looks much like `false`; the rest of the gun is drawn as it should be. Solas, Sildur's, Super Duper Vanilla, Bliss and Nostalgia were tried on Forge only. Other packs have not been tried. If the glass on a gun shows as a hole, comes out black, or flickers with a player's shader pack, that player sets `see_through_glass = false`.
 
 TaCZ draws unpainted guns on pegboards and in display cases in a way that costs very little, and a gun with a finish cannot be drawn that way, so each painted gun costs more. In testing, 32 painted guns took about 2.5 ms more per frame with TaCZ's default settings. With TaCZ's `GunLodRenderDistance` raised, guns near the player are drawn with the full model, and each one costs about 0.6 ms. On a server with a shop wall of many painted guns, a player whose game stutters in front of it lowers `painted_display_guns`; a player with a fast computer can raise it. When a wall first comes into view, the finishes come on one gun at a time over a few seconds, and the game may stutter briefly while they do. Display blocks of other mods can draw guns in a way of their own and then show them unpainted, whatever the setting. TaCZ Wall Display does, in testing.
 
@@ -454,7 +455,21 @@ A long session was tested on the same computer, with TaCZ 1.2.0 on Forge. The ga
 | Java heap | 598 MB | 624 MB | 625 MB |
 | Textures on the graphics card | 110 MB | 162 MB | 161 MB |
 
-The game's commit size, a column on the Details page of the Windows task manager, goes up by about 480 MB each time a world is entered. It does the same without this mod.
+On Forge the game's commit size, a column on the Details page of the Windows task manager, went up by about 480 MB each time a world was entered. It did the same without this mod.
+
+NeoForge 1.21.1 with TaCZ 1.2.0 ran the same test for two hours and ten minutes: in and out of a world 12 times, 4,558 changes of the gun in hand and 360 uses of a spray can or a case. It did not crash either, and the log had no unexpected errors. The Java heap on the title screen went from 666 MB after 11 minutes to 812 MB at the end, about 13 MB more for each world entered. Most of that is the game's own: in shorter runs, each in and out of a world 8 times, it went up by 11 MB for each world without this mod and by 12 MB with it.
+
+What the mod takes in a large modpack was measured in NRG+ 1.15.3, which has about a hundred mods and several gun packs, with TaCZ 1.1.8 and 6 GB for the game. 256 different guns were taken in hand one after another, with 32 armor stands holding guns in view, three times each without the mod, in spray mode and in unlock mode. The table has the middle one of the three; the heap differed by less than 15 MB between them.
+
+| After 256 different guns | Without this mod | Spray mode | Unlock mode |
+|---|---|---|---|
+| Java heap | 2357 MB | 2435 MB | 2607 MB |
+| Textures on the graphics card | 1656 MB | 1727 MB | 1536 MB |
+| Commit size of the game | 8960 MB | 9543 MB | 9557 MB |
+
+In unlock mode the guns of other gun packs are painted too, and most of the difference in the heap is the record of which parts of those guns to paint. That record takes at most 256 MB, or an eighth of the memory the game is given if that is less, and is let go when the player leaves the world or the server. The commit size is memory set aside for the game, in use or not. It was about 600 MB higher with the mod; the heap and the textures account for part of that, and the rest was not traced.
+
+The same modpack also ran by itself for two hours, in and out of a world 11 times and with 4,170 changes of the gun in hand, and did not crash. The heap went up by about 150 MB for each world entered; in that modpack it goes up by about 140 MB for each without this mod.
 
 With Accelerated Rendering 1.0.13 installed, painted guns take about 200 MB more of the graphics card's memory. In an hour of the same test this went up for the first 40 minutes and then stayed level.
 
