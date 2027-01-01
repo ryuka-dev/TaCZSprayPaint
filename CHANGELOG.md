@@ -4,103 +4,106 @@ English | [中文](CHANGELOG.zh_cn.md)
 
 ## 1.4.0 (not released yet)
 
-Update the server and every client together: versions before 1.4 and version 1.4 cannot join each other.
+Update the server and every client together. 1.4 and earlier versions can't join each other.
 
-Guns, cans, settings, series and custom finishes from 1.3.1 carry over. This was tested on both loaders with a world of
-142 painted guns, cans and cases. Custom finishes written in one of the ways listed under "For people who paint
-finishes" have to be changed.
+Everything from 1.3.1 carries over: guns, cans, settings, series and custom finishes. This was tested on both loaders
+with a world of 142 painted guns, cans and cases. A few custom finishes have to be changed before they load again; see
+"For people who paint finishes".
 
 ### For everyone
 
-- A ring around the crosshair shows how much longer to hold right-click while a spray can, a case or paint remover is
-  used. When it is let go of too early, the line "Hold to use" appears under it.
-- Painted guns make the game stutter far less. Finishes are now made in the background, starting when a gun is picked
-  up, taken in hand, or already carried on joining. A gun may show unpainted for its first few frames.
-- That was measured in runs of four and a half minutes, with up to 32 simulated players switching guns, painted ones
-  about half of the time. Frames that took longer than 50 ms (about where a hitch can be felt), per run: 21 to 25 in
-  1.3.1, none in this version. With the shader pack Complementary Reimagined: 141 to 157 in 1.3.1, and in this version
-  a single one in all three runs together. The longest frame went from 93.7 to 26.6 ms, and with the shader pack from
-  126.4 to 54.0 ms. Tested on Forge 1.20.1 and TaCZ 1.2.0 with its default settings, a Ryzen 7 5800H and an RTX 3050
-  Laptop, at 1600x900, three runs for each version.
-- The same computer also ran the game by itself for four hours, in and out of a world 22 times and with 8,357 changes
-  of the gun in hand. It did not crash. The Java heap, read on the title screen, was 598 MB after 11 minutes, 624 MB
-  after two hours and 625 MB after four. On NeoForge 1.21.1 it ran for two hours and ten minutes, in and out of a world
-  12 times, and did not crash either; each world entered left about 13 MB more in the heap there, and about 11 MB
-  without this mod.
-- Long frames remain where a shader pack uses the guns' specular maps and TaCZ's `GunLodRenderDistance` is raised: 100
-  to 145 per run, against 787 to 821 in 1.3.1.
-- On other players, mobs and armor stands, the 38 nearest painted guns show their finishes and the rest are drawn
-  unpainted. A player's own guns always show theirs. `painted_held_guns` in `config/taczspray/client.toml` sets how
-  many. A moving finish does not move in other players' hands.
-- The mod no longer carries the paint regions of TaCZ's default guns (which faces of each gun take paint, and where on
-  its texture). The game works them out on the player's own computer from the gun packs installed there, and keeps them
-  in `taczspray-cache` in the game folder. The guns of TaCZ's default pack are done on the title screen. Finishes look
-  as they did. The jar is about 10 MB, from 29 MB.
-- The mod has a settings page in the game's list of mods.
-- The recipe book shows the recipes of the spray can, the case and paint remover.
+- Hold right-click with a spray can, a case or paint remover, and a ring around the crosshair shows how much longer to
+  hold. Let go too early and "Hold to use" appears under it.
+- Painted guns cause far less stutter. Their finishes are now prepared in the background, as soon as you pick up a
+  gun, switch to it or join with it in your inventory. A gun may look unpainted for its first few frames.
+- How that was measured: up to 32 simulated players kept switching guns, painted ones about half of the time, in runs
+  of four and a half minutes. In 1.3.1, 21 to 25 frames per run took longer than 50 ms, which is about where you feel
+  a hitch. In 1.4, none did. With the shader pack Complementary Reimagined it was 141 to 157 frames per run in 1.3.1,
+  and a single one across all three runs in 1.4. The longest frame went from 93.7 to 26.6 ms, and with the shader pack
+  from 126.4 to 54.0 ms. (Forge 1.20.1, TaCZ 1.2.0 with its default settings, Ryzen 7 5800H, RTX 3050 Laptop,
+  1600x900, three runs per version.)
+- The game was also left playing by itself on that computer for four hours, with 22 trips in and out of a world and
+  8,357 gun switches, and it didn't crash. The Java heap, read on the title screen, was 598 MB after 11 minutes, 624
+  MB after two hours and 625 MB after four. NeoForge 1.21.1 ran for two hours and ten minutes, with 12 trips in and
+  out of a world, and didn't crash either. Each trip there added about 13 MB to the heap, or about 11 MB without this
+  mod.
+- You can still get long frames when a shader pack uses the guns' specular maps and TaCZ's `GunLodRenderDistance` is
+  turned up: 100 to 145 per run, down from 787 to 821 in 1.3.1.
+- When other players, mobs or armor stands hold painted guns, the 38 nearest show their finish and the rest look
+  unpainted. Your own guns always show theirs. You can change the number with `painted_held_guns` in
+  `config/taczspray/client.toml`. Moving finishes stand still in other players' hands.
+- The jar no longer contains the paint regions of TaCZ's default guns (which parts of a gun take paint, and where they
+  are on its texture). Your game now works them out from the gun packs you have installed, and keeps them in
+  `taczspray-cache` in the game folder. For TaCZ's default pack it does this on the title screen. Finishes look the
+  same as before, and the jar went from 29 MB to about 10.
+- The mod now has a settings page. Open it from the game's mod list.
+- The recipe book now shows the recipes for the spray can, the case and paint remover.
 - TaCZ 1.2.0-hotfix2 is supported, on Forge 1.20.1 and NeoForge 1.21.1.
-- Five more finishes painted by hand, the desserts, of the Unique grade, for TaCZ 1.1.7 and later: Crème Caramel for
-  the AA12, Sweet Berries for the DB-2 Durin, Mint Chocolate for the UMP45, Honey for the M249 and Blueberry
-  Cheesecake for the M1911. A series can list them as `creme_caramel`, `sweet_berries`, `mint_chocolate`, `honey` and
-  `blueberry_cheesecake`. These five guns had no Unique finish before; plain cans can now give one on them too.
-- On these five and on Amethyst, Gilded Blackstone and Copper, wear shows a second painted layer instead of the gun: a
-  worn dessert looks bitten into, Amethyst shows paler crystal, Gilded Blackstone more gold the more it is worn, and
-  Copper goes back to new copper. Guns already sprayed with those three change with it. Finishes unlocked in unlock
-  mode are shown at their newest, so the second layer is not seen on them.
+- Five new finishes painted by hand, the desserts: Crème Caramel for the AA12, Sweet Berries for the DB-2 Durin, Mint
+  Chocolate for the UMP45, Honey for the M249 and Blueberry Cheesecake for the M1911. They are Unique grade and need
+  TaCZ 1.1.7 or later. In a series, list them as `creme_caramel`, `sweet_berries`, `mint_chocolate`, `honey` and
+  `blueberry_cheesecake`. None of these guns had a Unique finish before, so plain cans can now give one on them too.
+- On the desserts and on Amethyst, Gilded Blackstone and Copper, you now see a second painted layer where the paint
+  has worn off, instead of the gun. A worn dessert looks bitten into, Amethyst shows paler crystal, Gilded Blackstone
+  shows more gold, and Copper goes back to new copper. Guns you already sprayed with those three will look different
+  where they are worn. In unlock mode finishes are always shown as new, so you won't see this layer there.
 
 ### Unlock mode (new, off by default)
 
 - A second mode, for servers and modpacks. Spray cans and Paint Credits unlock finishes for the player instead of
-  painting one gun. No wear is rolled for unlocked finishes; they stay with the player and show on the guns the player
-  holds. On the ground, in item frames and on pegboards those guns are unpainted. Each world has its own mode;
-  existing worlds stay in spray mode, and switching deletes nothing.
-- With the default settings, players in this mode have no way to get cans or credits by themselves: cans cannot be
-  crafted, and credits come only from commands. The server owner decides how they are earned.
-- "My Finishes" (`U`) sets a finish for one gun, a gun type or all guns, draws one or ten with Paint Credits, and
-  exchanges Pigment, which duplicates give back.
-- Prices, the guarantee, refunds, exchanges, the names of the two currencies and whether cans can be crafted can all
-  be set. `/taczspray deposit` turns scoreboard points into credits, and commands can run when a player unlocks
-  something.
-- Guns of other gun packs show pattern finishes too. This is experimental: the mod guesses from the names of the
-  model's parts what to paint, and a file in `config/taczspray/guns/` can correct it. Some guns cannot be painted.
+  painting one gun. Unlocked finishes have no wear. They stay with the player and show on the guns that player holds,
+  but on the ground, in item frames and on pegboards those guns look unpainted. Each world has its own mode. Existing
+  worlds stay in spray mode, and switching deletes nothing.
+- With the default settings, players in this mode can't get cans or credits on their own: cans can't be crafted, and
+  credits only come from commands. Decide how players will earn them before you switch a server over.
+- "My Finishes" (`U`) is where players set a finish for one gun, a gun type or all guns, draw one or ten with Paint
+  Credits, and spend the Pigment they get back for duplicates.
+- You can set the prices, the guarantee (a high grade within a set number of draws), the refunds, what Pigment buys,
+  the names of the two currencies and whether cans can be crafted. `/taczspray deposit` turns scoreboard points into
+  credits, and the server can run commands when a player unlocks something.
+- Guns from other gun packs show pattern finishes too. This is experimental: the mod guesses what to paint from the
+  names of the model's parts. If it guesses wrong, a file in `config/taczspray/guns/` can correct it. Some guns can't
+  be painted at all.
 
 ### For server owners and modpack authors
 
-- `[wear] show = false` in `settings.toml` hides wear: every gun is drawn at its finish's least wear. The wear on the
-  guns is kept.
-- `[ten_pull] keep_original = true` adds "keep the current finish" to a case's ten.
-- The server keeps a log of every draw, in both modes: what came out, what was paid and whether the guarantee decided
-  it. `/taczspray log` reads it, and players see their own latest 10 of the last three days with `/taczspray history`.
-- A recipe that a data pack puts in place of the mod's own (`spray_can.json`, `spray_case.json` or
-  `paint_remover.json`) now follows the crafting switch of that item in `settings.toml`. Before, it could be crafted with
-  the switch off. A recipe under a name of its own is not affected.
-- `/taczspray regions bake` works out every gun of a modpack once and writes a file to include with it, so that players'
-  computers do not have to.
+- `[wear] show = false` in `settings.toml` hides wear: every gun is drawn with the least wear its finish can have. The
+  guns keep their wear, so it comes back when you turn this on again.
+- `[ten_pull] keep_original = true` adds "Keep the current finish" to the ten choices of a case.
+- The server now keeps a log of every draw, in both modes: what came out, what was paid and whether the guarantee
+  decided it. Read it with `/taczspray log`. Players can see their own last 10 draws from the past three days with
+  `/taczspray history`.
+- If a data pack replaces one of the mod's recipes (`spray_can.json`, `spray_case.json` or `paint_remover.json`), that
+  item's crafting switch in `settings.toml` now applies to it. Before, it could still be crafted with the switch off.
+  Recipes under any other name aren't affected.
+- `/taczspray regions bake` works out the paint regions of every gun in a modpack once and writes them to a file. Ship
+  that file with the pack, and players' computers don't have to do the work.
 
 ### For people who paint finishes
 
-- A painted finish can have a second layer: what shows where the paint has worn off, instead of the gun. Paint it on
-  `under.png` in the work folder (`far_under.png` for the far model), and look at it with `/taczpaint peel`, which hides
-  all the paint that can come off. The guide has a section on it.
-- `under.png` and `far_under.png` now have a meaning of their own in a painted finish's folder. A finish that used one
-  of these names for a picture of `tiles` has to rename it. Any other file with one of these names is now read as a
-  second layer too; if it has the wrong size or no transparency, the finish does not load, and the log says why.
-- `"metal"` in `material`, `"plain_cans"` and `"interpolate"` in `animation` take `true` or `false` only. Anything else was
-  read as `false` without a word; now the finish is refused and the reason given.
-- A finish painted by hand now goes by how the gun's texture is laid out, not by the TaCZ version. Guns laid out the
-  same in several versions take the same painting. Where a resource pack or gun pack moves the faces of a gun's model
-  on its texture, the finish is not drawn and the log says why; before, it was drawn in the wrong places. Guns as TaCZ
-  ships them are not affected.
-- `/taczpaint` can paint on a model a pack has changed. Such a finish shows for players whose gun is laid out the same
-  way. One painted like that in 1.3 or earlier has to be started again.
+- A painted finish can have a second layer, which shows where the paint has worn off. Paint it on `under.png` in the
+  work folder (`far_under.png` for the far model). To look at it, run `/taczpaint peel`, which hides all the paint
+  that can come off. The guide has a section on it.
+- `under.png` and `far_under.png` are now reserved names in a painted finish's folder. If your finish uses one of them
+  for a picture of `tiles`, rename it. Any other file with one of these names is now read as a second layer too. If it
+  has the wrong size or no transparency, the finish doesn't load, and the log says why.
+- `"metal"` in `material`, `"plain_cans"` and `"interpolate"` in `animation` only take `true` or `false`. Anything
+  else used to count as `false` without any message. Now the finish doesn't load, and you're told why.
+- Painted finishes now go by how the gun's texture is laid out, not by the TaCZ version, so one painting works on
+  every version that lays the gun out the same way. If a resource pack or gun pack moves parts of a gun to other
+  places on its texture, the finish isn't drawn, and the log says why. It used to be drawn in the wrong places. Guns
+  as TaCZ ships them aren't affected.
+- `/taczpaint` now works on a gun whose model a pack has changed. The finish then shows for players whose gun is laid
+  out the same way. If you started one like that in 1.3 or earlier, start it again.
 
 ### Fixed
 
-- With right-click still held after paint remover was done, "This gun hasn't been painted" took the place of "Paint
-  removed". Use now has to be let go of once before the next begins.
-- The guns on the reveal and pick screens lacked the attachments they come with on TaCZ 1.2.0 (the AKM had no stock),
-  and were dark on NeoForge. A gun with a long stock, such as the DB-2 Durin, no longer reaches out of its frame there.
-- On Forge, `/reload` sometimes did not apply changes to `settings.toml`.
+- If you kept holding right-click after paint remover had finished, "Paint removed" was replaced by "This gun hasn't
+  been painted". You now have to let go once before the next use starts.
+- On TaCZ 1.2.0, the guns on the reveal and pick screens were missing the attachments they come with (the AKM had no
+  stock). On NeoForge those guns were also too dark. Guns with a long stock, such as the DB-2 Durin, no longer stick
+  out of their frame there.
+- On Forge, `/reload` sometimes didn't apply changes to `settings.toml`.
 
 ## 1.3.1 (2026-12-14)
 
