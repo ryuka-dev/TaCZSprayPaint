@@ -46,6 +46,10 @@ final class OwnerFolder {
             "blockbench-cartridge.png", "blockbench-fill.png", "blockbench-load-images.png", "blockbench-paint.png",
             "blockbench-parts.png", "blockbench-position.png", "blockbench-resize.png", "blockbench-wear.png",
             "first-paint.png", "glass-item.png", "others-see.png", "second-layer.png", "tilt.png", "wear-marks.png");
+    /** The picture each guide to configuration shows, in the same place. One whose figures change takes a new name. */
+    static final Map<String, String> FIGURES = Map.of(
+            "server-owners.md", "performance-1.4.png",
+            "server-owners.zh_cn.md", "performance-1.4.zh_cn.png");
     /**
      * The guides as earlier releases wrote them, by the SHA-256 of their text with line ends as line feeds: the one
      * guide of 1.0.0 and 1.1.0, before it was split, and the two of 1.2.0 to 1.3.1. A file that is still one
@@ -125,6 +129,9 @@ final class OwnerFolder {
                 for (String picture : PICTURE_FILES) {
                     put(source, PICTURES + picture, to.resolve(PICTURES + picture));
                 }
+                for (String picture : FIGURES.values()) {
+                    put(source, PICTURES + picture, to.resolve(PICTURES + picture));
+                }
                 ModLog.LOG.info("Wrote the guides and examples to {}", to);
                 return;
             }
@@ -141,10 +148,14 @@ final class OwnerFolder {
                     String hash = textHash(text);
                     if (known.getValue().contains(hash)) {
                         stale.add(known.getKey());
+                        String shows = new String(text, StandardCharsets.UTF_8);
                         if (known.getKey().startsWith(MAKING)) {
-                            pictures.addAll(unshown(new String(text, StandardCharsets.UTF_8)));
-                        } else if (!splitBy.contains(hash)) {
-                            unsplit.add(known.getKey());
+                            pictures.addAll(unshown(shows, PICTURE_FILES));
+                        } else {
+                            pictures.addAll(unshown(shows, List.of(FIGURES.get(known.getKey()))));
+                            if (!splitBy.contains(hash)) {
+                                unsplit.add(known.getKey());
+                            }
                         }
                     }
                 }
@@ -153,9 +164,12 @@ final class OwnerFolder {
                 return;
             }
             // what is new first and the earlier guides last: they are what says there is anything to do, so a start
-            // that fails half way is taken up again by the next. The pictures came with the guide to making finishes:
-            // a release that wrote that guide wrote those it shows, and one an owner deleted is not written again
-            for (String picture : unsplit.isEmpty() ? pictures : PICTURE_FILES) {
+            // that fails half way is taken up again by the next. The pictures come with the guide that shows them: a
+            // release that wrote that guide wrote those it shows, and one an owner deleted is not written again
+            if (!unsplit.isEmpty()) {
+                pictures.addAll(PICTURE_FILES);
+            }
+            for (String picture : pictures) {
                 if (!Files.exists(to.resolve(PICTURES + picture))) {
                     put(source, PICTURES + picture, to.resolve(PICTURES + picture));
                 }
@@ -176,9 +190,9 @@ final class OwnerFolder {
         }
     }
 
-    /** The pictures an earlier guide to making finishes does not show: those that came after it. */
-    private static List<String> unshown(String guide) {
-        return PICTURE_FILES.stream().filter(p -> !guide.contains(PICTURES + p)).toList();
+    /** Those of the pictures an earlier guide does not show: the ones that came after it. */
+    private static List<String> unshown(String guide, List<String> pictures) {
+        return pictures.stream().filter(p -> !guide.contains(PICTURES + p)).toList();
     }
 
     /** A file's SHA-256 as text is compared: its line ends as line feeds, whatever wrote it. */

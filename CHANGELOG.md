@@ -98,8 +98,9 @@ with a world of 142 painted guns, cans and cases. A few custom finishes have to 
 
 ### Fixed
 
-- If you kept holding right-click after paint remover had finished, "Paint removed" was replaced by "This gun hasn't
-  been painted". You now have to let go once before the next use starts.
+- If you kept holding right-click after a spray had finished, another one could start behind the reveal screen and use
+  up a second can. After paint remover, "Paint removed" was replaced by "This gun hasn't been painted". You now have to
+  let go once before the next use starts.
 - On TaCZ 1.2.0, the guns on the reveal and pick screens were missing the attachments they come with (the AKM had no
   stock). On NeoForge those guns were also too dark. Guns with a long stock, such as the DB-2 Durin, no longer stick
   out of their frame there.

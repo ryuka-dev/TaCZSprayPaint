@@ -1,5 +1,9 @@
 # TaCZ Spray Paint configuration
 
+![Test results without shaders: 0 frames over 50 ms in three runs with the mod and 0 without it. Each painted gun adds about 0.05 ms to a frame. A four-hour run ended without a crash.](media/guide/performance-1.4.png)
+
+All the figures, with their conditions, are under [Performance figures](#performance-figures).
+
 This document covers the mod's configuration files and commands: the two modes, crafting switches, odds, series, credits and pigment in unlock mode, and giving spray cans. Everything is set up through files, with no code. Players need TaCZ and this mod and no other files: the server sends them what it has set up. The one exception is files that say how [guns of other gun packs](#guns-of-other-gun-packs-experimental) are painted, which are optional and go on the players' side.
 
 How custom finishes are made is described in [Making your own finishes](making-finishes.md). What changes for a server that has an earlier version is under [Updating from version 1.3.1 or earlier](#updating-from-version-131-or-earlier).
@@ -80,7 +84,7 @@ Once `examples/` is deleted, it is not written again. On an installation updated
 - On other players, mobs and armor stands, each player's game draws the nearest 38 guns with their finishes and the rest unpainted. Every player can change the number (`painted_held_guns` under [Player settings](#player-settings-clienttoml)).
 - An older copy of `examples/series/metal.json` is not replaced. Only this version's copy has a price in Paint Credits.
 
-To go back to an earlier version, first copy `config/taczspray/settings.toml` elsewhere. Earlier versions delete the settings they do not know from it, among them `[unlock]`, `[wear]`, `[ten_pull]` and `[draw_log]`; put the copy back before starting this version again. A gun with a finish the earlier version does not have, such as one of the desserts, is shown unpainted there and keeps its finish. Earlier versions only have spray mode; the record of unlocks is not affected.
+To go back to an earlier version, first copy `config/taczspray/settings.toml` elsewhere. Earlier versions delete the settings they do not know from it, among them `[unlock]`, `[wear]`, `[ten_pull]` and `[draw_log]`; put the copy back before starting this version again. In a player's `client.toml` they delete `[others]`, `[screen]` and `[regions]` in the same way, so a player who has changed those copies that file as well. A gun with a finish the earlier version does not have, such as one of the desserts, is shown unpainted there and keeps its finish. A spray can for such a finish does nothing there and is not used up. Earlier versions only have spray mode; the record of unlocks is not affected. This was tested on both loaders with TaCZ 1.2.0: the world described above, with unlocks in it and the desserts on guns, was opened with 1.3.1, a gun was sprayed there, and it was opened with 1.4.0 again after the copy of `settings.toml` was put back. Every item kept its data, and the unlocks, balances and settings were as before.
 
 ## Grades, wear and odds
 
@@ -437,6 +441,10 @@ TaCZ draws unpainted guns on pegboards and in display cases in a way that costs 
 
 `painted_held_guns` does the same for guns on others. A player whose game stutters in a crowd of players with painted guns lowers it, to half of the default at first. The default comes from measurements on a mid-range laptop with TaCZ 1.2.0's default settings: that many painted guns make a frame up to about 3 ms longer than unpainted ones, and the slowest frames (1 in 100) up to about 6 ms. With TaCZ 1.2.0, a painted gun on someone, on the ground or in an item frame is shown unpainted until its finish is ready, and the first time TaCZ draws a gun of that kind this way it may be missing for a few frames, as TaCZ's own unpainted guns are.
 
+Which parts of a gun a finish covers is worked out from the gun pack's files, once for each gun. It takes from a fraction of a second to some seconds of one processor core, away from the part of the game that draws, and the result is kept in `taczspray-cache` in the game folder. A gun that has not been worked out shows without its finish until it is. With `prewarm`, most guns are ready before they are seen. It runs at low priority, on one thread unless `title_threads` says otherwise, and stops when the screen is closed or a world is opened. A computer with one or two processors has none to spare in a world, so there it is done on the title screen only. A player whose computer should do no such work on the title screen sets `in_game` or `off`. The folder can be deleted at any time; the guns are then worked out again.
+
+### Performance figures
+
 How this version compares with 1.3.1 was tested in runs of four and a half minutes, with 8, 16 and then 32 simulated players around switching guns, painted ones for about half of the time and unpainted ones for the rest. The table has the frames that took longer than 50 ms, which is about where a hitch can be felt, and the longest frame of all runs:
 
 | TaCZ and settings | 1.3.1, frames in each run | This version | Longest frame, 1.3.1 | This version |
@@ -445,6 +453,15 @@ How this version compares with 1.3.1 was tested in runs of four and a half minut
 | 1.1.8, default settings | 59, 21, 54 | 0, 0, 0 | 96.5 ms | 31.3 ms |
 | 1.2.0, `GunLodRenderDistance` 64 | 442, 422, 451 | 0, 0, 0 | 152.3 ms | 40.5 ms |
 | 1.2.0, Complementary Reimagined | 157, 141, 155 | 0, 0, 1 | 126.4 ms | 54.0 ms |
+
+The same runs were done without the mod, with the same guns unpainted. None of them had a frame over 50 ms; the longest frames were 24.7, 25.1, 25.0 and 40.7 ms, in the order of the table. This table has the usual length of a frame (the median) while the simulated players held painted guns, without the mod and then with it:
+
+| TaCZ and settings | 8 guns | 16 guns | 32 guns |
+|---|---|---|---|
+| 1.2.0, default settings | 2.06 → 2.16 ms | 2.57 → 3.37 ms | 3.98 → 5.64 ms |
+| 1.1.8, default settings | 2.08 → 2.12 ms | 3.18 → 3.27 ms | 5.23 → 5.57 ms |
+| 1.2.0, `GunLodRenderDistance` 64 | 2.07 → 5.18 ms | 2.64 → 10.02 ms | 4.21 → 18.64 ms |
+| 1.2.0, Complementary Reimagined | 6.70 → 6.79 ms | 7.21 → 9.21 ms | 8.22 → 16.03 ms |
 
 The computer was a laptop with a Ryzen 7 5800H, an RTX 3050 Laptop and 16 GB of memory, the game had 2 GB, and the window was 1600x900. Guns nobody has painted took as long to draw as without the mod.
 
@@ -472,8 +489,6 @@ In unlock mode the guns of other gun packs are painted too, and most of the diff
 The same modpack also ran by itself for two hours, in and out of a world 11 times and with 4,170 changes of the gun in hand, and did not crash. The heap went up by about 150 MB for each world entered; in that modpack it goes up by about 140 MB for each without this mod.
 
 With Accelerated Rendering 1.0.13 installed, painted guns take about 200 MB more of the graphics card's memory. In an hour of the same test this went up for the first 40 minutes and then stayed level.
-
-Which parts of a gun a finish covers is worked out from the gun pack's files, once for each gun. It takes from a fraction of a second to some seconds of one processor core, away from the part of the game that draws, and the result is kept in `taczspray-cache` in the game folder. A gun that has not been worked out shows without its finish until it is. With `prewarm`, most guns are ready before they are seen. It runs at low priority, on one thread unless `title_threads` says otherwise, and stops when the screen is closed or a world is opened. A computer with one or two processors has none to spare in a world, so there it is done on the title screen only. A player whose computer should do no such work on the title screen sets `in_game` or `off`. The folder can be deleted at any time; the guns are then worked out again.
 
 ## Guns of other gun packs (experimental)
 

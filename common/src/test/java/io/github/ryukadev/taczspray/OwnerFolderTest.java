@@ -43,13 +43,17 @@ class OwnerFolderTest {
         for (String picture : OwnerFolder.PICTURE_FILES) {
             assertTrue(Files.isRegularFile(examples.resolve("media/guide").resolve(picture)), picture);
         }
-        assertEquals(9 + OwnerFolder.PICTURE_FILES.size(), files(folder));
+        for (String picture : OwnerFolder.FIGURES.values()) {
+            assertTrue(Files.isRegularFile(examples.resolve("media/guide").resolve(picture)), picture);
+        }
+        assertEquals(9 + OwnerFolder.PICTURE_FILES.size() + 2, files(folder));
     }
 
     @Test
     void theGuidesShowTheirPicturesFromWhereTheyAreWritten() throws Exception {
         // the guide names its pictures by where they are beside it; those are the ones written beside its copy
-        for (String guide : new String[]{"making-finishes.md", "making-finishes.zh_cn.md"}) {
+        for (String guide : new String[]{"making-finishes.md", "making-finishes.zh_cn.md", "server-owners.md",
+                "server-owners.zh_cn.md"}) {
             String text = Files.readString(Path.of("../docs").resolve(guide));
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\]\\((media/[^)]+)\\)").matcher(text);
             Set<String> shown = new java.util.TreeSet<>();
@@ -57,10 +61,13 @@ class OwnerFolderTest {
                 shown.add(m.group(1));
             }
             Set<String> written = new java.util.TreeSet<>();
-            OwnerFolder.PICTURE_FILES.forEach(p -> written.add(OwnerFolder.PICTURES + p));
+            String figures = OwnerFolder.FIGURES.get(guide);
+            (figures == null ? OwnerFolder.PICTURE_FILES : java.util.List.of(figures))
+                    .forEach(p -> written.add(OwnerFolder.PICTURES + p));
             assertEquals(written, shown, guide);
         }
-        for (String picture : OwnerFolder.PICTURE_FILES) {
+        for (String picture : java.util.stream.Stream.concat(OwnerFolder.PICTURE_FILES.stream(),
+                OwnerFolder.FIGURES.values().stream()).toList()) {
             assertTrue(Files.isRegularFile(Path.of("../docs").resolve(OwnerFolder.PICTURES + picture)), picture);
         }
     }
@@ -199,6 +206,23 @@ class OwnerFolderTest {
         assertEquals("new server-owners.md", text(examples.resolve("server-owners.md")));
         assertFalse(Files.exists(examples.resolve("making-finishes.md")), "a guide deleted is not written again");
         assertFalse(Files.exists(examples.resolve("media/guide/first-paint.png")), "nor the pictures that went with it");
+        assertEquals("new media/guide/performance-1.4.png", text(examples.resolve("media/guide/performance-1.4.png")),
+                "the picture of its own it did not show yet comes with it");
+        assertFalse(Files.exists(examples.resolve("media/guide/performance-1.4.zh_cn.png")),
+                "the other language's comes with the other language's guide");
+    }
+
+    @Test
+    void theFiguresAnOwnerDeletedAreNotWrittenAgain(@TempDir Path dir) throws Exception {
+        Path folder = dir.resolve("taczspray");
+        Path examples = folder.resolve("examples");
+        Files.createDirectories(examples);
+        byte[] earlier = "![](media/guide/performance-1.4.png)\n".getBytes(StandardCharsets.UTF_8);
+        Files.write(examples.resolve("server-owners.md"), earlier);
+        OwnerFolder.writeExamples(folder, NEW, Map.of("server-owners.md", Set.of(OwnerFolder.textHash(earlier))),
+                Set.of(OwnerFolder.textHash(earlier)));
+        assertEquals("new server-owners.md", text(examples.resolve("server-owners.md")));
+        assertEquals(1, files(folder));
     }
 
     @Test
