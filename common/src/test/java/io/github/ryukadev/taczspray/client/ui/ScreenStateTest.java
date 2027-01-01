@@ -538,42 +538,15 @@ class ScreenStateTest {
     }
 
     @Test
-    void theFirstLookForEveryGunIsWornAtOnceAndNoLongerAPreview() {
+    void aLookUnlockedIsPutOnNothingAndStaysPreviewed() {
         PlayServer server = beginner();
         ScreenState s = open(server);
         assertEquals("tacz:m1911", s.ui().gun());
         unlock(server, s, "violetscale");
-        assertEquals(new UnlockRecord.Look("violetscale"), server.record.fallback());
-        assertNull(s.ui().preview());
-        assertNotNull(s.scene().node(Notes.NOTE));
-    }
-
-    @Test
-    void aLookUnlockedIsStillPreviewedWhereTheGunWearsAnother() {
-        PlayServer server = beginner();
-        server.carried = List.of(GUN);
-        server.held = GUN;
-        ScreenState s = open(server);
-        assertEquals(GUN, s.ui().gun());
-        String look = lacked(server, 1);
-        unlock(server, s, look);
-        assertEquals(new UnlockRecord.Look(look), server.record.fallback());
-        assertEquals(Chosen.look(look), s.ui().preview());
-    }
-
-    @Test
-    void aLookBoundToTheGunIsWornAtOnceToo() {
-        PlayServer server = new PlayServer(Fixture.read("01"));
-        UnlockRules d = UnlockRules.DEFAULT;
-        server.rules = Fixture.rules(new UnlockRules(d.craftCans(), d.duplicates(), d.price(), d.tenPrice(), d.pity(),
-                d.pigment(), d.creditsExchange(), d.creditsPercent(), true, List.of(20L, 50L, 150L, 600L, 2000L),
-                Map.of(), Map.of()));
-        server.record = UnlockRecord.empty(server.record.player()).withBalance(Wallet.PIGMENT, 2000);
-        ScreenState s = open(server);
-        unlock(server, s, "amethyst");
-        assertEquals(Map.of(GUN, new UnlockRecord.Look("amethyst")), server.record.guns());
-        assertNull(s.ui().preview());
-        assertEquals(server.facts().words().say(Texts.ON_ITS_GUN, server.facts().words().gun(GUN)),
+        assertNull(server.record.fallback());
+        assertEquals(beginner().record.guns(), server.record.guns());
+        assertEquals(Chosen.look("violetscale"), s.ui().preview());
+        assertEquals(server.facts().words().say(Texts.NOTE_BOUGHT, server.facts().words().look("violetscale")),
                 s.scene().node(Notes.NOTE).speech());
     }
 
@@ -670,8 +643,7 @@ class ScreenStateTest {
         ScreenState s = open(server);
         click(s, "tab:draw");
         Node draw = s.scene().node(DrawPage.ONE);
-        ResultState result = ResultState.reveal(server, Widths.FONT, new Got("waves", 3, true, false, Got.Placed.NONE,
-                0, false), null, now);
+        ResultState result = ResultState.reveal(server, Widths.FONT, new Got("waves", 3, true, false, 0, false), null, now);
         Node put = result.scene().node(ResultScenes.PUT_ON);
         float x = (Math.max(draw.x(), put.x()) + Math.min(draw.right(), put.right())) / 2;
         float y = (Math.max(draw.y(), put.y()) + Math.min(draw.bottom(), put.bottom())) / 2;
@@ -1071,12 +1043,14 @@ class ScreenStateTest {
     @Test
     void theButtonsUnderAReelWaitAMoment() {
         PlayServer server = player();
-        Got got = new Got("waves", 3, true, false, Got.Placed.NONE, 0, false);
+        Got got = new Got("waves", 3, true, false, 0, false);
         ResultState s = ResultState.reveal(server, Widths.FONT, got, null, now);
         assertEquals(ResultScenes.GO_ON, s.focused().key());
         assertFalse(s.press(true, now + LATER - 1));
         assertFalse(s.closed());
         assertFalse(s.press(false, now + LATER));
+        s.go(Sweep.Way.LEFT);
+        assertEquals(ResultScenes.PUT_ON_ALL, s.focused().key());
         s.go(Sweep.Way.LEFT);
         assertEquals(ResultScenes.PUT_ON, s.focused().key());
         assertTrue(s.press(true, now + LATER));
@@ -1088,7 +1062,7 @@ class ScreenStateTest {
     void tenAreLookedAtOneByOne() {
         PlayServer server = player();
         List<Got> got = List.of("brass", "waves", "rust").stream()
-                .map(l -> new Got(l, 2, true, false, Got.Placed.NONE, 0, false)).toList();
+                .map(l -> new Got(l, 2, true, false, 0, false)).toList();
         ResultState s = ResultState.ten(server, Widths.FONT, got, null, now);
         now += LATER;
         assertEquals(ResultScenes.GO_ON, s.focused().key());
@@ -1110,5 +1084,140 @@ class ScreenStateTest {
         Node third = s.scene().node("pull:2");
         s.click(third.x() + 5, third.y() + 5, now);
         assertTrue(s.scene().node(ResultScenes.PUT_ON).enabled(), "another look can still be put on");
+    }
+
+    private static final String ALL = ResultScenes.PUT_ON_ALL;
+
+    private static Got got(String look, int grade) {
+        return new Got(look, grade, true, false, 0, false);
+    }
+
+    private static void press(ResultState s, String key, long now) {
+        Node n = s.scene().node(key);
+        assertTrue(s.click(n.x() + 5, n.y() + 5, now), key + ": " + n);
+    }
+
+    /** What every gun had comes back, also when that was nothing or a random pick. */
+    @Test
+    void aLookIsPutOnEveryGunAndTakenBack() {
+        for (UnlockRecord.Choice before : java.util.Arrays.asList(null, UnlockRecord.Random.FAVORITES,
+                new UnlockRecord.Look("brass"))) {
+            PlayServer server = player();
+            server.record = server.record.withFallback(before);
+            ResultState s = ResultState.reveal(server, Widths.FONT, got("waves", 3), null, now);
+            List<Float> places = s.scene().nodes().stream().map(Node::x).toList();
+            press(s, ALL, now += LATER);
+            assertEquals(new UnlockRecord.Look("waves"), server.record.fallback());
+            assertFalse(s.closed(), "or it could not be taken back");
+            assertEquals(server.facts().words().say(Texts.TAKE_BACK), s.takeSaid());
+            assertTrue(s.scene().node(ResultScenes.TEXT).speech()
+                    .contains(server.facts().words().say(Texts.ON_EVERY_GUN)));
+            assertEquals(places, s.scene().nodes().stream().map(Node::x).toList(), "nothing moves under the mouse");
+            press(s, ALL, now += LATER);
+            assertEquals(before, server.record.fallback());
+            assertEquals(server.facts().words().say(Texts.PUT_ON_ALL), s.scene().node(ALL).speech());
+            // and once more
+            press(s, ALL, now += LATER);
+            assertEquals(new UnlockRecord.Look("waves"), server.record.fallback());
+        }
+    }
+
+    @Test
+    void aDoubleClickDoesNotTakeBackWhatItPutOn() {
+        PlayServer server = player();
+        server.record = server.record.withFallback(null);
+        ResultState s = ResultState.reveal(server, Widths.FONT, got("waves", 3), null, now);
+        press(s, ALL, now += LATER);
+        Node n = s.scene().node(ALL);
+        assertFalse(s.click(n.x() + 5, n.y() + 5, now + 120));
+        assertEquals(new UnlockRecord.Look("waves"), server.record.fallback());
+        press(s, ALL, now += LATER);
+        assertFalse(s.click(n.x() + 5, n.y() + 5, now + 120), "nor put on again what it took back");
+        assertNull(server.record.fallback());
+    }
+
+    /** Of ten, one after another: each is taken back to what was there when it was put on. */
+    @Test
+    void ofTenTheLastPutOnEveryGunIsTakenBackFirst() {
+        PlayServer server = player();
+        server.record = server.record.withFallback(null);
+        ResultState s = ResultState.ten(server, Widths.FONT, List.of(got("brass", 2), got("waves", 3)), null, now);
+        press(s, ALL, now += LATER);
+        press(s, "pull:1", now += 100);
+        press(s, ALL, now += 100);
+        assertEquals(new UnlockRecord.Look("waves"), server.record.fallback());
+        press(s, "pull:0", now += 100);
+        assertEquals(server.facts().words().say(Texts.PUT_ON_ALL), s.scene().node(ALL).speech(), "waves is on them now");
+        press(s, "pull:1", now += 100);
+        press(s, ALL, now += LATER);
+        assertEquals(new UnlockRecord.Look("brass"), server.record.fallback());
+        press(s, "pull:0", now += 100);
+        press(s, ALL, now += LATER);
+        assertNull(server.record.fallback());
+    }
+
+    /** A gun with a choice of its own keeps it: without a word it would look as if nothing was done. */
+    @Test
+    void aGunThatKeepsItsOwnSaysSo() {
+        PlayServer server = player();
+        server.record = server.record.withGun(GUN, new UnlockRecord.Look("brass"));
+        Words words = server.facts().words();
+        String why = words.say(Texts.NOTE_OWN, words.say(Texts.where(io.github.ryukadev.taczspray.LookPick.Layer.DEFAULT)),
+                words.look("brass"), words.look("waves"));
+        for (ResultState s : List.of(ResultState.reveal(server, Widths.FONT, got("waves", 3), GUN, now),
+                ResultState.ten(server, Widths.FONT, List.of(got("waves", 3)), GUN, now))) {
+            server.record = server.record.withFallback(null);
+            s.update();
+            press(s, ALL, now += LATER);
+            assertEquals(new UnlockRecord.Look("waves"), server.record.fallback());
+            assertEquals(new UnlockRecord.Look("brass"), server.record.guns().get(GUN));
+            assertTrue(s.scene().drawn(0).toString().contains(why), () -> s.scene().drawn(0).toString());
+        }
+    }
+
+    /** Changed by somebody else since (a command, another screen), there is nothing to take back. */
+    @Test
+    void whatWasChangedElsewhereIsNotTakenBack() {
+        PlayServer server = player();
+        ResultState s = ResultState.reveal(server, Widths.FONT, got("waves", 3), null, now);
+        press(s, ALL, now += LATER);
+        server.record = server.record.withFallback(new UnlockRecord.Look("brass"));
+        s.update();
+        assertEquals(server.facts().words().say(Texts.PUT_ON_ALL), s.scene().node(ALL).speech());
+        press(s, ALL, now += LATER);
+        press(s, ALL, now += LATER);
+        assertEquals(new UnlockRecord.Look("brass"), server.record.fallback());
+    }
+
+    @Test
+    void aLookForOneGunOrOnEveryGunAlreadyIsNotPutOnEveryGun() {
+        PlayServer server = player();
+        ResultState s = ResultState.reveal(server, Widths.FONT, got("amethyst", 5), null, now);
+        Node n = s.scene().node(ALL);
+        assertFalse(n.enabled());
+        assertEquals(server.facts().words().say(Texts.BOUND, server.facts().words().gun(GUN)), n.why());
+        server.record = server.record.withFallback(new UnlockRecord.Look("waves"));
+        s = ResultState.reveal(server, Widths.FONT, got("waves", 3), null, now);
+        assertFalse(s.scene().node(ALL).enabled());
+        assertFalse(s.click(s.scene().node(ALL).x() + 5, s.scene().node(ALL).y() + 5, now + LATER));
+        assertEquals(List.of(), server.asked);
+    }
+
+    /** A look that goes on no gun the player has can still be put on every gun. */
+    @Test
+    void theButtonsStayOnTheScreenAndApart() {
+        for (int[] size : new int[][]{{320, 240}, {427, 240}, {480, 270}, {640, 360}, {960, 540}}) {
+            Fixture f = Fixture.read("07");
+            PlayServer server = PlayServer.rich(f.as(f.facts.words(), size[0], size[1]));
+            for (ResultState s : List.of(ResultState.reveal(server, Widths.FONT, got("waves", 3), null, now),
+                    ResultState.ten(server, Widths.FONT, List.of(got("waves", 3), got("brass", 2)), null, now))) {
+                float end = 0;
+                for (String key : List.of(ResultScenes.PUT_ON, ALL, ResultScenes.GO_ON)) {
+                    Node n = s.scene().node(key);
+                    assertTrue(n.x() >= end && n.right() <= size[0] && n.bottom() <= size[1], key + " " + n);
+                    end = n.right() + 1;
+                }
+            }
+        }
     }
 }

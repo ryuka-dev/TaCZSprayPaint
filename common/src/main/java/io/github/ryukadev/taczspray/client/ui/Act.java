@@ -39,6 +39,10 @@ public record Act(Kind kind, String on, int n) {
         NO,
         /** Put what was drawn on the gun shown. */
         PUT_ON,
+        /** Put what was drawn on every gun. */
+        PUT_ON_ALL,
+        /** Put back what every gun had before {@link #PUT_ON_ALL}. */
+        TAKE_BACK,
         /** Show one of the ten drawn on the gun. */
         PULL,
         CLOSE

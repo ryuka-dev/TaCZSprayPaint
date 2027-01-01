@@ -38,12 +38,8 @@ public sealed interface UnlockOutcome permits UnlockOutcome.Drawn, UnlockOutcome
         }
     }
 
-    /**
-     * @param look    the pattern unlocked, or null for pigment turned into credits
-     * @param applied what the pattern was put on
-     */
-    record Exchanged(long pigment, long credits, @Nullable String look, UnlockDraw.Applied applied)
-            implements UnlockOutcome {
+    /** @param look the pattern unlocked, or null for pigment turned into credits */
+    record Exchanged(long pigment, long credits, @Nullable String look) implements UnlockOutcome {
     }
 
     record Rerolled() implements UnlockOutcome {

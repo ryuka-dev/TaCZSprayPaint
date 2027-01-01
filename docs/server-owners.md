@@ -201,7 +201,7 @@ What is unlocked is a pattern, not a single skin: there is no wear, no differenc
 
 - Players unlock patterns. No wear is rolled for an unlocked finish: it is always shown at its least wear, normally 0 (new), and no copy of a pattern is better than another. What only shows on a more worn gun, such as the gold under the paint of Gilded Blackstone, is not seen on an unlocked finish.
 - Unlocks are kept for each player, not on the guns. In "My Finishes" a player sets a finish for one gun, a gun type or all guns, and a gun shows the settings of whoever holds it. Handed to someone else it shows that player's settings. On the ground, in an item frame or on a pegboard it is shown unpainted, unless it was sprayed in spray mode (below).
-- New players have no finish, and their guns are unpainted. A player's first finish is set for all guns at once, or for its own gun when it is one painted for a single gun. After that, players set what they want themselves.
+- New players have no finish, and their guns are unpainted. A finish that was just unlocked is not put on any gun by itself. When a draw or a can is opened, the result screen has buttons to put the finish on one gun or on all guns, and the second one can be undone until the screen is closed.
 - A gun sprayed in spray mode keeps the paint on it and shows it everywhere, whoever holds it. After Paint Remover is used it follows the player's settings.
 - Finishes come from four places: spray cans and cases, draws paid with Paint Credits, exchanges for Pigment, and admin commands.
 - A spray can draws 1 finish and a case draws 10. No gun has to be held, and no credits are spent. A duplicate from a can is not refunded and gives no pigment.

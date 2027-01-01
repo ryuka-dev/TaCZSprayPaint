@@ -521,13 +521,12 @@ final class UnlockCommands {
             throw meant != null ? fail(Component.translatable("taczspray.command.no_look_try", look, meant))
                     : NO_LOOK.create(look);
         }
-        UnlockPools pools = FinishTables.pools();
         return each(c, unlock ? "unlocked_for" : "locked_for", look, r -> {
             if (!unlock) {
                 return r.lock(look);
             }
             return r.has(look) || r.unlocked().size() >= UnlockRecord.MAX_UNLOCKED ? r
-                    : UnlockDraw.place(r.unlock(look), look, pools);
+                    : r.unlock(look);
         });
     }
 
@@ -535,14 +534,13 @@ final class UnlockCommands {
             throws CommandSyntaxException {
         needUnlock(c);
         UnlockPool from = pool == null ? every() : entry(pool).pool();
-        UnlockPools pools = FinishTables.pools();
         List<String> looks = new ArrayList<>();
         from.looks().values().forEach(looks::addAll);
         return each(c, "unlocked_all_for", pool == null ? "*" : pool, r -> {
             UnlockRecord out = r;
             for (String look : looks) {
                 if (!out.has(look) && out.unlocked().size() < UnlockRecord.MAX_UNLOCKED) {
-                    out = UnlockDraw.place(out.unlock(look), look, pools);
+                    out = out.unlock(look);
                 }
             }
             return out;

@@ -24,7 +24,7 @@ class DrawRowsTest {
         List<UnlockDraw.Pull> pulls = new java.util.ArrayList<>();
         for (int i = 0; i < 10; i++) {
             pulls.add(new UnlockDraw.Pull(i == 0 ? "tiger" : "walnut", i == 0 ? 5 : 1, i == 0, i == 0 ? 0 : 1,
-                    i == 0, UnlockDraw.Applied.NONE));
+                    i == 0));
         }
         List<Row> rows = DrawRows.told(WHO, Payment.CREDITS_TEN, false, "plain", pulls, before, after, l -> 1, null, null);
         assertEquals(10, rows.size());

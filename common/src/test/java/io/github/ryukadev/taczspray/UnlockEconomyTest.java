@@ -56,7 +56,7 @@ class UnlockEconomyTest {
     /** A draw from the plain pool. */
     private static UnlockDraw.Result draw(UnlockRecord r, UnlockRules rules, int count, UnlockDraw.Payment payment,
                                           boolean refunds, DoubleSupplier random) {
-        return UnlockDraw.draw(r, plain, pools, rules, count, payment, refunds, random);
+        return UnlockDraw.draw(r, plain, rules, count, payment, refunds, random);
     }
 
     private static Exchange.Result toPattern(UnlockRecord r, String look, long seen) {
@@ -302,71 +302,27 @@ class UnlockEconomyTest {
         assertEquals(1, low.record().pity(UnlockPool.PLAIN));
     }
 
+    /** What goes on a gun is the player's to say: an unlock puts nothing on any, be it the first or a painted one. */
     @Test
-    void theFirstUnlockShowsAndAPaintedOneGoesOnItsGun() {
-        UnlockDraw.Done d = (UnlockDraw.Done) draw(rich(), RULES, 1, UnlockDraw.Payment.ITEM, true,
-                () -> 0.0);
-        String first = d.pulls().get(0).look();
-        assertEquals(new UnlockRecord.Look(first), d.record().fallback());
-        UnlockDraw.Done again = (UnlockDraw.Done) draw(d.record(), RULES, 1, UnlockDraw.Payment.ITEM,
-                true, () -> 0.999);
-        assertEquals(new UnlockRecord.Look(first), again.record().fallback(), "a choice already made stays");
-        assertEquals(UnlockDraw.Applied.EVERY_GUN, d.pulls().get(0).applied());
-        assertTrue(again.pulls().get(0).applied() != UnlockDraw.Applied.EVERY_GUN);
-        Map.Entry<String, String> painted = plain.boundGuns().entrySet().iterator().next();
-        UnlockRecord placed = UnlockDraw.place(rich().unlock(painted.getKey()), painted.getKey(), pools);
-        assertEquals(new UnlockRecord.Look(painted.getKey()), placed.guns().get(painted.getValue()));
-        assertNull(placed.fallback());
-    }
-
-    @Test
-    void aPaintedUnlockIsKeptWhenThePlayersGunChoicesAreFull() {
-        UnlockRecord full = rich();
-        for (int i = 0; full.guns().size() < UnlockRecord.MAX_GUNS; i++) {
-            full = full.withGun("tacz:filler_" + i, UnlockRecord.Random.FAVORITES);
-        }
-        Map.Entry<String, String> painted = plain.boundGuns().entrySet().iterator().next();
-        UnlockRecord placed = UnlockDraw.place(full.unlock(painted.getKey()), painted.getKey(), pools);
-        assertTrue(placed.has(painted.getKey()));
-        assertNull(placed.guns().get(painted.getValue()));
-    }
-
-    /** What each of ten put on a gun is what the record then has: the pulls are told, not the record compared. */
-    @Test
-    void thePullsSayWhatTheyWerePutOn() {
+    void anUnlockLeavesThePlayersChoicesAlone() {
         Random random = new Random(12);
-        int every = 0;
-        int its = 0;
-        for (int i = 0; i < 300; i++) {
-            UnlockRecord r = rich();
-            UnlockDraw.Done d = (UnlockDraw.Done) draw(r, RULES, 10, UnlockDraw.Payment.CREDITS, true,
-                    random::nextDouble);
-            for (UnlockDraw.Pull p : d.pulls()) {
-                switch (p.applied()) {
-                    case EVERY_GUN -> {
-                        every++;
-                        assertEquals(new UnlockRecord.Look(p.look()), d.record().fallback());
-                    }
-                    case ITS_GUN -> {
-                        its++;
-                        assertEquals(new UnlockRecord.Look(p.look()),
-                                d.record().guns().get(pools.bound().get(p.look())));
-                    }
-                    case NONE -> assertTrue(!p.fresh() || !new UnlockRecord.Look(p.look())
-                            .equals(d.record().fallback()), p.toString());
-                }
+        for (UnlockRecord r : List.of(rich(), rich().withFallback(UnlockRecord.Random.UNLOCKED)
+                .withGun("tacz:ak47", UnlockRecord.Plain.PLAIN))) {
+            for (int i = 0; i < 300; i++) {
+                UnlockRecord after = ((UnlockDraw.Done) draw(r, RULES, 10, UnlockDraw.Payment.CREDITS, true,
+                        random::nextDouble)).record();
+                assertEquals(r.fallback(), after.fallback());
+                assertEquals(r.guns(), after.guns());
+                assertEquals(r.types(), after.types());
             }
-            assertEquals(d.record().guns().size() + (d.record().fallback() != null ? 1 : 0),
-                    d.pulls().stream().filter(p -> p.applied() != UnlockDraw.Applied.NONE).count());
         }
-        assertTrue(every == 300 && its > 0, every + " " + its);
     }
 
     /** Other mods may change what a duplicate gives, and nothing else of the pull. */
     @Test
     void aPullWithOtherPigmentIsTheSameOtherwise() {
-        UnlockDraw.Pull p = new UnlockDraw.Pull("walnut", 3, true, 0, true, UnlockDraw.Applied.EVERY_GUN);
-        assertEquals(new UnlockDraw.Pull("walnut", 3, true, 7, true, UnlockDraw.Applied.EVERY_GUN), p.withPigment(7));
+        UnlockDraw.Pull p = new UnlockDraw.Pull("walnut", 3, true, 0, true);
+        assertEquals(new UnlockDraw.Pull("walnut", 3, true, 7, true), p.withPigment(7));
     }
 
     @Test
@@ -399,17 +355,6 @@ class UnlockEconomyTest {
                     true, () -> x);
             assertEquals(10, d.pulls().size());
         }
-    }
-
-    @Test
-    void aPlayerWhoChoseToSeeGunsAsTheyAreIsNotOverruled() {
-        UnlockDraw.Done first = (UnlockDraw.Done) draw(rich(), RULES, 1, UnlockDraw.Payment.ITEM,
-                true, () -> 0.0);
-        UnlockRecord cleared = first.record().withFallback(null);
-        UnlockDraw.Done next = (UnlockDraw.Done) draw(cleared, RULES, 1, UnlockDraw.Payment.ITEM,
-                true, () -> 0.5);
-        assertTrue(next.pulls().get(0).fresh());
-        assertNull(next.record().fallback());
     }
 
     @Test
@@ -465,8 +410,7 @@ class UnlockEconomyTest {
         String collector = plain.looks().get(4).get(0);
         Exchange.Done chosen = (Exchange.Done) toPattern(r, collector, UnlockDraw.UNSEEN);
         assertTrue(chosen.record().has(collector));
-        assertEquals(UnlockDraw.Applied.EVERY_GUN, chosen.applied(), "the first one the player has");
-        assertEquals(UnlockDraw.Applied.NONE, credits.applied());
+        assertNull(chosen.record().fallback());
         assertEquals(100, chosen.record().balance("pigment"));
         assertEquals(new Exchange.Refused(Exchange.Refusal.HAD),
                 toPattern(chosen.record(), collector, UnlockDraw.UNSEEN));
@@ -484,19 +428,19 @@ class UnlockEconomyTest {
         for (int count : new int[]{1, 10}) {
             long cost = count == 10 ? 450 : 50;
             for (long seen : new long[]{0, cost - 1, cost + 1, RULES.price(), RULES.tenPrice()}) {
-                assertEquals(new UnlockDraw.Refused(UnlockDraw.Refusal.PRICE_CHANGED), UnlockDraw.draw(r, plain, pools,
+                assertEquals(new UnlockDraw.Refused(UnlockDraw.Refusal.PRICE_CHANGED), UnlockDraw.draw(r, plain,
                         RULES, 50, 450, count, seen, UnlockDraw.Payment.CREDITS, true, false, () -> 0.5), count + " "
                         + seen);
             }
             for (long seen : new long[]{cost, UnlockDraw.UNSEEN}) {
-                UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r, plain, pools, RULES, 50, 450, count, seen,
+                UnlockDraw.Done d = (UnlockDraw.Done) UnlockDraw.draw(r, plain, RULES, 50, 450, count, seen,
                         UnlockDraw.Payment.CREDITS, true, false, () -> 0.5);
                 assertEquals(cost, d.cost());
                 assertEquals(1_000_000 - cost, d.record().balance("credits"));
             }
         }
         // a can costs no credits, whatever is said of a price
-        assertInstanceOf(UnlockDraw.Done.class, UnlockDraw.draw(r, plain, pools, RULES, 50, 450, 1, 7,
+        assertInstanceOf(UnlockDraw.Done.class, UnlockDraw.draw(r, plain, RULES, 50, 450, 1, 7,
                 UnlockDraw.Payment.ITEM, false, true, () -> 0.5));
         // 30 pigment at 10 percent of a draw of 100
         assertEquals(new Exchange.Refused(Exchange.Refusal.PRICE_CHANGED), Exchange.toCredits(r, RULES, 30, 299));

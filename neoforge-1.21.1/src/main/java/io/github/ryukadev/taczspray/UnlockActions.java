@@ -58,7 +58,7 @@ public final class UnlockActions {
         UnlockDraw.Result[] result = new UnlockDraw.Result[1];
         DrawRandom.Stream random = DrawRandom.next();
         Optional<Bank.Change> done = Bank.change(player.getUUID(), r -> {
-            result[0] = UnlockDraw.draw(r, entry.pool(), pools, rules, prices.price(), prices.tenPrice(), count,
+            result[0] = UnlockDraw.draw(r, entry.pool(), rules, prices.price(), prices.tenPrice(), count,
                     seen, UnlockDraw.Payment.CREDITS, entry.refunds(), false, random);
             return result[0] instanceof UnlockDraw.Done d ? d.record() : r;
         });
@@ -106,7 +106,7 @@ public final class UnlockActions {
         }
         Exchange.Done d = (Exchange.Done) result[0];
         Bank.tell(done.get(), "exchange", "exchange", "", List.of(), 0, Paid.player(Payment.PIGMENT));
-        return new Exchanged(d.pigment(), d.credits(), null, d.applied());
+        return new Exchanged(d.pigment(), d.credits(), null);
     }
 
     public static UnlockOutcome toPattern(ServerPlayer player, String look) {
@@ -136,7 +136,7 @@ public final class UnlockActions {
         Exchange.Done d = (Exchange.Done) result[0];
         Bank.tell(done.get(), "exchange", "exchange", choosable.pool().key(), List.of(), 0,
                 Paid.player(Payment.PIGMENT));
-        return new Exchanged(d.pigment(), 0, look, d.applied());
+        return new Exchanged(d.pigment(), 0, look);
     }
 
     public static UnlockOutcome reroll(UUID player) {

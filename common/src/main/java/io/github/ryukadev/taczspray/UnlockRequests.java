@@ -157,8 +157,7 @@ public final class UnlockRequests {
 
     /**
      * An action's outcome as an answer: names go as ids and numbers for the client to word. A draw's argument is its
-     * cost; an exchange's are the pigment and the credits, and for a pattern the look unlocked and what it was put on
-     * ({@link UnlockDraw.Applied}, by its place there).
+     * cost; an exchange's are the pigment and the credits, and for a pattern the look unlocked.
      */
     public static UnlockWire.Reply reply(int nonce, UnlockOutcome o) {
         if (o instanceof UnlockOutcome.Drawn d) {
@@ -170,7 +169,6 @@ public final class UnlockRequests {
                     new UnlockOutcome.Num(e.credits())));
             if (e.look() != null) {
                 args.add(new UnlockOutcome.Look(e.look()));
-                args.add(new UnlockOutcome.Num(e.applied().ordinal()));
             }
             return new UnlockWire.Reply(nonce, UnlockWire.Status.DONE, "", args, List.of());
         }
@@ -189,8 +187,8 @@ public final class UnlockRequests {
 
     /** What a draw gave, as a client is told it. */
     public static List<UnlockWire.Pull> pulls(List<UnlockDraw.Pull> pulls) {
-        return pulls.stream().map(p -> new UnlockWire.Pull(p.look(), p.grade(), p.fresh(), p.forced(), p.applied(),
-                p.pigment())).toList();
+        return pulls.stream().map(p -> new UnlockWire.Pull(p.look(), p.grade(), p.fresh(), p.forced(), p.pigment()))
+                .toList();
     }
 
     /** Text as a reply can carry it: what the player sent is ids, which pass whole; anything else is made printable. */

@@ -149,9 +149,9 @@ final class Fixture {
                 String look = json.get("look").getAsString();
                 String result = json.get("result").getAsString();
                 yield ResultScenes.reveal(facts, wrap, new Got(look, LOOKS.grade(look), result.equals("new"),
-                        result.equals("pity"), Got.Placed.NONE, 0, result.equals("can")), gun);
+                        result.equals("pity"), 0, result.equals("can")), gun, false);
             }
-            case "ten" -> ResultScenes.ten(facts, wrap, pulls(), json.get("picked").getAsInt(), gun);
+            case "ten" -> ResultScenes.ten(facts, wrap, pulls(), json.get("picked").getAsInt(), gun, false);
             default -> null;
         };
     }
@@ -161,8 +161,7 @@ final class Fixture {
         for (JsonElement e : json.getAsJsonArray("pulls")) {
             JsonObject o = e.getAsJsonObject();
             String look = o.get("look").getAsString();
-            out.add(new Got(look, LOOKS.grade(look), o.get("fresh").getAsBoolean(), false, Got.Placed.NONE,
-                    o.get("pigment").getAsLong(), false));
+            out.add(new Got(look, LOOKS.grade(look), o.get("fresh").getAsBoolean(), false, o.get("pigment").getAsLong(), false));
         }
         return out;
     }

@@ -30,6 +30,6 @@ public final class TestPools {
             out.put(key, new UnlockPools.Entry(new UnlockPool(key, by, new double[]{80, 16, 3, 0.7, 0.3}, Map.of()), true,
                     p % 2 == 0 ? new Series.Prices(100, 1000) : null));
         }
-        return UnlockPools.received(out, false, false, Map.of());
+        return UnlockPools.received(out, false, false);
     }
 }

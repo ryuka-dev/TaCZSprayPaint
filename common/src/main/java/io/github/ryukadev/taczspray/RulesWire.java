@@ -164,7 +164,7 @@ public final class RulesWire {
             throw new UnlockWire.Bad("the plain pool is not as said");
         }
         in.end();
-        return new Rules(rules, UnlockPools.received(pools, plain == PLAIN_EMPTY, plain == PLAIN_NO_SERIES, bound));
+        return new Rules(rules, UnlockPools.received(pools, plain == PLAIN_EMPTY, plain == PLAIN_NO_SERIES));
     }
 
     private static List<Long> amounts(UnlockWire.In in) {
