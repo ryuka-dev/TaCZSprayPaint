@@ -7,6 +7,8 @@ spray paint finishes for guns.
 
 ![Four painted guns being inspected](docs/media/grid_inspect.gif)
 
+![The five dessert finishes, each on its gun](docs/media/dessert_collection.png)
+
 The mod has two modes, and each world is in one of them:
 
 - **Spray mode** (the default): a finish is sprayed onto one gun and stays with that gun.
@@ -24,6 +26,8 @@ The mod has two modes, and each world is in one of them:
 To use one, hold it in the main hand and a gun in the off hand, then press and hold right-click; a ring around the
 crosshair shows how much longer to hold. Letting go early uses nothing up, and a finished use consumes one item. After
 spraying, a screen shows the painted gun and its wear; any key skips it, and the result is posted in chat.
+
+![A ring around the crosshair fills while a spray can is held](docs/media/ring.gif)
 
 The default recipes:
 
@@ -51,6 +55,8 @@ hidden. The gun pack's model files, animations, sounds and stats are unchanged.
 Unlock mode is meant for servers and modpacks, and works in single player too. Spray cans and cases then unlock finishes
 for the player rather than painting one gun, and no gun has to be held to use them. A case unlocks everything its ten
 draws give, with nothing to pick. A duplicate from a can gives nothing back.
+
+![The My Finishes screen](docs/media/my_finishes.png)
 
 Press the `U` key to open "My Finishes". Click an unlocked finish on the right, then pick on the left what it is for:
 this model, its type or all guns. A gun shows the settings of whoever holds it, so it changes when it is handed to

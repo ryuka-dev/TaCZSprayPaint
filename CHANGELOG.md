@@ -2,7 +2,7 @@
 
 English | [中文](CHANGELOG.zh_cn.md)
 
-## 1.4.0 (not released yet)
+## 1.4.0 (2027-01-01)
 
 Update the server and every client together. 1.4 and earlier versions can't join each other.
 
