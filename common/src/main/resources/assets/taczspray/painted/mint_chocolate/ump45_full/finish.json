@@ -1,0 +1,98 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Mint Chocolate",
+    "zh_cn": "薄荷巧克力"
+  },
+  "gun": "tacz:ump45",
+  "layout": "ump45_full",
+  "grade": 5,
+  "inside": [
+    {
+      "item": "minecraft:cocoa_beans",
+      "at": [
+        0.0,
+        11.0,
+        5.5
+      ],
+      "size": 3.0,
+      "bone": "group3",
+      "turn": 15.62,
+      "roll": 27.59,
+      "tilt": -11.61,
+      "bob": [
+        0.18,
+        4.3
+      ],
+      "sway": [
+        6,
+        6.7
+      ]
+    },
+    {
+      "item": "minecraft:cocoa_beans",
+      "at": [
+        0.0,
+        10.9,
+        8.3
+      ],
+      "size": 3.0,
+      "bone": "group3",
+      "turn": 14.51,
+      "roll": 43.08,
+      "tilt": 20.75,
+      "bob": [
+        0.15,
+        3.7
+      ],
+      "sway": [
+        5,
+        5.9
+      ]
+    },
+    {
+      "item": "minecraft:cocoa_beans",
+      "at": [
+        0.0,
+        11.9,
+        7.4
+      ],
+      "size": 2.0,
+      "bone": "group3",
+      "turn": -142.91,
+      "roll": -63.21,
+      "tilt": 118.24,
+      "bob": [
+        0.12,
+        5.1
+      ],
+      "sway": [
+        4,
+        7.3
+      ]
+    }
+  ],
+  "on_inspect": [
+    {
+      "t": 0.5,
+      "tilt": 0
+    },
+    {
+      "t": 2.9,
+      "tilt": 360,
+      "ease": "in_out"
+    },
+    {
+      "t": 2.9001,
+      "tilt": 0
+    }
+  ],
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "material": {
+    "smoothness": 0.5,
+    "metal": false
+  }
+}

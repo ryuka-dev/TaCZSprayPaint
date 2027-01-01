@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Blueberry Cheesecake",
+    "zh_cn": "蓝莓芝士蛋糕"
+  },
+  "gun": "tacz:m1911",
+  "layout": "m1911_full",
+  "grade": 5,
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "material": {
+    "smoothness": 0.25,
+    "metal": false
+  }
+}

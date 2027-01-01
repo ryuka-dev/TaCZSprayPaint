@@ -5,13 +5,17 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.ryukadev.taczspray.region.BoneRules;
 
 import javax.annotation.Nullable;
+import java.io.Reader;
+import java.io.StringReader;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
 
 /**
@@ -39,6 +43,11 @@ public final class StudioFiles {
      */
     public static final String GLASS = "textures/entity/glass.png";
     /**
+     * A fourth, for what shows where the paint has come off: the gun's own texture again to start with, painted on as
+     * {@link #TEXTURE} is, so that what differs from the gun is the second layer.
+     */
+    public static final String UNDER = "textures/entity/under.png";
+    /**
      * The model TaCZ draws at a distance, which is another model with a texture of its own, and that texture to
      * paint on; a gun that has no such model has neither.
      */
@@ -46,6 +55,10 @@ public final class StudioFiles {
     public static final String FAR_TEXTURE = "textures/entity/far.png";
     /** Where the paint comes off the far model, marked as on {@link #WEAR}. */
     public static final String FAR_WEAR = "textures/entity/far_wear.png";
+    /** What shows where the paint has come off the far model, painted as on {@link #UNDER}. */
+    public static final String FAR_UNDER = "textures/entity/far_under.png";
+    /** Which of the finish's second layers were written from a work folder, by the digest of each. */
+    public static final String WRITTEN = "written.json";
     /** Which gun and layout a work folder is for. */
     public static final String ABOUT = "studio.json";
     private static final String IDENTIFIER = "geometry.gun";
@@ -54,12 +67,11 @@ public final class StudioFiles {
      * Bones that are not part of the gun as it is painted, their children with them: the hands, positioning points,
      * bullets, muzzle flash and shells. TaCZ shows them by animation, and no finish paints them. The gun's longer
      * magazines stay, as its stocks do: they are the gun's own parts, and a finish painted by hand paints them. The
-     * names are those of {@code NEVER} in {@code tools/skingen.py}, which the finish data is made by. The model
+     * names are those of {@link BoneRules#NEVER}, which the finish data is made by. The model
      * written for an editor differs from that data in one thing, {@link #carries}: what is under such a bone is in
      * the editor, and paint on it shows without wearing, the data knowing nothing of it.
      */
-    private static final Pattern NOT_THE_GUN = Pattern.compile("^(lefthand|righthand)$|_pos$|^positioning"
-            + "|additional_magazine|^bullet|muzzle_flash|^shell", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NOT_THE_GUN = BoneRules.NEVER;
 
     private StudioFiles() {
     }
@@ -71,10 +83,28 @@ public final class StudioFiles {
      * @throws IllegalArgumentException when it is not JSON even so
      */
     public static JsonElement loose(String text) {
+        return loose(text, read -> {
+        });
+    }
+
+    /** How many characters {@link #loose(String, IntConsumer)} goes through between telling how far it is. */
+    private static final int PROGRESS_EVERY = 1 << 16;
+
+    /**
+     * {@link #loose(String)}, telling {@code progress} how many characters it has gone through as it goes: once over
+     * the text to take out what strict JSON lacks, once more to parse it, a few thousand characters at a time. What
+     * {@code progress} throws comes out as it is, not as "not JSON".
+     */
+    public static JsonElement loose(String text, IntConsumer progress) {
         StringBuilder out = new StringBuilder(text.length());
         int n = text.length();
         boolean inString = false;
+        int told = 0;
         for (int i = text.startsWith("\uFEFF") ? 1 : 0; i < n; i++) {
+            if (i - told >= PROGRESS_EVERY) {
+                progress.accept(i - told);
+                told = i;
+            }
             char c = text.charAt(i);
             if (inString) {
                 out.append(c);
@@ -106,10 +136,54 @@ public final class StudioFiles {
                 out.append(c);
             }
         }
+        progress.accept(n - told);
+        // what JsonParser.parseString does, through a reader that tells how far the parsing is
+        Telling reader = new Telling(new StringReader(out.toString()), progress);
         try {
-            return JsonParser.parseString(out.toString());
+            return JsonParser.parseReader(reader);
         } catch (RuntimeException e) {
+            if (reader.thrown != null) {
+                throw reader.thrown;
+            }
+            // Gson turns running out of memory or stack into a parse error: it is the machine's, not the text's
+            for (Throwable cause = e.getCause(); cause != null; cause = cause.getCause()) {
+                if (cause instanceof Error error) {
+                    throw error;
+                }
+            }
             throw new IllegalArgumentException("not JSON: " + e.getMessage());
+        }
+    }
+
+    /** A reader that tells how many characters have been read; what that throws it keeps, to be thrown as it is. */
+    private static final class Telling extends Reader {
+        private final Reader in;
+        private final IntConsumer progress;
+        @Nullable
+        RuntimeException thrown;
+
+        Telling(Reader in, IntConsumer progress) {
+            this.in = in;
+            this.progress = progress;
+        }
+
+        @Override
+        public int read(char[] buffer, int off, int len) throws java.io.IOException {
+            int n = in.read(buffer, off, len);
+            if (n > 0) {
+                try {
+                    progress.accept(n);
+                } catch (RuntimeException e) {
+                    thrown = e;
+                    throw e;
+                }
+            }
+            return n;
+        }
+
+        @Override
+        public void close() throws java.io.IOException {
+            in.close();
         }
     }
 
@@ -162,7 +236,13 @@ public final class StudioFiles {
             return null;
         }
         JsonObject o = lod.getAsJsonObject();
-        return new String[]{o.get("model").getAsString(), o.get("texture").getAsString()};
+        String model = o.get("model").getAsString();
+        String texture = o.get("texture").getAsString();
+        // the regions take a far model only from TaCZ's namespace, so a painting does too
+        if (!model.startsWith("tacz:") || !texture.startsWith("tacz:")) {
+            return null;
+        }
+        return new String[]{model, texture};
     }
 
     /**
@@ -315,6 +395,20 @@ public final class StudioFiles {
      * @throws IllegalArgumentException when the painted texture's size is none of those
      */
     public static int[] paint(int[] own, int ownWidth, int ownHeight, int[] painted, int width, int height) {
+        int[] out = changed(own, ownWidth, ownHeight, painted, width, height);
+        for (int i = 0; i < out.length; i++) {
+            if (out[i] != 0) {
+                out[i] |= 0xFF000000;
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The second layer on a texture it was painted on: read as {@link #paint} is, but as see-through as it was
+     * painted, since it may let the gun show through.
+     */
+    public static int[] changed(int[] own, int ownWidth, int ownHeight, int[] painted, int width, int height) {
         int times = Picture.times(width, height, ownWidth, ownHeight);
         int[] out = new int[width * height];
         for (int y = 0; y < height; y++) {
@@ -322,8 +416,37 @@ public final class StudioFiles {
                 int p = painted[y * width + x];
                 int o = own[(y / times) * ownWidth + x / times];
                 if (p >>> 24 != 0 && !same(o, p)) {
-                    out[y * width + x] = 0xFF000000 | p;
+                    out[y * width + x] = p;
                 }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * A texture to paint a second layer on that has one on it already: the gun's own texture under it, enlarged to
+     * the layer's size.
+     *
+     * @param layer the second layer, ARGB row by row, alpha 0 where there is none: the gun's texture's size, or 2 or 4
+     *              times it
+     * @return the texture; null when the layer would not read back from it as it is ({@link #changed}), which it does
+     *         when it differs from the gun wherever it lets the gun show through
+     */
+    @Nullable
+    public static int[] onGun(int[] own, int ownWidth, int ownHeight, int[] layer, int width, int height) {
+        int times = Picture.times(width, height, ownWidth, ownHeight);
+        int[] out = new int[layer.length];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int l = layer[y * width + x];
+                out[y * width + x] = l >>> 24 != 0 ? l : own[(y / times) * ownWidth + x / times];
+            }
+        }
+        int[] back = changed(own, ownWidth, ownHeight, out, width, height);
+        for (int i = 0; i < out.length; i++) {
+            // solid and the gun's own colour looks the same whether it is there or not
+            if (back[i] != layer[i] && layer[i] >>> 24 != 0 && layer[i] >>> 24 != 255) {
+                return null;
             }
         }
         return out;
@@ -492,21 +615,63 @@ public final class StudioFiles {
 
     /** The {@code finish.json} the studio starts a painted finish with: the rarest grade, named after its folder. */
     public static String finishJson(String folder, String gun, String layout) {
+        return finishJson(folder, gun, layout, null, null);
+    }
+
+    /**
+     * The same, with the paper it is painted on ({@code "paper"}, {@link CustomFinish#paper}): the digests of how
+     * the gun's textures are laid out where it is painted, the far one left out when there is no far model to paint.
+     */
+    public static String finishJson(String folder, String gun, String layout, @Nullable String near,
+                                    @Nullable String far) {
         Map<String, Object> json = new LinkedHashMap<>();
         json.put("v", 1);
         json.put("name", folder);
         json.put("grade", Finish.GRADES);
         json.put("gun", gun);
         json.put("layout", layout);
+        if (near != null) {
+            Map<String, Object> paper = new LinkedHashMap<>();
+            paper.put("near", near);
+            if (far != null) {
+                paper.put("far", far);
+            }
+            json.put("paper", paper);
+        }
         return new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(json) + "\n";
     }
 
     /** {@link #ABOUT}: the gun and layout a work folder was made for. */
     public static String aboutJson(String gun, String layout) {
+        return aboutJson(gun, layout, null, null);
+    }
+
+    /**
+     * The same, with the paper it was started on ({@link CustomFinish#paper}), when that is known: kept there too,
+     * since {@code finish.json} is written only once something is painted.
+     */
+    public static String aboutJson(String gun, String layout, @Nullable String near, @Nullable String far) {
         JsonObject json = new JsonObject();
         json.addProperty("gun", gun);
         json.addProperty("layout", layout);
+        if (near != null) {
+            JsonObject paper = new JsonObject();
+            paper.addProperty("near", near);
+            if (far != null) {
+                paper.addProperty("far", far);
+            }
+            json.add("paper", paper);
+        }
         return new Gson().toJson(json) + "\n";
+    }
+
+    /** The paper {@link #ABOUT} says a painting was started on; none when it says none, or it does not read. */
+    public static CustomFinish.Paper aboutPaper(String aboutJson) {
+        try {
+            return CustomFinish.paper(JsonParser.parseString(aboutJson).getAsJsonObject());
+        } catch (RuntimeException e) {
+            return CustomFinish.Paper.NONE;
+        }
     }
 
     /** {gun, layout} from {@link #ABOUT}. */

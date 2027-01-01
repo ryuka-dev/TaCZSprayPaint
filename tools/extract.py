@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Unpacks what the generator reads from each TaCZ release jar in libs/ into build/tacz-pack/<version>/:
+"""Unpacks what the generator reads from TaCZ release jars in libs/ into build/tacz-pack/<family>/, one jar per
+release family: the one tools/tacz-releases.json marks "unpack", which must be the release of the family with every
+gun any of its releases has. The releases of a family give the same regions for the guns they share (the default gun
+packs may differ otherwise, in languages or a gun one of them adds); ./gradlew :common:regionFreeze checks both on
+every jar. Each jar is checked against its SHA-256 in the list first. Run this again whenever "unpack" moves:
 
     pack/        the default gun pack's assets/tacz (models, textures, displays, animations)
     animations/  TaCZ's own assets/tacz/animations (the default rifle and pistol animations)
@@ -8,25 +12,21 @@
 
 Nothing here is committed or shipped: the default gun pack is CC BY-NC-ND.
 """
+import hashlib
+import json
 import shutil
 import sys
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-JARS = {
-    "1.1.6": "tacz-1.20.1-1.1.6-hotfix.jar",
-    # 1.1.7-hotfix and 1.1.7-hotfix2 ship the same default gun pack
-    "1.1.7": "tacz-1.20.1-1.1.7-hotfix2.jar",
-    "1.1.8": "tacz-1.20.1-1.1.8-hotfix.jar",
-    "1.2.0": "tacz-forge-1.20.1-1.2.0-hotfix.jar",
-}
+RELEASES = ROOT / "tools/tacz-releases.json"
 PACK_PREFIX = "assets/tacz/custom/tacz_default_gun/assets/tacz/"
 ANIM_PREFIX = "assets/tacz/animations/"
 
 
-def extract(version, jar):
-    out = ROOT / "build/tacz-pack" / version
+def extract(family, jar):
+    out = ROOT / "build/tacz-pack" / family
     shutil.rmtree(out, ignore_errors=True)
     counts = {"pack": 0, "animations": 0}
     with zipfile.ZipFile(jar) as z:
@@ -44,15 +44,36 @@ def extract(version, jar):
                     counts[sub] += 1
     if not counts["pack"]:
         raise SystemExit(f"{jar.name}: no default gun pack under {PACK_PREFIX}")
-    print(f"{version}: {counts['pack']} pack files, {counts['animations']} animations -> {out.relative_to(ROOT)}")
+    print(f"{family}: {counts['pack']} pack files, {counts['animations']} animations -> {out.relative_to(ROOT)}")
+
+
+def unpacked():
+    """{family: (jar file name, sha256)}: the release of each family tacz-releases.json marks to unpack, in its
+    order."""
+    rows = json.loads(RELEASES.read_text(encoding="utf-8"))
+    jars = {}
+    for row in rows:
+        family = row["family"]
+        if row["unpack"]:
+            if family in jars:
+                raise SystemExit(f"{RELEASES.name}: family {family} has more than one release to unpack")
+            jars[family] = (row["jar"], row["sha256"])
+    missing = sorted({row["family"] for row in rows} - set(jars))
+    if missing:
+        raise SystemExit(f"{RELEASES.name}: no release to unpack for family {', '.join(missing)}")
+    return jars
 
 
 def main():
-    for version, name in JARS.items():
+    for family, (name, sha256) in unpacked().items():
         jar = ROOT / "libs" / name
         if not jar.exists():
             raise SystemExit(f"missing {jar} (download the unmodified release from Modrinth)")
-        extract(version, jar)
+        got = hashlib.sha256(jar.read_bytes()).hexdigest()
+        if got != sha256:
+            raise SystemExit(f"{jar} is not the release {RELEASES.name} lists (SHA-256 {got}, listed {sha256}): "
+                             "download it again from Modrinth")
+        extract(family, jar)
     return 0
 
 

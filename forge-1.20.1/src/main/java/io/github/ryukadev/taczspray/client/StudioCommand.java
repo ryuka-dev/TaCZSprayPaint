@@ -25,6 +25,7 @@ import net.minecraftforge.fml.common.Mod;
  * <li>{@code new <name>}: starts a painting for the gun held, in either hand</li>
  * <li>{@code open <name>}: goes on with one started before</li>
  * <li>{@code wear <0 to 1>}: shows the open painting that worn</li>
+ * <li>{@code peel}: shows it with all the paint off that wear may take off, until {@code wear} is used again</li>
  * <li>{@code stop}: closes it</li>
  * </ul>
  * See {@link Studio}.
@@ -48,6 +49,7 @@ public final class StudioCommand {
                         .executes(c -> run(() -> Studio.open(StringArgumentType.getString(c, "name"))))))
                 .then(Commands.literal("wear").then(Commands.argument("wear", DoubleArgumentType.doubleArg(0, 1))
                         .executes(c -> run(() -> Studio.wear(DoubleArgumentType.getDouble(c, "wear"))))))
+                .then(Commands.literal("peel").executes(c -> run(Studio::peel)))
                 .then(Commands.literal("stop").executes(c -> run(Studio::stop))));
     }
 
@@ -64,6 +66,7 @@ public final class StudioCommand {
         Minecraft mc = Minecraft.getInstance();
         try {
             mc.gui.getChat().addMessage(action.run());
+            Studio.sayOpening();
             return 1;
         } catch (Studio.Problem e) {
             mc.gui.getChat().addMessage(e.told().copy().withStyle(ChatFormatting.RED));

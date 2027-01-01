@@ -45,11 +45,34 @@ public final class NetworkTestAccess {
         return whole;
     }
 
+    /** A catalog as a client reads it once it has been sent. */
+    static CatalogMessage roundTrip(CatalogMessage m) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        m.encode(buf);
+        CatalogMessage back = CatalogMessage.decode(buf);
+        if (buf.readableBytes() != 0) {
+            throw new AssertionError(buf.readableBytes() + " bytes left over");
+        }
+        return back;
+    }
+
     public static Set<String> roundTripCatalog(Set<String> custom) {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         new CatalogMessage(Map.of("metal", Map.of("en_us", "Metal")), custom,
-                io.github.ryukadev.taczspray.Finish.defaultBandUppers()).encode(buf);
-        return CatalogMessage.decode(buf).custom();
+                io.github.ryukadev.taczspray.Finish.defaultBandUppers(), io.github.ryukadev.taczspray.Mode.UNLOCK, new byte[] {1, 2, 3},
+                io.github.ryukadev.taczspray.WearDisplay.SHOWN, new byte[] {4, 5})
+                .encode(buf);
+        CatalogMessage back = CatalogMessage.decode(buf);
+        if (back.mode() != io.github.ryukadev.taczspray.Mode.UNLOCK) {
+            throw new AssertionError("the mode did not come through");
+        }
+        if (!java.util.Arrays.equals(back.table(), new byte[] {1, 2, 3})) {
+            throw new AssertionError("the table of guns did not come through");
+        }
+        if (!java.util.Arrays.equals(back.rules(), new byte[] {4, 5})) {
+            throw new AssertionError("the rules did not come through");
+        }
+        return back.custom();
     }
 
     /** A pick through the wire: [nonce, index] as the server reads them. */

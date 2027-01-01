@@ -73,13 +73,14 @@ class ShippedTableTest {
     }
 
     /**
-     * Every gun in the table has a shell and a whole-gun region, and each names directories that hold the data: one
+     * Every gun in the table has a shell and a whole-gun region, and each names directories the frozen layouts have: one
      * directory for every release, or one per release family that includes "1.2" (without it, TaCZ 1.2 would take
      * the layout of an older family and paint in the wrong places).
      */
     @Test
     void everyGunInTheTableHasBothRegions() throws IOException {
         JsonObject regions = json("assets/taczspray/finishes/regions.json");
+        JsonObject layouts = json("assets/taczspray/finishes/layouts.json").getAsJsonObject("layouts");
         TreeSet<String> guns = new TreeSet<>();
         for (JsonObject f : table().values()) {
             guns.add(f.get("gun").getAsString());
@@ -100,9 +101,8 @@ class ShippedTableTest {
                     e.getAsJsonObject().entrySet().forEach(f -> dirs.add(f.getValue().getAsString()));
                 }
                 for (String dir : dirs) {
-                    if (!Files.isRegularFile(RESOURCES.resolve("assets/taczspray/finishes").resolve(dir)
-                            .resolve("main.bin"))) {
-                        wrong.add(gun + " " + cover + ": " + dir + " has no main.bin");
+                    if (!layouts.has(dir)) {
+                        wrong.add(gun + " " + cover + ": " + dir + " is not in layouts.json");
                     }
                 }
             }

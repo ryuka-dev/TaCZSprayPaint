@@ -78,9 +78,9 @@ public final class FinishTable {
         public static final int CELLS = 44;
         public static final int WIN_AT = 38;
         /** How often the cell after the winner is a rarer one, when the gun has a rarer finish. */
-        static final double NEAR_MISS = 0.6;
+        public static final double NEAR_MISS = 0.6;
         /** The marker stops within this much of the cell's middle, either way, as a share of a cell. */
-        static final double LAND = 0.35;
+        public static final double LAND = 0.35;
     }
 
     private final double[] gradeWeights;
@@ -91,6 +91,11 @@ public final class FinishTable {
         this.gradeWeights = gradeWeights.clone();
         this.bands = List.copyOf(bands);
         this.entries = List.copyOf(entries);
+    }
+
+    /** The five grade weights, commonest first. */
+    public double[] gradeWeights() {
+        return gradeWeights.clone();
     }
 
     /** Where each wear band ends, factory new first; the last is 1. */
@@ -364,12 +369,7 @@ public final class FinishTable {
 
     /** Which band a wear falls in, from 0 for the least worn. */
     int bandOf(double wear) {
-        for (int i = 0; i < bands.size(); i++) {
-            if (wear < bands.get(i).upper()) {
-                return i;
-            }
-        }
-        return bands.size() - 1;
+        return Finish.band(wear, bandUppers()) - 1;
     }
 
     static Entry evenly(List<Entry> pool, DoubleSupplier random) {
@@ -433,7 +433,7 @@ public final class FinishTable {
     }
 
     private static double positive(double v, String what) {
-        if (!(v > 0)) {
+        if (!(v > 0) || !Double.isFinite(v)) {
             throw new IllegalArgumentException(what + " must be positive");
         }
         return v;

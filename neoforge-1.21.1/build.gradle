@@ -93,6 +93,9 @@ tasks.named('processResources', ProcessResources).configure {
         include 'server-owners*.md', 'making-finishes*.md', 'media/guide/*.png'
         into 'taczspray-examples'
     }
+    from(rootProject.file('LICENSE')) {
+        into 'META-INF'
+    }
 }
 
 tasks.named('jar', Jar).configure {
@@ -105,6 +108,13 @@ tasks.named('jar', Jar).configure {
                 'Implementation-Version': project.jar.archiveVersion,
                 'Implementation-Vendor' : mod_authors,
         ])
+    }
+    // the regions are worked out in the game from the gun pack the player has: the jar carries none of them
+    doLast {
+        def regions = zipTree(archiveFile.get().asFile).matching { include 'assets/taczspray/finishes/**/*.bin' }.files
+        if (!regions.isEmpty()) {
+            throw new GradleException("the jar carries ${regions.size()} region files under assets/taczspray/finishes/")
+        }
     }
 }
 

@@ -57,7 +57,8 @@ public final class PaintedDisplays {
                 return false;
             }
             ItemStack stack = owner.getItem(index);
-            if (stack.isEmpty() || !GunTextures.paints(stack)) {
+            // a gun on a display block is on nobody
+            if (stack.isEmpty() || !GunTextures.paints(stack, Holder.NONE)) {
                 return false;
             }
             Vec3 camera = mc.gameRenderer.getMainCamera().getPosition();
@@ -77,14 +78,22 @@ public final class PaintedDisplays {
 
     /** Whether the texture the gun will be drawn with is ready, for the model TaCZ will draw at this distance. */
     private static boolean ready(ItemStack stack, double distanceSq) {
+        // as TaCZ chooses (RenderDistance.inRenderHighPolyModelDistance): 0 is the low-detail model at any distance
+        int range = RenderConfig.GUN_LOD_RENDER_DISTANCE.get();
+        boolean beyond = range <= 0 || distanceSq >= (double) range * range;
+        // TaCZ may not have loaded the gun's model yet, and asking it for the texture would make it, here and now
+        Boolean named = GunTextures.readyByName(stack, Holder.NONE, beyond, distanceSq);
         GunDisplayInstance display = TimelessAPI.getGunDisplay(stack).orElse(null);
         if (display == null) {
             return false;
         }
-        // as TaCZ chooses (RenderDistance.inRenderHighPolyModelDistance): 0 is the low-detail model at any distance
-        int range = RenderConfig.GUN_LOD_RENDER_DISTANCE.get();
+        if (named != null) {
+            // the regular way loads what is missing of the gun's models as it draws: left to it once they are there
+            return named && display.getExternalModels().prepare();
+        }
         Pair<BedrockGunModel, ResourceLocation> lod = display.getLodModel();
-        boolean far = lod != null && (range <= 0 || distanceSq >= (double) range * range);
-        return GunTextures.ready(stack, far ? lod.getRight() : display.getModelTexture(), far);
+        boolean far = lod != null && beyond;
+        return GunTextures.ready(stack, Holder.NONE, far ? lod.getRight() : display.getModelTexture(), far,
+                distanceSq);
     }
 }

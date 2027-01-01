@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "name": {
+    "en_us": "Sweet Berries",
+    "zh_cn": "甜浆果"
+  },
+  "gun": "tacz:db_short",
+  "layout": "db_short_full",
+  "grade": 5,
+  "wear": [
+    0.0,
+    0.6
+  ],
+  "material": {
+    "smoothness": 0.6,
+    "metal": false
+  }
+}

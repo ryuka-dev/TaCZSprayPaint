@@ -8,6 +8,7 @@ import io.github.ryukadev.taczspray.FinishTag;
 import io.github.ryukadev.taczspray.TaczSpray;
 import io.github.ryukadev.taczspray.client.DisplayFrames;
 import io.github.ryukadev.taczspray.client.FinishTextures;
+import io.github.ryukadev.taczspray.client.perf.SwapLog;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -26,6 +27,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
+import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
@@ -51,6 +53,12 @@ public final class BoardBench {
     private final int guns = Integer.getInteger(PROPERTY, 256);
     private final boolean same = Boolean.getBoolean("taczspray.boards.same");
     private static final boolean FRAMES = Boolean.getBoolean("taczspray.boards.frames");
+    /**
+     * {@code -Dtaczspray.boards.own=true}: just after the wall was painted, while its textures are being composed, a
+     * painted gun is given into the player's hand: how many of the wall's were made before its own is logged. The wall
+     * must not keep it waiting.
+     */
+    private static final boolean OWN = Boolean.getBoolean("taczspray.boards.own");
     private int ticks = -1;
     private int phase = -1;
     private long last;
@@ -61,6 +69,12 @@ public final class BoardBench {
     private BlockPos wall;
     private int rows;
     private int fpsBefore = 120;
+    /** {@link #OWN}: the finish given, how many textures were made before it came, and how many others waited. */
+    private String own = "";
+    @Nullable
+    private ItemStack ownBefore;
+    private int ownFrom = -1;
+    private int ownWaiting;
 
     private BoardBench() {
     }
@@ -94,7 +108,7 @@ public final class BoardBench {
             // frame times as they are, not held to the player's limit (put back at the end)
             fpsBefore = mc.options.framerateLimit().get();
             mc.options.framerateLimit().set(260);
-            mc.options.hideGui = true;
+            mc.options.hideGui = !OWN;   // hidden, the hand is not drawn either
             mc.options.setCameraType(CameraType.FIRST_PERSON);
             // away from whatever other checks left near the spawn, and given time for the chunks there to load
             onServer(mc, player -> player.connection.teleport(player.getX() + 200, player.getY(), player.getZ(), 0f,
@@ -126,6 +140,28 @@ public final class BoardBench {
                 phase = -1;
             }
         }
+        if (OWN && at == SPANS[1][0] + 2) {
+            ItemStack gun = DevGuns.make("tacz:ak47");
+            FinishTables.current().roll("tacz:ak47", new Random(77)::nextDouble).ifPresent(f -> {
+                FinishTag.write(f, gun);
+                own = f.id();
+            });
+            int slot = mc.player.getInventory().selected;
+            ownBefore = mc.player.getMainHandItem();
+            onServer(mc, player -> player.getInventory().setItem(slot, gun));
+        } else if (OWN && ownBefore != null && ownFrom < 0 && mc.player.getMainHandItem() != ownBefore) {
+            ownFrom = FinishTextures.instance().madeCount();
+            ownWaiting = FinishTextures.instance().underWay().size();
+        } else if (OWN && at == SPANS[1][1]) {
+            SwapLog log = SwapLog.RENDER;
+            int k = log.size() - 1;
+            TaczSpray.LOG.info("[boards] own hand: {}, plain {} frames, {} ms; {} others made before it, {} under way "
+                            + "or waiting as it came", k < 0 ? "not recorded" : log.outcome(k),
+                    k < 0 ? -1 : log.plainFrames(k),
+                    k < 0 || log.shownAt(k) < 0 ? -1 : (log.doneAt(k) - log.shownAt(k)) / 1_000_000,
+                    FinishTextures.instance().madeAs(own) <= ownFrom ? "it was not made; no"
+                            : FinishTextures.instance().madeAs(own) - ownFrom - 1, ownWaiting);
+        }
         int end = SPANS[PHASES.length - 1][1];
         if (at == end + 2) {
             // then close up, the guns at the middle of the wall's lowest row filling the screen
@@ -135,6 +171,10 @@ public final class BoardBench {
             Screenshot.grab(mc.gameDirectory, "taczspray-boards-" + guns + "-close.png", mc.getMainRenderTarget(),
                     c -> {
                     });
+        }
+        if (at == end + 39) {
+            // what the mod's own meter counted over the run, to set beside a profile of it
+            mc.player.connection.sendCommand("taczspray perf");
         }
         if (at == end + 40) {
             TaczSpray.LOG.info("[boards] done");

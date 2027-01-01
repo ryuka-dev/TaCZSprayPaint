@@ -42,10 +42,10 @@ class FinishReportTest {
 
     @Test
     void aFieldNothingReadsIsSaidWithTheOneMeant() {
-        assertEquals(List.of("\"on_inspct\" is not a field this version of the mod reads. Did you mean on_inspect?"),
+        assertEquals(List.of("\"on_inspct\" is not a field this version of the mod reads. The closest name is on_inspect"),
                 FinishReport.unknownFields(json("{\"v\": 1, \"grade\": 5, \"on_inspct\": []}")));
         assertEquals(List.of("\"sise\" in item 2 of \"inside\" is not a field this version of the mod reads. "
-                        + "Did you mean size?"),
+                        + "The closest name is size"),
                 FinishReport.unknownFields(json("""
                         {"v": 1, "inside": [{"item": "minecraft:emerald", "size": 2},
                                             {"item": "minecraft:emerald", "sise": 2}]}""")));
@@ -70,7 +70,7 @@ class FinishReportTest {
         assertTrue(said.get(0).startsWith("\"animation\" in tile 1 of \"tiles\" does nothing: "
                 + "minecraft:block/lava_still is a texture of the game's"), said.get(0));
         assertTrue(said.stream().anyMatch(r -> r.startsWith("\"scal\" in tile 2 of \"tiles\"")
-                && r.endsWith("Did you mean scale?")), said.toString());
+                && r.endsWith("The closest name is scale")), said.toString());
         assertTrue(said.stream().anyMatch(r -> r.startsWith("\"frametme\" in \"animation\" of tile 2")),
                 said.toString());
         assertTrue(said.stream().anyMatch(r -> r.startsWith("\"tme\" in a frame of \"frames\" of tile 2")),
@@ -95,7 +95,7 @@ class FinishReportTest {
         CustomFinish finish = CustomFinish.parse("x", finishJson, CustomFinish.SWATCH,
                 new int[CustomFinish.SWATCH * CustomFinish.SWATCH], picture, null, null,
                 new Tiling.Folder(1, java.util.Arrays.asList(null, strip)));
-        String read = FinishReport.read(finish, paint, null, null, java.util.Arrays.copyOf(which, 256),
+        String read = FinishReport.read(finish, paint, null, null, java.util.Arrays.copyOf(which, 256), null, null,
                 texture -> texture.equals("minecraft:block/lava_still") ? 20 : -1);
         assertTrue(read.contains(". tiles: lava.png 2 px, minecraft:block/lava_still, 20 frames, scale 2; "
                 + "debris.png 1 px, own.png, still, 2 colours, scale 1"), read);
@@ -118,8 +118,14 @@ class FinishReportTest {
         assertEquals(List.of(), FinishReport.unknownFields(json("""
                 {"v": 1, "_note": "mine", "//": "and this", "inside": {"item": "a:b", "_why": "x"}}""")));
         assertEquals(List.of(), FinishReport.unknownSeriesFields(json("{\"v\": 1, \"_note\": 1, \"looks\": []}")));
-        assertEquals(List.of("\"look\" is not a field this version of the mod reads. Did you mean looks?"),
+        assertEquals(List.of("\"look\" is not a field this version of the mod reads. The closest name is looks"),
                 FinishReport.unknownSeriesFields(json("{\"v\": 1, \"look\": []}")));
+        assertEquals(List.of(), FinishReport.unknownSeriesFields(json(
+                "{\"v\": 1, \"looks\": [], \"credits\": {\"price\": 140, \"ten_price\": 1400}}")));
+        List<String> inside = FinishReport.unknownSeriesFields(json(
+                "{\"credits\": {\"price\": 140, \"ten_price\": 1400, \"ten_prices\": 1}}"));
+        assertEquals(1, inside.size(), inside.toString());
+        assertTrue(inside.get(0).contains("\"ten_prices\""), inside.toString());
     }
 
     @Test
@@ -154,6 +160,26 @@ class FinishReportTest {
         json(painted).getAsJsonArray("inside").forEach(i -> assertNotNull(Inside.parse(i.getAsJsonObject())));
         json(painted).getAsJsonArray("anim").forEach(a -> assertNotNull(Anim.parse(a.getAsJsonObject())));
         assertEquals(List.of(), FinishReport.unknownFields(json(StudioFiles.finishJson("x", "tacz:ak47", "l"))));
+    }
+
+    @Test
+    void theFieldsReadAreCountedWithoutChangingWhatIsSaid() {
+        JsonObject file = json("""
+                {"v": 1, "_note": "x", "grade": 2, "lit": 1, "wear": [0, 1],
+                 "inside": [{"item": "a:b", "at": [0, 0, 0], "seated": {"bone": "body", "twist": 9, "tw": 1}}],
+                 "anim": [{"type": "hue", "period": 2, "degrees": 3}],
+                 "tiles": [{"marks": "a.png", "texture": "f.png", "animation": {"frames": [{"index": 0}]}}],
+                 "on_inspect": [{"t": 0, "lit": 1, "glow": 0}, {"t": 1, "ease": "in", "glow": 1, "wobble": 2}]}""");
+        assertEquals(java.util.Set.of("finish:v", "finish:grade", "finish:lit", "finish:wear", "finish:inside",
+                "finish:anim", "finish:tiles", "finish:on_inspect", "inside:item", "inside:at", "inside:seated",
+                "seated:bone", "seated:twist", "anim.hue:type", "anim.hue:period", "anim.hue:degrees", "tile:marks",
+                "tile:texture", "tile:animation", "animation:frames", "frame:index", "keyframe:t", "keyframe:lit",
+                "keyframe:glow", "keyframe:ease"), FinishReport.fieldsUsed(file));
+        // a key frame's and "seated"'s fields are refused where they are read, in words of their own: not said here
+        assertEquals(List.of(), FinishReport.unknownFields(file));
+        assertTrue(FinishReport.allFields().containsAll(FinishReport.fieldsUsed(file)));
+        assertTrue(FinishReport.allFields().contains("keyframe:sweep"));
+        assertFalse(FinishReport.allFields().contains("animation:animation"), "refused where it is read");
     }
 
     @Test
@@ -292,7 +318,54 @@ class FinishReportTest {
                         + "and no frame with \"lit\". No items inside, no on_inspect, no wear marks",
                 FinishReport.read(finish, paint, paint.clone(), null));
         assertEquals("grade 5, wear 0 to 1. lit.png changes 1 pixel, but nothing shows it: there is no \"lit\" and "
-                        + "no frame with \"lit\". Wear marks on 2 pixels. No items inside, no on_inspect",
+                        + "no frame with \"lit\". Wear marks on 2 pixels. No items inside, no on_inspect, "
+                        + "no second layer",
                 FinishReport.read(finish, paint, new int[]{0xFFFFFFFF, 0, 0, 0}, new byte[]{9, 0, 9, 9}));
+    }
+
+    @Test
+    void aSecondLayerIsSaidWithWhereItShows() {
+        CustomFinish finish = CustomFinish.parse("x", json("{\"v\": 1, \"grade\": 5}"), 16, tile(16));
+        int[] paint = {0xFF101010, 0xFF202020, 0xFF202020, 0xFF303030, 0};
+        int[] under = {0xFFFFFFFF, 0xFFFFFFFF, 0, 0xFFFFFFFF, 0xFFFFFFFF};
+        // under paint that wears, that does not, under none, and on glass
+        assertEquals("grade 5, wear 0 to 1. Wear marks on 3 pixels. Second layer on 4 pixels, showing on 1 of the 2 "
+                        + "marked to wear that are not glass. No items inside, no lit.png, no on_inspect",
+                FinishReport.read(finish, paint, null, new byte[]{9, 0, 9, 9, 0}, null, new byte[]{0, 0, 0, 90, 0},
+                        under, null));
+        // with nothing marked to wear it shows nowhere, and is not said to be missing
+        assertEquals("grade 5, wear 0 to 1. Second layer on 4 pixels, showing on 0 of the 0 marked to wear that are "
+                        + "not glass. No items inside, no lit.png, no on_inspect, no wear marks",
+                FinishReport.read(finish, paint, null, null, null, null, under, null));
+    }
+
+    /** Whether the far model shows one, and whose, is said once either has one. */
+    @Test
+    void theFarModelsSecondLayerIsSaidWithWhereItIsFrom() {
+        int[] paint = new int[64 * 64];
+        java.util.Arrays.fill(paint, 0xFF101010);
+        int[] under = new int[paint.length];
+        java.util.Arrays.fill(under, 0, 7, 0xFFFFFFFF);
+        byte[] marks = new byte[paint.length];
+        java.util.Arrays.fill(marks, 0, 7, (byte) 9);
+        String[][] all = {{"the gun's second layer carried over", null, null},
+                {"no second layer", "marks", null},
+                {"a second layer of its own on 7 pixels", "marks", "under"},
+                {"a second layer of its own on 7 pixels", null, "under"}};
+        for (String[] one : all) {
+            Picture far = Picture.of("ak47_full_12", 64, 64, paint, one[1] == null ? null : marks, null, null, null,
+                    null, one[2] == null ? null : under);
+            CustomFinish finish = CustomFinish.parse("x", json("""
+                    {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "ak47_full_12"}"""), 16, tile(16),
+                    Picture.of("ak47_full_12", 64, 64, paint, marks, null, null, null, null, under), far);
+            assertTrue(FinishReport.read(finish).contains("not glass. Far model: " + one[0] + ". No items"),
+                    FinishReport.read(finish));
+            CustomFinish plain = CustomFinish.parse("x", json("""
+                    {"v": 1, "grade": 5, "gun": "tacz:ak47", "layout": "ak47_full_12"}"""), 16, tile(16),
+                    Picture.of("ak47_full_12", 64, 64, paint, marks), far);
+            assertEquals(one[2] != null, FinishReport.read(plain).contains(". Far model: "), FinishReport.read(plain));
+            assertTrue(FinishReport.read(plain).endsWith(one[2] != null ? "no second layer on the gun"
+                    : "no second layer"), FinishReport.read(plain));
+        }
     }
 }

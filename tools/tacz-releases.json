@@ -1,0 +1,11 @@
+[
+ {"release": "1.1.6-hotfix", "loader": "forge", "jar": "tacz-1.20.1-1.1.6-hotfix.jar", "sha256": "f9b4bb27cecff72750e6ef6e72a1ae579006f7dd1d5ac213c9b228fb4c8747fb", "family": "1.1.6", "unpack": true},
+ {"release": "1.1.7-hotfix", "loader": "forge", "jar": "tacz-1.20.1-1.1.7-hotfix.jar", "sha256": "d8cfadd19fd760573967d78e1bb25defda4c649c2655a8b033d9a70dd4caa176", "family": "1.1.7", "unpack": false},
+ {"release": "1.1.7-hotfix2", "loader": "forge", "jar": "tacz-1.20.1-1.1.7-hotfix2.jar", "sha256": "fc5f1dab09afd5399604db0f60845d41d46cf015c158cbc12e7ef716cf6bdb46", "family": "1.1.7", "unpack": true},
+ {"release": "1.1.8-hotfix", "loader": "forge", "jar": "tacz-1.20.1-1.1.8-hotfix.jar", "sha256": "9ed8ada1283ed7a793a70cc1b51c4a340f367ce84707e1a7b8cf21ee3d288d77", "family": "1.1.8", "unpack": true},
+ {"release": "1.1.8-hotfix2", "loader": "forge", "jar": "tacz-1.20.1-1.1.8-hotfix2.jar", "sha256": "2cbb89f44333d2eb4e825d86d789ff119b272ff75184390b55bafd4f0e7f10c2", "family": "1.1.8", "unpack": false},
+ {"release": "1.2.0-hotfix", "loader": "forge", "jar": "tacz-forge-1.20.1-1.2.0-hotfix.jar", "sha256": "6b26506e73cfbc8ad56c39d4da09b9463dfa7e23b8b13389b80354e526548f5d", "family": "1.2.0", "unpack": true},
+ {"release": "1.2.0-hotfix", "loader": "neoforge", "jar": "tacz-neoforge-1.21.1-1.2.0-hotfix.jar", "sha256": "f07dc9cab8c3baa27bbbb740e38c30512cae38972d5d4792a3c0d21bc82ad601", "family": "1.2.0", "unpack": false},
+ {"release": "1.2.0-hotfix2", "loader": "forge", "jar": "tacz-forge-1.20.1-1.2.0-hotfix2.jar", "sha256": "02c527ba47e90c455f2c6b49407b59bf9235c41d23797de427975695a198e47a", "family": "1.2.0", "unpack": false},
+ {"release": "1.2.0-hotfix2", "loader": "neoforge", "jar": "tacz-neoforge-1.21.1-1.2.0-hotfix2.jar", "sha256": "b7e1ce718ae38d62fa20d50708038265128350c1f9b363c21ca084613c8d6ce1", "family": "1.2.0", "unpack": false}
+]

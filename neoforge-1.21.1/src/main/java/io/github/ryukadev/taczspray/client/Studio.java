@@ -53,12 +53,16 @@ public final class Studio {
     private static StudioWork work;
     /** How worn the open painting is shown. */
     private static double wear;
+    /** Whether it is shown with all the paint off that wear may take off; it is shown with no wear otherwise. */
+    private static boolean peeled;
     /** The finish guns are drawn with for the open painting at that wear; made when first asked for. */
     @Nullable
     private static Finish shown;
     private static int ticks;
     /** Whether what the tiles mark on parts this mod does not know is still to be said, once the painting is drawn. */
     private static boolean looseOwed;
+    /** Whether what the open painting had to say on being started or opened has been said. */
+    private static boolean openingSaid = true;
 
     private Studio() {
     }
@@ -115,7 +119,10 @@ public final class Studio {
             throw new Problem(Component.translatable("taczspray.studio.no_files"));
         }
         try {
-            open(StudioWork.start(studioFolder(), finishesFolder(), layouts, name, gun, model, farOf(gun)));
+            StudioWork.Model far = farOf(gun);
+            // a gun laid out otherwise, near or far, is painted on its own paper
+            StudioWork.Laid laid = StudioWork.checkLaidOut(layouts, gun, layouts.of(gun), model, far);
+            open(StudioWork.start(studioFolder(), finishesFolder(), layouts, name, gun, model, far, laid));
         } catch (StudioWork.Refused e) {
             throw new Problem(told(e.note()));
         }
@@ -126,14 +133,31 @@ public final class Studio {
     /** Opens a painting started before, to go on with it. */
     public static Component open(String name) throws Problem {
         try {
-            StudioWork opened = StudioWork.open(studioFolder(), finishesFolder(), layouts(), name, Studio::farOf);
+            Layouts layouts = layouts();
+            StudioWork opened = StudioWork.open(studioFolder(), finishesFolder(), layouts, name, Studio::farOf,
+                    (gun, layout) -> {
+                        StudioWork.Model own = modelOf(gun);
+                        return own == null ? null : StudioWork.checkLaidOut(layouts, gun, layout, own, farOf(gun));
+                    });
+            StudioWork.Model model = modelOf(opened.gun());
             // the work folder has only the model written for the editor: which parts the gun has is asked afresh
-            open(opened.modelled(geoOf(opened.gun())));
+            open(opened.modelled(model == null ? null : model.geoJson()));
         } catch (StudioWork.Refused e) {
             throw new Problem(told(e.note()));
         }
         return Component.translatable("taczspray.studio.opened", name, work.model().toString())
                 .append(" ").append(folderLink(work.model().getParent()));
+    }
+
+    /**
+     * What the painting just started or opened is to tell the player, which does not stop it: in yellow, under the
+     * command's own answer. Said once.
+     */
+    static void sayOpening() {
+        if (work != null && !openingSaid) {
+            openingSaid = true;
+            say(Minecraft.getInstance(), work.opening(), ChatFormatting.YELLOW);
+        }
     }
 
     /** How many lines of one kind a save puts in the chat at most. */
@@ -143,17 +167,44 @@ public final class Studio {
         close();
         work = opened.knowing(Studio::isItem).framing(FinishTextures.instance()::framesOf)
                 .sizing(FinishTextures.instance()::frameSizeOf);
-        wear = 0;
         looseOwed = true;
+        openingSaid = false;
     }
 
-    /** Shows the open painting as worn as this, 0 to 1. */
+    /** Shows the open painting as worn as this, 0 to 1, and no longer {@link #peel() peeled}. */
     public static Component wear(double to) throws Problem {
         StudioWork open = opened();
         wear = Math.max(0, Math.min(1, to));
+        peeled = false;
         shown = null;
         FinishTextures.instance().forget(CustomLook.PREFIX + open.name());
         return Component.translatable("taczspray.studio.wear", String.format(Locale.ROOT, "%.2f", wear));
+    }
+
+    /**
+     * Shows the open painting with all the paint off that wear may take off, as no gun ever is, for its painter to see
+     * what is under it: through every save, until the wear to show it at is given again. The gun is as new otherwise,
+     * so that the second layer is in the colours it is painted in.
+     */
+    public static Component peel() throws Problem {
+        StudioWork open = opened();
+        StudioWork.Peelable peelable = open.peelable();
+        if (peelable == null) {
+            throw new Problem(Component.translatable("taczspray.studio.bare"));
+        }
+        if (peelable.marked() == 0) {
+            throw new Problem(Component.translatable("taczspray.studio.peel_none"));
+        }
+        peeled = true;
+        wear = 0;
+        shown = null;
+        FinishTextures.instance().forget(CustomLook.PREFIX + open.name());
+        return Component.translatable("taczspray.studio.peel", peelable.marked(), peelable.second());
+    }
+
+    /** Whether that finish is the open painting on its own gun, {@link #peel() peeled}. */
+    static boolean peeled(String finish) {
+        return peeled && look(finish) != null;
     }
 
     /** Closes the open painting: guns are drawn as they are again. The files stay. */
@@ -179,6 +230,8 @@ public final class Studio {
         }
         work = null;
         shown = null;
+        wear = 0;
+        peeled = false;
     }
 
     private static Layouts layouts() throws Problem {
@@ -197,7 +250,7 @@ public final class Studio {
      */
     private static StudioWork.Model model(ResourceManager resources, String[] named) throws IOException {
         ResourceLocation texture = located(named[1], "textures/", ".png");
-        int[][] image = FinishTextures.readImage(resources, texture).orElseThrow(() -> new IOException("no " + texture));
+        int[][] image = Composer.readImage(resources, texture).orElseThrow(() -> new IOException("no " + texture));
         return new StudioWork.Model(text(resources, located(named[0], "geo_models/", ".json")), image[0],
                 image[1][0], image[1][1]);
     }
@@ -218,13 +271,12 @@ public final class Studio {
         }
     }
 
-    /** A gun's own model file as its gun pack has it; null when it is not to be found. */
+    /** A gun's own model and texture as its gun pack has them; null when they are not to be found. */
     @Nullable
-    private static String geoOf(String gun) {
+    private static StudioWork.Model modelOf(String gun) {
         ResourceManager resources = Minecraft.getInstance().getResourceManager();
         try {
-            String[] named = StudioFiles.display(text(resources, located(gun, "display/guns/", "_display.json")));
-            return text(resources, located(named[0], "geo_models/", ".json"));
+            return model(resources, StudioFiles.display(text(resources, located(gun, "display/guns/", "_display.json"))));
         } catch (IOException | IllegalArgumentException e) {
             return null;
         }
@@ -321,7 +373,9 @@ public final class Studio {
                 looseOwed = true;
             }
             if (seen.status() != null) {
-                mc.gui.setOverlayMessage(told(seen.status()), false);
+                MutableComponent status = told(seen.status()).copy();
+                mc.gui.setOverlayMessage(peeled ? status.append(Component.translatable("taczspray.studio.peeled"))
+                        : status, false);
             }
             say(mc, seen.problems(), ChatFormatting.RED);
             say(mc, seen.remarks(), ChatFormatting.YELLOW);

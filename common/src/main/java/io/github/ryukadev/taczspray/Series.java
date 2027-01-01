@@ -19,8 +19,23 @@ import java.util.regex.Pattern;
  * @param names  the series' name by language ({@code zh_cn}, {@code en_us}...); {@code ""} for one name in any language
  * @param looks  the patterns
  * @param grades five grade weights, commonest first, or null for the table's
+ * @param credits what a draw from it costs in paint credits (unlock mode), or null when credits cannot draw from it
  */
-public record Series(String id, Map<String, String> names, Set<String> looks, @Nullable double[] grades) {
+public record Series(String id, Map<String, String> names, Set<String> looks, @Nullable double[] grades,
+                     @Nullable Prices credits) {
+    /** A draw's price and ten draws' price, in paint credits. */
+    public record Prices(long price, long tenPrice) {
+        public Prices {
+            if (price < 1 || price > UnlockRules.MOST || tenPrice < 1 || tenPrice > UnlockRules.MOST) {
+                throw new IllegalArgumentException("\"credits\" prices are whole numbers from 1 to " + UnlockRules.MOST);
+            }
+        }
+    }
+
+    public Series(String id, Map<String, String> names, Set<String> looks, @Nullable double[] grades) {
+        this(id, names, looks, grades, null);
+    }
+
     public static final Pattern ID = Pattern.compile("[a-z0-9_]{1,64}");
     static final int MAX_NAME = 64;
     static final int MAX_LANGUAGES = 16;
@@ -84,7 +99,8 @@ public record Series(String id, Map<String, String> names, Set<String> looks, @N
     }
 
     /**
-     * {"v": 1, "name": "..." or {"zh_cn": "...", ...}, "looks": ["chrome", ...], "grades": [5 weights] (optional)}.
+     * {"v": 1, "name": "..." or {"zh_cn": "...", ...}, "looks": ["chrome", ...], "grades": [5 weights] (optional),
+ * "credits": {"price": 120, "ten_price": 1200} (optional: without it credits do not draw from the series)}.
      * Anything malformed refuses the file. Patterns are checked against the table later, when both have loaded.
      */
     public static Series parse(String id, JsonObject json) {
@@ -126,7 +142,23 @@ public record Series(String id, Map<String, String> names, Set<String> looks, @N
                 throw new IllegalArgumentException("at least one grade must weigh something");
             }
         }
-        return new Series(id, names, looks, grades);
+        Prices credits = null;
+        if (json.has("credits")) {
+            JsonObject c = json.getAsJsonObject("credits");
+            if (c == null || !c.has("price") || !c.has("ten_price")) {
+                throw new IllegalArgumentException("\"credits\" needs \"price\" and \"ten_price\"");
+            }
+            credits = new Prices(whole(c.get("price")), whole(c.get("ten_price")));
+        }
+        return new Series(id, names, looks, grades, credits);
+    }
+
+    private static long whole(JsonElement e) {
+        double d = e.getAsDouble();
+        if (d != Math.rint(d) || Math.abs(d) > 1e15) {
+            throw new IllegalArgumentException("\"credits\" prices are whole numbers");
+        }
+        return (long) d;
     }
 
     /** A name: one text for every language, or {"zh_cn": "...", "en_us": "..."}; none (null) leaves it empty. */

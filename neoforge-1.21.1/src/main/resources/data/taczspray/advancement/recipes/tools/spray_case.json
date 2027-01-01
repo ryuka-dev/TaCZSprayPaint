@@ -1,0 +1,20 @@
+{
+  "neoforge:conditions": [{"type": "taczspray:craftable", "item": "spray_case"}],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_gun": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {"items": [{"items": "tacz:modern_kinetic_gun"}]}
+    },
+    "has_spray_can": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {"items": [{"items": "taczspray:spray_can"}]}
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {"recipe": "taczspray:spray_case"}
+    }
+  },
+  "requirements": [["has_gun", "has_spray_can", "has_the_recipe"]],
+  "rewards": {"recipes": ["taczspray:spray_case"]}
+}

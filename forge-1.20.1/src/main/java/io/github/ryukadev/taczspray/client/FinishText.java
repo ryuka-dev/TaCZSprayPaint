@@ -2,6 +2,9 @@ package io.github.ryukadev.taczspray.client;
 
 import io.github.ryukadev.taczspray.Finish;
 import io.github.ryukadev.taczspray.FinishTag;
+import io.github.ryukadev.taczspray.LookPicks;
+import io.github.ryukadev.taczspray.Mode;
+import io.github.ryukadev.taczspray.ResultLine;
 import io.github.ryukadev.taczspray.TenPull;
 import net.minecraft.ChatFormatting;
 import com.mojang.datafixers.util.Either;
@@ -12,15 +15,19 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.client.event.RenderTooltipEvent;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import javax.annotation.Nullable;
 import java.util.List;
-import java.util.Locale;
 
-/** How a finish is named: in the reveal and as two lines in a painted gun's tooltip. */
+/**
+ * How a finish is named: in the reveal and as two lines in a painted gun's tooltip. On a server that does not show wear
+ * ({@link ClientCatalog#wear}) nothing here or on the screens says the band or the wear.
+ */
 @Mod.EventBusSubscriber(modid = io.github.ryukadev.taczspray.TaczSpray.MOD_ID, value = Dist.CLIENT)
 public final class FinishText {
     private FinishText() {
@@ -35,10 +42,20 @@ public final class FinishText {
     }
 
     public static String wear(double wear) {
-        return String.format(Locale.ROOT, "%.6f", wear);
+        return ResultLine.wear(wear);
     }
 
-    /** Under the gun's name: the finish's name in its grade's colour and the grade; then the band and the wear. */
+    /** The finish on the gun, none for one called as this client's own are: such a gun is drawn without it. */
+    @Nullable
+    static Finish shownOn(ItemStack gun) {
+        Finish on = FinishTag.of(gun);
+        return on == null || LookPicks.isOwn(on.id()) ? null : on;
+    }
+
+    /**
+     * Under the gun's name: the finish's name in its grade's colour and the grade; then the band and the wear. In unlock
+     * mode what {@link UnlockTips} says instead.
+     */
     @SubscribeEvent
     public static void tooltip(ItemTooltipEvent event) {
         if (TenPull.of(event.getItemStack()) != null) {
@@ -46,7 +63,12 @@ public final class FinishText {
             lines.add(Math.min(1, lines.size()), Component.translatable("taczspray.tooltip.pending", TenPull.SIZE)
                     .withStyle(ChatFormatting.GOLD));
         }
-        Finish finish = FinishTag.of(event.getItemStack());
+        if (ClientCatalog.mode() == Mode.UNLOCK) {
+            List<Component> lines = event.getToolTip();
+            lines.addAll(Math.min(1, lines.size()), UnlockTips.gun(event.getItemStack()));
+            return;
+        }
+        Finish finish = shownOn(event.getItemStack());
         if (finish == null) {
             return;
         }
@@ -54,18 +76,20 @@ public final class FinishText {
         MutableComponent name = ClientCatalog.lookName(finish.look()).copy().withStyle(colour)
                 .append(Component.literal(" · ").withStyle(ChatFormatting.DARK_GRAY))
                 .append(grade(finish.grade()).copy().withStyle(colour));
-        MutableComponent wear = band(finish.band()).copy().withStyle(ChatFormatting.GRAY)
-                .append(Component.literal(" " + wear(finish.wear())).withStyle(ChatFormatting.DARK_GRAY));
         List<Component> lines = event.getToolTip();
         int at = Math.min(1, lines.size());
-        lines.add(at, wear);
+        if (ClientCatalog.wear().shown()) {
+            lines.add(at, band(finish.band()).copy().withStyle(ChatFormatting.GRAY)
+                    .append(Component.literal(" " + wear(finish.wear())).withStyle(ChatFormatting.DARK_GRAY)));
+        }
         lines.add(at, name);
     }
 
     /** Under the band and wear line, the wear bar (a tooltip can only draw such a part at this later stage). */
     @SubscribeEvent
     public static void wearBar(RenderTooltipEvent.GatherComponents event) {
-        Finish finish = FinishTag.of(event.getItemStack());
+        Finish finish = ClientCatalog.wear().shown() && ClientCatalog.mode() == Mode.SPRAY
+                ? shownOn(event.getItemStack()) : null;
         if (finish == null) {
             return;
         }

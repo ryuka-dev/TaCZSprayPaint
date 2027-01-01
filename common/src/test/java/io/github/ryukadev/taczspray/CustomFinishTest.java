@@ -91,6 +91,40 @@ class CustomFinishTest {
     }
 
     @Test
+    void metalIsTrueOrFalseAndTheNameOfOneIsRefused() {
+        String with = "{\"v\": 1, \"grade\": 1, \"material\": {\"smoothness\": 0.5, \"metal\": %s}}";
+        for (String yes : new String[]{"true", "\"true\"", "\"True\""}) {
+            assertTrue(finish("x", with.formatted(yes)).look().material().metal(), yes);
+        }
+        for (String no : new String[]{"false", "\"false\"", "\"FALSE\""}) {
+            assertFalse(finish("x", with.formatted(no)).look().material().metal(), no);
+        }
+        assertFalse(finish("x", "{\"v\": 1, \"grade\": 1, \"material\": {}}").look().material().metal());
+        for (String other : new String[]{"\"gold\"", "\"\"", "1", "0", "null", "[true]", "{}"}) {
+            String said = assertThrows(IllegalArgumentException.class, () -> finish("x", with.formatted(other)), other)
+                    .getMessage();
+            assertEquals("\"metal\" in \"material\" is true or false, not " + other, said);
+        }
+    }
+
+    @Test
+    void plainCansIsTrueOrFalseAndAnythingElseIsRefused() {
+        String with = "{\"v\": 1, \"grade\": 1, \"plain_cans\": %s}";
+        assertTrue(finish("x", "{\"v\": 1, \"grade\": 1}").plainCans());
+        for (String yes : new String[]{"true", "\"true\""}) {
+            assertTrue(finish("x", with.formatted(yes)).plainCans(), yes);
+        }
+        for (String no : new String[]{"false", "\"False\""}) {
+            assertFalse(finish("x", with.formatted(no)).plainCans(), no);
+        }
+        for (String other : new String[]{"\"yes\"", "\"no\"", "1", "0", "null", "[true]", "{}"}) {
+            String said = assertThrows(IllegalArgumentException.class, () -> finish("x", with.formatted(other)), other)
+                    .getMessage();
+            assertEquals("\"plain_cans\" is true or false, not " + other, said);
+        }
+    }
+
+    @Test
     void malformedFinishesAreRefused() {
         assertThrows(RuntimeException.class, () -> finish("x", "{\"grade\": 1}"), "no v");
         assertThrows(RuntimeException.class, () -> finish("x", "{\"v\": 1}"), "no grade");

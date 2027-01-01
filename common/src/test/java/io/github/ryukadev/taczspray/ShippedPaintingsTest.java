@@ -19,13 +19,15 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ShippedPaintingsTest {
-    private static final Path SHIPPED = Path.of("src/main/resources/assets/taczspray/painted");
+    static final Path SHIPPED = Path.of("src/main/resources/assets/taczspray/painted");
     /** One TaCZ version of each release family a painting has to be there for. */
     private static final List<String> FROM_1_1_7 = List.of("1.1.7", "1.1.8", "1.2.0");
     private static final String TABLE = """
@@ -62,6 +64,10 @@ class ShippedPaintingsTest {
                 assertNotNull(content.picture(), entry.look());
                 assertEquals(layouts.of(entry.gun()), content.picture().layout(), entry.look() + " on " + tacz);
                 assertNotNull(content.far(), entry.look() + " is painted for the low-detail model too");
+                // listed by its icon, with no more of it read
+                Icon icon = shipped.icon(entry.look()).orElseThrow(() -> new AssertionError(entry.look() + ": no icon"));
+                assertEquals(content.icon().size(), icon.size());
+                assertArrayEquals(content.icon().frames().get(0), icon.frames().get(0), entry.look());
                 // what a roll is told and what the whole folder says are one thing
                 CustomFinish whole = CustomFinish.readFolder(SHIPPED.resolve(entry.look())
                         .resolve(content.picture().layout()), layouts);
@@ -71,6 +77,26 @@ class ShippedPaintingsTest {
                 assertEquals(entry.wearMax(), whole.wearMax());
             }
         }
+    }
+
+    @Test
+    void whoReadsThemIsTold() throws Exception {
+        ShippedPaintings shipped = ShippedPaintings.read(SHIPPED, Layouts.load("1.2.0"));
+        String look = shipped.entries().iterator().next().look();
+        shipped.icon(look);
+        assertEquals(Set.of(), shipped.takeReaders(), "an icon is no more than itself");
+        assertFalse(shipped.read(look));
+        CustomLook first = shipped.content(look).orElseThrow();
+        assertTrue(shipped.read(look));
+        assertEquals(Set.of(Thread.currentThread().getName()), shipped.takeReaders());
+        assertEquals(Set.of(), shipped.takeReaders());
+        Thread other = new Thread(() -> shipped.content(look), "other");
+        other.start();
+        other.join();
+        assertEquals(Set.of("other"), shipped.takeReaders(), "asked for counts, read before or not");
+        shipped.forget(look);
+        assertFalse(shipped.read(look));
+        assertNotSame(first, shipped.content(look).orElseThrow());
     }
 
     @Test

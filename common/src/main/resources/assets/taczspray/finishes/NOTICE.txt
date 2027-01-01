@@ -1,10 +1,29 @@
-The files in this folder (the .bin region files, regions.json and the finish.json files that point at them) are made
-from the models of the default gun pack of Timeless and Classics Zero (TaCZ), by Serene Wave Studio and Timeless Squad,
-art by NekoCrane, Receke and Pos_2333: https://github.com/MCModderAnchor/TACZ
+Two things in this mod are made for the default gun pack of Timeless and Classics Zero (TaCZ), by Serene Wave Studio
+and Timeless Squad, art by NekoCrane, Receke and Pos_2333: https://github.com/MCModderAnchor/TACZ
 
-For each gun that can be painted they keep the corners and texture coordinates of the faces that get painted, and
-which texture pixels to paint, converted to TaCZ Spray Paint's own format. They hold none of the pack's texture pixels.
+- layouts.json, in this folder. For each gun of the pack that the mod paints, it keeps the sizes of the gun's textures
+  and SHA-256 digests of where the faces of the gun's models lie on them, worked out from the pack's models. The mod
+  uses it to check that a finish painted by hand fits the gun that is installed. It holds no texture pixels, and the
+  models cannot be rebuilt from it.
+- The finishes painted by hand, in assets/taczspray/painted/. They are this mod's own pictures, and none of their
+  colours come from the pack's textures. Each one is painted to fit the texture of one of the pack's guns and is of use
+  only on it: it keeps the outlines of what that texture covers, such as the lettering on the M107, and its finish.json
+  names parts of the gun and gives places on its model.
 
-Like the pack, they are licensed under Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International
+Like the pack, these two are shared under Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International
 (CC BY-NC-ND 4.0): https://creativecommons.org/licenses/by-nc-nd/4.0/
-They may be shared for non-commercial purposes only. The rest of TaCZ Spray Paint (its code) is GPL-3.0.
+They may be shared for non-commercial purposes only.
+
+The mod carries none of the pack's model or texture files. Up to version 1.3 it also carried region files (.bin)
+holding the corners and texture coordinates of the faces to paint, taken from the pack's models. From version 1.4 it no
+longer does: which parts of a gun take paint is worked out in the game from the gun packs installed there, on the
+player's own machine or, where a modpack includes the result, on its author's.
+
+What else in the mod has to do with the pack:
+- regions.json, guns.json and the finish.json files in this folder, and taczspray-region/guns.json, name its guns and
+  their parts. The rest in them is the mod's own.
+- taczspray-region/trig.json lists angles that parts of the pack's models are turned by, each with its sine and cosine.
+- Some pictures of the guides, in taczspray-examples/media/guide/, are screenshots with guns of the pack in them. Those
+  guns are the pack's, under its license.
+
+The rest of TaCZ Spray Paint, its code and its data, is GPL-3.0.

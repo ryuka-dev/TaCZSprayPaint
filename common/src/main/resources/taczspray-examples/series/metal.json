@@ -2,7 +2,7 @@
   "v": 1,
   "name": {
     "en_us": "Metal Collection",
-    "zh_cn": "金属收藏"
+    "zh_cn": "金属系列"
   },
   "looks": [
     "brushed",
@@ -18,5 +18,9 @@
     35,
     15,
     0
-  ]
+  ],
+  "credits": {
+    "price": 260,
+    "ten_price": 2600
+  }
 }

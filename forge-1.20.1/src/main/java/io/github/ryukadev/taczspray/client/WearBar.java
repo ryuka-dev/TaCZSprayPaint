@@ -14,7 +14,15 @@ public final class WearBar {
     /** Factory new to battle-scarred, green to red. */
     private static final int[] COLOURS = {0x3FAE5A, 0x9CCB3B, 0xE6C440, 0xE58A35, 0xD9443A};
 
+    /** How many were drawn since the game started ({@link #drawn}). */
+    private static int drawn;
+
     private WearBar() {
+    }
+
+    /** How many were drawn since the game started: a development check tells from it whether a screen has one. */
+    public static int drawn() {
+        return drawn;
     }
 
     /**
@@ -22,6 +30,7 @@ public final class WearBar {
      * @param bands where each band ends, from {@link ClientCatalog#bands()}
      */
     public static void draw(GuiGraphics g, int x, int y, int w, int h, int band, double wear, double[] bands) {
+        drawn++;
         g.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xFF000000);
         double lower = 0;
         for (int i = 0; i < bands.length; i++) {

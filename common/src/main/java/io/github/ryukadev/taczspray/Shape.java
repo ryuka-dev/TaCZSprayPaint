@@ -325,7 +325,7 @@ public record Shape(String name, String bone, List<Cube> cubes, String texture, 
                 String meant = Words.meant(w.name(), all);
                 throw new Ungrouped("\"shapes\": " + w.name() + " is not a group in the model ("
                         + ShapeModel.FILE + (all.isEmpty() ? " has none" : " has " + String.join(", ", all)) + ")"
-                        + (meant != null ? ". Did you mean " + meant + "?"
+                        + (meant != null ? ". The closest name is " + meant
                         : ". Make a group of that name in Blockbench, under the part it goes with, and save the "
                         + "model"));
             }

@@ -1,6 +1,8 @@
 package io.github.ryukadev.taczspray.item;
 
+import io.github.ryukadev.taczspray.DrawLog;
 import io.github.ryukadev.taczspray.Finish;
+import io.github.ryukadev.taczspray.FinishTables;
 import io.github.ryukadev.taczspray.FinishTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,8 +28,12 @@ public final class PaintRemoverItem extends PaintingItem {
 
     @Override
     protected int apply(ServerPlayer player, ItemStack self, ItemStack gun) {
+        Finish removed = FinishTag.of(gun);
         FinishTag.remove(gun);
         player.getInventory().setChanged();
+        if (removed != null) {
+            DrawLog.stripped(player, FinishTables.gunId(gun), removed);
+        }
         player.displayClientMessage(Component.translatable("taczspray.message.removed"), true);
         return 1;
     }

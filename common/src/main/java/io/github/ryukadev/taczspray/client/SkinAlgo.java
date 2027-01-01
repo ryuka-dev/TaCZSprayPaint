@@ -42,9 +42,26 @@ public final class SkinAlgo {
     static int h32(int... xs) {
         int h = 0x811C9DC5;
         for (int x : xs) {
-            h = fmix(h ^ fmix(x + 0x9E3779B9));
+            h = fold(h, x);
         }
         return h;
+    }
+
+    // the same for three, four and six numbers, without an array for them each time (the noise takes eight a sample)
+    static int h32(int a, int b, int c) {
+        return fold(fold(fold(0x811C9DC5, a), b), c);
+    }
+
+    static int h32(int a, int b, int c, int d) {
+        return fold(h32(a, b, c), d);
+    }
+
+    static int h32(int a, int b, int c, int d, int e, int f) {
+        return fold(fold(fold(h32(a, b, c), d), e), f);
+    }
+
+    private static int fold(int h, int x) {
+        return fmix(h ^ fmix(x + 0x9E3779B9));
     }
 
     static double unit(int h) {
@@ -61,32 +78,62 @@ public final class SkinAlgo {
         return h;
     }
 
-    static double noise(int seed, double x, double y, double z, double cell) {
-        double g0 = x / cell, g1 = y / cell, g2 = z / cell;
-        double i0 = Math.floor(g0), i1 = Math.floor(g1), i2 = Math.floor(g2);
-        double f0 = g0 - i0, f1 = g1 - i1, f2 = g2 - i2;
-        f0 = f0 * f0 * (3 - 2 * f0);
-        f1 = f1 * f1 * (3 - 2 * f1);
-        f2 = f2 * f2 * (3 - 2 * f2);
-        int a = (int) i0, b = (int) i1, c = (int) i2;
-        double total = 0.0;
-        for (int dx = 0; dx <= 1; dx++) {
-            for (int dy = 0; dy <= 1; dy++) {
-                for (int dz = 0; dz <= 1; dz++) {
-                    double w = (dx == 1 ? f0 : 1 - f0) * (dy == 1 ? f1 : 1 - f1) * (dz == 1 ? f2 : 1 - f2);
-                    total += w * unit(h32(seed, a + dx, b + dy, c + dz));
-                }
-            }
+    /**
+     * Smooth noise, 0 to 1, over cells of one size. Samples come many to a cell, so what the corners of the last cell
+     * asked for are worth is kept; it is the cell's alone, so keeping it changes nothing.
+     */
+    static final class Noise {
+        private final int seed;
+        private final double cell;
+        private final double[] corner = new double[8];
+        private boolean any;
+        private int atX;
+        private int atY;
+        private int atZ;
+
+        Noise(int seed, double cell) {
+            this.seed = seed;
+            this.cell = cell;
         }
-        return total;
+
+        double at(double x, double y, double z) {
+            double g0 = x / cell, g1 = y / cell, g2 = z / cell;
+            double i0 = Math.floor(g0), i1 = Math.floor(g1), i2 = Math.floor(g2);
+            double f0 = g0 - i0, f1 = g1 - i1, f2 = g2 - i2;
+            f0 = f0 * f0 * (3 - 2 * f0);
+            f1 = f1 * f1 * (3 - 2 * f1);
+            f2 = f2 * f2 * (3 - 2 * f2);
+            int a = (int) i0, b = (int) i1, c = (int) i2;
+            double[] of = corner;
+            if (!any || a != atX || b != atY || c != atZ) {
+                for (int k = 0; k < 8; k++) {
+                    of[k] = unit(h32(seed, a + (k >> 2), b + (k >> 1 & 1), c + (k & 1)));
+                }
+                any = true;
+                atX = a;
+                atY = b;
+                atZ = c;
+            }
+            double x0 = 1 - f0, y0 = 1 - f1, z0 = 1 - f2;
+            // from the left, each weight's product too: the order the sum is made in is part of what it comes to
+            return x0 * y0 * z0 * of[0] + x0 * y0 * f2 * of[1] + x0 * f1 * z0 * of[2] + x0 * f1 * f2 * of[3]
+                    + f0 * y0 * z0 * of[4] + f0 * y0 * f2 * of[5] + f0 * f1 * z0 * of[6] + f0 * f1 * f2 * of[7];
+        }
     }
 
-    /** The two axes of the plane a texel is projected on (its axis is the normal's largest). */
+    private static final int[] PLANE_X = {1, 2};
+    private static final int[] PLANE_Y = {0, 2};
+    private static final int[] PLANE_Z = {0, 1};
+
+    /**
+     * The two axes of the plane a texel is projected on (its axis is the normal's largest). The same array each time:
+     * read it, never write it.
+     */
     static int[] plane(int axis) {
         return switch (axis) {
-            case 0 -> new int[]{1, 2};
-            case 1 -> new int[]{0, 2};
-            default -> new int[]{0, 1};
+            case 0 -> PLANE_X;
+            case 1 -> PLANE_Y;
+            default -> PLANE_Z;
         };
     }
 
@@ -100,13 +147,136 @@ public final class SkinAlgo {
                 Integer.remainderUnsigned(h32(skin, TAG_PATTERN, patternNo, 2), 4)};
     }
 
+    /**
+     * The arrays a composition works in and drops before it returns, kept for the next one on the same thread: each
+     * grows to the largest asked for, so it may be longer than what is in it, and none of them is ever handed out of
+     * this class; past {@link #KEPT} samples they go after the composition ({@link #settle}), and all go with new
+     * resources ({@link #clear}). One belongs to one thread; a fresh one costs what the arrays cost before.
+     */
+    public static final class Work {
+        private double[] lums = new double[0];
+        private double[] raw = new double[0];
+        private double[] ordered = new double[0];
+        private int[] ranks = new int[0];
+        private int[] dirt = new int[0];
+        private int[] colours = new int[0];
+        /** The standing sample a rank starts at, for each rank from 1 to 255 that any sample reaches. */
+        final double[] thresholds = new double[255];
+        /** The drawers values from 0 to {@value #DRAWERS_TO} are dealt into, each so wide. */
+        static final int DRAWERS_TO = 4;
+        static final int DRAWERS_A_UNIT = 1 << 10;
+        static final int DRAWERS = DRAWERS_TO * DRAWERS_A_UNIT;
+        /** Where each drawer's values start among those dealt, and two uses of a number for each drawer. */
+        final int[] start = new int[DRAWERS + 1];
+        final int[] next = new int[DRAWERS + 1];
+        /** Above how many samples the arrays are not kept past the composition that needed them. */
+        static final int KEPT = 1 << 20;
+
+        /** After a composition: lets go of any array grown past {@link #KEPT} (a rare large gun keeps nothing). */
+        public void settle() {
+            if (lums.length > KEPT) {
+                lums = new double[0];
+            }
+            if (raw.length > KEPT) {
+                raw = new double[0];
+            }
+            if (ordered.length > KEPT) {
+                ordered = new double[0];
+            }
+            if (ranks.length > KEPT) {
+                ranks = new int[0];
+            }
+            if (dirt.length > KEPT) {
+                dirt = new int[0];
+            }
+            if (colours.length > KEPT) {
+                colours = new int[0];
+            }
+        }
+
+        /** Lets go of every array (new resources, another world). */
+        public void clear() {
+            lums = new double[0];
+            raw = new double[0];
+            ordered = new double[0];
+            ranks = new int[0];
+            dirt = new int[0];
+            colours = new int[0];
+        }
+
+        /** How many samples each kept array holds at most, for a test. */
+        int capacity() {
+            return Math.max(Math.max(Math.max(lums.length, raw.length), Math.max(ordered.length, ranks.length)),
+                    Math.max(dirt.length, colours.length));
+        }
+
+        double[] lums(int n) {
+            return lums.length >= n ? lums : (lums = new double[n]);
+        }
+
+        double[] raw(int n) {
+            return raw.length >= n ? raw : (raw = new double[n]);
+        }
+
+        double[] ordered(int n) {
+            return ordered.length >= n ? ordered : (ordered = new double[n]);
+        }
+
+        int[] ranks(int n) {
+            return ranks.length >= n ? ranks : (ranks = new int[n]);
+        }
+
+        int[] dirt(int n) {
+            return dirt.length >= n ? dirt : (dirt = new int[n]);
+        }
+
+        int[] colours(int n) {
+            return colours.length >= n ? colours : (colours = new int[n]);
+        }
+
+        /** The ranks {@link #wearRanks(SkinTexels.Samples, double, int, int, Work)} put last, the first count. */
+        int[] ranks() {
+            return ranks;
+        }
+
+        /** The grime it put last, the first count. */
+        int[] dirt() {
+            return dirt;
+        }
+    }
+
+    /** How many scratches a cell has, by the low two bits of its hash. */
+    private static final int[] SCRATCHES = {0, 1, 1, 2};
+
     /** Scratches on the projection plane: 0-2 per cell, their length, angle and order set by the wear number. */
     static final class Scratches {
         private final int skin;
         private final int wearNo;
         private final double width;
         final double[] offset = new double[3];
-        private final Map<Long, double[][]> cache = new HashMap<>();
+        /**
+         * The cells' scratches worked out so far, by key, in open addressing: a cell's scratches are its key's alone,
+         * so keeping them changes nothing. A slot is free while its lines are null (a key may be 0).
+         */
+        private long[] keys = new long[1 << 10];
+        private double[][][] lines = new double[1 << 10][][];
+        private int kept;
+        /**
+         * The cells whose scratches are kept at most; past it the rest of the gun has none. The most a gun measured
+         * takes is about 5000.
+         */
+        static final int MOST = 1 << 17;
+        private static final double[][] NONE = {};
+        /** How much farther than half its width a scratch is still looked at: far more than rounding is ever off by. */
+        private static final double MARGIN = 1e-6;
+        /** What {@link #near} holds of a scratch: its line, its order, then the box nothing outside of lies on it. */
+        private static final int STRIDE = 9;
+        /** The scratches of a cell and those round it, the cells last asked for: samples come many to a cell. */
+        private final double[] near = new double[9 * 2 * STRIDE];
+        private int nearEnd = -1;
+        private int nearAxis;
+        private int nearI;
+        private int nearJ;
 
         Scratches(int skin, int wearNo, double width) {
             this.skin = skin;
@@ -119,51 +289,125 @@ public final class SkinAlgo {
             }
         }
 
-        private double[][] cell(int axis, int i, int j, Double along) {
-            // mixed (a one-to-one map, so no two cells share a key): Long's own hash folds nearby cells together
+        int kept() {
+            return kept;
+        }
+
+        /** @param along the way the scratches mostly run in this plane, or NaN where they run every way */
+        private double[][] cell(int axis, int i, int j, double along) {
+            // mixed (a one-to-one map, so no two cells share a key), and the slot taken from the high bits
             long key = (((long) axis << 62) | (((long) i & 0x7FFFFFFFL) << 31) | ((long) j & 0x7FFFFFFFL))
                     * 0x9E3779B97F4A7C15L;
-            double[][] lines = cache.get(key);
-            if (lines == null) {
-                int base = h32(skin, TAG_CELL, wearNo, axis, i, j);
-                int count = new int[]{0, 1, 1, 2}[base & 3];
-                lines = new double[count][];
-                for (int k = 0; k < count; k++) {
-                    double cx = (i + unit(h32(base, k, 0))) * CELL;
-                    double cy = (j + unit(h32(base, k, 1))) * CELL;
-                    double ang = along != null && unit(h32(base, k, 2)) < 0.6
-                            ? along + (unit(h32(base, k, 3)) * 0.7 - 0.35)
-                            : unit(h32(base, k, 3)) * Math.PI;
-                    double half = 0.15 + unit(h32(base, k, 4)) * 0.55;
-                    double dx = StrictMath.cos(ang) * half, dy = StrictMath.sin(ang) * half;
-                    lines[k] = new double[]{cx - dx, cy - dy, cx + dx, cy + dy, unit(h32(base, k, 5))};
+            int mask = keys.length - 1;
+            int slot = (int) (key >>> 40) & mask;
+            for (double[][] l; (l = lines[slot]) != null; slot = (slot + 1) & mask) {
+                if (keys[slot] == key) {
+                    return l;
                 }
-                cache.put(key, lines);
             }
-            return lines;
+            if (kept >= MOST) {
+                return NONE;
+            }
+            int base = h32(skin, TAG_CELL, wearNo, axis, i, j);
+            int count = SCRATCHES[base & 3];
+            double[][] made = new double[count][];
+            for (int k = 0; k < count; k++) {
+                double cx = (i + unit(h32(base, k, 0))) * CELL;
+                double cy = (j + unit(h32(base, k, 1))) * CELL;
+                double ang = !Double.isNaN(along) && unit(h32(base, k, 2)) < 0.6
+                        ? along + (unit(h32(base, k, 3)) * 0.7 - 0.35)
+                        : unit(h32(base, k, 3)) * Math.PI;
+                double half = 0.15 + unit(h32(base, k, 4)) * 0.55;
+                double dx = StrictMath.cos(ang) * half, dy = StrictMath.sin(ang) * half;
+                made[k] = new double[]{cx - dx, cy - dy, cx + dx, cy + dy, unit(h32(base, k, 5))};
+            }
+            keys[slot] = key;
+            lines[slot] = made;
+            if (++kept * 2 > keys.length) {
+                grow();
+            }
+            return made;
+        }
+
+        private void grow() {
+            long[] oldKeys = keys;
+            double[][][] oldLines = lines;
+            keys = new long[oldKeys.length * 2];
+            lines = new double[oldLines.length * 2][][];
+            int mask = keys.length - 1;
+            for (int s = 0; s < oldKeys.length; s++) {
+                if (oldLines[s] != null) {
+                    int slot = (int) (oldKeys[s] >>> 40) & mask;
+                    while (lines[slot] != null) {
+                        slot = (slot + 1) & mask;
+                    }
+                    keys[slot] = oldKeys[s];
+                    lines[slot] = oldLines[s];
+                }
+            }
         }
 
         /** Which scratch the shifted position lies on, as its order (0..1); -1 when on none. */
         double order(double qx, double qy, double qz, int axis) {
-            int[] ab = plane(axis);
-            double[] q = {qx, qy, qz};
-            double x = q[ab[0]], y = q[ab[1]];
-            Double along = ab[0] == 2 ? Double.valueOf(0.0) : ab[1] == 2 ? Double.valueOf(Math.PI / 2) : null;
+            // the plane's two axes as plane(axis) gives them; the scratches run mostly along z where z is one of them
+            double x, y, along;
+            switch (axis) {
+                case 0 -> {
+                    x = qy;
+                    y = qz;
+                    along = Math.PI / 2;
+                }
+                case 1 -> {
+                    x = qx;
+                    y = qz;
+                    along = Math.PI / 2;
+                }
+                default -> {
+                    x = qx;
+                    y = qy;
+                    along = Double.NaN;
+                }
+            }
             int ci = (int) Math.floor(x / CELL), cj = (int) Math.floor(y / CELL);
+            if (nearEnd < 0 || ci != nearI || cj != nearJ || axis != nearAxis) {
+                gather(axis, ci, cj, along);
+            }
+            double[] l = near;
             double best = -1;
-            for (int i = ci - 1; i <= ci + 1; i++) {
-                for (int j = cj - 1; j <= cj + 1; j++) {
-                    for (double[] l : cell(axis, i, j, along)) {
-                        double vx = l[2] - l[0], vy = l[3] - l[1];
-                        double u = Math.max(0.0, Math.min(1.0, ((x - l[0]) * vx + (y - l[1]) * vy) / (vx * vx + vy * vy)));
-                        double ex = x - l[0] - u * vx, ey = y - l[1] - u * vy;
-                        if (Math.sqrt(ex * ex + ey * ey) <= width / 2 && (best < 0 || l[4] < best)) {
-                            best = l[4];
-                        }
-                    }
+            for (int s = 0; s < nearEnd; s += STRIDE) {
+                if (x < l[s + 5] || x > l[s + 6] || y < l[s + 7] || y > l[s + 8] || best >= 0 && l[s + 4] >= best) {
+                    continue;
+                }
+                double vx = l[s + 2] - l[s], vy = l[s + 3] - l[s + 1];
+                double u = Math.max(0.0, Math.min(1.0, ((x - l[s]) * vx + (y - l[s + 1]) * vy) / (vx * vx + vy * vy)));
+                double ex = x - l[s] - u * vx, ey = y - l[s + 1] - u * vy;
+                if (Math.sqrt(ex * ex + ey * ey) <= width / 2) {
+                    best = l[s + 4];
                 }
             }
             return best;
+        }
+
+        /** Puts the scratches of this cell and the eight round it into {@link #near}. */
+        private void gather(int axis, int ci, int cj, double along) {
+            double reach = width / 2 + MARGIN;
+            int end = 0;
+            for (int i = ci - 1; i <= ci + 1; i++) {
+                for (int j = cj - 1; j <= cj + 1; j++) {
+                    for (double[] l : cell(axis, i, j, along)) {
+                        System.arraycopy(l, 0, near, end, 5);
+                        near[end + 5] = Math.min(l[0], l[2]) - reach;
+                        near[end + 6] = Math.max(l[0], l[2]) + reach;
+                        near[end + 7] = Math.min(l[1], l[3]) - reach;
+                        near[end + 8] = Math.max(l[1], l[3]) + reach;
+                        end += STRIDE;
+                    }
+                }
+            }
+            nearEnd = end;
+            nearAxis = axis;
+            nearI = ci;
+            nearJ = cj;
         }
     }
 
@@ -175,11 +419,29 @@ public final class SkinAlgo {
      * the place it would have among them, so that joining such parts on wears the rest of the gun no differently.
      */
     static int[][] wearRanks(SkinTexels.Samples t, double sampleSize, int skin, int wearNo) {
+        Work work = new Work();
+        wearRanks(t, sampleSize, skin, wearNo, work);
+        return new int[][]{Arrays.copyOf(work.ranks(), t.count), Arrays.copyOf(work.dirt(), t.count)};
+    }
+
+    /**
+     * The same into {@code work}'s {@link Work#ranks()} and {@link Work#dirt()}, the first {@code t.count} of each
+     * (they may be longer). The ranks come from 255 thresholds rather than from each sample's place among all the
+     * standing ones: a sample's place {@code lb} (how many standing samples are below it) makes its rank
+     * {@code (int) min(255, 255 lb / span)}, which never falls as {@code lb} grows; so the rank is how many of the
+     * levels 1 to 255 it reaches, and it reaches level r just when the {@code L_r}-th lowest standing sample is below
+     * it, {@code L_r} being the least place with a rank of r or more. Below is {@code <} throughout, as before, so
+     * that -0.0 and 0.0 are one place and a NaN is below nothing and has nothing below it.
+     */
+    static void wearRanks(SkinTexels.Samples t, double sampleSize, int skin, int wearNo, Work work) {
         Scratches scratches = new Scratches(skin, wearNo, Math.max(0.06, sampleSize));
         int seed = h32(skin, TAG_GRIME, wearNo);
+        Noise broad = new Noise(seed, 1.5);
+        Noise fine = new Noise(seed, 0.5);
+        Noise grime = new Noise(seed, 3.0);
         int n = t.count;
-        double[] raw = new double[n];
-        int[] dirt = new int[n];
+        double[] raw = work.raw(n);
+        int[] dirt = work.dirt(n);
         for (int k = 0; k < n; k++) {
             double e = t.exposure[k] / 255.0;
             double qx = t.pos(k, 0) + scratches.offset[0];
@@ -189,22 +451,124 @@ public final class SkinAlgo {
             if (o >= 0) {
                 raw[k] = 2 + (1 - o) * (0.4 + 0.6 * e);
             } else {
-                raw[k] = 0.6 * e + 0.4 * (0.6 * noise(seed, qx, qy, qz, 1.5) + 0.4 * noise(seed, qx, qy, qz, 0.5));
+                raw[k] = 0.6 * e + 0.4 * (0.6 * broad.at(qx, qy, qz) + 0.4 * fine.at(qx, qy, qz));
             }
-            dirt[k] = (int) (255 * noise(seed, qx + 100, qy + 100, qz + 100, 3.0) * (1 - 0.6 * e));
+            dirt[k] = (int) (255 * grime.at(qx + 100, qy + 100, qz + 100) * (1 - 0.6 * e));
         }
-        double[] ordered = Arrays.copyOf(raw, t.standing);
-        Arrays.sort(ordered);
-        int span = Math.max(1, t.standing - 1);
-        int[] ranks = new int[n];
-        for (int k = 0; k < n; k++) {
-            ranks[k] = (int) Math.min(255, 255.0 * lowerBound(ordered, raw[k]) / span);
-        }
-        return new int[][]{ranks, dirt};
+        ranks(raw, n, t.standing, work);
     }
 
-    private static int lowerBound(double[] sorted, double v) {
-        int lo = 0, hi = sorted.length;
+    /**
+     * Each of the first {@code n} values' rank, 0 to 255, by how many of the first {@code standing} are below it, into
+     * {@code work}'s {@link Work#ranks()}: see {@link #wearRanks(SkinTexels.Samples, double, int, int, Work)}.
+     */
+    static void ranks(double[] raw, int n, int standing, Work work) {
+        if (!drawers(raw, n, standing, work)) {
+            sorted(raw, n, standing, work);
+        }
+    }
+
+    /**
+     * The ranks without sorting the samples: they are dealt into drawers by value (a drawer's are all below the next
+     * one's), and only the drawers a threshold is in are sorted. What the wear order gives is from 0 to 3; for values
+     * out of the drawers' range, or none, or more standing than there are, it does nothing and gives false.
+     */
+    private static boolean drawers(double[] raw, int n, int standing, Work work) {
+        if (standing > n || standing == 0) {
+            return false;
+        }
+        int[] start = work.start;
+        Arrays.fill(start, 0);
+        for (int k = 0; k < n; k++) {
+            // false for NaN too
+            if (!(raw[k] >= 0 && raw[k] < Work.DRAWERS_TO)) {
+                return false;
+            }
+            if (k < standing) {
+                start[drawer(raw[k]) + 1]++;
+            }
+        }
+        for (int d = 0; d < Work.DRAWERS; d++) {
+            start[d + 1] += start[d];
+        }
+        double[] dealt = work.ordered(standing);
+        int[] next = work.next;
+        System.arraycopy(start, 0, next, 0, Work.DRAWERS);
+        for (int k = 0; k < standing; k++) {
+            dealt[next[drawer(raw[k])]++] = raw[k];
+        }
+        // as in sorted(), a threshold's drawer put in order the first time one is in it; first: how many thresholds are
+        // in the drawers before
+        int[] first = next;
+        int span = Math.max(1, standing - 1);
+        double[] thresholds = work.thresholds;
+        int level = 1;
+        int d = 0;
+        first[0] = 0;
+        boolean inOrder = false;
+        for (int lb = 1; lb <= standing && level <= 255; lb++) {
+            int rank = (int) Math.min(255, 255.0 * lb / span);
+            if (level > rank) {
+                continue;
+            }
+            for (; start[d + 1] < lb; inOrder = false) {
+                first[++d] = level - 1;
+            }
+            if (!inOrder) {
+                Arrays.sort(dealt, start[d], start[d + 1]);
+                inOrder = true;
+            }
+            for (; level <= rank; level++) {
+                thresholds[level - 1] = dealt[lb - 1];
+            }
+        }
+        int levels = level - 1;
+        while (d < Work.DRAWERS) {
+            first[++d] = levels;
+        }
+        int[] ranks = work.ranks(n);
+        for (int k = 0; k < n; k++) {
+            int in = drawer(raw[k]);
+            int from = first[in];
+            ranks[k] = first[in + 1] == from ? from : lowerBound(thresholds, from, first[in + 1], raw[k]);
+        }
+        return true;
+    }
+
+    private static int drawer(double v) {
+        return (int) (v * Work.DRAWERS_A_UNIT);
+    }
+
+    /** The ranks by sorting the samples, whatever their values. */
+    private static void sorted(double[] raw, int n, int standing, Work work) {
+        double[] ordered = work.ordered(standing);
+        // as Arrays.copyOf(raw, standing) would have it, zeros past the samples
+        System.arraycopy(raw, 0, ordered, 0, Math.min(n, standing));
+        if (standing > n) {
+            Arrays.fill(ordered, n, standing, 0.0);
+        }
+        Arrays.sort(ordered, 0, standing);
+        int span = Math.max(1, standing - 1);
+        double[] thresholds = work.thresholds;
+        int level = 1;
+        for (int lb = 1; lb <= standing && level <= 255; lb++) {
+            int rank = (int) Math.min(255, 255.0 * lb / span);
+            for (; level <= rank; level++) {
+                thresholds[level - 1] = ordered[lb - 1];
+            }
+        }
+        int levels = level - 1;
+        int[] ranks = work.ranks(n);
+        for (int k = 0; k < n; k++) {
+            ranks[k] = lowerBound(thresholds, 0, levels, raw[k]);
+        }
+    }
+
+    /**
+     * How many of a sorted array are below {@code v}, when all before {@code from} are and none from {@code to} on is.
+     */
+    private static int lowerBound(double[] sorted, int from, int to, double v) {
+        int lo = from, hi = to;
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
             if (sorted[mid] < v) {
@@ -283,14 +647,18 @@ public final class SkinAlgo {
     }
 
     /**
-     * What stays the same from frame to frame of one gun's skin: for each painted texel where it goes, the gun's own
-     * colour there, whether the paint is off, the shading taken from the gun, the grime, the pattern cell before any
-     * flow, and its height along the gun (for the sweep). A still skin is painted from it once; a moving one each
-     * time it moves, without working out the wear again.
+     * What stays the same from frame to frame of one gun's skin: for each painted texel where it goes, what is under
+     * the paint there (the gun's own colour, or a picture's second layer over it), whether the paint is off, the
+     * shading taken from the gun, the grime, the pattern cell before any flow, and its height along the gun (for the
+     * sweep). A still skin is painted from it once; a moving one each time it moves, without working out the wear again.
      */
     public static final class Prepared {
         final int n;
         final int[] at;
+        /**
+         * What shows where the paint is off, and through paint that is thin: the gun's own colour, with the picture's
+         * {@link #under second layer} laid over it where that shows. Its alpha is always the gun's own.
+         */
         final int[] base;
         final boolean[] hidden;
         final boolean[] chipped;
@@ -320,6 +688,12 @@ public final class SkinAlgo {
         byte[] tiling;
         byte[] tilingShade;
         int[] tilingAt;
+        /**
+         * With a picture, where its second layer shows: the paint is off, and there is one under it. Null when it does
+         * so nowhere.
+         */
+        @Nullable
+        boolean[] under;
 
         Prepared(int n, int turns) {
             this(n, turns, false);
@@ -348,6 +722,7 @@ public final class SkinAlgo {
             this.tiling = p.tiling;
             this.tilingShade = p.tilingShade;
             this.tilingAt = p.tilingAt;
+            this.under = p.under;
             this.n = p.n;
             this.at = p.at;
             this.base = p.base;
@@ -374,18 +749,26 @@ public final class SkinAlgo {
      */
     public static Prepared prepare(int[] base, int width, SkinTexels.Samples t, double sampleSize, int size, double pixel,
                                    int skin, double wear, int patternNo, int wearNo, boolean side) {
+        return prepare(base, width, t, sampleSize, size, pixel, skin, wear, patternNo, wearNo, side, new Work());
+    }
+
+    /** The same with the arrays it works in and drops taken from {@code work}. */
+    public static Prepared prepare(int[] base, int width, SkinTexels.Samples t, double sampleSize, int size, double pixel,
+                                   int skin, double wear, int patternNo, int wearNo, boolean side, Work work) {
         int n = t.count;
-        double[] lums = new double[n];
+        double[] lums = work.lums(n);
         for (int k = 0; k < n; k++) {
             lums[k] = luminance(base[t.texel[k]]);
         }
-        Arrays.sort(lums);
+        Arrays.sort(lums, 0, n);
         double mid = n > 0 ? lums[n / 2] : 0.0;
         if (mid == 0) {
             mid = 1e-3;
         }
         int[] place = placement(skin, patternNo, size);
-        int[][] wr = wearRanks(t, sampleSize, skin, wearNo);
+        wearRanks(t, sampleSize, skin, wearNo, work);
+        int[] ranks = work.ranks();
+        int[] dirt = work.dirt();
         double threshold = 1 - chippedShare(wear);
         Prepared p = new Prepared(n, side ? 0 : place[2]);
         double zmin = n > 0 ? Double.MAX_VALUE : 0;
@@ -395,9 +778,9 @@ public final class SkinAlgo {
             p.at[k] = t.at[k];
             p.hidden[k] = t.hidden[k];
             p.base[k] = b;
-            p.chipped[k] = wr[0][k] / 255.0 >= threshold;
+            p.chipped[k] = ranks[k] / 255.0 >= threshold;
             p.shade[k] = t.shared[k] ? 1.0 : Math.max(0.7, Math.min(1.15, 0.75 + 0.25 * luminance(b) / mid));
-            p.grime[k] = 1 - 0.25 * wear * (0.4 + 1.2 * wr[1][k] / 255);
+            p.grime[k] = 1 - 0.25 * wear * (0.4 + 1.2 * dirt[k] / 255);
             int[] ab = plane(side ? SIDE : t.axis[k]);
             p.i[k] = (int) Math.floor(t.pos(k, ab[0]) / pixel) + place[0];
             p.j[k] = (int) Math.floor(t.pos(k, ab[1]) / pixel) + place[1];
@@ -446,8 +829,8 @@ public final class SkinAlgo {
      * What the picture shows at each sample: the colour painted at the sample's own place, as the painter saw it on
      * the model, or the colour over it where the sample is {@link #underPaint hidden under paint}. Bare is alpha 0.
      */
-    private static int[] pictureColours(SkinTexels.Samples t, int[] picture, int pictureWidth) {
-        int[] colours = new int[t.count];
+    private static int[] pictureColours(SkinTexels.Samples t, int[] picture, int pictureWidth, Work work) {
+        int[] colours = work.colours(t.count);
         for (int k = 0; k < t.count; k++) {
             colours[k] = pictureAt(picture, pictureWidth, t.width,
                     underPaint(t, picture, pictureWidth, k) ? t.from[k] : t.at[k]);
@@ -495,6 +878,22 @@ public final class SkinAlgo {
                                           int pictureWidth, byte[] readiness, @Nullable int[] lit,
                                           @Nullable byte[] tiling, @Nullable byte[] shade, int skin, double wear,
                                           int wearNo) {
+        return preparePicture(base, t, sampleSize, picture, pictureWidth, readiness, null, lit, tiling, shade, skin,
+                wear, wearNo, false, new Work());
+    }
+
+    /**
+     * The same for a picture with a second layer, with the arrays it works in and drops taken from {@code work}.
+     * Where the paint is off, that layer is seen in place of the gun: it is laid over the gun's own colour, and is
+     * dirtied as that is. It is still: no effect, no light and no tile of the paint's reaches it.
+     *
+     * @param under  the second layer at each of the picture's pixels, ARGB, alpha 0 where the gun shows; or null
+     * @param peeled whether all paint that may come off is off, however little the gun is worn
+     */
+    public static Prepared preparePicture(int[] base, SkinTexels.Samples t, double sampleSize, int[] picture,
+                                          int pictureWidth, @Nullable byte[] readiness, @Nullable int[] under,
+                                          @Nullable int[] lit, @Nullable byte[] tiling, @Nullable byte[] shade,
+                                          int skin, double wear, int wearNo, boolean peeled, Work work) {
         fits(t, picture, pictureWidth);
         if ((tiling == null) != (shade == null) || (tiling != null
                 && (tiling.length != picture.length || shade.length != picture.length))) {
@@ -506,8 +905,13 @@ public final class SkinAlgo {
         if (readiness != null && readiness.length != picture.length) {
             throw new IllegalArgumentException("the picture's wear is not the picture's size");
         }
-        int[][] wr = wearRanks(t, sampleSize, skin, wearNo);
-        int[] colours = pictureColours(t, picture, pictureWidth);
+        if (under != null && under.length != picture.length) {
+            throw new IllegalArgumentException("the picture's second layer is not the picture's size");
+        }
+        wearRanks(t, sampleSize, skin, wearNo, work);
+        int[] ranks = work.ranks();
+        int[] dirt = work.dirt();
+        int[] colours = pictureColours(t, picture, pictureWidth, work);
         int n = 0;
         for (int k = 0; k < t.count; k++) {
             if (colours[k] >>> 24 != 0) {
@@ -530,11 +934,21 @@ public final class SkinAlgo {
             p.at[m] = t.at[k];
             p.hidden[m] = underPaint(t, picture, pictureWidth, k);
             p.base[m] = base[t.texel[k]];
-            // with no wear at all a picture is whole (a pattern loses its one last-ranked sample even then)
-            p.chipped[m] = readiness != null && pictureChipped(wr[0][k], wear,
-                    readiness[pictureIndex(pictureWidth, t.width, p.hidden[m] ? t.from[k] : t.at[k])] & 0xFF);
+            if (readiness != null) {
+                int at = pictureIndex(pictureWidth, t.width, p.hidden[m] ? t.from[k] : t.at[k]);
+                int ready = readiness[at] & 0xFF;
+                // with no wear at all a picture is whole (a pattern loses its one last-ranked sample even then)
+                p.chipped[m] = peeled ? ready != HOLDS : pictureChipped(ranks[k], wear, ready);
+                if (p.chipped[m] && under != null && under[at] >>> 24 != 0) {
+                    p.base[m] = over(under[at], p.base[m]);
+                    if (p.under == null) {
+                        p.under = new boolean[n];
+                    }
+                    p.under[m] = true;
+                }
+            }
             p.shade[m] = 1.0;
-            p.grime[m] = 1 - 0.25 * wear * (0.4 + 1.2 * wr[1][k] / 255);
+            p.grime[m] = 1 - 0.25 * wear * (0.4 + 1.2 * dirt[k] / 255);
             p.colour[m] = colour;
             if (lit != null) {
                 p.lit[m] = lit[pictureIndex(pictureWidth, t.width, p.hidden[m] ? t.from[k] : t.at[k])];
@@ -551,6 +965,15 @@ public final class SkinAlgo {
             m++;
         }
         return new Prepared(p, zmin, zmax);
+    }
+
+    /** A colour laid over another as thickly as its alpha says; the alpha is the lower one's. */
+    private static int over(int colour, int base) {
+        int a = colour >>> 24;
+        int r = (((colour >> 16) & 0xFF) * a + ((base >> 16) & 0xFF) * (255 - a)) / 255;
+        int g = (((colour >> 8) & 0xFF) * a + ((base >> 8) & 0xFF) * (255 - a)) / 255;
+        int b = ((colour & 0xFF) * a + (base & 0xFF) * (255 - a)) / 255;
+        return (base & 0xFF000000) | r << 16 | g << 8 | b;
     }
 
     /**
@@ -575,8 +998,7 @@ public final class SkinAlgo {
         int count = 0;
         for (int i = 0; i < picture.length; i++) {
             int c = picture[i];
-            int a = c >>> 24;
-            if (a == 0) {
+            if (c >>> 24 == 0) {
                 continue;
             }
             int x0 = (i % pictureWidth) * step;
@@ -587,16 +1009,12 @@ public final class SkinAlgo {
                     if (known.get(at)) {
                         continue;
                     }
-                    int b = base[(y / n) * (width / n) + x / n];
-                    int r = (((c >> 16) & 0xFF) * a + ((b >> 16) & 0xFF) * (255 - a)) / 255;
-                    int g = (((c >> 8) & 0xFF) * a + ((b >> 8) & 0xFF) * (255 - a)) / 255;
-                    int bl = ((c & 0xFF) * a + (b & 0xFF) * (255 - a)) / 255;
                     if (count == places.length) {
                         places = Arrays.copyOf(places, count * 2);
                         colours = Arrays.copyOf(colours, count * 2);
                     }
                     places[count] = at;
-                    colours[count++] = (b & 0xFF000000) | r << 16 | g << 8 | bl;
+                    colours[count++] = over(c, base[(y / n) * (width / n) + x / n]);
                 }
             }
         }
@@ -617,18 +1035,40 @@ public final class SkinAlgo {
     /** How many far samples around the closest near one the paint most of them have is looked for in. */
     private static final double FAR_AROUND = 1.5;
     /**
+     * How much carrying one picture may take: what {@link Ring#take} counts, some nanoseconds each. A painter's picture
+     * takes at most 7e9 on any gun measured, and one whose every pixel is of another colour 6e10, both on guns whose
+     * texels are a hundred times smaller than others'. What takes more would keep the one thread that composes from
+     * every other gun.
+     */
+    static final long FAR_MOST = 1L << 37;
+    /** What a cell looked in, a run of samples passed over and one weighed take, next to a pair of colours compared. */
+    private static final int FAR_CELL_TAKES = 16;
+    private static final int FAR_RUN_TAKES = 4;
+    private static final int FAR_WEIGHED_TAKES = 4 * Cell.RUN;
+    /** How much is taken, at most, between two times it is asked whether the picture is wanted still: milliseconds. */
+    static final int FAR_ASKED = 1 << 20;
+    /**
      * How far apart, in any one of red, green and blue, two colours may be and still count as the same paint: the
      * shading and grain a painter puts within one paint stay below it, two paints side by side do not.
      */
     private static final int FAR_ALIKE = 40;
+
+    /** A picture is not carried to the low-detail model: the gun's samples lie too thick there ({@link #FAR_MOST}). */
+    public static final class TooThick extends RuntimeException {
+        TooThick() {
+            super("the gun's painted pixels lie too thick on one another to carry the picture to its low-detail model");
+        }
+    }
 
     /**
      * A picture carried to the low-detail model.
      *
      * @param argb      for the far texture drawn up, row by row, alpha 0 where bare
      * @param readiness how readily the paint comes off, a byte for each of those pixels; null when nowhere
+     * @param under     what shows where it has, ARGB for each of those pixels, alpha 0 where the gun does: from the
+     *                  same place of the picture as {@code readiness}; null when the picture has no second layer
      */
-    public record Carried(int[] argb, byte[] readiness) {
+    public record Carried(int[] argb, @Nullable byte[] readiness, @Nullable int[] under) {
     }
 
     /**
@@ -641,39 +1081,55 @@ public final class SkinAlgo {
      *
      * @param near          the full-detail model's samples, split as finely as {@code picture}'s texture is drawn up
      * @param readiness     how readily the paint comes off, a byte for each of the picture's pixels; or null
+     * @param under         the second layer at each of the picture's pixels, alpha 0 where there is none; or null
      * @param far           the low-detail model's samples
      * @param farSampleSize a far sample's side on the model
+     * @param wanted        run again and again as it goes, some milliseconds apart at most: throws to have it given up,
+     *                      and what it throws comes out of this
      * @return the picture for the far texture drawn up {@code far.scale} times, {@code far.width} wide and
      *         {@code farHeight} high
+     * @throws TooThick when it takes more than {@link #FAR_MOST}
      */
-    public static Carried farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth, byte[] readiness,
-                                     SkinTexels.Samples far, int farHeight, double farSampleSize) {
+    public static Carried farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth,
+                                     @Nullable byte[] readiness, @Nullable int[] under, SkinTexels.Samples far,
+                                     int farHeight, double farSampleSize, Runnable wanted) {
+        return farPicture(near, picture, pictureWidth, readiness, under, far, farHeight, farSampleSize, wanted,
+                FAR_MOST);
+    }
+
+    static Carried farPicture(SkinTexels.Samples near, int[] picture, int pictureWidth, @Nullable byte[] readiness,
+                              @Nullable int[] under, SkinTexels.Samples far, int farHeight, double farSampleSize,
+                              Runnable wanted, long most) {
         fits(near, picture, pictureWidth);
         if (readiness != null && readiness.length != picture.length) {
             throw new IllegalArgumentException("the picture's wear is not the picture's size");
         }
+        if (under != null && under.length != picture.length) {
+            throw new IllegalArgumentException("the picture's second layer is not the picture's size");
+        }
         int[] out = new int[far.width * farHeight];
         byte[] outReadiness = readiness == null ? null : new byte[out.length];
+        // without marks the paint comes off nowhere, and nothing is ever seen of what is under it
+        int[] outUnder = readiness == null || under == null ? null : new int[out.length];
         if (near.count == 0 || far.count == 0) {
-            return new Carried(out, outReadiness);
+            return new Carried(out, outReadiness, outUnder);
         }
-        int[] colours = pictureColours(near, picture, pictureWidth);
+        int[] colours = pictureColours(near, picture, pictureWidth, new Work());
         // the near samples by the cell they lie in
-        Map<Long, int[]> cells = new HashMap<>();
+        Map<Long, Cell> cells = new HashMap<>();
         long[] keys = new long[near.count];
         for (int k = 0; k < near.count; k++) {
             keys[k] = cell(near.pos(k, 0), near.pos(k, 1), near.pos(k, 2));
-            cells.computeIfAbsent(keys[k], key -> new int[1])[0]++;
+            cells.computeIfAbsent(keys[k], key -> new Cell()).count++;
         }
-        cells.replaceAll((key, count) -> new int[count[0] + 1]);
         for (int k = 0; k < near.count; k++) {
-            int[] list = cells.get(keys[k]);
-            list[++list[0]] = k;
+            cells.get(keys[k]).add(k, near);
         }
         int reach = (int) Math.ceil(FAR_REACH / FAR_CELL);
         double around = FAR_AROUND * farSampleSize;
-        Ring ring = new Ring();
+        Ring ring = new Ring(most, wanted);
         for (int k = 0; k < far.count; k++) {
+            wanted.run();
             double x = far.pos(k, 0);
             double y = far.pos(k, 1);
             double z = far.pos(k, 2);
@@ -682,27 +1138,55 @@ public final class SkinAlgo {
             int cz = (int) Math.floor(z / FAR_CELL);
             int best = -1;
             double bestD = FAR_REACH * FAR_REACH;
+            // the closest in its own cell: which of the others there is no need to weigh goes by it
+            Cell its = cells.get(cellKey(cx, cy, cz));
+            ring.looked(its);
+            int own = -1;
+            double ownD = bestD;
+            for (int run = 0; its != null && run < its.runs(); run++) {
+                if (its.apart(run, x, y, z) > ownD) {
+                    continue;
+                }
+                ring.weighed();
+                for (int e = its.start(run); e < its.start(run + 1); e++) {
+                    double d = farDistance(near, colours, its.at[e], far, k, x, y, z);
+                    if (d < ownD) {
+                        ownD = d;
+                        own = its.at[e];
+                    }
+                }
+            }
             // the cells next to it first; further ones only when nothing that close was found (whatever lies outside
             // r cells is more than r cells away)
             for (int r = 1; r <= reach && (best < 0
                     || bestD > (r - 1) * FAR_CELL * (r - 1) * FAR_CELL); r++) {
-                for (int i = cx - r; i <= cx + r; i++) {
-                    for (int j = cy - r; j <= cy + r; j++) {
-                        for (int l = cz - r; l <= cz + r; l++) {
-                            if (r > 1 && Math.abs(i - cx) < r && Math.abs(j - cy) < r && Math.abs(l - cz) < r) {
+                for (int i = -r; i <= r; i++) {
+                    for (int j = -r; j <= r; j++) {
+                        for (int l = -r; l <= r; l++) {
+                            if (r > 1 && Math.abs(i) < r && Math.abs(j) < r && Math.abs(l) < r) {
                                 continue;   // looked at already
                             }
-                            int[] list = cells.get(cellKey(i, j, l));
-                            if (list == null) {
+                            if (i == 0 && j == 0 && l == 0) {
+                                // only now: of two as close, the first come to is taken
+                                if (ownD < bestD) {
+                                    bestD = ownD;
+                                    best = own;
+                                }
                                 continue;
                             }
-                            for (int e = 1; e <= list[0]; e++) {
-                                int m = list[e];
-                                double d = farDistance(near, m, far, k, x, y, z)
-                                        + (colours[m] >>> 24 == 0 ? FAR_BARE : 0);
-                                if (d < bestD) {
-                                    bestD = d;
-                                    best = m;
+                            Cell cell = cells.get(cellKey(cx + i, cy + j, cz + l));
+                            ring.looked(cell);
+                            for (int run = 0; cell != null && run < cell.runs(); run++) {
+                                if (cell.apart(run, x, y, z) > Math.min(bestD, ownD)) {
+                                    continue;
+                                }
+                                ring.weighed();
+                                for (int e = cell.start(run); e < cell.start(run + 1); e++) {
+                                    double d = farDistance(near, colours, cell.at[e], far, k, x, y, z);
+                                    if (d < bestD) {
+                                        bestD = d;
+                                        best = cell.at[e];
+                                    }
                                 }
                             }
                         }
@@ -717,48 +1201,128 @@ public final class SkinAlgo {
             }
             out[far.at[k]] = colours[best];
             if (outReadiness != null && colours[best] >>> 24 != 0) {
-                outReadiness[far.at[k]] = readiness[pictureIndex(pictureWidth, near.width,
-                        underPaint(near, picture, pictureWidth, best) ? near.from[best] : near.at[best])];
+                int at = pictureIndex(pictureWidth, near.width,
+                        underPaint(near, picture, pictureWidth, best) ? near.from[best] : near.at[best]);
+                outReadiness[far.at[k]] = readiness[at];
+                if (outUnder != null) {
+                    outUnder[far.at[k]] = under[at];
+                }
             }
         }
-        return new Carried(out, outReadiness);
+        return new Carried(out, outReadiness, outUnder);
+    }
+
+    /**
+     * Where a picture's paint comes off, and what shows there.
+     *
+     * @param readiness as {@link Carried#readiness}; null when nowhere
+     * @param under     as {@link Carried#under}; null when only the gun does
+     */
+    public record Worn(@Nullable byte[] readiness, @Nullable int[] under) {
     }
 
     /**
      * Marks made for a texture drawn up finely, for the same texture drawn up less: each coarser place takes the
-     * strongest mark of the finer ones in it.
+     * strongest mark of the finer ones in it, and what is under the paint from where that mark is. Of marks as strong
+     * the first with a second layer is taken, or the first.
      *
      * @param marks a byte for each place, {@code width} wide
+     * @param under the second layer at each place, alpha 0 where there is none; or null
      * @param step  how many times coarser, a whole number of times
-     * @return a byte for each coarser place, or null when {@code marks} is
+     * @return the same for each coarser place, without marks when there are none
      */
-    @Nullable
-    public static byte[] coarser(@Nullable byte[] marks, int width, int step) {
+    public static Worn coarser(@Nullable byte[] marks, @Nullable int[] under, int width, int step) {
         if (marks == null || step == 1) {
-            return marks;
+            return new Worn(marks, marks == null ? null : under);
+        }
+        if (under != null && under.length != marks.length) {
+            throw new IllegalArgumentException("a second layer and its marks are not of one size");
         }
         if (step < 1 || width % step != 0 || marks.length % width != 0 || (marks.length / width) % step != 0) {
             throw new IllegalArgumentException("marks " + width + " wide are not " + step + " times a texture");
         }
         int w = width / step;
         byte[] out = new byte[w * (marks.length / width / step)];
+        int[] outUnder = under == null ? null : new int[out.length];
         for (int i = 0; i < marks.length; i++) {
             int at = (i / width / step) * w + (i % width) / step;
-            if ((marks[i] & 0xFF) > (out[at] & 0xFF)) {
+            int mark = marks[i] & 0xFF;
+            int most = out[at] & 0xFF;
+            if (mark > most) {
                 out[at] = marks[i];
+                if (under != null) {
+                    outUnder[at] = under[i];
+                }
+            } else if (under != null && mark != 0 && mark == most && outUnder[at] >>> 24 == 0) {
+                outUnder[at] = under[i];
             }
         }
-        return out;
+        return new Worn(out, outUnder);
     }
 
-    /** How far, squared, a near sample counts as being from a far one: further when its face is turned another way. */
-    private static double farDistance(SkinTexels.Samples near, int m, SkinTexels.Samples far, int k, double x, double y,
-                                      double z) {
+    /**
+     * How far, squared, a near sample counts as being from a far one: further when its face is turned another way, and
+     * when nothing is painted there.
+     */
+    private static double farDistance(SkinTexels.Samples near, int[] colours, int m, SkinTexels.Samples far, int k,
+                                      double x, double y, double z) {
         double dx = near.pos(m, 0) - x;
         double dy = near.pos(m, 1) - y;
         double dz = near.pos(m, 2) - z;
         boolean alike = near.axis[m] == far.axis[k] && near.turned[m] == far.turned[k];
-        return dx * dx + dy * dy + dz * dz + (alike ? 0 : FAR_TURNED);
+        return dx * dx + dy * dy + dz * dz + (alike ? 0 : FAR_TURNED) + (colours[m] >>> 24 == 0 ? FAR_BARE : 0);
+    }
+
+    /**
+     * The near samples of one cell in the order they come in, which is by row of the texture: so a run of them one
+     * after another lies close together, and one box about it tells whether there is any need to weigh them.
+     */
+    private static final class Cell {
+        static final int RUN = 64;
+        int count;
+        int[] at;
+        /** Of each run: the least x, y and z, then the most. */
+        private double[] boxes;
+        private int added;
+
+        /** Called {@link #count} times, which is final by then. */
+        void add(int sample, SkinTexels.Samples near) {
+            if (at == null) {
+                at = new int[count];
+                boxes = new double[runs() * 6];
+            }
+            int box = added / RUN * 6;
+            for (int axis = 0; axis < 3; axis++) {
+                double p = near.pos(sample, axis);
+                boolean first = added % RUN == 0;
+                boxes[box + axis] = first ? p : Math.min(boxes[box + axis], p);
+                boxes[box + 3 + axis] = first ? p : Math.max(boxes[box + 3 + axis], p);
+            }
+            at[added++] = sample;
+        }
+
+        int runs() {
+            return (count + RUN - 1) / RUN;
+        }
+
+        int start(int run) {
+            return Math.min(run * RUN, count);
+        }
+
+        /**
+         * How far, squared, the box about that run is from a place: worked out as the distance to a sample is, step by
+         * step from numbers no larger, so that rounding never makes it more than that of any in the run.
+         */
+        double apart(int run, double x, double y, double z) {
+            double dx = out(run * 6, x);
+            double dy = out(run * 6 + 1, y);
+            double dz = out(run * 6 + 2, z);
+            return dx * dx + dy * dy + dz * dz;
+        }
+
+        private double out(int box, double at) {
+            return Math.max(0, Math.max(boxes[box] - at, at - boxes[box + 3]));
+        }
     }
 
     /**
@@ -767,7 +1331,7 @@ public final class SkinAlgo {
      * {@link #FAR_ALIKE} of one another count as one paint, so a paint that is shaded is not outvoted, shade by shade,
      * by a flat one that covers less.
      */
-    private static int commonest(SkinTexels.Samples near, int[] colours, Map<Long, int[]> cells,
+    private static int commonest(SkinTexels.Samples near, int[] colours, Map<Long, Cell> cells,
                                  SkinTexels.Samples far, int k, int best, double around, Ring ring) {
         double x = far.pos(k, 0);
         double y = far.pos(k, 1);
@@ -783,40 +1347,46 @@ public final class SkinAlgo {
         int cy = (int) Math.floor(y / FAR_CELL);
         int cz = (int) Math.floor(z / FAR_CELL);
         ring.count = 0;
-        for (int i = cx - r; i <= cx + r; i++) {
-            for (int j = cy - r; j <= cy + r; j++) {
-                for (int l = cz - r; l <= cz + r; l++) {
-                    int[] list = cells.get(cellKey(i, j, l));
-                    if (list == null) {
-                        continue;
-                    }
-                    for (int e = 1; e <= list[0]; e++) {
-                        int m = list[e];
-                        if (colours[m] >>> 24 == 0 || near.hidden[m]
-                                || (near.axis[m] == far.axis[k] && near.turned[m] == far.turned[k]) != bestAlike) {
+        for (int i = -r; i <= r; i++) {
+            for (int j = -r; j <= r; j++) {
+                for (int l = -r; l <= r; l++) {
+                    Cell cell = cells.get(cellKey(cx + i, cy + j, cz + l));
+                    ring.looked(cell);
+                    for (int run = 0; cell != null && run < cell.runs(); run++) {
+                        if (cell.apart(run, x, y, z) > limit2) {
                             continue;
                         }
-                        double ex = near.pos(m, 0) - x;
-                        double ey = near.pos(m, 1) - y;
-                        double ez = near.pos(m, 2) - z;
-                        double d = ex * ex + ey * ey + ez * ez;
-                        if (d <= limit2) {
-                            ring.add(m, d);
+                        ring.weighed();
+                        for (int e = cell.start(run); e < cell.start(run + 1); e++) {
+                            int m = cell.at[e];
+                            if (colours[m] >>> 24 == 0 || near.hidden[m]
+                                    || (near.axis[m] == far.axis[k] && near.turned[m] == far.turned[k]) != bestAlike) {
+                                continue;
+                            }
+                            double ex = near.pos(m, 0) - x;
+                            double ey = near.pos(m, 1) - y;
+                            double ez = near.pos(m, 2) - z;
+                            double d = ex * ex + ey * ey + ez * ez;
+                            if (d <= limit2) {
+                                ring.add(m, d);
+                            }
                         }
                     }
                 }
             }
         }
+        AlikeColours paints = ring.paints;
+        paints.clear();
+        for (int a = 0; a < ring.count; a++) {
+            ring.paint[a] = paints.add(colours[ring.at[a]]);
+        }
+        ring.take(paints.takes());
+        paints.weigh();
         // the sample with the most others in its paint stands for that paint; of two with as many, the closer
         int centre = -1;
         int most = 0;
         for (int a = 0; a < ring.count; a++) {
-            int with = 0;
-            for (int b = 0; b < ring.count; b++) {
-                if (alike(colours[ring.at[a]], colours[ring.at[b]])) {
-                    with++;
-                }
-            }
+            int with = paints.alike(ring.paint[a]);
             if (with > most || (with == most && ring.far[a] < ring.far[centre])) {
                 most = with;
                 centre = a;
@@ -840,16 +1410,55 @@ public final class SkinAlgo {
                 && Math.abs((a & 0xFF) - (b & 0xFF)) <= FAR_ALIKE;
     }
 
-    /** The near samples weighed for one far sample, and how far, squared, each is from it. */
+    /**
+     * The near samples weighed for one far sample, and how far, squared, each is from it; and what carrying the whole
+     * picture may take still.
+     */
     private static final class Ring {
         int[] at = new int[64];
         double[] far = new double[64];
+        /** The number of each one's colour among the different ones ({@link #paints}). */
+        int[] paint = new int[64];
+        final AlikeColours paints = new AlikeColours(FAR_ALIKE);
         int count;
+        private long left;
+        private final Runnable wanted;
+        /** What may be taken before it is asked again. */
+        private long unasked = FAR_ASKED;
+
+        Ring(long most, Runnable wanted) {
+            left = most;
+            this.wanted = wanted;
+        }
+
+        /** A cell was looked for, and its runs of samples, when it has any, are gone through. */
+        void looked(@Nullable Cell cell) {
+            take(FAR_CELL_TAKES + (cell == null ? 0 : (long) cell.runs() * FAR_RUN_TAKES));
+        }
+
+        /** The samples of a run are each held against the far one. */
+        void weighed() {
+            take(FAR_WEIGHED_TAKES);
+        }
+
+        void take(long more) {
+            unasked -= more;
+            if (unasked < 0) {
+                // one far sample alone may take minutes
+                unasked = FAR_ASKED;
+                wanted.run();
+            }
+            left -= more;
+            if (left < 0) {
+                throw new TooThick();
+            }
+        }
 
         void add(int sample, double distance) {
             if (count == at.length) {
                 at = Arrays.copyOf(at, count * 2);
                 far = Arrays.copyOf(far, count * 2);
+                paint = new int[count * 2];
             }
             at[count] = sample;
             far[count++] = distance;

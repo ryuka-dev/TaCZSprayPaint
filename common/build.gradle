@@ -26,7 +26,207 @@ dependencies {
 }
 
 tasks.named('test', Test).configure {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        // against the default gun packs, which are not in the repository: parityTest
+        excludeTags 'parity', 'corpus', 'census'
+    }
+    // one process goes through them in about 13 minutes; no test writes where another reads (each its own @TempDir)
+    maxParallelForks = Math.max(1, Math.min(4, Runtime.runtime.availableProcessors().intdiv(2)))
+    // LangTest looks for the texts the loaders' code asks for
+    ['forge-1.20.1', 'neoforge-1.21.1'].each {
+        inputs.dir(rootProject.file("$it/src/main/java")).withPathSensitivity(PathSensitivity.RELATIVE)
+                .withPropertyName("sourcesOf_$it")
+    }
+}
+
+// The region generator's port against the generator the shipped regions were made with, on the default gun packs
+// unpacked into build/tacz-pack/ (tools/extract.py) and the numbers exported into build/v14/g1/ and g2/;
+// -PparityRoot=<dir> reads both under another checkout, -PparityG2=<file> another file of marked regions
+tasks.register('parityTest', Test) {
+    description = 'Checks the region generator against the shipped regions\' generator, on the default gun packs'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'parity'
+    }
+    filter {
+        // its own task: it generates every region whole
+        excludeTestsMatching 'io.github.ryukadev.taczspray.region.RegionParityTest'
+    }
+    systemProperty 'taczspray.parity.root', (project.findProperty('parityRoot') ?: rootProject.projectDir.path)
+    systemProperty 'taczspray.parity.g2', (project.findProperty('parityG2') ?: 'regions.txt.gz')
+    maxHeapSize = '4g'
+    testLogging {
+        showStandardStreams = true
+    }
+    outputs.upToDateWhen { false }
+}
+
+// The gate of the generator's port: every region of the default gun packs in build/tacz-pack/ generated anew, byte for
+// byte the shipped files (their hashes, test resource regions-sha.json); -Pguns=a,b for only those guns
+tasks.register('regionParity', Test) {
+    description = 'Generates every region of the default gun packs and checks it against the shipped files\' hashes'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'parity'
+    }
+    filter {
+        includeTestsMatching 'io.github.ryukadev.taczspray.region.RegionParityTest'
+    }
+    systemProperty 'taczspray.parity.root', (project.findProperty('parityRoot') ?: rootProject.projectDir.path)
+    systemProperty 'taczspray.parity.guns', (project.findProperty('guns') ?: '')
+    systemProperty 'taczspray.parity.checkpoints', (project.findProperty('checkpoints') ?: '')
+    if (project.findProperty('parityJvmArgs')) {
+        jvmArgs project.findProperty('parityJvmArgs').toString().split(' ')
+    }
+    if (project.findProperty('parityJava')) {
+        javaLauncher = javaToolchains.launcherFor {
+            languageVersion = JavaLanguageVersion.of(project.findProperty('parityJava').toString().toInteger())
+        }
+    }
+    maxHeapSize = '4g'
+    testLogging {
+        showStandardStreams = true
+    }
+    outputs.upToDateWhen { false }
+}
+
+// Every gun of other people's gun packs read as the region generator would (zips in -PcorpusRoot, TaCZ's own animations
+// in -PcorpusAnimations): what is refused and why, and anything thrown otherwise; with -PcorpusOut=<empty dir> also
+// each gun that reads as a bundle there, for -PcensusCorpus
+tasks.register('corpusTest', Test) {
+    description = 'Reads every gun of the gun packs in -PcorpusRoot as the region generator would'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'corpus'
+    }
+    systemProperty 'taczspray.corpus.root', (project.findProperty('corpusRoot') ?: '')
+    systemProperty 'taczspray.corpus.animations', (project.findProperty('corpusAnimations') ?: '')
+    systemProperty 'taczspray.corpus.out', (project.findProperty('corpusOut') ?: '')
+    maxHeapSize = '4g'
+    testLogging {
+        showStandardStreams = true
+    }
+    outputs.upToDateWhen { false }
+}
+
+// What generating each region takes (time, allocation, each kind of work, the longest stretch between checkpoints), for
+// RegionLimits and the report: the default gun packs, and -PcensusCorpus=<dir> of gun bundles
+tasks.register('regionCensus', Test) {
+    description = 'Measures what generating every region takes'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'census'
+    }
+    systemProperty 'taczspray.parity.root', (project.findProperty('parityRoot') ?: rootProject.projectDir.path)
+    systemProperty 'taczspray.census.corpus', (project.findProperty('censusCorpus') ?: '')
+    systemProperty 'taczspray.census.passes', (project.findProperty('censusPasses') ?: '2')
+    systemProperty 'taczspray.census.memory', (project.findProperty('censusMemory') ?: 'false')
+    systemProperty 'taczspray.census.only', (project.findProperty('censusOnly') ?: '')
+    systemProperty 'taczspray.census.copies', (project.findProperty('censusCopies') ?: '0')
+    if (project.findProperty('censusJvmArgs')) {
+        jvmArgs project.findProperty('censusJvmArgs').toString().split(' ')
+    }
+    maxHeapSize = (project.findProperty('censusHeap') ?: '4g')
+    testLogging {
+        showStandardStreams = true
+    }
+    outputs.upToDateWhen { false }
+}
+
+// The region tables: regions.json, layouts.json, the frozen hashes (regions-sha.json) and the generator version's record
+// (region-version.json), from every region of every release jar tools/tacz-releases.json lists (RegionFreeze, FreezePlan).
+// Only checks and prints the changes, or "no changes"; -Pwrite writes them (then ./gradlew build), -Paccept=<gun>,...
+// takes a change to those guns' regions (* for every gun), -PnewFamily=<family> a family new to the tables once the
+// owner has decided on it
+tasks.register('regionFreeze', JavaExec) {
+    description = 'Checks, and with -Pwrite writes, the region tables against every supported TaCZ release'
+    group = 'build'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.ryukadev.taczspray.region.RegionFreeze'
+    maxHeapSize = '4g'
+    doFirst {
+        def a = [rootProject.projectDir.absolutePath]
+        if (project.hasProperty('write')) {
+            a << '--write'
+        }
+        if (project.findProperty('accept')) {
+            a << "--accept=${project.findProperty('accept')}"
+        }
+        if (project.findProperty('newFamily')) {
+            a << "--new-family=${project.findProperty('newFamily')}"
+        }
+        args = a
+    }
+}
+
+// Every region of the default gun packs in build/tacz-pack/, worked out by the generator and held to the frozen hashes,
+// written to build/regions-java/<directory>/{main,lod,mags}.bin for the offline painting and preview tools (the jar does
+// not carry them); -Pguns=a,b for only those guns, -PexportOut=<folder> to write elsewhere. -PregionSpec=<guns.json> (a
+// path from the repository's root) instead works the regions of the guns that file has out by its rules, held to no
+// hashes, into build/regions-trial/: a trial of a shell before regionFreeze
+tasks.register('regionExport', JavaExec) {
+    description = 'Writes every region of the default gun packs to build/regions-java for the offline tools'
+    group = 'build'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.ryukadev.taczspray.region.RegionExport'
+    maxHeapSize = '4g'
+    doFirst {
+        def spec = project.findProperty('regionSpec')
+        def dflt = spec ? "${rootProject.projectDir}/build/regions-trial" : "${rootProject.projectDir}/build/regions-java"
+        args = [rootProject.projectDir.absolutePath,
+                file(project.findProperty('exportOut') ?: dflt).absolutePath,
+                (project.findProperty('guns') ?: '').toString(),
+                spec ? rootProject.file(spec).absolutePath : '']
+    }
+}
+
+// Server owners' finishes made to order (FinishCorpus): every field and file a finish may have, every pair of features'
+// values, as folders to copy into a test game's config/taczspray/finishes/, one batch at a time; -PfinishOut=<empty
+// folder>, -PfinishSeed=<n> (1), -PfinishTacz=<TaCZ version the painted ones are for> (1.2.0)
+tasks.register('finishCorpus', JavaExec) {
+    description = 'Writes a corpus of server owners\' finishes covering every field and pair of features'
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.ryukadev.taczspray.FinishCorpus'
+    doFirst {
+        if (!project.findProperty('finishOut')) {
+            throw new GradleException('-PfinishOut=<empty folder> is needed')
+        }
+        args = [file(project.findProperty('finishOut')).absolutePath,
+                (project.findProperty('finishSeed') ?: '1').toString(),
+                (project.findProperty('finishTacz') ?: '1.2.0').toString()]
+    }
+}
+
+// How the guns of the gun packs (zips) in -Ppacks=<folder> would be painted, one line a gun in build/pack-survey.tsv
+// (-PsurveyOut=<file>), with the regions of every -PregionsOf=<n>th of them
+tasks.register('packSurvey', JavaExec) {
+    description = 'Tables how the guns of other gun packs would be painted'
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.ryukadev.taczspray.region.PackSurvey'
+    maxHeapSize = '1g'
+    doFirst {
+        if (!project.findProperty('packs')) {
+            throw new GradleException('-Ppacks=<folder of gun pack zips> is needed')
+        }
+        args = [rootProject.projectDir.absolutePath, rootProject.file(project.findProperty('packs')).absolutePath,
+                rootProject.file(project.findProperty('surveyOut') ?: 'build/pack-survey.tsv').absolutePath,
+                (project.findProperty('regionsOf') ?: '0').toString()]
+    }
+}
+
+// the tools/tacz-releases.json the tests that read default gun packs go by (Releases)
+tasks.withType(Test).configureEach {
+    systemProperty 'taczspray.repo', rootProject.projectDir.path
 }
 
 tasks.withType(JavaCompile).configureEach {

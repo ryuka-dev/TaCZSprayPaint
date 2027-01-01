@@ -3,6 +3,7 @@ package io.github.ryukadev.taczspray;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +15,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 
 /**
@@ -43,25 +45,37 @@ final class OwnerFolder {
     static final List<String> PICTURE_FILES = List.of(
             "blockbench-cartridge.png", "blockbench-fill.png", "blockbench-load-images.png", "blockbench-paint.png",
             "blockbench-parts.png", "blockbench-position.png", "blockbench-resize.png", "blockbench-wear.png",
-            "first-paint.png", "glass-item.png", "others-see.png", "tilt.png", "wear-marks.png");
+            "first-paint.png", "glass-item.png", "others-see.png", "second-layer.png", "tilt.png", "wear-marks.png");
+    /** The picture each guide to configuration shows, in the same place. One whose figures change takes a new name. */
+    static final Map<String, String> FIGURES = Map.of(
+            "server-owners.md", "performance-1.4.png",
+            "server-owners.zh_cn.md", "performance-1.4.zh_cn.png");
     /**
      * The guides as earlier releases wrote them, by the SHA-256 of their text with line ends as line feeds: the one
-     * guide of 1.0.0 and 1.1.0, before it was split, and 1.2.0's two. A file that is still one
+     * guide of 1.0.0 and 1.1.0, before it was split, and the two of 1.2.0 to 1.3.1. A file that is still one
      * of these is the mod's, unchanged, and out of date. A guide a release left as it was has no entry for it.
      */
     static final Map<String, Set<String>> EARLIER = Map.of(
             "server-owners.md", Set.of(
                     "0c253744656c65345336cf21300618726068a2a6c1cefc64c440ddfcece36abc",
                     "305f220daf948d16efc8876ea3c8fbdcb82696874e4bec22f9e7019e51e3d091",
-                    "37f1aeb828886fc241e579228e1596876ec446a6e908fc57dfab641825a8c409"),
+                    "37f1aeb828886fc241e579228e1596876ec446a6e908fc57dfab641825a8c409",
+                    "fa00f05d3e6f6f4d90149e6f930990f83037d54999275ba75c72dd9550d3a3ec",
+                    "70c0051a3179d04fcd90f7b3b75e75fec8089f7d4fae115ac668c068b401d0e4"),
             "server-owners.zh_cn.md", Set.of(
                     "2cb82087eb344c509c1d71d051b14ea05290f57c946b7eb55b95b04dcecb6dc4",
                     "19dbe0ddfa6eda26f96ccde48f2956a54497634909461bdcfc97556c77ce438e",
-                    "9c26fcab76f730198fe475a02c001f88bd62e71cdbcda996c81358b3331b4a13"),
+                    "9c26fcab76f730198fe475a02c001f88bd62e71cdbcda996c81358b3331b4a13",
+                    "a331879c1cee89893bc4d0bcc81a80995b491e5f6914986b6e67f944fa7643bc",
+                    "1ba84544fd3e9f15fe32a922ab2ba2616c8d802914cbf9515cf073cfe6c01414"),
             MAKING + ".md", Set.of(
-                    "e10248973294589cac9425ad3d334e2f01c5189a8df8f811459c1de128508c5d"),
+                    "e10248973294589cac9425ad3d334e2f01c5189a8df8f811459c1de128508c5d",
+                    "f724a4efda536f555edbdd93c05b1ff99ece33e111c2ddf23ae4ccc94c55b1d8",
+                    "65b12f3e4e129d7aa7338669170256ddcc29dfe0525ec907ba8c99aac4953591"),
             MAKING + ".zh_cn.md", Set.of(
-                    "e639c17e808b6cc9365e9ce60b5e95e9f792b47c5ae846710c5d1ecc325f0e32"));
+                    "e639c17e808b6cc9365e9ce60b5e95e9f792b47c5ae846710c5d1ecc325f0e32",
+                    "7d34ed6c81e4a19f6a3c0a3450b4ce67cfb497591a28c4635e2b8e054cc7bcb3",
+                    "0246f1e51066b43cd6d094004b5aa35ecab59c0858657314f87092a83d932982"));
     /** The guide releases before 1.2.0 wrote, in each language: where it is out of date, the other is not there yet. */
     private static final String SPLIT = "server-owners";
     /**
@@ -70,7 +84,11 @@ final class OwnerFolder {
      */
     static final Set<String> SPLIT_BY = Set.of(
             "37f1aeb828886fc241e579228e1596876ec446a6e908fc57dfab641825a8c409",
-            "9c26fcab76f730198fe475a02c001f88bd62e71cdbcda996c81358b3331b4a13");
+            "9c26fcab76f730198fe475a02c001f88bd62e71cdbcda996c81358b3331b4a13",
+            "fa00f05d3e6f6f4d90149e6f930990f83037d54999275ba75c72dd9550d3a3ec",
+            "70c0051a3179d04fcd90f7b3b75e75fec8089f7d4fae115ac668c068b401d0e4",
+            "a331879c1cee89893bc4d0bcc81a80995b491e5f6914986b6e67f944fa7643bc",
+            "1ba84544fd3e9f15fe32a922ab2ba2616c8d802914cbf9515cf073cfe6c01414");
     /** A guide larger than this was not written by the mod: it is not read to find out. */
     private static final long LARGEST_GUIDE = 1 << 20;
 
@@ -111,6 +129,9 @@ final class OwnerFolder {
                 for (String picture : PICTURE_FILES) {
                     put(source, PICTURES + picture, to.resolve(PICTURES + picture));
                 }
+                for (String picture : FIGURES.values()) {
+                    put(source, PICTURES + picture, to.resolve(PICTURES + picture));
+                }
                 ModLog.LOG.info("Wrote the guides and examples to {}", to);
                 return;
             }
@@ -119,14 +140,22 @@ final class OwnerFolder {
             }
             List<String> stale = new ArrayList<>();
             List<String> unsplit = new ArrayList<>();
+            Set<String> pictures = new TreeSet<>();
             for (Map.Entry<String, Set<String>> known : earlier.entrySet()) {
                 Path guide = to.resolve(known.getKey());
                 if (Files.isRegularFile(guide) && Files.size(guide) <= LARGEST_GUIDE) {
-                    String hash = textHash(Files.readAllBytes(guide));
+                    byte[] text = Files.readAllBytes(guide);
+                    String hash = textHash(text);
                     if (known.getValue().contains(hash)) {
                         stale.add(known.getKey());
-                        if (!splitBy.contains(hash)) {
-                            unsplit.add(known.getKey());
+                        String shows = new String(text, StandardCharsets.UTF_8);
+                        if (known.getKey().startsWith(MAKING)) {
+                            pictures.addAll(unshown(shows, PICTURE_FILES));
+                        } else {
+                            pictures.addAll(unshown(shows, List.of(FIGURES.get(known.getKey()))));
+                            if (!splitBy.contains(hash)) {
+                                unsplit.add(known.getKey());
+                            }
                         }
                     }
                 }
@@ -135,19 +164,20 @@ final class OwnerFolder {
                 return;
             }
             // what is new first and the earlier guides last: they are what says there is anything to do, so a start
-            // that fails half way is taken up again by the next. The pictures came with the guide to making finishes:
-            // a release that wrote that guide wrote them too, and one an owner deleted is not written again
-            for (String picture : unsplit.isEmpty() ? List.<String>of() : PICTURE_FILES) {
+            // that fails half way is taken up again by the next. The pictures come with the guide that shows them: a
+            // release that wrote that guide wrote those it shows, and one an owner deleted is not written again
+            if (!unsplit.isEmpty()) {
+                pictures.addAll(PICTURE_FILES);
+            }
+            for (String picture : pictures) {
                 if (!Files.exists(to.resolve(PICTURES + picture))) {
                     put(source, PICTURES + picture, to.resolve(PICTURES + picture));
                 }
             }
             for (String guide : unsplit) {
-                if (guide.startsWith(SPLIT)) {
-                    String making = MAKING + guide.substring(SPLIT.length());
-                    if (!Files.exists(to.resolve(making))) {
-                        put(source, making, to.resolve(making));
-                    }
+                String making = MAKING + guide.substring(SPLIT.length());
+                if (!Files.exists(to.resolve(making))) {
+                    put(source, making, to.resolve(making));
                 }
             }
             for (String guide : stale) {
@@ -158,6 +188,11 @@ final class OwnerFolder {
             // the examples are a convenience: whatever goes wrong with them never stops the mod
             ModLog.LOG.warn("Could not write the examples to {}: {}", to, e.toString());
         }
+    }
+
+    /** Those of the pictures an earlier guide does not show: the ones that came after it. */
+    private static List<String> unshown(String guide, List<String> pictures) {
+        return pictures.stream().filter(p -> !guide.contains(PICTURES + p)).toList();
     }
 
     /** A file's SHA-256 as text is compared: its line ends as line feeds, whatever wrote it. */

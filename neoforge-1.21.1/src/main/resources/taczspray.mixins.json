@@ -9,11 +9,17 @@
     "BedrockGunModelMixin",
     "BedrockModelAccess",
     "BedrockModelMixin",
+    "ClientIndexManagerMixin",
+    "EntityRenderDispatcherMixin",
     "DisplayGunMeshGroupMixin",
     "ExternalGunItemVboRendererMixin",
     "GunDisplayInstanceMixin",
     "GunItemRendererWrapperMixin",
-    "RenderSystemAccess"
+    "LivingEntityRendererMixin",
+    "ReloadableResourceManagerMixin",
+    "RenderDistanceMixin",
+    "RenderSystemAccess",
+    "SharedPagesMixin"
   ],
   "injectors": {
     "defaultRequire": 1

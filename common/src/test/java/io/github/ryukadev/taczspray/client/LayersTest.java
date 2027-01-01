@@ -139,10 +139,33 @@ class LayersTest {
     void marksForAFinerTextureAreTakenCoarserByTheStrongest() {
         // 4x2 to 2x1
         byte[] fine = {0, 9, 0, 0, 3, (byte) 200, 0, 0};
-        assertArrayEquals(new byte[]{(byte) 200, 0}, SkinAlgo.coarser(fine, 4, 2));
-        assertSame(fine, SkinAlgo.coarser(fine, 4, 1));
-        assertNull(SkinAlgo.coarser(null, 4, 2));
-        assertThrows(IllegalArgumentException.class, () -> SkinAlgo.coarser(fine, 4, 3));
+        assertArrayEquals(new byte[]{(byte) 200, 0}, SkinAlgo.coarser(fine, null, 4, 2).readiness());
+        assertNull(SkinAlgo.coarser(fine, null, 4, 2).under());
+        assertSame(fine, SkinAlgo.coarser(fine, null, 4, 1).readiness());
+        assertNull(SkinAlgo.coarser(null, null, 4, 2).readiness());
+        assertThrows(IllegalArgumentException.class, () -> SkinAlgo.coarser(fine, null, 4, 3));
+    }
+
+    /** What is under the paint comes from the very place the mark does: of another it would show where none is meant. */
+    @Test
+    void theSecondLayerIsTakenCoarserFromWhereTheMarkIs() {
+        int red = 0xFFC01010;
+        int blue = 0x801010C0;
+        // 8x2 to 4x1: the strongest mark's own colour, though a weaker one has another
+        byte[] marks = {90, (byte) 200, 90, (byte) 200, 90, 90, 0, 0,
+                90, 90, 90, 90, 90, 90, 0, 0};
+        int[] under = {red, blue, red, 0, 0, blue, red, red,
+                red, red, red, red, red, red, red, red};
+        SkinAlgo.Worn worn = SkinAlgo.coarser(marks, under, 8, 2);
+        assertArrayEquals(new byte[]{(byte) 200, (byte) 200, 90, 0}, worn.readiness());
+        // the second has none under its strongest mark: the gun shows there. Of the third's marks, all as strong, the
+        // first with a second layer. The fourth wears nowhere
+        assertArrayEquals(new int[]{blue, 0, blue, 0}, worn.under());
+        SkinAlgo.Worn same = SkinAlgo.coarser(marks, under, 8, 1);
+        assertSame(marks, same.readiness());
+        assertSame(under, same.under());
+        assertNull(SkinAlgo.coarser(null, under, 8, 2).under(), "it wears nowhere: nothing is seen under it");
+        assertThrows(IllegalArgumentException.class, () -> SkinAlgo.coarser(marks, new int[8], 8, 2));
     }
 
     @Test

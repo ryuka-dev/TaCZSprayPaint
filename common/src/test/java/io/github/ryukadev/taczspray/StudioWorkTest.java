@@ -1,9 +1,11 @@
 package io.github.ryukadev.taczspray;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.annotation.Nullable;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -65,6 +67,509 @@ class StudioWorkTest {
 
     private static String refusal(org.junit.jupiter.api.function.Executable run) {
         return assertThrows(StudioWork.Refused.class, run).note().key();
+    }
+
+    /** The default pack's table with {@code near} (and {@code far}) added to the AK's layout, as if a release had it. */
+    private static Layouts withKeys(String near, String far) throws IOException {
+        JsonObject table;
+        JsonObject regions;
+        try (var in = StudioWorkTest.class.getResourceAsStream("/assets/taczspray/finishes/layouts.json");
+             var rin = StudioWorkTest.class.getResourceAsStream("/assets/taczspray/finishes/regions.json")) {
+            table = JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            regions = JsonParser.parseReader(new java.io.InputStreamReader(rin,
+                    java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        }
+        JsonObject entry = table.getAsJsonObject("layouts").getAsJsonObject(layouts().of(GUN));
+        com.google.gson.JsonArray from = new com.google.gson.JsonArray();
+        from.add("test");
+        if (near != null) {
+            entry.getAsJsonObject("near_keys").add(near, from);
+        }
+        if (far != null) {
+            entry.getAsJsonObject("far_keys").add(far, from);
+        }
+        return Layouts.of(regions, table, "1.2.0");
+    }
+
+    private static io.github.ryukadev.taczspray.region.LayoutKey.Keys keys(StudioWork.Model near,
+                                                                           StudioWork.Model far) {
+        return io.github.ryukadev.taczspray.region.LayoutKey.ofFiles(
+                near.geoJson().getBytes(java.nio.charset.StandardCharsets.UTF_8), near.width(), near.height(),
+                far == null ? null : far.geoJson().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                far == null ? 0 : far.width(), far == null ? 0 : far.height());
+    }
+
+    /**
+     * A gun pack's model whose texture is laid out otherwise than the default pack's is no reason to refuse: it is
+     * said how it is laid out, and whether as the layout's guns are.
+     */
+    @Test
+    void howAGunIsLaidOutIsFoundNotRefused() throws Exception {
+        Layouts shipped = layouts();
+        String layout = shipped.of(GUN);
+        int[] size = shipped.size(layout);
+        StudioWork.Model model = new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]);
+        // GEO is no gun of the default packs: laid out as none of them
+        StudioWork.Laid laid = StudioWork.checkLaidOut(shipped, GUN, layout, model, null);
+        assertFalse(laid.nearFits());
+        assertTrue(laid.farFits(), "no far model here: nothing of it to leave out");
+        assertEquals(keys(model, null), laid.keys());
+        // a table that has this model's key for the layout has it fit
+        assertTrue(StudioWork.checkLaidOut(withKeys(laid.keys().near(), null), GUN, layout, model, null).nearFits());
+
+        // a far model laid out otherwise than the layout's far models is found so, the near one apart
+        int[] farSize = shipped.farSize(layout);
+        StudioWork.Model far = new StudioWork.Model(GEO, new int[farSize[0] * farSize[1]], farSize[0], farSize[1]);
+        StudioWork.Laid both = StudioWork.checkLaidOut(withKeys(laid.keys().near(), null), GUN, layout, model, far);
+        assertTrue(both.nearFits());
+        assertFalse(both.farFits());
+        assertTrue(StudioWork.checkLaidOut(withKeys(null, both.keys().far()), GUN, layout, model, far).farFits());
+
+        // a model that does not read is told, not thrown
+        StudioWork.Model broken = new StudioWork.Model("{", ownTexture(size), size[0], size[1]);
+        assertEquals("taczspray.studio.failed",
+                refusal(() -> StudioWork.checkLaidOut(shipped, GUN, layout, broken, null)));
+    }
+
+    /** Paints one red pixel at (x, y) of a work folder's texture and has the painting read it. */
+    private void paintOne(StudioWork work, Path texture, int x, int y) throws IOException {
+        BufferedImage image = ImageIO.read(texture.toFile());
+        image.setRGB(x, y, 0xFFE02020);
+        save(texture, image);
+        assertNotNull(settle(work));
+    }
+
+    private static JsonObject finishJson(Path dir, String name) throws IOException {
+        return JsonParser.parseString(Files.readString(dir.resolve("finishes").resolve(name).resolve("finish.json")))
+                .getAsJsonObject();
+    }
+
+    /**
+     * A gun pack that lays the gun out otherwise is painted on all the same, on its own paper, which finish.json is
+     * started with and the painting shown says; and it is told. Opened again where the gun is laid out otherwise
+     * still (another pack, or none), it is refused; where it is laid out as it was painted, it opens.
+     */
+    @Test
+    void aGunLaidOutOtherwiseIsPaintedOnItsOwnPaper(@TempDir Path dir) throws Exception {
+        Layouts layouts = layouts();
+        String layout = layouts.of(GUN);
+        int[] size = layouts.size(layout);
+        StudioWork.Model model = new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]);
+        StudioWork.Laid laid = StudioWork.checkLaidOut(layouts, GUN, layout, model, null);
+        assertFalse(laid.nearFits());
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        StudioWork work = StudioWork.start(studio, finishes, layouts, "own", GUN, model, null, laid);
+        assertEquals(List.of(StudioWork.Note.of("taczspray.studio.own_model", GUN)), work.opening());
+        paintOne(work, studio.resolve("own/" + StudioFiles.TEXTURE), 12, 5);
+        JsonObject paper = finishJson(dir, "own").getAsJsonObject("paper");
+        assertEquals(laid.keys().near(), paper.get("near").getAsString());
+        assertFalse(paper.has("far"), "no far model, no far paper");
+        assertEquals(laid.keys().near(), work.look().picture().paper(), "the painting shown is on that paper too");
+        CustomFinish served = CustomFinish.readAll(finishes, layouts).get(0);
+        assertEquals(laid.keys().near(), served.look().picture().paper(), "and the one a server reads");
+
+        // the gun laid out otherwise again (another pack): refused, the layout here being the painting's
+        StudioWork.Laid otherwise = new StudioWork.Laid(
+                new io.github.ryukadev.taczspray.region.LayoutKey.Keys("0".repeat(64), null), false, true);
+        assertEquals("taczspray.studio.other_model", refusal(() -> StudioWork.open(studio, finishes, layouts, "own",
+                gun -> null, (gun, l) -> otherwise)));
+        // as the default pack lays it out (the pack taken out): refused too, as the painting is not drawn there
+        StudioWork.Laid official = new StudioWork.Laid(
+                new io.github.ryukadev.taczspray.region.LayoutKey.Keys(officialNear(layouts), null), true, true);
+        assertEquals("taczspray.studio.other_model", refusal(() -> StudioWork.open(studio, finishes, layouts, "own",
+                gun -> null, (gun, l) -> official)));
+        // on the pack it was painted on: it opens, says nothing more, and the painting shown keeps its paper
+        StudioWork again = StudioWork.open(studio, finishes, layouts, "own", gun -> null, (gun, l) -> laid);
+        assertEquals(List.of(), again.opening());
+        paintOne(again, studio.resolve("own/" + StudioFiles.TEXTURE), 13, 5);
+        assertEquals(laid.keys().near(), again.look().picture().paper());
+
+        // started on a pack and opened before anything was painted: the work folder keeps the paper, by which a
+        // gun laid out as the default pack lays it out is not the one it was started on
+        StudioWork bare = StudioWork.start(studio, finishes, layouts, "bare", GUN, model, null, laid);
+        assertFalse(Files.exists(finishes.resolve("bare/finish.json")));
+        assertNotNull(bare);
+        assertNotNull(StudioWork.open(studio, finishes, layouts, "bare", gun -> null, (gun, l) -> laid));
+        assertEquals("taczspray.studio.other_model", refusal(() -> StudioWork.open(studio, finishes, layouts, "bare",
+                gun -> null, (gun, l) -> otherwise)));
+        assertEquals("taczspray.studio.other_model", refusal(() -> StudioWork.open(studio, finishes, layouts, "bare",
+                gun -> null, (gun, l) -> official)));
+        assertFalse(Files.exists(finishes.resolve("bare/finish.json")), "a refused opening writes nothing");
+    }
+
+    /** A near key the default gun pack's AK is laid out as. */
+    private static String officialNear(Layouts layouts) throws IOException {
+        return new java.util.TreeSet<>(layouts.nearKeys(layouts.of(GUN))).first();
+    }
+
+    /** Every file under a folder with its bytes, to tell that nothing was written. */
+    private static java.util.Map<String, String> files(Path folder) throws IOException {
+        java.util.Map<String, String> out = new java.util.TreeMap<>();
+        if (!Files.exists(folder)) {
+            return out;
+        }
+        try (var all = Files.walk(folder)) {
+            for (Path f : all.filter(Files::isRegularFile).toList()) {
+                out.put(folder.relativize(f).toString(), java.util.HexFormat.of().formatHex(
+                        java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(f))));
+            }
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        return out;
+    }
+
+    /**
+     * The paper a painting goes by is its finish.json's once there is one, as the game goes by it: one taken out of
+     * finish.json by hand is none, whatever the work folder was started on.
+     */
+    @Test
+    void finishJsonsPaperIsThePaintings(@TempDir Path dir) throws Exception {
+        Layouts layouts = layouts();
+        int[] size = layouts.size(layouts.of(GUN));
+        StudioWork.Model model = new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]);
+        StudioWork.Laid laid = StudioWork.checkLaidOut(layouts, GUN, layouts.of(GUN), model, null);
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        StudioWork work = StudioWork.start(studio, finishes, layouts, "own", GUN, model, null, laid);
+        paintOne(work, studio.resolve("own/" + StudioFiles.TEXTURE), 12, 5);
+        Path json = finishes.resolve("own/finish.json");
+        JsonObject edited = JsonParser.parseString(Files.readString(json)).getAsJsonObject();
+        edited.remove("paper");
+        Files.writeString(json, edited.toString());
+        // no paper: the painting is the default pack's, which the pack it was started on does not lay out
+        assertEquals("taczspray.studio.other_model", refusal(() -> StudioWork.open(studio, finishes, layouts, "own",
+                gun -> null, (gun, l) -> laid)));
+        StudioWork.Laid official = new StudioWork.Laid(
+                new io.github.ryukadev.taczspray.region.LayoutKey.Keys(officialNear(layouts), null), true, true);
+        StudioWork again = StudioWork.open(studio, finishes, layouts, "own", gun -> null, (gun, l) -> official);
+        paintOne(again, studio.resolve("own/" + StudioFiles.TEXTURE), 13, 5);
+        assertNull(again.look().picture().paper());
+    }
+
+    /**
+     * A finish.json that does not read says nothing of the paper the painting is on: the work folder's is gone by, so
+     * that a mistake made editing the file does not refuse the painting as laid out otherwise; it opens to have the
+     * mistake put right, and the mistake is told.
+     */
+    @Test
+    void aFinishJsonThatDoesNotReadIsToBePutRight(@TempDir Path dir) throws Exception {
+        Layouts layouts = layouts();
+        int[] size = layouts.size(layouts.of(GUN));
+        StudioWork.Model model = new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]);
+        StudioWork.Laid laid = StudioWork.checkLaidOut(layouts, GUN, layouts.of(GUN), model, null);
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        StudioWork work = StudioWork.start(studio, finishes, layouts, "own", GUN, model, null, laid);
+        paintOne(work, studio.resolve("own/" + StudioFiles.TEXTURE), 12, 5);
+        Path json = finishes.resolve("own/finish.json");
+        String good = Files.readString(json);
+        StudioWork.Laid official = new StudioWork.Laid(
+                new io.github.ryukadev.taczspray.region.LayoutKey.Keys(officialNear(layouts), null), true, true);
+        // a comma left out, then a paper written wrongly
+        for (String broken : new String[]{good.replace("\"grade\": 5,", "\"grade\": 5"),
+                good.replace(laid.keys().near(), "xyz")}) {
+            Files.writeString(json, broken);
+            StudioWork again = StudioWork.open(studio, finishes, layouts, "own", gun -> null, (gun, l) -> laid);
+            assertEquals(List.of(), again.opening());
+            Path texture = studio.resolve("own/" + StudioFiles.TEXTURE);
+            BufferedImage image = ImageIO.read(texture.toFile());
+            image.setRGB(13, 5, 0xFFE02020);
+            save(texture, image);
+            StudioWork.Seen seen = settle(again);
+            assertNotNull(seen);
+            assertEquals("taczspray.studio.bad_finish", seen.problem().key());
+            assertArrayEquals(broken.getBytes(java.nio.charset.StandardCharsets.UTF_8), Files.readAllBytes(json),
+                    "the player's file is left for the player to put right");
+            // still the paper it was started on: not opened where the default pack lays the gun out
+            assertEquals("taczspray.studio.other_model", refusal(() -> StudioWork.open(studio, finishes, layouts,
+                    "own", gun -> null, (gun, l) -> official)));
+        }
+    }
+
+    /**
+     * A painting started before papers were kept, opened and saved again where the gun is laid out as the default
+     * pack lays it out: its finish.json is the player's, and stays byte for byte as it was.
+     */
+    @Test
+    void aPaintingWithoutPaperKeepsItsFinishJson(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "old");
+        Path texture = dir.resolve("studio/old/" + StudioFiles.TEXTURE);
+        paintOne(work, texture, 12, 5);
+        Path json = dir.resolve("finishes/old/finish.json");
+        assertFalse(Files.readString(json).contains("paper"));
+        Files.writeString(json, Files.readString(json).replace("\"grade\": 5", "\"grade\": 4"));
+        byte[] before = Files.readAllBytes(json);
+        Layouts layouts = layouts();
+        StudioWork.Laid official = new StudioWork.Laid(
+                new io.github.ryukadev.taczspray.region.LayoutKey.Keys(officialNear(layouts), null), true, true);
+        StudioWork again = StudioWork.open(dir.resolve("studio"), dir.resolve("finishes"), layouts, "old",
+                gun -> null, (gun, l) -> official);
+        paintOne(again, texture, 13, 5);
+        assertArrayEquals(before, Files.readAllBytes(json));
+        // nor where how the gun is laid out is not known
+        StudioWork third = StudioWork.open(dir.resolve("studio"), dir.resolve("finishes"), layouts, "old");
+        paintOne(third, texture, 14, 5);
+        assertArrayEquals(before, Files.readAllBytes(json));
+    }
+
+    /**
+     * A painting refused once the gun's models are looked at leaves both its folders as they were: not even the marks
+     * an opening writes where they are missing.
+     */
+    @Test
+    void aPaintingRefusedAfterTheCheckWritesNothing(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "dragon");
+        paintOne(work, dir.resolve("studio/dragon/" + StudioFiles.TEXTURE), 12, 5);
+        Files.delete(dir.resolve("studio/dragon/" + StudioFiles.WEAR));
+        Files.delete(dir.resolve("studio/dragon/" + StudioFiles.GLASS));
+        var studioBefore = files(dir.resolve("studio"));
+        var finishesBefore = files(dir.resolve("finishes"));
+        StudioWork.Laid otherwise = new StudioWork.Laid(
+                new io.github.ryukadev.taczspray.region.LayoutKey.Keys("0".repeat(64), null), false, true);
+        assertEquals("taczspray.studio.other_model", refusal(() -> StudioWork.open(dir.resolve("studio"),
+                dir.resolve("finishes"), layouts(), "dragon", gun -> null, (gun, l) -> otherwise)));
+        assertEquals("taczspray.studio.other_layout", refusal(() -> StudioWork.open(dir.resolve("studio"),
+                dir.resolve("finishes"), Layouts.load("1.1.8"), "dragon", gun -> null, (gun, l) -> otherwise)));
+        assertEquals(studioBefore, files(dir.resolve("studio")));
+        assertEquals(finishesBefore, files(dir.resolve("finishes")));
+    }
+
+    /**
+     * A painting for a layout of another size (the M4A1's texture is 512 on TaCZ 1.1.8 and 256 on 1.2) is another
+     * release's: refused as one before the gun's texture is looked at, which a pack would be blamed for.
+     */
+    @Test
+    void anotherReleasesLayoutOfAnotherSizeIsOtherLayout(@TempDir Path dir) throws Exception {
+        String gun = "tacz:m4a1";
+        Layouts older = Layouts.load("1.1.8");
+        Layouts newer = Layouts.load("1.2.0");
+        int[] size = older.size(older.of(gun));
+        assertFalse(java.util.Arrays.equals(size, newer.size(newer.of(gun))));
+        StudioWork.start(dir.resolve("studio"), dir.resolve("finishes"), older, "m4", gun, GEO, ownTexture(size),
+                size[0], size[1]);
+        assertEquals("taczspray.studio.other_layout", refusal(() -> StudioWork.open(dir.resolve("studio"),
+                dir.resolve("finishes"), newer, "m4", g -> null, (g, l) -> {
+                    throw new StudioWork.Refused(StudioWork.Note.of("taczspray.studio.other_texture", 0, 0, 0, 0));
+                })));
+    }
+
+    /**
+     * A far model laid out otherwise than the default pack's when the painting is started is the painting's own, as
+     * the near one is: it is painted, its paper written, and the player told once that the painting is the model's
+     * here.
+     */
+    @Test
+    void aFarModelLaidOutOtherwiseAtTheStartIsPaintedOnItsOwnPaper(@TempDir Path dir) throws Exception {
+        Layouts layouts = layouts();
+        String layout = layouts.of(GUN);
+        int[] size = layouts.size(layout);
+        int[] farSize = layouts.farSize(layout);
+        int[] farOwn = new int[farSize[0] * farSize[1]];
+        java.util.Arrays.fill(farOwn, 0xFF505860);
+        StudioWork.Model near = new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]);
+        StudioWork.Model far = new StudioWork.Model(GEO, farOwn, farSize[0], farSize[1]);
+        io.github.ryukadev.taczspray.region.LayoutKey.Keys keys = keys(near, far);
+        // the near model as the default pack's, the far one otherwise
+        StudioWork.Laid laid = StudioWork.checkLaidOut(withKeys(keys.near(), null), GUN, layout, near, far);
+        assertTrue(laid.nearFits());
+        assertFalse(laid.farFits());
+        Path studio = dir.resolve("studio");
+        StudioWork work = StudioWork.start(studio, dir.resolve("finishes"), withKeys(keys.near(), null), "dragon", GUN,
+                near, far, laid);
+        assertEquals(List.of(StudioWork.Note.of("taczspray.studio.own_model", GUN)), work.opening());
+        assertNotNull(work.farModel());
+        paintOne(work, studio.resolve("dragon/" + StudioFiles.TEXTURE), 12, 5);
+        JsonObject paper = finishJson(dir, "dragon").getAsJsonObject("paper");
+        assertEquals(keys.near(), paper.get("near").getAsString());
+        assertEquals(keys.far(), paper.get("far").getAsString());
+    }
+
+    /**
+     * A session without the far model, for whatever reason (here the work folder's copy of the far model's own
+     * texture is gone), leaves the far pictures in the finish folder alone.
+     */
+    @Test
+    void aSessionWithoutTheFarModelLeavesTheFarPicturesAlone(@TempDir Path dir) throws Exception {
+        Layouts layouts = layouts();
+        String layout = layouts.of(GUN);
+        int[] size = layouts.size(layout);
+        int[] farSize = layouts.farSize(layout);
+        int[] farOwn = new int[farSize[0] * farSize[1]];
+        java.util.Arrays.fill(farOwn, 0xFF505860);
+        StudioWork.Model far = new StudioWork.Model(GEO, farOwn, farSize[0], farSize[1]);
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        StudioWork work = StudioWork.start(studio, finishes, layouts, "dragon", GUN,
+                new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]), far, null);
+        Path farTexture = studio.resolve("dragon/" + StudioFiles.FAR_TEXTURE);
+        BufferedImage farImage = ImageIO.read(farTexture.toFile());
+        farImage.setRGB(3, 4, 0xFF20C0B0);
+        save(farTexture, farImage);
+        Path farWear = studio.resolve("dragon/" + StudioFiles.FAR_WEAR);
+        BufferedImage marks = ImageIO.read(farWear.toFile());
+        marks.setRGB(3, 4, 0xFFFFFFFF);
+        save(farWear, marks);
+        Path texture = studio.resolve("dragon/" + StudioFiles.TEXTURE);
+        paintOne(work, texture, 12, 5);
+        byte[] farPng = Files.readAllBytes(finishes.resolve("dragon/far.png"));
+        byte[] farWearPng = Files.readAllBytes(finishes.resolve("dragon/far_wear.png"));
+
+        Files.delete(studio.resolve("dragon/far_original.png"));
+        StudioWork again = StudioWork.open(studio, finishes, layouts, "dragon", g -> far);
+        assertNull(again.farModel());
+        paintOne(again, texture, 13, 5);
+        assertArrayEquals(farPng, Files.readAllBytes(finishes.resolve("dragon/far.png")));
+        assertArrayEquals(farWearPng, Files.readAllBytes(finishes.resolve("dragon/far_wear.png")));
+        // nor when the paint is taken away
+        save(texture, ImageIO.read(studio.resolve("dragon/original.png").toFile()));
+        assertNotNull(settle(again));
+        assertFalse(Files.exists(finishes.resolve("dragon/paint.png")));
+        assertArrayEquals(farPng, Files.readAllBytes(finishes.resolve("dragon/far.png")));
+        assertArrayEquals(farWearPng, Files.readAllBytes(finishes.resolve("dragon/far_wear.png")));
+    }
+
+    /** Another TaCZ release that lays the gun out otherwise has the painting refused under the name it has there. */
+    @Test
+    void anotherReleaseLaidOutOtherwiseIsOtherLayout(@TempDir Path dir) throws Exception {
+        start(dir, "dragon");
+        StudioWork.Laid otherwise = new StudioWork.Laid(
+                new io.github.ryukadev.taczspray.region.LayoutKey.Keys("0".repeat(64), null), false, true);
+        assertEquals("taczspray.studio.other_layout", refusal(() -> StudioWork.open(dir.resolve("studio"),
+                dir.resolve("finishes"), Layouts.load("1.1.8"), "dragon", gun -> null, (gun, l) -> otherwise)));
+    }
+
+    /**
+     * A painting for a layout another release calls by another name opens where the gun is laid out the same way, and
+     * its finish.json keeps the name it was painted for.
+     */
+    @Test
+    void aPaintingOpensUnderAnotherNameWhereTheGunIsLaidOutAlike(@TempDir Path dir) throws Exception {
+        String gun = "tacz:mk14";
+        Layouts older = Layouts.load("1.1.6");
+        Layouts newer = Layouts.load("1.2.0");
+        assertEquals("mk14_full_116", older.of(gun));
+        assertEquals("mk14_full_12", newer.of(gun));
+        assertTrue(newer.sameNear("mk14_full_116", "mk14_full_12"));
+        int[] size = older.size("mk14_full_116");
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        StudioWork work = StudioWork.start(studio, finishes, older, "mk", gun, GEO, ownTexture(size), size[0],
+                size[1]);
+        paintOne(work, studio.resolve("mk/" + StudioFiles.TEXTURE), 12, 5);
+        // the gun here laid out as both releases' default packs lay it out
+        String shared = new java.util.TreeSet<>(newer.nearKeys("mk14_full_12")).first();
+        assertTrue(newer.fitsNear("mk14_full_116", shared));
+        StudioWork.Laid alike = new StudioWork.Laid(
+                new io.github.ryukadev.taczspray.region.LayoutKey.Keys(shared, null), true, true);
+        StudioWork again = StudioWork.open(studio, finishes, newer, "mk", g -> null, (g, l) -> {
+            assertEquals("mk14_full_116", l, "asked of the layout it was painted for");
+            return alike;
+        });
+        assertEquals("mk14_full_116", again.layout());
+        paintOne(again, studio.resolve("mk/" + StudioFiles.TEXTURE), 13, 5);
+        assertEquals("mk14_full_116", finishJson(dir, "mk").get("layout").getAsString());
+        assertEquals(1, CustomFinish.readAll(finishes, newer).size(), "and a server of that release loads it");
+        // how the gun is laid out here not known: only a painting for the layout here opens
+        assertEquals("taczspray.studio.other_layout", refusal(() -> StudioWork.open(studio, finishes, newer, "mk")));
+    }
+
+    /**
+     * A far model laid out otherwise is left out of a painting opened again, and the far pictures in the finish folder
+     * are neither written nor taken away by its saves: they are kept for the guns they fit.
+     */
+    @Test
+    void aFarModelLaidOutOtherwiseLeavesTheFarPicturesAlone(@TempDir Path dir) throws Exception {
+        Layouts shipped = layouts();
+        String layout = shipped.of(GUN);
+        int[] size = shipped.size(layout);
+        int[] farSize = shipped.farSize(layout);
+        int[] farOwn = new int[farSize[0] * farSize[1]];
+        java.util.Arrays.fill(farOwn, 0xFF505860);
+        StudioWork.Model near = new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]);
+        StudioWork.Model far = new StudioWork.Model(GEO, farOwn, farSize[0], farSize[1]);
+        io.github.ryukadev.taczspray.region.LayoutKey.Keys keys = keys(near, far);
+        Layouts layouts = withKeys(keys.near(), keys.far());
+        StudioWork.Laid laid = StudioWork.checkLaidOut(layouts, GUN, layout, near, far);
+        assertTrue(laid.nearFits() && laid.farFits());
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        StudioWork work = StudioWork.start(studio, finishes, layouts, "dragon", GUN, near, far, laid);
+        assertEquals(List.of(), work.opening());
+        assertNotNull(work.farModel());
+        Path farTexture = studio.resolve("dragon/" + StudioFiles.FAR_TEXTURE);
+        BufferedImage farImage = ImageIO.read(farTexture.toFile());
+        farImage.setRGB(3, 4, 0xFF20C0B0);
+        save(farTexture, farImage);
+        Path farWear = studio.resolve("dragon/" + StudioFiles.FAR_WEAR);
+        BufferedImage marks = ImageIO.read(farWear.toFile());
+        marks.setRGB(3, 4, 0xFFFFFFFF);
+        save(farWear, marks);
+        paintOne(work, studio.resolve("dragon/" + StudioFiles.TEXTURE), 12, 5);
+        JsonObject paper = finishJson(dir, "dragon").getAsJsonObject("paper");
+        assertEquals(keys.near(), paper.get("near").getAsString());
+        assertEquals(keys.far(), paper.get("far").getAsString());
+        assertEquals(keys.far(), work.look().far().paper());
+        byte[] farPng = Files.readAllBytes(finishes.resolve("dragon/far.png"));
+        byte[] farWearPng = Files.readAllBytes(finishes.resolve("dragon/far_wear.png"));
+
+        // a pack that lays the far model out otherwise: the far model is left out, and it is told
+        StudioWork.Laid farOtherwise = new StudioWork.Laid(
+                new io.github.ryukadev.taczspray.region.LayoutKey.Keys(keys.near(), "5".repeat(64)), true, false);
+        StudioWork again = StudioWork.open(studio, finishes, shipped, "dragon", g -> far, (g, l) -> farOtherwise);
+        assertNull(again.farModel());
+        assertEquals(List.of(StudioWork.Note.of("taczspray.studio.other_far", GUN)), again.opening());
+        Path texture = studio.resolve("dragon/" + StudioFiles.TEXTURE);
+        paintOne(again, texture, 13, 5);
+        assertNull(again.look().far());
+        assertArrayEquals(farPng, Files.readAllBytes(finishes.resolve("dragon/far.png")), "far.png as it was");
+        assertArrayEquals(farWearPng, Files.readAllBytes(finishes.resolve("dragon/far_wear.png")));
+        // nor taken away when the paint is
+        save(texture, ImageIO.read(studio.resolve("dragon/original.png").toFile()));
+        assertNotNull(settle(again));
+        assertFalse(Files.exists(finishes.resolve("dragon/paint.png")));
+        assertArrayEquals(farPng, Files.readAllBytes(finishes.resolve("dragon/far.png")));
+        assertArrayEquals(farWearPng, Files.readAllBytes(finishes.resolve("dragon/far_wear.png")));
+
+        // where it is laid out as finish.json says it was painted on, it is in the painting again
+        StudioWork.Laid onPaper = new StudioWork.Laid(keys, false, false);
+        assertNotNull(StudioWork.open(studio, finishes, shipped, "dragon", g -> far, (g, l) -> onPaper).farModel());
+    }
+
+    /** A painting opened again and refused by the check leaves its folder as it was: nothing is written first. */
+    @Test
+    void aPaintingRefusedOnOpeningIsLeftAlone(@TempDir Path dir) throws Exception {
+        start(dir, "dragon");
+        Path folder = dir.resolve("studio/dragon");
+        Files.delete(folder.resolve(StudioFiles.WEAR));
+        Files.delete(folder.resolve(StudioFiles.GLASS));
+        java.util.concurrent.atomic.AtomicReference<String> asked = new java.util.concurrent.atomic.AtomicReference<>();
+        assertEquals("taczspray.studio.failed", refusal(() -> StudioWork.open(dir.resolve("studio"),
+                dir.resolve("finishes"), layouts(), "dragon", gun -> null, (gun, layout) -> {
+                    asked.set(gun + " " + layout);
+                    throw new StudioWork.Refused(StudioWork.Note.of("taczspray.studio.failed", "laid out otherwise"));
+                })));
+        assertEquals(GUN + " " + layouts().of(GUN), asked.get());
+        assertFalse(Files.exists(folder.resolve(StudioFiles.WEAR)), "nothing written before the check");
+        assertFalse(Files.exists(folder.resolve(StudioFiles.GLASS)));
+        // let through, the marks are written afresh as before
+        assertNotNull(StudioWork.open(dir.resolve("studio"), dir.resolve("finishes"), layouts(), "dragon", gun -> null,
+                (gun, layout) -> null));
+        assertTrue(Files.exists(folder.resolve(StudioFiles.WEAR)));
+    }
+
+    /** A texture of another size is told as such, not as a layout of another kind. */
+    @Test
+    void anotherTextureSizeIsToldAsSuch() throws Exception {
+        Layouts shipped = layouts();
+        String layout = shipped.of(GUN);
+        int[] size = shipped.size(layout);
+        StudioWork.Model small = new StudioWork.Model(GEO, new int[size[0] / 2 * (size[1] / 2)], size[0] / 2,
+                size[1] / 2);
+        assertEquals("taczspray.studio.other_texture",
+                refusal(() -> StudioWork.checkLaidOut(shipped, GUN, layout, small, null)));
     }
 
     @Test
@@ -607,7 +1112,7 @@ class StudioWorkTest {
 
         // a painting from before there was a far model to paint gets one when it is opened again
         for (String file : new String[]{"far_original.png", StudioFiles.FAR_MODEL, StudioFiles.FAR_TEXTURE,
-                StudioFiles.FAR_WEAR}) {
+                StudioFiles.FAR_WEAR, StudioFiles.FAR_UNDER}) {
             Files.delete(studio.resolve("dragon").resolve(file));
         }
         assertNull(StudioWork.open(studio, finishes, layouts, "dragon").farModel());
@@ -617,6 +1122,679 @@ class StudioWorkTest {
         // and one for a gun that has no such model opens without
         Files.delete(studio.resolve("dragon/far_original.png"));
         assertNull(StudioWork.open(studio, finishes, layouts, "dragon", gun -> null).farModel());
+    }
+
+    // ---- the second layer
+
+    private static final int RED = 0xFFE02020;
+    private static final int GOLD = 0xFFD0A030;
+
+    /** A texture of the work folder with a row of its pixels in one colour, from (x0, 5) up to x1. */
+    private static BufferedImage row(Path texture, int x0, int x1, int colour) throws IOException {
+        BufferedImage image = ImageIO.read(texture.toFile());
+        for (int x = x0; x < x1; x++) {
+            image.setRGB(x, 5, colour);
+        }
+        return image;
+    }
+
+    private static List<String> said(List<StudioWork.Note> notes, String file) {
+        return notes.stream().filter(n -> n.key().equals("taczspray.studio.in_file") && n.args().get(0).equals(file))
+                .map(n -> String.valueOf(n.args().get(1))).toList();
+    }
+
+    /** A painting with twenty pixels red and ten of them marked to wear. */
+    private StudioWork marked(Path dir, String name) throws Exception {
+        StudioWork work = start(dir, name);
+        Path at = dir.resolve("studio/" + name);
+        save(at.resolve(StudioFiles.TEXTURE), row(at.resolve(StudioFiles.TEXTURE), 10, 30, RED));
+        save(at.resolve(StudioFiles.WEAR), row(at.resolve(StudioFiles.WEAR), 10, 20, 0xFFFFFFFF));
+        assertNull(settle(work).problem());
+        return work;
+    }
+
+    private static int[] under(CustomLook look) {
+        return look.picture().pixels().under();
+    }
+
+    @Test
+    void whatIsUnderThePaintIsPaintedOnACopyOfTheGun(@TempDir Path dir) throws Exception {
+        StudioWork work = marked(dir, "gold");
+        Path texture = dir.resolve("studio/gold/" + StudioFiles.UNDER);
+        Path out = dir.resolve("finishes/gold/under.png");
+        int w = ImageIO.read(texture.toFile()).getWidth();
+        assertArrayEquals(Files.readAllBytes(dir.resolve("studio/gold/original.png")), Files.readAllBytes(texture),
+                "the gun's texture to start with");
+        assertFalse(Files.exists(out), "nothing painted on it: no file");
+        assertEquals(new StudioWork.Peelable(10, 0), work.peelable());
+
+        save(texture, row(texture, 15, 25, GOLD));
+        StudioWork.Seen seen = settle(work);
+        assertTrue(seen.changed());
+        assertNull(seen.problem());
+        assertEquals(List.of(), seen.remarks());
+        assertTrue(seen.told().toString().contains("Wear marks on 10 pixels. Second layer on 10 pixels, showing on 5 "
+                + "of the 10 marked to wear that are not glass"), seen.told().toString());
+        assertEquals(List.of(0, GOLD, GOLD, 0), List.of(under(work.look())[5 * w + 14], under(work.look())[5 * w + 15],
+                under(work.look())[5 * w + 19], under(work.look())[5 * w + 20]));
+        assertEquals(new StudioWork.Peelable(10, 5), work.peelable());
+        // written whole, also where it does not show: the marks may yet be moved
+        BufferedImage written = ImageIO.read(out.toFile());
+        assertEquals(List.of(0, GOLD, GOLD, 0), List.of(written.getRGB(14, 5), written.getRGB(15, 5),
+                written.getRGB(24, 5), written.getRGB(25, 5)));
+        assertArrayEquals(under(work.look()), under(CustomFinish.readAll(dir.resolve("finishes"), layouts()).get(0)
+                .look()), "the one a server reads");
+
+        // taken off again, the file goes
+        save(texture, ImageIO.read(dir.resolve("studio/gold/original.png").toFile()));
+        assertNotNull(settle(work));
+        assertNull(under(work.look()));
+        assertFalse(Files.exists(out));
+    }
+
+    @Test
+    void aSecondLayerThatWillNotShowIsSaid(@TempDir Path dir) throws Exception {
+        StudioWork work = marked(dir, "gold");
+        Path texture = dir.resolve("studio/gold/" + StudioFiles.UNDER);
+        BufferedImage bare = ImageIO.read(texture.toFile());
+        save(texture, row(texture, 25, 30, GOLD));
+        StudioWork.Seen seen = settle(work);
+        assertEquals(1, said(seen.remarks(), "under.png").size(), seen.remarks().toString());
+        assertTrue(said(seen.remarks(), "under.png").get(0).startsWith("5 pixels painted, and none of it shows: the "
+                + "second layer shows only where wear.png marks"), seen.remarks().toString());
+        // the paint's own colour: worn, the gun looks as it did
+        ImageIO.write(bare, "png", texture.toFile());
+        save(texture, row(texture, 10, 20, RED));
+        seen = settle(work);
+        assertEquals(List.of("10 of the 10 pixels that show are the paint's own colour, so that nothing is seen to "
+                + "change where the paint comes off"), said(seen.remarks(), "under.png"));
+
+        // painted while the paint itself is not
+        StudioWork other = start(dir, "mistaken");
+        Path under = dir.resolve("studio/mistaken/" + StudioFiles.UNDER);
+        save(under, row(under, 10, 12, GOLD));
+        seen = settle(other);
+        assertNull(other.look());
+        assertNull(other.peelable());
+        assertEquals(List.of("2 pixels painted, and nothing is painted on gun.png: the second layer shows only where "
+                + "paint comes off"), said(seen.remarks(), "under.png"));
+        assertFalse(Files.exists(dir.resolve("finishes/mistaken/under.png")));
+    }
+
+    /** While finish.json is wrong the painting is shown by the one it starts with: without its tiles, with all else. */
+    @Test
+    void theSecondLayerIsShownWhileFinishJsonIsWrong(@TempDir Path dir) throws Exception {
+        StudioWork work = marked(dir, "gold");
+        Path texture = dir.resolve("studio/gold/" + StudioFiles.UNDER);
+        Path json = dir.resolve("finishes/gold/finish.json");
+        save(texture, row(texture, 10, 20, GOLD));
+        settle(work);
+        BufferedImage paint = ImageIO.read(dir.resolve("finishes/gold/paint.png").toFile());
+        BufferedImage marks = new BufferedImage(paint.getWidth(), paint.getHeight(), BufferedImage.TYPE_INT_RGB);
+        marks.setRGB(12, 5, 0xFFFFFF);
+        ImageIO.write(marks, "png", dir.resolve("finishes/gold/lava.png").toFile());
+        String tiled = Files.readString(json).replaceFirst("\\{",
+                "{\"tiles\": [{\"marks\": \"lava.png\", \"texture\": \"minecraft:block/lava_still\"}],");
+        for (boolean wrong : new boolean[]{false, true}) {
+            clock += 5000;
+            Files.writeString(json, wrong ? tiled.replaceFirst("\"grade\": *\\d", "\"grade\": 9") : tiled);
+            Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+            StudioWork.Seen seen = settle(work);
+            assertEquals(wrong, !seen.problems().isEmpty(), seen.problems().toString());
+            assertEquals(wrong ? 0 : 1, work.look().tilings().size());
+            assertEquals(GOLD, under(work.look())[5 * paint.getWidth() + 12]);
+        }
+    }
+
+    /** What is wrong with the second layer is said of it alone: the painting shows, and the finish's file stays. */
+    @Test
+    void aSecondLayerThatCannotBeReadCostsNothingElse(@TempDir Path dir) throws Exception {
+        StudioWork work = marked(dir, "gold");
+        Path texture = dir.resolve("studio/gold/" + StudioFiles.UNDER);
+        Path out = dir.resolve("finishes/gold/under.png");
+        save(texture, row(texture, 10, 20, GOLD));
+        settle(work);
+        byte[] good = Files.readAllBytes(out);
+        BufferedImage painted = ImageIO.read(texture.toFile());
+
+        save(texture, new BufferedImage(100, 60, BufferedImage.TYPE_INT_ARGB));
+        StudioWork.Seen seen = settle(work);
+        assertEquals(1, seen.problems().size(), seen.problems().toString());
+        assertEquals("under.png", seen.problem().args().get(0));
+        assertEquals("taczspray.studio.bad_size", ((StudioWork.Note) seen.problem().args().get(1)).key());
+        assertNotNull(work.look().picture(), "shown without it");
+        assertNull(under(work.look()));
+        assertArrayEquals(good, Files.readAllBytes(out), "what was painted before is not thrown away");
+
+        // enlarged by adding room about it
+        BufferedImage room = new BufferedImage(painted.getWidth() * 2, painted.getHeight() * 2,
+                BufferedImage.TYPE_INT_ARGB);
+        room.getGraphics().drawImage(painted, 0, 0, null);
+        save(texture, room);
+        seen = settle(work);
+        assertEquals(StudioWork.Note.of("taczspray.studio.in_file", "under.png",
+                StudioWork.Note.of("taczspray.studio.not_scaled")), seen.problem());
+        assertArrayEquals(good, Files.readAllBytes(out));
+
+        // half written: waited for a while, then said
+        Files.write(texture, java.util.Arrays.copyOf(good, good.length / 2));
+        clock += 5000;
+        Files.setLastModifiedTime(texture, FileTime.fromMillis(clock));
+        seen = null;
+        for (int i = 0; i < 100 && seen == null; i++) {
+            seen = work.poll();
+        }
+        assertNotNull(seen);
+        assertEquals(List.of("under.png"), seen.problems().stream().map(n -> n.args().get(0)).toList());
+        assertNotNull(work.look().picture());
+        assertArrayEquals(good, Files.readAllBytes(out));
+
+        save(texture, painted);
+        assertNull(settle(work).problem());
+        assertNotNull(under(work.look()));
+    }
+
+    /** More than can be sent with it: the painting is shown and written without it. */
+    @Test
+    void aSecondLayerTooDetailedIsLeftOutAlone(@TempDir Path dir) throws Exception {
+        StudioWork work = start(dir, "noise");
+        Path at = dir.resolve("studio/noise");
+        java.util.Random random = new java.util.Random(7);
+        BufferedImage own = ImageIO.read(at.resolve("original.png").toFile());
+        int w = own.getWidth() * 4;
+        int h = own.getHeight() * 4;
+        BufferedImage flat = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage white = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage noise = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                flat.setRGB(x, y, RED);
+                white.setRGB(x, y, 0xFFFFFFFF);
+                noise.setRGB(x, y, 0xFF000000 | random.nextInt(1 << 24));
+            }
+        }
+        save(at.resolve(StudioFiles.TEXTURE), flat);
+        save(at.resolve(StudioFiles.WEAR), white);
+        save(at.resolve(StudioFiles.UNDER), noise);
+        StudioWork.Seen seen = settle(work);
+        assertEquals(List.of(StudioWork.Note.of("taczspray.studio.in_file", "under.png",
+                StudioWork.Note.of("taczspray.studio.too_detailed"))), seen.problems());
+        assertNotNull(work.look().picture());
+        assertNull(under(work.look()));
+        assertFalse(Files.exists(dir.resolve("finishes/noise/under.png")), "a server would leave the finish out");
+        assertEquals(1, CustomFinish.readAll(dir.resolve("finishes"), layouts()).size());
+    }
+
+    private static BufferedImage filled(int w, int h, int argb, @Nullable java.util.Random noise) {
+        BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                image.setRGB(x, y, noise == null ? argb : 0xFF000000 | noise.nextInt(1 << 24));
+            }
+        }
+        return image;
+    }
+
+    /**
+     * One that went into the finish and no longer goes in with the paint is taken out of it again: a server would
+     * leave out the whole finish, also when it was written before the painting was last opened.
+     */
+    @Test
+    void aSecondLayerThatNoLongerFitsIsTakenOutAgain(@TempDir Path dir) throws Exception {
+        Layouts layouts = layouts();
+        int[] size = layouts.size(layouts.of(GUN));
+        int[] farSize = layouts.farSize(layouts.of(GUN));
+        StudioWork.Model far = new StudioWork.Model(GEO, ownTexture(farSize), farSize[0], farSize[1]);
+        StudioWork work = StudioWork.start(dir.resolve("studio"), dir.resolve("finishes"), layouts, "noise", GUN,
+                new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]), far);
+        Path at = dir.resolve("studio/noise");
+        Path finish = dir.resolve("finishes/noise");
+        java.util.Random random = new java.util.Random(7);
+        int most = 1024 * 1024;
+        for (boolean farOne : new boolean[]{false, true}) {
+            int[] own = farOne ? farSize : size;
+            int w = own[0];
+            int h = own[1];
+            while (w * h < most && w < own[0] * 4) {
+                w *= 2;
+                h *= 2;
+            }
+            Path paint = at.resolve(farOne ? StudioFiles.FAR_TEXTURE : StudioFiles.TEXTURE);
+            Path out = finish.resolve(farOne ? "far_under.png" : "under.png");
+            assertTrue(w * h * 6L > most * 1.2, "a texture large enough to come over the limit");
+            save(at.resolve(farOne ? StudioFiles.FAR_WEAR : StudioFiles.WEAR), filled(w, h, 0xFFFFFFFF, null));
+            save(paint, filled(w, h, RED, null));
+            // random colours on as much of it as goes in alone
+            BufferedImage half = ImageIO.read(at.resolve(farOne ? StudioFiles.FAR_UNDER : StudioFiles.UNDER).toFile());
+            BufferedImage second = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+            BufferedImage painted = filled(w, h, RED, null);
+            int rows = Math.min(h, (int) (most * 0.7 / 3 / w));
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    second.setRGB(x, y, y < rows ? 0xFF000000 | random.nextInt(1 << 24)
+                            : half.getRGB(x * half.getWidth() / w, y * half.getHeight() / h));
+                    painted.setRGB(x, y, y < rows ? 0xFF000000 | random.nextInt(1 << 24) : RED);
+                }
+            }
+            save(at.resolve(farOne ? StudioFiles.FAR_UNDER : StudioFiles.UNDER), second);
+            StudioWork.Seen seen = settle(work);
+            assertEquals(List.of(), seen.problems());
+            assertTrue(Files.exists(out));
+
+            work = StudioWork.open(dir.resolve("studio"), dir.resolve("finishes"), layouts, "noise");
+            save(paint, painted);
+            seen = settle(work);
+            assertEquals(List.of(StudioWork.Note.of("taczspray.studio.in_file", out.getFileName().toString(),
+                    StudioWork.Note.of("taczspray.studio.too_detailed"))), seen.problems());
+            assertEquals(List.of(), said(seen.remarks(), out.getFileName().toString()), "nor is it said to be missing");
+            assertFalse(Files.exists(out));
+            assertEquals(1, CustomFinish.readAll(dir.resolve("finishes"), layouts).size(), "a server reads the rest");
+            // one from elsewhere in its place costs a server the finish: that is no remark
+            BufferedImage byHand = new BufferedImage(own[0], own[1], BufferedImage.TYPE_INT_ARGB);
+            byHand.setRGB(12, 5, GOLD);
+            ImageIO.write(byHand, "png", out.toFile());
+            save(paint, painted);
+            seen = settle(work);
+            assertEquals(2, said(seen.problems(), out.getFileName().toString()).size(), seen.problems().toString());
+            assertTrue(Files.exists(out));
+            Files.delete(out);
+            save(paint, filled(w, h, RED, null));
+            settle(work);
+            assertTrue(Files.exists(out), "and it is back once it fits");
+        }
+    }
+
+    /** The texture gone is not a second layer painted out: the one in the finish's folder is what is left of it. */
+    @Test
+    void aSecondLayerWhoseTextureIsThrownAwayIsMadeAnewFromTheFinishs(@TempDir Path dir) throws Exception {
+        StudioWork work = marked(dir, "gold");
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        Path texture = studio.resolve("gold/" + StudioFiles.UNDER);
+        Path out = finishes.resolve("gold/under.png");
+        for (boolean open : new boolean[]{false, true}) {
+            save(texture, row(texture, 10, 20, GOLD));
+            settle(work);
+            byte[] good = Files.readAllBytes(out);
+            // saved half, or of another size: the good one stays, and that is said beside what is wrong
+            ImageIO.write(new BufferedImage(40, 40, BufferedImage.TYPE_INT_ARGB), "png", texture.toFile());
+            clock += 5000;
+            Files.setLastModifiedTime(texture, FileTime.fromMillis(clock));
+            StudioWork.Seen seen = settle(work);
+            assertEquals(1, said(seen.problems(), "under.png").size(), seen.problems().toString());
+            assertEquals(List.of("the one in the finish's folder is left as it is, and a server reads it with the paint "
+                    + "as it is now"), said(seen.remarks(), "under.png"));
+            Files.delete(texture);
+            if (open) {
+                seen = settle(work);
+                assertEquals(List.of(), seen.problems());
+                assertTrue(said(seen.remarks(), "under.png").get(0).endsWith("opening the painting again makes it anew "
+                        + "from that one"), seen.remarks().toString());
+                assertArrayEquals(good, Files.readAllBytes(out));
+            }
+            work = StudioWork.open(studio, finishes, layouts(), "gold");
+            assertEquals(1, said(work.opening(), "under.png").size(), work.opening().toString());
+            assertNull(settle(work).problem());
+            assertArrayEquals(good, Files.readAllBytes(out));
+            assertEquals(GOLD, ImageIO.read(texture.toFile()).getRGB(12, 5));
+        }
+    }
+
+    /** What is written of one second layer keeps what was written of the other. */
+    @Test
+    void bothSecondLayersPaintedOutWhileThePaintingWasClosedStayOut(@TempDir Path dir) throws Exception {
+        Layouts layouts = layouts();
+        int[] size = layouts.size(layouts.of(GUN));
+        int[] farSize = layouts.farSize(layouts.of(GUN));
+        StudioWork work = StudioWork.start(dir.resolve("studio"), dir.resolve("finishes"), layouts, "gold", GUN,
+                new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]),
+                new StudioWork.Model(GEO, ownTexture(farSize), farSize[0], farSize[1]));
+        Path at = dir.resolve("studio/gold");
+        for (String paint : new String[]{StudioFiles.TEXTURE, StudioFiles.FAR_TEXTURE}) {
+            save(at.resolve(paint), row(at.resolve(paint), 0, 30, RED));
+        }
+        for (String marks : new String[]{StudioFiles.WEAR, StudioFiles.FAR_WEAR}) {
+            save(at.resolve(marks), row(at.resolve(marks), 0, 30, 0xFFFFFFFF));
+        }
+        String[] both = {StudioFiles.UNDER, StudioFiles.FAR_UNDER};
+        for (String under : both) {
+            save(at.resolve(under), row(at.resolve(under), 10, 20, GOLD));
+        }
+        settle(work);
+        for (String under : both) {
+            Path out = dir.resolve("finishes/gold").resolve(at.resolve(under).getFileName());
+            assertTrue(Files.exists(out));
+        }
+        save(at.resolve(both[0]), ImageIO.read(at.resolve("original.png").toFile()));
+        save(at.resolve(both[1]), ImageIO.read(at.resolve("far_original.png").toFile()));
+        work = StudioWork.open(dir.resolve("studio"), dir.resolve("finishes"), layouts, "gold");
+        assertEquals(List.of(), work.opening());
+        settle(work);
+        for (String under : both) {
+            assertFalse(Files.exists(dir.resolve("finishes/gold").resolve(at.resolve(under).getFileName())), under);
+        }
+    }
+
+    /** What was painted on it, or painted out, while the painting was not open stands: the finish's is written after. */
+    @Test
+    void aSecondLayerPaintedOutWhileThePaintingWasClosedStaysOut(@TempDir Path dir) throws Exception {
+        StudioWork work = marked(dir, "gold");
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        Path texture = studio.resolve("gold/" + StudioFiles.UNDER);
+        Path out = finishes.resolve("gold/under.png");
+        BufferedImage own = ImageIO.read(studio.resolve("gold/original.png").toFile());
+        save(texture, row(texture, 10, 20, GOLD));
+        settle(work);
+        assertTrue(Files.exists(out));
+
+        save(texture, own);
+        work = StudioWork.open(studio, finishes, layouts(), "gold");
+        assertEquals(List.of(), work.opening());
+        assertNull(settle(work).problem());
+        assertNull(under(work.look()));
+        assertFalse(Files.exists(out));
+
+        // the paint painted out first, then the second layer, then painted anew: nothing is left behind of it
+        save(texture, row(texture, 10, 20, GOLD));
+        settle(work);
+        Path gun = studio.resolve("gold/" + StudioFiles.TEXTURE);
+        save(gun, own);
+        work = StudioWork.open(studio, finishes, layouts(), "gold");
+        settle(work);
+        save(texture, own);
+        settle(work);
+        save(gun, row(gun, 10, 30, RED));
+        StudioWork.Seen seen = settle(work);
+        assertEquals(List.of(), said(seen.remarks(), "under.png"));
+        assertFalse(Files.exists(out));
+    }
+
+    /**
+     * A file of that name that did not come from here is never written over, however it came there and whatever is
+     * painted here: before there were second layers it could be the marks of a tile, and there may be no other copy.
+     */
+    @Test
+    void aSecondLayerFromElsewhereIsNeverWrittenOver(@TempDir Path dir) throws Exception {
+        marked(dir, "gold");
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        Path texture = studio.resolve("gold/" + StudioFiles.UNDER);
+        Path out = finishes.resolve("gold/under.png");
+        Path json = finishes.resolve("gold/finish.json");
+        String plain = Files.readString(json);
+        BufferedImage own = ImageIO.read(studio.resolve("gold/original.png").toFile());
+        BufferedImage byHand = new BufferedImage(own.getWidth(), own.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        byHand.setRGB(12, 5, 0xFFFFFFFF);
+        String said = "the one in the finish's folder was not written from here, and is not the one painted here";
+
+        // a tile's marks from before, told of and given another name in finish.json before the file itself is
+        ImageIO.write(byHand, "png", out.toFile());
+        byte[] theirs = Files.readAllBytes(out);
+        String tile = "{\"tiles\": [{\"marks\": \"under.png\", \"texture\": \"minecraft:block/lava_still\"}],";
+        Files.writeString(json, plain.replaceFirst("\\{", tile));
+        StudioWork work = StudioWork.open(studio, finishes, layouts(), "gold");
+        save(texture, row(texture, 10, 20, GOLD));
+        settle(work);
+        clock += 5000;
+        Files.writeString(json, plain.replaceFirst("\\{", tile.replace("under.png", "lava.png")));
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        StudioWork.Seen seen = settle(work);
+        assertTrue(said(seen.problems(), "under.png").stream().anyMatch(s -> s.startsWith(said)),
+                seen.problems().toString());
+        assertArrayEquals(theirs, Files.readAllBytes(out));
+        // renamed as the red line says: the second layer goes where it belongs
+        Files.move(out, finishes.resolve("gold/lava.png"));
+        clock += 5000;
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        seen = settle(work);
+        assertEquals(List.of(), said(seen.problems(), "under.png"));
+        assertEquals(GOLD, ImageIO.read(out.toFile()).getRGB(12, 5));
+
+        // finish.json did not read when the painting was opened
+        ImageIO.write(own, "png", texture.toFile());
+        ImageIO.write(byHand, "png", out.toFile());
+        Files.writeString(json, plain.replace("}", ""));
+        work = StudioWork.open(studio, finishes, layouts(), "gold");
+        save(texture, row(texture, 10, 20, GOLD));
+        settle(work);
+        clock += 5000;
+        Files.writeString(json, plain);
+        Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
+        seen = settle(work);
+        assertTrue(said(seen.problems(), "under.png").get(0).startsWith(said), seen.problems().toString());
+        assertArrayEquals(theirs, Files.readAllBytes(out));
+
+        // put there while the painting is open, or while it was not and both are painted
+        for (boolean opened : new boolean[]{false, true}) {
+            Files.deleteIfExists(out);
+            save(texture, row(texture, 10, 21, GOLD));
+            settle(work);
+            assertEquals(GOLD, ImageIO.read(out.toFile()).getRGB(12, 5));
+            ImageIO.write(byHand, "png", out.toFile());
+            if (opened) {
+                work = StudioWork.open(studio, finishes, layouts(), "gold");
+                assertEquals(List.of(), work.opening());
+            }
+            save(texture, row(texture, 10, opened ? 18 : 19, GOLD));
+            seen = settle(work);
+            assertTrue(said(seen.problems(), "under.png").get(0).startsWith(said), seen.problems().toString());
+            assertNotNull(under(work.look()), "shown here all the same");
+            assertArrayEquals(theirs, Files.readAllBytes(out));
+        }
+    }
+
+    /** Without the note of what was written, what holds exactly what is painted here is the painting's. */
+    @Test
+    void aSecondLayerIsKnownByWhatItHoldsWithoutTheNoteOfIt(@TempDir Path dir) throws Exception {
+        StudioWork work = marked(dir, "gold");
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        Path texture = studio.resolve("gold/" + StudioFiles.UNDER);
+        Path out = finishes.resolve("gold/under.png");
+        Path note = studio.resolve("gold/" + StudioFiles.WRITTEN);
+        assertFalse(Files.exists(note), "nothing written, nothing to note");
+        save(texture, row(texture, 10, 20, GOLD));
+        settle(work);
+        int colour = 0xFF104080;
+        for (String broken : new String[]{null, "white", "{\"under.png\": [", "{\"under.png\": {}}", "[]",
+                "{\"under.png\": \"0\"}"}) {
+            if (broken == null) {
+                Files.delete(note);
+            } else if (broken.equals("white")) {
+                // saved again by an editor that keeps what is see-through in white
+                Files.delete(note);
+                BufferedImage again = ImageIO.read(out.toFile());
+                for (int i = 0; i < again.getWidth() * again.getHeight(); i++) {
+                    int x = i % again.getWidth();
+                    int y = i / again.getWidth();
+                    again.setRGB(x, y, again.getRGB(x, y) >>> 24 == 0 ? 0xFFFFFF : again.getRGB(x, y));
+                }
+                ImageIO.write(again, "png", out.toFile());
+                assertEquals(0xFFFFFF, ImageIO.read(out.toFile()).getRGB(0, 0));
+            } else {
+                Files.writeString(note, broken);
+            }
+            work = StudioWork.open(studio, finishes, layouts(), "gold");
+            assertEquals(List.of(), work.opening());
+            assertNull(settle(work).problem());
+            colour += 0x10;
+            save(texture, row(texture, 10, 20, colour));
+            assertNull(settle(work).problem());
+            assertEquals(colour, ImageIO.read(out.toFile()).getRGB(19, 5));
+        }
+    }
+
+    /** One put in the finish's folder by hand is painted on with the rest once the painting is opened. */
+    @Test
+    void aSecondLayerPutThereByHandIsTakenIn(@TempDir Path dir) throws Exception {
+        marked(dir, "gold");
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        Path texture = studio.resolve("gold/" + StudioFiles.UNDER);
+        Path out = finishes.resolve("gold/under.png");
+        BufferedImage own = ImageIO.read(studio.resolve("gold/original.png").toFile());
+        BufferedImage byHand = new BufferedImage(own.getWidth() * 2, own.getHeight() * 2, BufferedImage.TYPE_INT_ARGB);
+        for (int x = 20; x < 40; x++) {
+            byHand.setRGB(x, 10, x < 30 ? GOLD : 0x80D0A030);
+            byHand.setRGB(x, 11, x < 30 ? GOLD : 0x80D0A030);
+        }
+        // solid and the gun's own colour: read back as nothing, which looks the same
+        byHand.setRGB(39, 11, own.getRGB(19, 5));
+        ImageIO.write(byHand, "png", out.toFile());
+
+        StudioWork work = StudioWork.open(studio, finishes, layouts(), "gold");
+        assertEquals(1, said(work.opening(), "under.png").size(), work.opening().toString());
+        assertTrue(said(work.opening(), "under.png").get(0).contains("was taken into the painting"));
+        assertEquals(GOLD, ImageIO.read(texture.toFile()).getRGB(20, 10));
+        assertNull(settle(work).problem());
+        BufferedImage written = ImageIO.read(out.toFile());
+        assertEquals(List.of(GOLD, 0x80D0A030, 0), List.of(written.getRGB(29, 10), written.getRGB(30, 10),
+                written.getRGB(39, 11)));
+        assertNotNull(under(work.look()));
+        // it is the painting's now: nothing painted, no file
+        save(texture, own);
+        assertNotNull(settle(work));
+        assertFalse(Files.exists(out));
+    }
+
+    /** One that cannot be taken in, and one finish.json has another use for, are left as they are. */
+    @Test
+    void aSecondLayerThatIsNotThisWorksIsLeftAlone(@TempDir Path dir) throws Exception {
+        marked(dir, "gold");
+        Path studio = dir.resolve("studio");
+        Path finishes = dir.resolve("finishes");
+        Path texture = studio.resolve("gold/" + StudioFiles.UNDER);
+        Path out = finishes.resolve("gold/under.png");
+        BufferedImage own = ImageIO.read(studio.resolve("gold/original.png").toFile());
+        // of another size
+        ImageIO.write(new BufferedImage(40, 40, BufferedImage.TYPE_INT_ARGB), "png", out.toFile());
+        byte[] theirs = Files.readAllBytes(out);
+        StudioWork work = StudioWork.open(studio, finishes, layouts(), "gold");
+        save(texture, row(texture, 10, 20, GOLD));
+        StudioWork.Seen seen = settle(work);
+        assertEquals(1, said(seen.problems(), "under.png").size(), seen.problems().toString());
+        assertTrue(said(seen.problems(), "under.png").get(0).contains("could not be taken into the painting"));
+        assertArrayEquals(theirs, Files.readAllBytes(out));
+        assertNotNull(work.look().picture());
+        // put away, what was painted here goes there
+        Files.delete(out);
+        save(texture, row(texture, 10, 21, GOLD));
+        assertNull(settle(work).problem());
+        assertEquals(GOLD, ImageIO.read(out.toFile()).getRGB(20, 5));
+        save(texture, own);
+        settle(work);
+        assertFalse(Files.exists(out));
+
+        // see-through in the gun's own colour: painted on the gun it could not be told from it
+        BufferedImage thin = new BufferedImage(own.getWidth(), own.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        thin.setRGB(own.getWidth() - 3, 5, 0x40103050);
+        thin.setRGB(12, 5, 0x80000000 | own.getRGB(12, 5) & 0xFFFFFF);
+        ImageIO.write(thin, "png", out.toFile());
+        theirs = Files.readAllBytes(out);
+        work = StudioWork.open(studio, finishes, layouts(), "gold");
+        assertNotNull(settle(work));
+        assertArrayEquals(theirs, Files.readAllBytes(out), "taken in or not, it is what it was");
+
+        // named by finish.json as a tile's marks, as it could be before: not touched, and no second layer
+        Path json = finishes.resolve("gold/finish.json");
+        ImageIO.write(own, "png", texture.toFile());
+        Files.writeString(json, Files.readString(json).replaceFirst("\\{",
+                "{\"tiles\": [{\"marks\": \"under.png\", \"texture\": \"minecraft:block/lava_still\"}],"));
+        work = StudioWork.open(studio, finishes, layouts(), "gold");
+        assertEquals(List.of(), said(work.opening(), "under.png"));
+        save(texture, row(texture, 10, 20, GOLD));
+        seen = settle(work);
+        assertTrue(seen.problems().toString().contains("under.png"), seen.problems().toString());
+        assertArrayEquals(theirs, Files.readAllBytes(out));
+    }
+
+    /** One put there while the painting is open is not taken for the painting's, and is not taken away. */
+    @Test
+    void aSecondLayerPutThereWhileThePaintingIsOpenIsLeftAlone(@TempDir Path dir) throws Exception {
+        StudioWork work = marked(dir, "gold");
+        Path out = dir.resolve("finishes/gold/under.png");
+        BufferedImage own = ImageIO.read(dir.resolve("studio/gold/original.png").toFile());
+        BufferedImage byHand = new BufferedImage(own.getWidth(), own.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        byHand.setRGB(12, 5, GOLD);
+        ImageIO.write(byHand, "png", out.toFile());
+        byte[] theirs = Files.readAllBytes(out);
+        Path marks = dir.resolve("studio/gold/" + StudioFiles.WEAR);
+        save(marks, row(marks, 10, 21, 0xFFFFFFFF));
+        StudioWork.Seen seen = settle(work);
+        assertEquals(List.of("it was put in the finish's folder by hand, and is not shown here. Opening the painting "
+                + "again takes it in"), said(seen.remarks(), "under.png"));
+        assertArrayEquals(theirs, Files.readAllBytes(out));
+    }
+
+    /** A painting started before there were second layers gets the texture for one, as large as its paint. */
+    @Test
+    void aPaintingFromBeforeGetsATextureForASecondLayer(@TempDir Path dir) throws Exception {
+        marked(dir, "gold");
+        Path studio = dir.resolve("studio");
+        Path texture = studio.resolve("gold/" + StudioFiles.UNDER);
+        BufferedImage own = ImageIO.read(studio.resolve("gold/original.png").toFile());
+        Files.delete(texture);
+        BufferedImage twice = new BufferedImage(own.getWidth() * 2, own.getHeight() * 2, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < twice.getHeight(); y++) {
+            for (int x = 0; x < twice.getWidth(); x++) {
+                twice.setRGB(x, y, own.getRGB(x / 2, y / 2));
+            }
+        }
+        twice.setRGB(3, 3, RED);
+        save(studio.resolve("gold/" + StudioFiles.TEXTURE), twice);
+        StudioWork work = StudioWork.open(studio, dir.resolve("finishes"), layouts(), "gold");
+        assertEquals(List.of(), work.opening());
+        BufferedImage made = ImageIO.read(texture.toFile());
+        assertEquals(twice.getWidth(), made.getWidth());
+        assertEquals(own.getRGB(1, 1), made.getRGB(3, 3), "of the gun, without its paint");
+        assertNull(settle(work).problem());
+        assertNull(under(work.look()));
+    }
+
+    /** The low-detail model has its own, which it needs once it has marks of its own. */
+    @Test
+    void theFarModelHasASecondLayerOfItsOwn(@TempDir Path dir) throws Exception {
+        Layouts layouts = layouts();
+        int[] size = layouts.size(layouts.of(GUN));
+        int[] farSize = layouts.farSize(layouts.of(GUN));
+        StudioWork.Model far = new StudioWork.Model(GEO, ownTexture(farSize), farSize[0], farSize[1]);
+        StudioWork work = StudioWork.start(dir.resolve("studio"), dir.resolve("finishes"), layouts, "gold", GUN,
+                new StudioWork.Model(GEO, ownTexture(size), size[0], size[1]), far);
+        Path at = dir.resolve("studio/gold");
+        Path out = dir.resolve("finishes/gold/far_under.png");
+        Path farUnder = at.resolve(StudioFiles.FAR_UNDER);
+        save(at.resolve(StudioFiles.TEXTURE), row(at.resolve(StudioFiles.TEXTURE), 10, 30, RED));
+        save(at.resolve(StudioFiles.WEAR), row(at.resolve(StudioFiles.WEAR), 10, 20, 0xFFFFFFFF));
+        save(at.resolve(StudioFiles.UNDER), row(at.resolve(StudioFiles.UNDER), 10, 20, GOLD));
+        // painted while the far model is not
+        save(farUnder, row(farUnder, 3, 9, GOLD));
+        StudioWork.Seen seen = settle(work);
+        assertEquals(List.of("6 pixels painted, and nothing is painted on far.png: the second layer shows only where "
+                + "paint comes off"), said(seen.remarks(), "far_under.png"));
+        assertFalse(Files.exists(out));
+
+        // without marks of its own it goes by the gun's: nothing to say
+        save(at.resolve(StudioFiles.FAR_TEXTURE), row(at.resolve(StudioFiles.FAR_TEXTURE), 0, 10, RED));
+        seen = settle(work);
+        assertEquals(List.of(), said(seen.remarks(), "far_under.png"));
+        assertEquals(GOLD, work.look().far().pixels().under()[5 * farSize[0] + 3]);
+        assertTrue(Files.exists(out));
+
+        // marked elsewhere
+        save(at.resolve(StudioFiles.FAR_WEAR), row(at.resolve(StudioFiles.FAR_WEAR), 0, 3, 0xFFFFFFFF));
+        seen = settle(work);
+        assertTrue(said(seen.remarks(), "far_under.png").get(0).contains("only where far_wear.png marks"),
+                seen.remarks().toString());
+        assertFalse(work.look().far().under());
+
+        // with marks and no second layer of its own, the gun shows on the far model and not up close
+        save(farUnder, ImageIO.read(at.resolve("far_original.png").toFile()));
+        seen = settle(work);
+        assertTrue(said(seen.remarks(), "far_under.png").get(0).startsWith("nothing is painted on it, and far_wear.png "
+                + "marks where"), seen.remarks().toString());
+        assertFalse(Files.exists(out));
+        assertTrue(under(work.look())[5 * size[0] + 10] == GOLD);
     }
 
     @Test
@@ -774,8 +1952,8 @@ class StudioWorkTest {
         StudioWork work = painted(dir, "slip");
         StudioWork.Seen seen = finish(dir, "slip", work,
                 "\"inside\": {\"item\": \"minecraft:emerald\", \"at\": [0, 0, 0], \"bone\": \"bullet_in_barel\"}");
-        assertEquals(List.of("\"bone\": this gun has no part called bullet_in_barel. Did you mean "
-                + "bullet_in_barrel?"), texts(seen.problems()));
+        assertEquals(List.of("\"bone\": this gun has no part called bullet_in_barel. The closest name is "
+                + "bullet_in_barrel"), texts(seen.problems()));
         assertEquals("taczspray.studio.bad_inside", seen.problem().key());
     }
 
@@ -785,7 +1963,7 @@ class StudioWorkTest {
         StudioWork.Seen seen = finish(dir, "many", work, """
                 "inside": [{"item": "minecraft:emerald", "at": [0, 0, 0], "bone": "handgaurd"},
                            {"item": "minecraft:emrald", "at": [0, 0, 0], "bone": "stock"}]""");
-        assertEquals(List.of("item 1: \"bone\": this gun has no part called handgaurd. Did you mean handguard?",
+        assertEquals(List.of("item 1: \"bone\": this gun has no part called handgaurd. The closest name is handguard",
                 "item 2: \"bone\": this gun has no part called stock. Copy the folder's name from Blockbench's "
                         + "Outliner. Cartridge folders are only in the gun pack's own model",
                 "item 2: there is no item minecraft:emrald in this game"), texts(seen.problems()));
@@ -809,8 +1987,8 @@ class StudioWorkTest {
         // a part the gun has not: the item is drawn with its part all the same, so it is a remark
         seen = finish(dir, "seat", work, item.formatted("bodey"));
         assertEquals(List.of(), seen.problems());
-        assertTrue(texts(seen.remarks()).contains("\"seated\": \"bone\": this gun has no part called bodey. Did "
-                + "you mean body? The item is drawn as if \"seated\" were not there"), seen.remarks().toString());
+        assertTrue(texts(seen.remarks()).contains("\"seated\": \"bone\": this gun has no part called bodey. The "
+                + "closest name is body. The item is drawn as if \"seated\" were not there"), seen.remarks().toString());
     }
 
     @Test
@@ -818,8 +1996,8 @@ class StudioWorkTest {
         StudioWork work = painted(dir, "typo");
         StudioWork.Seen seen = finish(dir, "typo", work, "\"on_inspct\": [], \"_note\": \"mine\"");
         assertEquals(List.of(), seen.problems());
-        assertEquals(List.of("\"on_inspct\" is not a field this version of the mod reads. Did you mean "
-                + "on_inspect?"), texts(seen.remarks()));
+        assertEquals(List.of("\"on_inspct\" is not a field this version of the mod reads. The closest name is "
+                + "on_inspect"), texts(seen.remarks()));
         assertEquals("finish.json", seen.remarks().get(0).args().get(0));
         assertNotNull(work.look());
     }
@@ -997,7 +2175,7 @@ class StudioWorkTest {
         Files.setLastModifiedTime(json, FileTime.fromMillis(clock));
         StudioWork.Seen seen = settle(work);
         assertEquals("taczspray.studio.bad_finish", seen.problem().key());
-        assertEquals(List.of("\"grde\" is not a field this version of the mod reads. Did you mean grade?"),
+        assertEquals(List.of("\"grde\" is not a field this version of the mod reads. The closest name is grade"),
                 texts(seen.remarks()));
         assertEquals(List.of(), seen.told());
     }
@@ -1053,13 +2231,13 @@ class StudioWorkTest {
         assertEquals(List.of(), seen.problems());
         assertEquals(1, seen.remarks().size());
         assertEquals(List.of(), finish(dir, "again", work, item.formatted("bullet_anything")).problems());
-        assertEquals(List.of("\"bone\": this gun has no part called handgaurd. Did you mean handguard?"),
+        assertEquals(List.of("\"bone\": this gun has no part called handgaurd. The closest name is handguard"),
                 texts(finish(dir, "again", work, item.formatted("handgaurd")).problems()));
         // with it, as the game opens a painting
         work.modelled(PARTS);
         seen = finish(dir, "again", work, item.formatted("shell_part"));
         assertEquals(1, seen.remarks().size());
-        assertEquals(List.of("\"bone\": this gun has no part called shel_part. Did you mean shell_part?"),
+        assertEquals(List.of("\"bone\": this gun has no part called shel_part. The closest name is shell_part"),
                 texts(finish(dir, "again", work, item.formatted("shel_part")).problems()));
         // a model that is not to be found leaves what is known as it was
         work.modelled(null);
@@ -1158,7 +2336,7 @@ class StudioWorkTest {
         seen = finish(dir, "xp", work, item + ", \"shapes\": {\"shape_xq\": {\"texture\": "
                 + "\"minecraft:block/lava_still\"}}");
         assertEquals(1, seen.problems().size(), seen.problems().toString());
-        assertTrue(texts(seen.problems()).get(0).contains("Did you mean shape_xp?"), seen.problems().toString());
+        assertTrue(texts(seen.problems()).get(0).contains("The closest name is shape_xp"), seen.problems().toString());
         assertTrue(texts(seen.problems()).get(0).endsWith("the shapes are not drawn, the rest of the finish is"));
         assertEquals(1, work.look().inside().size(), "the item is shown");
         assertEquals(List.of(), work.look().shapes());

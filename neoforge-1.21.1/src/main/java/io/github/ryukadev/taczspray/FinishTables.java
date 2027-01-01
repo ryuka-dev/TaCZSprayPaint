@@ -54,6 +54,18 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     /** The table as the data pack has it, before the owner's odds and finishes. */
     private static volatile FinishTable read = FinishTable.EMPTY;
     private static volatile FinishOffer offer = FinishOffer.EMPTY;
+    /** Whether wear shows, and the least wear of each finish of {@link #offer} when it does not. */
+    private static volatile WearDisplay wear = WearDisplay.SHOWN;
+    /** The owner's unlock-mode rules, read with the rest (whatever the world's mode: they are cheap to read). */
+    private static volatile UnlockRules unlock = UnlockRules.DEFAULT;
+    private static volatile UnlockHooks hooks = UnlockHooks.DEFAULT;
+    /** The unlock-mode pools, with the rules: worked out at every load, used only in unlock mode. */
+    private static volatile UnlockPools pools = UnlockPools.NONE;
+    /** The rules and the pools as clients are told them, once for each {@link #pools}. Server thread only. */
+    private static byte[] rulesBytes = new byte[0];
+    private static UnlockPools rulesOf = UnlockPools.NONE;
+    /** What was wrong with them, told when the world is in unlock mode (a spray-mode owner need not hear it). */
+    private static volatile List<String> poolProblems = List.of();
     /** The owner's finishes on their way to each player. Server thread only. */
     private static final Outbox<UUID, CustomPacketPayload> OUTBOX = new Outbox<>();
 
@@ -73,6 +85,30 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     /** The server owner's own finishes, by look ({@code custom_<folder>}). */
     public static Map<String, CustomFinish> custom() {
         return offer.custom();
+    }
+
+    public static UnlockRules unlock() {
+        return unlock;
+    }
+
+    /** Deposits and the commands unlock mode runs. */
+    public static UnlockHooks hooks() {
+        return hooks;
+    }
+
+    public static UnlockPools pools() {
+        return pools;
+    }
+
+    /** Whether this server shows wear, and what guns are drawn at when it does not. */
+    public static WearDisplay wear() {
+        return wear;
+    }
+
+    /** Logs the unlock-mode settings in effect and what is wrong with the pools (the world is in unlock mode). */
+    public static void tellPoolProblems() {
+        TaczSpray.LOG.info("settings.toml in effect: {}", unlock.inEffect());
+        poolProblems.forEach(p -> TaczSpray.LOG.warn("Unlock mode: {}", p));
     }
 
     public static FinishOffer.Plain plain() {
@@ -112,6 +148,33 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         event.addListener(new FinishTables());
     }
 
+    /** The table and offer last reported as too large: told once a table is built, not once a player joins. */
+    private static Object reportedTable;
+    private static Object reportedOffer;
+
+    private static void tooLarge(List<String> problems) {
+        if (problems.isEmpty()) {
+            // before the table is asked for: asking works it out, which a world in spray mode has no use for
+            return;
+        }
+        Object table = UnlockSync.table();
+        if (table == reportedTable && offer == reportedOffer) {
+            return;
+        }
+        reportedTable = table;
+        reportedOffer = offer;
+        problems.forEach(p -> TaczSpray.LOG.error("Unlock mode: {} (told again after a reload)", p));
+    }
+
+    private static byte[] rulesBytes() {
+        UnlockPools now = pools;
+        if (rulesOf != now) {
+            rulesBytes = RulesWire.encode(unlock, now);
+            rulesOf = now;
+        }
+        return rulesBytes;
+    }
+
     /**
      * A player joining, or everyone after {@code /reload}: tell the clients the series' names and which finishes of
      * the owner's there are, then send each of those (its pattern, names, effects) in a message of its own, a
@@ -121,8 +184,22 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
     @SubscribeEvent
     public static void sync(OnDatapackSyncEvent event) {
         FinishOffer now = offer;
-        CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(),
-                now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers());
+        if (event.getPlayer() == null) {
+            // a reload. Called here, not from a listener of UnlockSync's own: this event comes after every reload
+            // listener (TaCZ's gun packs are read again by now), and the facts must be new before the catalog is made
+            UnlockSync.reloaded();
+            Bank.objectives(event.getPlayerList().getServer());
+        }
+        double[] bands = now.table().ready() ? now.table().bandUppers() : Finish.defaultBandUppers();
+        boolean unlockMode = WorldMode.current() == Mode.UNLOCK;
+        List<String> problems = new ArrayList<>();
+        if (unlockMode && UnlockSync.tableProblem() != null) {
+            problems.add(UnlockSync.tableProblem() + CatalogMessage.NO_TABLE);
+        }
+        CatalogMessage catalog = CatalogMessage.of(now.series(), now.custom().keySet(), bands, WorldMode.current(),
+                unlockMode ? UnlockSync.table() : new byte[0], UnlockSync::tableWithoutPackGuns, wear,
+                unlockMode ? rulesBytes() : new byte[0], problems::add);
+        tooLarge(problems);
         List<CustomPacketPayload> messages = new ArrayList<>();
         for (CustomFinish c : now.custom().values()) {
             messages.add(CustomLookMessage.of(c.look()));
@@ -217,5 +294,18 @@ public final class FinishTables extends SimplePreparableReloadListener<FinishTab
         });
         offer = FinishOffer.build(read, Settings::grades, Settings::wearBands, Settings.plainSeries(), loaded.custom(),
                 loaded.series(), Paintings.shipped());
+        wear = Settings.wearShown() ? WearDisplay.SHOWN : WearDisplay.hidden(offer.table(),
+                problem -> TaczSpray.LOG.error("settings.toml [wear]: {}", problem));
+        // as the odds are said: so that an owner sees an edit was taken up
+        TaczSpray.LOG.info("settings.toml in effect: wear {}", wear.shown() ? "shown"
+                : "not shown, guns are drawn at the least wear of their finishes");
+        unlock = Settings.unlockRules();
+        hooks = Settings.unlockHooks();
+        List<String> problems = new ArrayList<>();
+        pools = UnlockPools.build(offer, unlock, problems::add);
+        poolProblems = List.copyOf(problems);
+        if (WorldMode.known() == Mode.UNLOCK) {
+            tellPoolProblems();
+        }
     }
 }

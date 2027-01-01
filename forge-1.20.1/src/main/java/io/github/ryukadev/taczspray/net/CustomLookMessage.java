@@ -54,6 +54,8 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
     }
 
     private static final int MAX_LAYOUT = 64;
+    /** A paper ({@link Picture#paper}) is 64 hexadecimal digits. */
+    private static final int MAX_PAPER = 64;
 
     private static final int MAX_MARKS = 64;
     private static final int MAX_ID = 64;
@@ -380,13 +382,26 @@ public record CustomLookMessage(CustomLook look, @Nullable Picture.Head head, @N
             buf.writeVarInt(head.width());
             buf.writeVarInt(head.height());
             buf.writeVarInt(head.packed());
+            buf.writeBoolean(head.paper() != null);
+            if (head.paper() != null) {
+                buf.writeUtf(head.paper(), MAX_PAPER);
+            }
+            buf.writeBoolean(head.under());
         }
     }
 
     @Nullable
     private static Picture.Head readHead(FriendlyByteBuf buf) {
-        return buf.readBoolean()
-                ? new Picture.Head(buf.readUtf(MAX_LAYOUT), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()) : null;
+        if (!buf.readBoolean()) {
+            return null;
+        }
+        String layout = buf.readUtf(MAX_LAYOUT);
+        int width = buf.readVarInt();
+        int height = buf.readVarInt();
+        int packed = buf.readVarInt();
+        // a paper that is not one is refused with the picture (Picture.Head), as a layout that is not one is
+        String paper = buf.readBoolean() ? buf.readUtf(MAX_PAPER) : null;
+        return new Picture.Head(layout, width, height, packed, paper, buf.readBoolean());
     }
 
     static CustomLookMessage decode(FriendlyByteBuf buf) {

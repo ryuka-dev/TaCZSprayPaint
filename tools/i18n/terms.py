@@ -13,6 +13,9 @@ Once our strings are updated, --accept records TaCZ's current words as seen. Min
 Minecraft 1.20.1, so they are recorded for reference and not checked. English and Simplified Chinese are written by
 hand and borrow nothing.
 
+One word differs from its key: Indonesian says "senjata" for a gun, as TaCZ itself does in every text but the one
+recorded here ("Senpi", the title of a settings page).
+
     python tools/i18n/terms.py [--accept]
 Exit status 1 when there is something to look at.
 """

@@ -14,7 +14,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -28,7 +30,7 @@ import java.util.stream.Stream;
  *
  * <p>The server and each client read their own copy, so nothing of these is sent. What a roll needs (the gun, the
  * grade, the wear) is read from {@code finish.json} at once; the pictures are read when first asked for, which only
- * a client does.
+ * a client does, and never on its render thread: a folder of them takes longer than a frame has.
  */
 public final class ShippedPaintings {
     public static final ShippedPaintings NONE = new ShippedPaintings(Map.of(), Map.of(), null);
@@ -43,6 +45,8 @@ public final class ShippedPaintings {
     @Nullable
     private final Layouts layouts;
     private final Map<String, Optional<CustomLook>> pictures = new ConcurrentHashMap<>();
+    private final Map<String, Optional<Icon>> icons = new ConcurrentHashMap<>();
+    private final Set<String> readers = ConcurrentHashMap.newKeySet();
 
     private ShippedPaintings(Map<String, Entry> entries, Map<String, Path> folders, @Nullable Layouts layouts) {
         this.entries = Collections.unmodifiableMap(entries);
@@ -160,12 +164,16 @@ public final class ShippedPaintings {
      * How one looks: its pictures, effects and the item inside, read the first time they are asked for. Empty for a
      * look that is not one of these, and for one that does not read, which is logged the once. The name the look
      * carries is not its name here: only what it holds is of use.
+     *
+     * <p>Reads a whole folder of pictures, tens to hundreds of milliseconds: not for the render thread, which has
+     * {@link #icon}.
      */
     public Optional<CustomLook> content(String look) {
         Path folder = folders.get(look);
         if (folder == null) {
             return Optional.empty();
         }
+        readers.add(Thread.currentThread().getName());
         return pictures.computeIfAbsent(look, l -> {
             try {
                 return Optional.of(CustomFinish.readFolder(folder, layouts).look());
@@ -175,5 +183,39 @@ public final class ShippedPaintings {
                 return Optional.empty();
             }
         });
+    }
+
+    /** Whether {@link #content} has its answer already and gives it at once. Never waits. */
+    public boolean read(String look) {
+        return pictures.containsKey(look);
+    }
+
+    /** The icon of one alone, for where finishes are listed: read the first time it is asked for, without the rest. */
+    public Optional<Icon> icon(String look) {
+        Path folder = folders.get(look);
+        if (folder == null) {
+            return Optional.empty();
+        }
+        return icons.computeIfAbsent(look, l -> {
+            try {
+                return Optional.ofNullable(Icon.read(folder));
+            } catch (Exception e) {
+                ModLog.LOG.error("The icon of painted finish {} does not read ({}): {}", l, folder,
+                        e.getMessage() != null ? e.getMessage() : e);
+                return Optional.empty();
+            }
+        });
+    }
+
+    /** Development checks: the threads {@link #content} was asked on since this was last called, by name. */
+    public Set<String> takeReaders() {
+        Set<String> were = new TreeSet<>(readers);
+        readers.removeAll(were);
+        return were;
+    }
+
+    /** Development checks: the pictures of one are read again when next asked for, as if this were the first time. */
+    public void forget(String look) {
+        pictures.remove(look);
     }
 }

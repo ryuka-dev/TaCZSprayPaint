@@ -1,0 +1,20 @@
+{
+  "conditions": [{"type": "taczspray:craftable", "item": "spray_can"}],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_gun": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {"items": [{"items": ["tacz:modern_kinetic_gun"]}]}
+    },
+    "has_iron_ingot_and_dye": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {"items": [{"items": ["minecraft:iron_ingot"]}, {"tag": "forge:dyes"}]}
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {"recipe": "taczspray:spray_can"}
+    }
+  },
+  "requirements": [["has_gun", "has_iron_ingot_and_dye", "has_the_recipe"]],
+  "rewards": {"recipes": ["taczspray:spray_can"]}
+}

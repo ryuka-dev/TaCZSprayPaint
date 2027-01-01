@@ -22,7 +22,9 @@ public record Finish(String id, String look, int grade, int band, double wear, i
     private static final double[] BAND_UPPERS = {0.07, 0.15, 0.38, 0.45, 1.0};
     /** The stored form's version: a gun carrying another one reads as unpainted. */
     public static final int VERSION = 1;
-    static final Pattern NAME = Pattern.compile("[a-z0-9_]{1,64}");
+    /** The longest a finish id or look name may be. */
+    static final int NAME_LENGTH = 64;
+    static final Pattern NAME = Pattern.compile("[a-z0-9_]{1," + NAME_LENGTH + "}");
 
     public Finish {
         if (!NAME.matcher(id).matches() || !NAME.matcher(look).matches()) {
@@ -31,6 +33,19 @@ public record Finish(String id, String look, int grade, int band, double wear, i
         if (!(wear >= 0 && wear <= 1) || grade < 1 || grade > GRADES || band < 1 || band > BANDS) {
             throw new IllegalArgumentException("finish " + id + " out of range");
         }
+    }
+
+    /**
+     * The wear band (1 to 5) a wear falls in, by where the bands end ({@link #validBandUppers}): the first band whose
+     * end lies above it, the last for a wear at its end. As a roll of the finish table places its wear.
+     */
+    public static int band(double wear, double[] uppers) {
+        for (int i = 0; i < uppers.length; i++) {
+            if (wear < uppers[i]) {
+                return i + 1;
+            }
+        }
+        return uppers.length;
     }
 
     public static double[] defaultBandUppers() {
