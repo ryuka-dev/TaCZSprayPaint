@@ -77,7 +77,7 @@
 
 ## 下载
 
-[GitHub Releases](https://github.com/ryuka-dev/TaCZSprayPaint/releases)。每个 Minecraft 版本各有一个文件：
+[GitHub Releases](https://github.com/ryuka-dev/TaCZSprayPaint/releases) 或 [CurseForge](https://www.curseforge.com/minecraft/mc-mods/tacz-spray-paint)。每个 Minecraft 版本各有一个文件：
 `taczspray-forge-1.20.1-<版本>.jar` 或 `taczspray-neoforge-1.21.1-<版本>.jar`。
 
 ## 运行环境

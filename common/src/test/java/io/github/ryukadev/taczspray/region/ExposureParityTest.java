@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * and every texel's exposure, to the last bit. Runs only as {@code ./gradlew :common:parityTest}, on
  * {@code build/tacz-pack/<release>/}, the marked regions of {@link PaintRegionParityTest}
  * ({@code build/v14/g2/<release>/regions.txt.gz}: which runs, with what) and {@code build/v14/g3/<release>/exposure.txt.gz}
- * ({@code private/tools/v14/g3_export.py}: the planes and exposures the generator gives them).
+ * (the planes and exposures that generator gives them).
  */
 @Tag("parity")
 class ExposureParityTest {
