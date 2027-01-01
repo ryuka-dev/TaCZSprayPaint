@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Tukar",
   "taczspray.screen.result.new": "Baru",
   "taczspray.screen.result.every_gun": "Diterapkan pada semua senjata",
+  "taczspray.screen.result.still": "Senjata ini tetap menampilkan “%1$s”",
   "taczspray.screen.result.pity": "Duplikat dari jaminan, tanpa ganti %1$s",
   "taczspray.screen.result.can": "Duplikat dari cat semprot, tanpa ganti %1$s",
   "taczspray.screen.result.pool": "Duplikat, tanpa ganti %1$s di pool ini",

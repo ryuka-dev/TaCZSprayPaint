@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "兌換",
   "taczspray.screen.result.new": "新解鎖",
   "taczspray.screen.result.every_gun": "已套用於所有槍枝",
+  "taczspray.screen.result.still": "此槍枝仍顯示「%1$s」",
   "taczspray.screen.result.pity": "重複 · 保底觸發，不返還%1$s",
   "taczspray.screen.result.can": "重複 · 噴漆罐不返還%1$s",
   "taczspray.screen.result.pool": "重複 · 此獎池不返還%1$s",

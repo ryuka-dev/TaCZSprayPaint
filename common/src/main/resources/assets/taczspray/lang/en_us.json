@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Exchange",
   "taczspray.screen.result.new": "New",
   "taczspray.screen.result.every_gun": "Applied to all guns",
+  "taczspray.screen.result.still": "This gun still shows \"%1$s\"",
   "taczspray.screen.result.pity": "Duplicate · the guarantee gives no %1$s",
   "taczspray.screen.result.can": "Duplicate · spray cans give no %1$s",
   "taczspray.screen.result.pool": "Duplicate · this pool gives no %1$s",

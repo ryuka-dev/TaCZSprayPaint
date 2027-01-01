@@ -150,7 +150,7 @@ class UnlockSyncTest {
 
     /** Only what cannot be is refused: a result the client cannot read is one whose credits are spent all the same. */
     @Test
-    void aPullIsNewOrNotAndPutOnOneThingAtMost() {
+    void aPullIsNewOrNotAndFromThePityOrNot() {
         UnlockWire.CanResult can = new UnlockWire.CanResult("", List.of(
                 new UnlockWire.Pull("walnut", 3, true, false, 0)));
         byte[] bytes = UnlockWire.encode(can);

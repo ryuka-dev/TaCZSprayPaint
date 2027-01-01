@@ -1103,12 +1103,13 @@ class ScreenStateTest {
         for (UnlockRecord.Choice before : java.util.Arrays.asList(null, UnlockRecord.Random.FAVORITES,
                 new UnlockRecord.Look("brass"))) {
             PlayServer server = player();
-            server.record = server.record.withFallback(before);
+            server.record = server.record.withFallback(before).withGun(GUN, null).withType("rifle", null);
             ResultState s = ResultState.reveal(server, Widths.FONT, got("waves", 3), null, now);
             List<Float> places = s.scene().nodes().stream().map(Node::x).toList();
             press(s, ALL, now += LATER);
             assertEquals(new UnlockRecord.Look("waves"), server.record.fallback());
             assertFalse(s.closed(), "or it could not be taken back");
+            assertEquals(server.facts().words().say(Texts.TAKE_BACK), s.scene().node(ALL).speech());
             assertEquals(server.facts().words().say(Texts.TAKE_BACK), s.takeSaid());
             assertTrue(s.scene().node(ResultScenes.TEXT).speech()
                     .contains(server.facts().words().say(Texts.ON_EVERY_GUN)));
@@ -1171,8 +1172,52 @@ class ScreenStateTest {
             press(s, ALL, now += LATER);
             assertEquals(new UnlockRecord.Look("waves"), server.record.fallback());
             assertEquals(new UnlockRecord.Look("brass"), server.record.guns().get(GUN));
-            assertTrue(s.scene().drawn(0).toString().contains(why), () -> s.scene().drawn(0).toString());
+            String still = words.say(Texts.STILL, words.look("brass"));
+            assertTrue(s.scene().drawn(0).toString().contains(still), () -> s.scene().drawn(0).toString());
+            assertTrue(s.takeSaid().contains(why), "in full where there is room");
+            assertFalse(s.scene().node(ALL).tip().isEmpty());
         }
+    }
+
+    /** One that has it for its own choice too shows it: nothing is kept from it. */
+    @Test
+    void aGunWithTheSameForItsOwnSaysNothingOfThat() {
+        PlayServer server = player();
+        server.record = server.record.withFallback(null).withGun(GUN, new UnlockRecord.Look("waves"));
+        ResultState s = ResultState.ten(server, Widths.FONT, List.of(got("waves", 3)), GUN, now);
+        press(s, ALL, now += LATER);
+        assertTrue(s.scene().drawn(0).toString().contains(server.facts().words().say(Texts.ON_EVERY_GUN)));
+        assertEquals(server.facts().words().say(Texts.TAKE_BACK), s.takeSaid());
+    }
+
+    /** The paint of a spray can goes before every choice. */
+    @Test
+    void aSprayedGunKeepsItsPaintAndSaysSo() {
+        PlayServer server = player();
+        server.record = server.record.withFallback(null).withGun(GUN, null);
+        server.painted = Map.of(GUN, "gold");
+        ResultState s = ResultState.reveal(server, Widths.FONT, got("waves", 3), GUN, now);
+        press(s, ALL, now += LATER);
+        Words words = server.facts().words();
+        assertTrue(s.scene().node(ResultScenes.TEXT).speech().contains(words.say(Texts.STILL, words.look("gold"))));
+        assertTrue(s.takeSaid().contains(words.say(Texts.NOTE_PAINTED)));
+    }
+
+    /** The game shows it as done before the server says so, and the server may say no. */
+    @Test
+    void whatTheServerDidNotTakeBackCanBeTakenBackAgain() {
+        PlayServer server = player();
+        server.record = server.record.withFallback(UnlockRecord.Random.FAVORITES).withGun(GUN, null)
+                .withType("rifle", null);
+        ResultState s = ResultState.reveal(server, Widths.FONT, got("waves", 3), null, now);
+        press(s, ALL, now += LATER);
+        press(s, ALL, now += LATER);
+        assertEquals(UnlockRecord.Random.FAVORITES, server.record.fallback());
+        server.record = server.record.withFallback(new UnlockRecord.Look("waves"));
+        s.update();
+        assertEquals(server.facts().words().say(Texts.TAKE_BACK), s.scene().node(ALL).speech());
+        press(s, ALL, now += LATER);
+        assertEquals(UnlockRecord.Random.FAVORITES, server.record.fallback());
     }
 
     /** Changed by somebody else since (a command, another screen), there is nothing to take back. */
@@ -1203,7 +1248,7 @@ class ScreenStateTest {
         assertEquals(List.of(), server.asked);
     }
 
-    /** A look that goes on no gun the player has can still be put on every gun. */
+    /** Whatever the window. */
     @Test
     void theButtonsStayOnTheScreenAndApart() {
         for (int[] size : new int[][]{{320, 240}, {427, 240}, {480, 270}, {640, 360}, {960, 540}}) {

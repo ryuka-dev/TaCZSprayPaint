@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Échanger",
   "taczspray.screen.result.new": "Nouvelle",
   "taczspray.screen.result.every_gun": "Appliquée à toutes les armes",
+  "taczspray.screen.result.still": "Cette arme garde « %1$s »",
   "taczspray.screen.result.pity": "Doublon · sans %1$s (garantie)",
   "taczspray.screen.result.can": "Doublon · sans %1$s (bombe de peinture)",
   "taczspray.screen.result.pool": "Doublon · sans %1$s (ce pool)",

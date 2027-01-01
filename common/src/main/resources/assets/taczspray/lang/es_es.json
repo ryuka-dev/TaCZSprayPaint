@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Canjear",
   "taczspray.screen.result.new": "Nuevo",
   "taczspray.screen.result.every_gun": "Aplicado a todas las armas",
+  "taczspray.screen.result.still": "Esta arma sigue mostrando «%1$s»",
   "taczspray.screen.result.pity": "Duplicado de la garantía · sin %1$s",
   "taczspray.screen.result.can": "Duplicado de un espray · sin %1$s",
   "taczspray.screen.result.pool": "Duplicado · este grupo no da %1$s",

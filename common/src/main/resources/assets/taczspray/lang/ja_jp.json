@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "交換",
   "taczspray.screen.result.new": "新規",
   "taczspray.screen.result.every_gun": "すべての銃に適用しました",
+  "taczspray.screen.result.still": "この銃の表示は「%1$s」のままです",
   "taczspray.screen.result.pity": "重複 · 天井のため%1$sの還元なし",
   "taczspray.screen.result.can": "重複 · スプレー缶は%1$sの還元なし",
   "taczspray.screen.result.pool": "重複 · このプールは%1$sの還元なし",

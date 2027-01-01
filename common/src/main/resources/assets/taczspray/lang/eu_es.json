@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Trukatu",
   "taczspray.screen.result.new": "Berria",
   "taczspray.screen.result.every_gun": "Arma guztiei aplikatuta",
+  "taczspray.screen.result.still": "Arma honek «%1$s» erakusten jarraitzen du",
   "taczspray.screen.result.pity": "Berme bidezko bikoiztua · %1$s gabe",
   "taczspray.screen.result.can": "Spray bidezko bikoiztua · %1$s gabe",
   "taczspray.screen.result.pool": "Bikoiztua · multzo honek ez du konpentsaziorik (%1$s)",

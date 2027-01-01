@@ -178,6 +178,8 @@ public final class Texts {
     // --- what a draw gave
     public static final String NEW = S + "result.new";
     public static final String ON_EVERY_GUN = S + "result.every_gun";
+    /** look */
+    public static final String STILL = S + "result.still";
     /** pigment's name */
     public static final String AGAIN_PITY = S + "result.pity";
     /** pigment's name */

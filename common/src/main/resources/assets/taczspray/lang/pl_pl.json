@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Wymień",
   "taczspray.screen.result.new": "Nowe",
   "taczspray.screen.result.every_gun": "Zastosowano do każdej broni",
+  "taczspray.screen.result.still": "Ta broń nadal pokazuje „%1$s”",
   "taczspray.screen.result.pity": "Duplikat z gwarancji nie daje waluty: %1$s",
   "taczspray.screen.result.can": "Duplikat ze sprayu nie daje waluty: %1$s",
   "taczspray.screen.result.pool": "Duplikat z tej puli nie daje waluty: %1$s",

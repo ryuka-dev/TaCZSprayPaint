@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Trocar",
   "taczspray.screen.result.new": "Novo",
   "taczspray.screen.result.every_gun": "Aplicado a todas as armas",
+  "taczspray.screen.result.still": "Esta arma continua com “%1$s”",
   "taczspray.screen.result.pity": "Duplicata da garantia · sem %1$s",
   "taczspray.screen.result.can": "Duplicata de spray · sem %1$s",
   "taczspray.screen.result.pool": "Duplicata · este grupo não rende %1$s",

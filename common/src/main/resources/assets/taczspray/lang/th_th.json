@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "แลก",
   "taczspray.screen.result.new": "ใหม่",
   "taczspray.screen.result.every_gun": "นำไปใช้กับปืนทั้งหมดแล้ว",
+  "taczspray.screen.result.still": "ปืนกระบอกนี้ยังคงแสดง “%1$s”",
   "taczspray.screen.result.pity": "ซ้ำ · ได้จากการันตี จึงไม่ได้รับ %1$s คืน",
   "taczspray.screen.result.can": "ซ้ำ · ได้จากกระป๋องสีสเปรย์ จึงไม่ได้รับ %1$s คืน",
   "taczspray.screen.result.pool": "ซ้ำ · พูลนี้ปิดการคืน %1$s",

@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Bescanvia",
   "taczspray.screen.result.new": "Nou",
   "taczspray.screen.result.every_gun": "Aplicat a totes les armes",
+  "taczspray.screen.result.still": "Aquesta arma continua mostrant «%1$s»",
   "taczspray.screen.result.pity": "Duplicat · sense %1$s (garantia)",
   "taczspray.screen.result.can": "Duplicat · sense %1$s (esprai)",
   "taczspray.screen.result.pool": "Duplicat · sense %1$s (aquest pool)",

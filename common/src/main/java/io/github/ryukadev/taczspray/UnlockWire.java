@@ -56,7 +56,7 @@ public final class UnlockWire {
     public static final Pattern ARG = Pattern.compile("[ -~]{0,96}");
     private static final Pattern CURRENCY = Pattern.compile("[a-z_]{1,32}");
     private static final Pattern POOL_OR_NONE = Pattern.compile(UnlockRecord.KEY.pattern() + "|");
-    /** What a pull is, as bits. A look is put on every gun or on its own, never both, and only one that is new. */
+    /** What a pull is, as bits. */
     private static final int FRESH = 1;
     private static final int PITY = 2;
     private static final int LONGEST_ID = 200;

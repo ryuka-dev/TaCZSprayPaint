@@ -77,6 +77,7 @@
 "taczspray.screen.random.unlocked.short":["已解锁", "Unlocked"],
 "taczspray.screen.result.can":[null, "Duplicate · spray cans give no %1$s"],
 "taczspray.screen.result.every_gun":["已应用于所有枪械", "Now applies to all guns"],
+"taczspray.screen.result.still":["此枪械仍显示「%1$s」", "This gun still shows \"%1$s\""],
 "taczspray.screen.result.new":[null, "New"],
 "taczspray.screen.result.pity":[null, "Duplicate · from the guarantee, no %1$s"],
 "taczspray.screen.result.pool":["重复 · 此池不返还%1$s", "Duplicate · this pool gives no %1$s"],

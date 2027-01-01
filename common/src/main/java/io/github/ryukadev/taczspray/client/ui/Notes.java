@@ -80,8 +80,7 @@ final class Notes {
 
     /** Why the gun does not show what was just put on every gun; null when it does. */
     @Nullable
-    static String kept(Pen pen, String gun, Chosen choice) {
-        Explained explained = new Explained(pen.facts);
+    static String kept(Pen pen, Explained explained, String gun, Chosen choice) {
         Said said = applied(pen, explained, explained.of(gun), gun, new Ui.Note.Applied(Layer.DEFAULT, choice));
         return said == null ? null : said.text();
     }

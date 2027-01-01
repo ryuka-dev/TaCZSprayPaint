@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Eintauschen",
   "taczspray.screen.result.new": "Neu",
   "taczspray.screen.result.every_gun": "Auf alle Waffen angewendet",
+  "taczspray.screen.result.still": "Diese Waffe zeigt weiterhin „%1$s“",
   "taczspray.screen.result.pity": "Duplikat · Garantie ohne Ausgleich (%1$s)",
   "taczspray.screen.result.can": "Duplikat · Dose ohne Ausgleich (%1$s)",
   "taczspray.screen.result.pool": "Duplikat · Pool ohne Ausgleich (%1$s)",

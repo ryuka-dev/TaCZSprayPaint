@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Takas et",
   "taczspray.screen.result.new": "Yeni",
   "taczspray.screen.result.every_gun": "Tüm silahlara uygulandı",
+  "taczspray.screen.result.still": "Bu silahta hâlâ “%1$s” görünüyor",
   "taczspray.screen.result.pity": "Yinelenen · garantiyle çıkınca %1$s verilmez",
   "taczspray.screen.result.can": "Yinelenen · sprey boyada %1$s verilmez",
   "taczspray.screen.result.pool": "Yinelenen · bu havuzda %1$s verilmez",

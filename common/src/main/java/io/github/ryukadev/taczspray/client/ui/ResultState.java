@@ -29,9 +29,13 @@ public final class ResultState {
     private String said;
     /** What was put on every gun here, each with what they had before: the last is the one that can be taken back. */
     private final Deque<PutOn> onAll = new ArrayDeque<>();
+    /** What was taken back last. */
+    @Nullable
+    private PutOn taken;
     /** When that was last pressed, or taken back. */
     private long turnedAt;
 
+    /** @param before as the server told it: it tells nothing of a look it no longer has, and that is put back as no choice */
     private record PutOn(String look, @Nullable Chosen before) {
     }
 
@@ -126,6 +130,11 @@ public final class ResultState {
             wrap.forget();
         }
         facts = next;
+        // the server may refuse what the game showed as taken back: then it still can be
+        if (taken != null && everyGunHas(taken)) {
+            onAll.addLast(taken);
+            taken = null;
+        }
         cursor.show(layout());
     }
 
@@ -195,8 +204,10 @@ public final class ResultState {
                 }
                 turnedAt = now;
                 if (takesBack()) {
-                    host.choose(UnlockWire.Layer.DEFAULT, null, onAll.removeLast().before());
+                    taken = onAll.removeLast();
+                    host.choose(UnlockWire.Layer.DEFAULT, null, taken.before());
                 } else {
+                    taken = null;
                     onAll.addLast(new PutOn(shown().look(), Chosen.of(facts.config().fallback())));
                     host.choose(UnlockWire.Layer.DEFAULT, null, Chosen.look(shown().look()));
                 }
@@ -215,8 +226,11 @@ public final class ResultState {
     /** Whether the look shown was the last put on every gun here, and they have it: else it was changed elsewhere since. */
     private boolean takesBack() {
         PutOn last = onAll.peekLast();
-        return last != null && last.look().equals(shown().look())
-                && Chosen.look(last.look()).equals(Chosen.of(facts.config().fallback()));
+        return last != null && last.look().equals(shown().look()) && everyGunHas(last);
+    }
+
+    private boolean everyGunHas(PutOn what) {
+        return Chosen.look(what.look()).equals(Chosen.of(facts.config().fallback()));
     }
 
     private Scene layout() {

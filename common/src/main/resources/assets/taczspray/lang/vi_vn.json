@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Đổi",
   "taczspray.screen.result.new": "Mới",
   "taczspray.screen.result.every_gun": "Đã áp dụng cho tất cả súng",
+  "taczspray.screen.result.still": "Súng này vẫn hiển thị “%1$s”",
   "taczspray.screen.result.pity": "Trùng · từ lượt bảo hiểm, không hoàn %1$s",
   "taczspray.screen.result.can": "Trùng · từ bình sơn xịt, không hoàn %1$s",
   "taczspray.screen.result.pool": "Trùng · bể rút này không hoàn %1$s",

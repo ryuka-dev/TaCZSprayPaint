@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "교환",
   "taczspray.screen.result.new": "신규",
   "taczspray.screen.result.every_gun": "모든 총기에 적용됨",
+  "taczspray.screen.result.still": "이 총기에는 계속 “%1$s” 표시됨",
   "taczspray.screen.result.pity": "중복 · 천장 발동, %1$s 환급 없음",
   "taczspray.screen.result.can": "중복 · 스프레이 캔은 %1$s 환급 없음",
   "taczspray.screen.result.pool": "중복 · 이 뽑기는 %1$s 환급 없음",

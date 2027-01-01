@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Scambia",
   "taczspray.screen.result.new": "Nuova",
   "taczspray.screen.result.every_gun": "Applicata a tutte le armi",
+  "taczspray.screen.result.still": "Quest'arma mostra ancora «%1$s»",
   "taczspray.screen.result.pity": "Duplicato · niente %1$s (garanzia)",
   "taczspray.screen.result.can": "Duplicato · niente %1$s (bomboletta)",
   "taczspray.screen.result.pool": "Duplicato · niente %1$s (questo pool)",

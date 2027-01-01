@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Veksl",
   "taczspray.screen.result.new": "Ny",
   "taczspray.screen.result.every_gun": "Anvendt på alle våben",
+  "taczspray.screen.result.still": "Dette våben viser stadig ”%1$s”",
   "taczspray.screen.result.pity": "Dublet · garanti uden kompensation (%1$s)",
   "taczspray.screen.result.can": "Dublet · dåse uden kompensation (%1$s)",
   "taczspray.screen.result.pool": "Dublet · pulje uden kompensation (%1$s)",

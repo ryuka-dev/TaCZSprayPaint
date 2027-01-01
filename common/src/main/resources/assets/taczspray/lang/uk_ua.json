@@ -413,6 +413,7 @@
   "taczspray.screen.trade.yes": "Обміняти",
   "taczspray.screen.result.new": "Нове",
   "taczspray.screen.result.every_gun": "Застосовано до всієї зброї",
+  "taczspray.screen.result.still": "На цій зброї й далі «%1$s»",
   "taczspray.screen.result.pity": "Дублікат · гарантія не дає: %1$s",
   "taczspray.screen.result.can": "Дублікат · балончик не дає: %1$s",
   "taczspray.screen.result.pool": "Дублікат · цей пул не дає: %1$s",
